@@ -1,0 +1,58 @@
+# Backend architecture
+
+## The system
+
+One Cloudflare Worker serves the API and three kinds of Durable Object rooms. D1 holds lasting data.
+
+| Part | Job | Rate |
+|---|---|---|
+| Worker | Sign-in, tickets, routing a connection to its room | |
+| `LobbyRoom`, one per region | Match queue, and which hub a player goes to | |
+| `HubRoom` | Up to 20 players in the city | 15 Hz, 10 Hz input |
+| `MatchRoom` | 3 against 3 | 30 Hz |
+
+Matches run in the Durable Object alone. The rules live in `server/match-rules.ts` with no Cloudflare imports, so they can move to a Container later. Messages go over WebSockets behind the small interface in `shared/transport.ts`.
+
+## Getting into a room
+
+1. Sign in. A guest may only walk the city and play bots, both inside the browser. An account also gets the hub, the store and matchmaking.
+2. Ask for a hub place, or join the match queue and ask again until six are waiting.
+3. Receive a ticket: signed, naming one player, room and team, good for 30 seconds and one use.
+4. Open the WebSocket with the ticket.
+
+A dropped match player has 20 seconds to ask the queue again and return to the same place.
+
+## Movement
+
+The browser sends intentions (direction, look, stance) numbered in order, never positions. The room applies them with `shared/movement.ts`, and only as fast as real time passes. The browser runs the same function at once, then replays unanswered input on top of each correction. Others are drawn about 100 ms in the past, between two snapshots.
+
+## Speedball Legends as the reference
+
+The wish for the match engine is to study [Speedball Legends](https://speedballlegends.com/) and follow it closely. This comes from its public [rules](https://speedballlegends.com/how-to-play/) and [questions](https://speedballlegends.com/faq/) pages. Its licence forbids reverse engineering, so its code and server design are not a source. Its name, art, sounds, fields and code are not copied.
+
+| Speedball Legends | Here | Where it lands |
+|---|---|---|
+| 3v3 and 5v5 | 3v3, team size is a setting | built |
+| Quick play joins the best match by ping; bots hold empty places | First come, first served; no bots | matchmaking step |
+| 7 second countdown, then everyone runs | Countdown of 5 seconds, movement not yet frozen | combat step |
+| One hit and you are out until the next point | Same as the plan: no respawn in a round | combat step |
+| Hold a key 4 seconds at the enemy buzzer to win the point | Plan: a 2 to 5 second interaction at the enemy objective | combat step |
+| Shooting everyone out does not win by itself | Same in the plan | combat step |
+| First to 4 points, up to 5 minutes a point | Plan says first to 3; point time limit undecided | to decide |
+| Out players watch and can still talk | Watching teammates; voice not planned | to decide |
+| Crouch, prone, sprint, slides, dives, leaning out of cover | Crouch, prone, sprint | combat step |
+| Practice against bots; sign in with Google or email | Guests play bots; provider not yet chosen | later |
+
+A point time limit answers the plan's open case where all six players are out and nobody can reach an objective.
+
+## Not built yet
+
+Combat, darts, rounds and objectives; the hub's areas, shooting range and store; results; bots; ranked, parties and private matches; a real sign-in provider; any change to the game.
+
+## Before any deploy
+
+- Create the D1 database, put its id in `wrangler.jsonc` and apply the migrations to it.
+- Set `SIGNING_SECRET` as a Worker secret, at least 32 characters.
+- Leave `DEV_SIGN_IN_KEY` unset except for a short private test: whoever holds it can sign in as any name.
+- Nothing limits how often someone may ask for a guest token or sign in.
+- Measure on real Cloudflare. Nothing has been measured there.

@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backend test page</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 16px; max-width: 720px; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  canvas { width: 100%; aspect-ratio: 5 / 4; border: 1px solid #999; background: #fafafa; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+</style>
+<h1>Backend test page</h1>
+<form>
+  <label>Name <input name="name" value="tester" maxlength="20" required></label>
+  <label>Local sign-in key <input name="key" type="password" autocomplete="off"></label>
+  <button name="action" value="hub">Join a hub</button>
+  <button name="action" value="match">Queue for a match</button>
+  <button name="action" value="guest">Try as a guest</button>
+</form>
+<p id="status" role="status">Not connected. The key is DEV_SIGN_IN_KEY in backend/.dev.vars.</p>
+<canvas width="1000" height="800" aria-label="Top view of the room"></canvas>
+<p>Move with W A S D, turn with the left and right arrows, sprint with Shift. Filled dot: you. Rings: others.</p>
+<dl id="stats"></dl>
+<script type="module" src="page.js"></script>

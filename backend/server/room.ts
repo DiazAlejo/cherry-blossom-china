@@ -1,0 +1,218 @@
+import { DurableObject } from 'cloudflare:workers';
+import { BOUNDS, RATES, type RoomKind } from '../shared/config.ts';
+import type { MoveState } from '../shared/movement.ts';
+import type { RoomStatus } from '../shared/status.ts';
+import { decodeClient, encodeServer, type ServerMessage, type SnapshotPlayer } from '../shared/protocol.ts';
+import { Authority } from './authority.ts';
+import type { Env } from './env.ts';
+import { readTicket, type Ticket } from './tokens.ts';
+
+export interface Member {
+  playerId: string;
+  name: string;
+  team: number;
+  slot: number;
+  authority: Authority;
+  socket: WebSocket | null;
+  /** Messages this connection may still send; refills with time. */
+  allowance: number;
+  allowanceAt: number;
+}
+
+const MAX_CATCH_UP = 4;
+
+/** Connections, tickets and the fixed-step loop shared by hubs and matches. */
+export abstract class Room extends DurableObject<Env> {
+  protected members = new Map<string, Member>();
+  protected abstract readonly kind: RoomKind;
+  private tickCount = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private nextAt = 0;
+
+  /** Whether this ticket may take a place now. */
+  protected abstract admit(ticket: Ticket): Promise<boolean>;
+  protected abstract spawn(team: number, slot: number): MoveState;
+  protected abstract connected(member: Member): void;
+  protected abstract disconnected(member: Member): void;
+  protected abstract phase(): { phase: number; remainingMs: number };
+  protected afterStep(): void {}
+
+  override async fetch(request: Request): Promise<Response> {
+    if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
+    const token = new URL(request.url).searchParams.get('ticket') ?? '';
+    const ticket = await readTicket(token, this.env.SIGNING_SECRET);
+    const namespace = this.kind === 'hub' ? this.env.HUB : this.env.MATCH;
+    if (!ticket || ticket.kind !== this.kind || !namespace.idFromName(ticket.room).equals(this.ctx.id)) {
+      return new Response('ticket refused', { status: 401 });
+    }
+
+    // Storage reads and writes hold other requests back, so two uses of one ticket cannot both pass.
+    const usedKey = `used:${ticket.id}`;
+    if (await this.ctx.storage.get(usedKey)) return new Response('ticket already used', { status: 401 });
+    const now = Date.now();
+    const used = await this.ctx.storage.list<number>({ prefix: 'used:' });
+    const stale = [...used].filter(([, expires]) => expires < now).map(([key]) => key).slice(0, 128);
+    if (stale.length) await this.ctx.storage.delete(stale);
+    await this.ctx.storage.put(usedKey, ticket.expires);
+
+    if (!(await this.admit(ticket))) return new Response('no place in this room', { status: 403 });
+
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    server.accept();
+    server.binaryType = 'arraybuffer';
+    this.join(ticket, server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  status(): RoomStatus {
+    return {
+      running: this.timer !== null,
+      tick: this.tickCount,
+      phase: this.phase().phase,
+      players: this.present().map((m) => ({ slot: m.slot, team: m.team, x: m.authority.state.x, z: m.authority.state.z })),
+    };
+  }
+
+  protected present(): Member[] {
+    return [...this.members.values()].filter((m) => m.socket);
+  }
+
+  protected broadcast(message: ServerMessage): void {
+    const bytes = encodeServer(message);
+    for (const member of this.present()) this.send(member, bytes);
+  }
+
+  protected forget(member: Member): void {
+    this.members.delete(member.playerId);
+    this.broadcast({ type: 'left', slot: member.slot });
+  }
+
+  private send(member: Member, bytes: Uint8Array): void {
+    try {
+      member.socket?.send(bytes);
+    } catch {
+      // The socket closed between the last event and this send; its close event does the cleanup.
+    }
+  }
+
+  private freeSlot(): number {
+    const taken = new Set([...this.members.values()].map((m) => m.slot));
+    let slot = 0;
+    while (taken.has(slot)) slot++;
+    return slot;
+  }
+
+  private join(ticket: Ticket, socket: WebSocket): void {
+    const rates = RATES[this.kind];
+    let member = this.members.get(ticket.playerId);
+    if (member) {
+      member.socket?.close(4000, 'replaced by a newer connection');
+      member.authority.reset();
+    } else {
+      const slot = this.freeSlot();
+      member = {
+        playerId: ticket.playerId, name: ticket.name, team: ticket.team, slot,
+        authority: new Authority(this.spawn(ticket.team, slot), rates.inputHz, BOUNDS[this.kind]),
+        socket: null, allowance: 0, allowanceAt: 0,
+      };
+      this.members.set(ticket.playerId, member);
+    }
+    member.socket = socket;
+    member.allowance = rates.inputHz * 2;
+    member.allowanceAt = Date.now();
+
+    const current = member;
+    socket.addEventListener('message', (event) => this.receive(current, socket, event.data));
+    const gone = () => this.leave(current, socket);
+    socket.addEventListener('close', (event) => {
+      try { socket.close(event.code === 1005 || event.code === 1006 ? 1000 : event.code); } catch { /* already closed */ }
+      gone();
+    });
+    socket.addEventListener('error', gone);
+
+    this.send(current, encodeServer({ type: 'welcome', slot: current.slot, team: current.team, ...rates }));
+    for (const other of this.present()) {
+      this.send(current, encodeServer({ type: 'joined', slot: other.slot, team: other.team, name: other.name }));
+      if (other !== current) this.send(other, encodeServer({ type: 'joined', slot: current.slot, team: current.team, name: current.name }));
+    }
+    this.connected(current);
+    this.send(current, encodeServer({ type: 'phase', ...this.phase() }));
+    this.start();
+  }
+
+  private leave(member: Member, socket: WebSocket): void {
+    // A replaced socket closing late must not remove the connection that replaced it.
+    if (member.socket !== socket) return;
+    member.socket = null;
+    if (!this.present().length) this.stop();
+    this.disconnected(member);
+  }
+
+  private drop(member: Member, socket: WebSocket, code: number, reason: string): void {
+    socket.close(code, reason);
+    this.leave(member, socket);
+  }
+
+  private receive(member: Member, socket: WebSocket, data: unknown): void {
+    if (member.socket !== socket) return;
+    const { inputHz } = RATES[this.kind];
+    const now = Date.now();
+    member.allowance = Math.min(inputHz * 2, member.allowance + ((now - member.allowanceAt) / 1000) * inputHz * 1.5);
+    member.allowanceAt = now;
+    if (--member.allowance < 0) return this.drop(member, socket, 4008, 'too many messages');
+
+    let message;
+    try {
+      if (!(data instanceof ArrayBuffer)) throw new Error('binary messages only');
+      message = decodeClient(new Uint8Array(data));
+    } catch (error) {
+      return this.drop(member, socket, 4002, (error as Error).message);
+    }
+    if (message.type === 'ping') this.send(member, encodeServer({ type: 'pong', time: message.time }));
+    else member.authority.push(message);
+  }
+
+  private start(): void {
+    if (this.timer !== null) return;
+    this.nextAt = Date.now() + 1000 / RATES[this.kind].tickHz;
+    this.schedule();
+  }
+
+  private stop(): void {
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  private schedule(): void {
+    // Aiming at the next deadline rather than a fixed interval keeps a 33.3 ms step from drifting on whole milliseconds.
+    this.timer = setTimeout(() => this.run(), Math.max(0, this.nextAt - Date.now()));
+  }
+
+  private run(): void {
+    const { tickHz, snapshotHz } = RATES[this.kind];
+    const stepMs = 1000 / tickHz;
+    const now = Date.now();
+    let due = false;
+    for (let i = 0; i < MAX_CATCH_UP && now >= this.nextAt - 1; i++) {
+      for (const member of this.present()) member.authority.advance(1 / tickHz);
+      this.tickCount++;
+      this.nextAt += stepMs;
+      due ||= this.tickCount % Math.round(tickHz / snapshotHz) === 0;
+      this.afterStep();
+    }
+    // After a long stall the missed time is dropped, not replayed in a burst.
+    if (now >= this.nextAt) this.nextAt = now + stepMs;
+    if (due) this.sendSnapshots();
+    if (this.present().length) this.schedule();
+    else this.timer = null;
+  }
+
+  private sendSnapshots(): void {
+    const present = this.present();
+    const players: SnapshotPlayer[] = present.map((m) => ({ slot: m.slot, ...m.authority.state }));
+    for (const member of present) {
+      this.send(member, encodeServer({ type: 'snapshot', tick: this.tickCount, ackSeq: member.authority.ackSeq, players }));
+    }
+  }
+}

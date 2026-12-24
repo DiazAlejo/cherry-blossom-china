@@ -1,0 +1,114 @@
+import { JOIN_DEADLINE_MS, RECONNECT_MS, TEAM_SIZE, TEAMS, type RoomKind } from '../shared/config.ts';
+import { matchSpawn, newMatch, startCountdown, tickMatch } from './match-rules.ts';
+import { Room, type Member } from './room.ts';
+import { lobbyStub } from './rooms.ts';
+import type { Ticket } from './tokens.ts';
+
+interface Saved {
+  room: string;
+  /** Connected players, kept so that a restart of this room, which drops them silently, can be noticed. */
+  present: string[];
+  /** Players with a place who are not connected, and when that place lapses. */
+  away: Record<string, number>;
+  /** Players whose place lapsed; a ticket issued just before must not let them back. */
+  gone: string[];
+  closed: boolean;
+}
+
+export class MatchRoom extends Room {
+  protected readonly kind: RoomKind = 'match';
+  private match = newMatch();
+
+  /** Called once by the lobby. Places are saved so they outlast a restart of this room. */
+  async open(room: string, playerIds: string[]): Promise<void> {
+    const saved = await this.load(room);
+    const deadline = Date.now() + JOIN_DEADLINE_MS;
+    for (const id of playerIds) if (!saved.present.includes(id)) saved.away[id] = deadline;
+    await this.save(saved);
+  }
+
+  protected async admit(ticket: Ticket): Promise<boolean> {
+    const saved = await this.load(ticket.room);
+    const id = ticket.playerId;
+    if (saved.closed || saved.gone.includes(id) || (saved.away[id] ?? Infinity) < Date.now()) return false;
+    if (!this.members.has(id) && this.members.size >= TEAM_SIZE * TEAMS) return false;
+    delete saved.away[id];
+    if (!saved.present.includes(id)) saved.present.push(id);
+    await this.save(saved);
+    return true;
+  }
+
+  protected spawn(team: number, slot: number) { return matchSpawn(team, slot); }
+
+  protected connected(): void {
+    if (this.present().length === TEAM_SIZE * TEAMS) this.countdown();
+  }
+
+  protected disconnected(member: Member): void {
+    this.broadcast({ type: 'left', slot: member.slot });
+    this.ctx.waitUntil((async () => {
+      const saved = await this.load();
+      if (member.socket) return;
+      saved.present = saved.present.filter((id) => id !== member.playerId);
+      saved.away[member.playerId] = Date.now() + RECONNECT_MS;
+      await this.save(saved);
+    })());
+  }
+
+  protected phase() {
+    return { phase: this.match.phase, remainingMs: Math.max(0, this.match.phaseEndsAt - Date.now()) };
+  }
+
+  protected override afterStep(): void {
+    if (tickMatch(this.match, Date.now())) this.broadcast({ type: 'phase', ...this.phase() });
+  }
+
+  /** Lapsed places are handled here rather than in the loop, which is stopped when nobody is connected. */
+  override async alarm(): Promise<void> {
+    const saved = await this.load();
+    if (saved.closed) return;
+    const now = Date.now();
+    for (const id of saved.present.filter((id) => !this.members.get(id)?.socket)) {
+      saved.present = saved.present.filter((other) => other !== id);
+      saved.away[id] = now + RECONNECT_MS;
+    }
+    const lapsed = Object.keys(saved.away).filter((id) => saved.away[id] <= now);
+    for (const id of lapsed) {
+      delete saved.away[id];
+      saved.gone.push(id);
+      const member = this.members.get(id);
+      if (member) this.forget(member);
+    }
+    saved.closed = !saved.present.length && !Object.keys(saved.away).length;
+    // Saved before calling out: a reconnect handled during those calls must not be overwritten.
+    await this.save(saved);
+
+    const lobby = lobbyStub(this.env);
+    if (saved.closed) {
+      this.members.clear();
+      await lobby.matchClosed(saved.room);
+      return;
+    }
+    for (const id of lapsed) await lobby.release(saved.room, id);
+    // Those who did arrive are not left waiting for ones who never will.
+    if (lapsed.length && this.present().length) this.countdown();
+  }
+
+  private countdown(): void {
+    if (startCountdown(this.match, Date.now())) this.broadcast({ type: 'phase', ...this.phase() });
+  }
+
+  private async load(room = ''): Promise<Saved> {
+    const saved = (await this.ctx.storage.get<Saved>('match')) ?? { room, present: [], away: {}, gone: [], closed: false };
+    saved.room ||= room;
+    return saved;
+  }
+
+  private async save(saved: Saved): Promise<void> {
+    await this.ctx.storage.put('match', saved);
+    const times = Object.values(saved.away);
+    if (saved.present.length) times.push(Date.now() + RECONNECT_MS);
+    if (times.length && !saved.closed) await this.ctx.storage.setAlarm(Math.min(...times));
+    else await this.ctx.storage.deleteAlarm();
+  }
+}
