@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NIGHTJAR 07: plastic army man in a foam-dart vest</title>
-<meta name="description" content="Procedural Three.js model of a jointed plastic soldier in a foam-dart vest: pose it, turn it, look closely.">
+<meta name="description" content="Procedural Three.js model of a jointed plastic soldier in a foam-dart vest: pick its team, color its vest, pose it, look closely.">
 <style>
 :root { --ink: #e9eaec; --dim: #9a9ea6; --faint: #6d7179; --line: rgba(255,255,255,.11); --glass: rgba(14,15,17,.84); --orange: #ff6a1f; --team: #2f6bb0; }
 * { box-sizing: border-box; }
@@ -24,21 +24,31 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .seg button:hover { color: var(--ink); }
 .seg button[aria-pressed="true"] { background: rgba(255,255,255,.13); color: var(--ink); }
 .rule { width: 1px; height: 22px; background: var(--line); flex: none; }
-#vests { display: flex; gap: 2px; padding-right: 4px; }
-#vests button { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; }
-#vests i { width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(135deg, var(--c0) 58%, var(--c1) 58%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
-#vests button[aria-pressed="true"] i { box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), 0 0 0 2px #0c0d0f, 0 0 0 4px var(--ink); }
+.dots { display: flex; gap: 2px; }
+.dots button { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; }
+.dots i { width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(135deg, var(--c0) 58%, var(--c1, var(--c0)) 58%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+.dots button:hover i { box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), 0 0 0 2px #0c0d0f, 0 0 0 3px var(--faint); }
+.dots button[aria-pressed="true"] i { box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), 0 0 0 2px #0c0d0f, 0 0 0 4px var(--ink); }
 #views { position: fixed; left: 24px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; padding: 6px; gap: 2px; }
 #views button { padding: 7px 12px; border-radius: 8px; text-align: left; color: var(--dim); }
 #views button:hover { color: var(--ink); background: rgba(255,255,255,.07); }
-#jointsToggle { position: fixed; right: 24px; top: 20px; padding: 9px 14px; }
-#jointsToggle[aria-expanded="true"] { background: var(--ink); color: #0b0c0e; }
-#joints { position: fixed; right: 24px; top: 68px; width: 286px; padding: 14px; display: none; }
-#joints.open { display: block; }
-#jointTabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
-#jointTabs button { padding: 7px 0; border-radius: 7px; font-size: 12.5px; color: var(--dim); }
-#jointTabs button:hover { color: var(--ink); }
-#jointTabs button[aria-pressed="true"] { background: rgba(255,255,255,.13); color: var(--ink); }
+#toggles { position: fixed; right: 24px; top: 20px; display: flex; gap: 8px; }
+#toggles button { padding: 9px 14px; }
+#toggles button[aria-expanded="true"] { background: var(--ink); color: #0b0c0e; }
+.panel { position: fixed; right: 24px; top: 68px; width: 286px; padding: 14px; display: none; }
+.panel.open { display: block; }
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+#partTabs { grid-template-columns: repeat(3, 1fr); margin: 10px 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.tabs button { padding: 7px 0; border-radius: 7px; font-size: 12.5px; color: var(--dim); }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-pressed="true"] { background: rgba(255,255,255,.13); color: var(--ink); }
+#vests { justify-content: space-between; gap: 0; }
+#inks { display: grid; grid-template-columns: repeat(8, 1fr); justify-items: center; gap: 0; }
+#anyColor { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; cursor: pointer; }
+#anyColor input { width: 64px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
+#anyColor input::-webkit-color-swatch-wrapper { padding: 3px; }
+#anyColor input::-webkit-color-swatch { border: 0; border-radius: 5px; }
+#anyColor input::-moz-color-swatch { border: 0; border-radius: 5px; }
 #sideRow { margin-top: 12px; border: 1px solid var(--line); border-radius: 9px; padding: 2px; }
 #sideRow button { flex: 1; padding: 5px 0; border-radius: 7px; font-size: 12.5px; }
 #sideRow[hidden] { display: none; }
@@ -50,7 +60,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .chan input::-moz-range-track { height: 3px; border-radius: 2px; background: rgba(255,255,255,.18); }
 .chan input::-moz-range-progress { height: 3px; border-radius: 2px; background: var(--orange); }
 .chan input::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--ink); border: 0; }
-#joints p { margin: 14px 0 0; color: var(--faint); font-size: 12px; }
+.panel p { margin: 14px 0 0; color: var(--faint); font-size: 12px; }
 #pins { position: fixed; inset: 0; pointer-events: none; display: none; }
 #pins.open { display: block; }
 #pins button { position: absolute; left: 0; top: 0; width: 28px; height: 28px; margin: -14px 0 0 -14px; pointer-events: auto; display: grid; place-items: center; }
@@ -67,9 +77,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 @media (max-width: 860px) {
   #title { left: 16px; top: 14px; } #title p { display: none; }
   #views { left: 12px; } #views button { padding: 7px 10px; font-size: 12.5px; }
-  #jointsToggle { right: 12px; top: 10px; }
+  #toggles { right: 12px; top: 10px; }
   #dock { bottom: 12px; flex-wrap: wrap; justify-content: center; gap: 4px 10px; } .seg button { padding: 8px 10px; } .rule { display: none; }
-  #joints { right: 12px; left: 12px; width: auto; top: auto; bottom: 108px; } #jointTabs { grid-template-columns: repeat(8, 1fr); } #jointTabs button { font-size: 11.5px; } #joints p { display: none; } #joints.open ~ #views { display: none; }
+  .panel { right: 12px; left: 12px; width: auto; top: auto; bottom: 108px; } #jointTabs { grid-template-columns: repeat(8, 1fr); } #jointTabs button { font-size: 11.5px; } .panel p { display: none; } .panel.open ~ #views { display: none; }
 }
 @media (max-width: 560px) { #jointTabs { grid-template-columns: repeat(4, 1fr); } #views { top: 62px; right: 12px; transform: none; display: grid; grid-template-columns: repeat(4, 1fr); } #views button { text-align: center; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -86,15 +96,25 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 <canvas id="view" aria-label="3D view of the NIGHTJAR 07 figure. Drag to orbit, scroll to zoom."></canvas>
 <header id="title"><h1>NIGHTJAR <span>07</span></h1><p>Plastic army man in a foam-dart vest</p></header>
 <div id="pins"></div>
-<button id="jointsToggle" class="glass" aria-expanded="false" aria-controls="joints">Joints</button>
-<section id="joints" class="glass" aria-label="Joint controls">
-  <div id="jointTabs" role="group" aria-label="Joint"></div>
+<div id="toggles">
+  <button type="button" class="glass" aria-expanded="false" aria-controls="vestPanel">Vest</button>
+  <button type="button" class="glass" aria-expanded="false" aria-controls="joints">Joints</button>
+</div>
+<section id="vestPanel" class="panel glass" aria-label="Vest colors">
+  <div id="vests" class="dots" role="group" aria-label="Ready-made vest"></div>
+  <div id="partTabs" class="tabs" role="group" aria-label="Vest part"></div>
+  <div id="inks" class="dots" role="group" aria-label="Color of the vest part"></div>
+  <label id="anyColor">Any color<input type="color"></label>
+  <p>Start from a ready-made vest or color each part. The helmet follows the shell. Your vest stays when the team changes.</p>
+</section>
+<section id="joints" class="panel glass" aria-label="Joint controls">
+  <div id="jointTabs" class="tabs" role="group" aria-label="Joint"></div>
   <div id="sideRow" class="seg" role="group" aria-label="Side"></div>
   <div id="channels"></div>
   <p>Pick a joint here or on the figure. Left and right are the figure's own.</p>
 </section>
 <nav id="views" class="glass" aria-label="Camera views"></nav>
-<div id="dock" class="glass"><div id="poses" class="seg" role="group" aria-label="Pose"></div><div class="rule"></div><div id="vests" role="group" aria-label="Vest and helmet color"></div></div>
+<div id="dock" class="glass"><div id="poses" class="seg" role="group" aria-label="Pose"></div><div class="rule"></div><div id="teams" class="dots" role="group" aria-label="Team"></div></div>
 <div id="boot" role="status"><b>NIGHTJAR <span>07</span></b><div id="bar"><i></i></div><div id="bootMsg">Loading the renderer</div></div>
 <script>
   function bootFailed(m) { document.getElementById('bar').style.display = 'none'; document.getElementById('bootMsg').textContent = m || 'Three.js could not be loaded. This page needs an internet connection the first time it opens.'; }
@@ -416,7 +436,7 @@ function KERNEL(ST) {
   // Name patches: number on the right breast, insignia on the left.
   const patch = (ax, y) => box2(ax - 0.0730, y - 1.3725, 0.0330, 0.0265, 0.007);
   part('vestPatches', { ...onChest, mat: 'vestPlate', cell: 0.0024, box: [-0.125, 1.335, 0.03, 0.125, 1.41, 0.165],
-    decals: [{ at: [-0.0730, 1.3725, 0.139], dir: [-0.30, 0.05, 1], up: [0, 1, 0], size: [0.0480, 0.0373], art: 'number', ink: 'black' }, { at: [0.0730, 1.3720, 0.139], dir: [0.30, 0.05, 1], up: [0, 1, 0], size: [0.0540, 0.0436], art: 'insignia', ink: 'vest' }],
+    decals: [{ at: [-0.0730, 1.3725, 0.139], dir: [-0.30, 0.05, 1], up: [0, 1, 0], size: [0.0480, 0.0373], art: 'number', ink: 'number' }, { at: [0.0730, 1.3720, 0.139], dir: [0.30, 0.05, 1], up: [0, 1, 0], size: [0.0540, 0.0436], art: 'insignia', ink: 'vest' }],
     sdf: (x, y, z) => { const P = patch(abs(x), y); return front(plate(TV(x, y, z), 0.008, 0.0168 + 0.0012 * ss(-0.0045, -0.0020, P), P, 0.0022), z); } });
   // Two straps with side-release buckles hold the front together.
   const bkY = (y) => abs(y - 1.2675) - 0.0325;
@@ -465,7 +485,7 @@ function KERNEL(ST) {
   // ---- Back ------------------------------------------------------------------
   const plO = (x, y) => box2(x, y - 1.3600, 0.0720, 0.0560, 0.012);
   part('backPlate', { ...onChest, mat: 'vestPlate', cell: 0.0028, box: [-0.09, 1.29, -0.17, 0.09, 1.43, 0],
-    decals: [{ at: [0, 1.3520, -0.15], dir: [0, 0, -1], up: [0, 1, 0], size: [0.0980, 0.0762], art: 'number', ink: 'black' }, { at: [0, 1.4000, -0.15], dir: [0, 0.10, -1], up: [0, 1, 0], size: [0.0880, 0.0110], art: 'team', ink: 'vest' }],
+    decals: [{ at: [0, 1.3520, -0.15], dir: [0, 0, -1], up: [0, 1, 0], size: [0.0980, 0.0762], art: 'number', ink: 'number' }, { at: [0, 1.4000, -0.15], dir: [0, 0.10, -1], up: [0, 1, 0], size: [0.0880, 0.0110], art: 'team', ink: 'vest' }],
     sdf: (x, y, z) => { const P = plO(x, y); return back(plate(TV(x, y, z), 0.006, 0.0172 + 0.0014 * ss(-0.0066, -0.0030, P), P, 0.0036), z); } });
   part('backWebbing', { ...onChest, mat: 'webbing', cell: 0.0025, box: [-0.115, 1.215, -0.17, 0.115, 1.29, 0],
     sdf: (x, y, z) => { const t = TV(x, y, z), b = abs(abs(y - 1.2500) - 0.0165) - 0.0100, tack = ss(0.0050, 0.0015, abs(rep(x - 0.0165, 0.033))); return back(plate(t, 0.006, 0.0182 - 0.0036 * tack, max(b, abs(x) - 0.1000), 0.0024), z); } });
@@ -964,35 +984,60 @@ function makeAtlas(renderer) {
    One physically based shader, many molding recipes. All surface detail is
    evaluated in part space, so it stays glued to the part when a joint moves.
    ========================================================================== */
-// Vest and helmet share one color, the only one on the figure: [shell, trim]. The first is the default.
-const VESTS = { blue: [0x0b57b8, 0xf4590c], orange: [0xff5a1f, 0x0b57b8], teal: [0x16a5b8, 0xe4e4e0], yellow: [0xf2ae0a, 0x15161a] };
-const vestMain = { value: new THREE.Color() }, vestTrim = { value: new THREE.Color() }, vestInk = new THREE.Vector4();
-function setVestColor([shell, trim]) { vestMain.value.setHex(shell); vestTrim.value.setHex(trim); vestInk.set(...vestMain.value.toArray(), 0); }
+// The body plastic is the team's: figure and stand are shot in one color. The first is the default.
+const TEAMS = { green: 0x466030, tan: 0xa98350, red: 0x9c211c, blue: 0x1f4f96, yellow: 0xd39a12, purple: 0x5b2f8c };
+// The vest is the player's, one color per part, listed in the order of VEST_PARTS. The helmet always takes the shell's. The first set is the default.
+const VEST_PARTS = { shell: ['Shell', 'vestMain'], trim: ['Trim', 'vestTrim'], lower: ['Lower', 'vestGray'], patches: ['Patches', 'vestPlate'], tabs: ['Pull tabs', 'vestAccent'], straps: ['Straps', 'webbing'] };
+const VESTS = {
+  blue: [0x0b57b8, 0xf4590c, 0x3b3f45, 0xc9cac5, 0xf0b008, 0x1b1d20], orange: [0xff5a1f, 0x0b57b8, 0x3b3f45, 0xc9cac5, 0xf0b008, 0x1b1d20],
+  teal: [0x16a5b8, 0xe4e4e0, 0x3b3f45, 0xc9cac5, 0xf0b008, 0x1b1d20], yellow: [0xf2ae0a, 0x15161a, 0x3b3f45, 0xc9cac5, 0xf0b008, 0x1b1d20],
+  // These four match the blaster's colorways of the same names.
+  arctic: [0xc9cfd2, 0x1f9bea, 0x232528, 0x17181a, 0x1f9bea, 0x232528], sakura: [0xe79fb1, 0xe0336b, 0x3a2933, 0xe8dedb, 0xe0336b, 0x2a1d25],
+  midnight: [0x14254a, 0xd6b06a, 0x0d1730, 0xf0e4c8, 0xa9834a, 0x0f1320], volt: [0x3a1b7a, 0xb8f01c, 0x18151f, 0xb8f01c, 0xb8f01c, 0x18151f],
+};
 const INK = { white: new THREE.Color(0xd8d9d6), black: new THREE.Color(0x121315) };
+const paint = () => ({ value: new THREE.Color() });
+const vestInk = new THREE.Vector4(), numberInk = new THREE.Vector4(); // shared by every printed marking, so one write recolors them all
 
-// Everything else is shot in one green; only the finish of the tool changes from part to part.
+// Only the finish of the tool changes from part to part; "color" is the default team's or vest's, and "paint" is what is worn now.
 // detail: [layer, tile size in meters, normal strength]; wear: [edge polish, scratches, smudges, dust]; wax: light carried through the plastic
 const RECIPE = {
-  shell: { color: 0x466030, rough: 0.40, detail: ['grain', 0.060, 0.09], wear: [0.42, 0.75, 0.12, 0.20], line: 1, wax: 1 },
-  skin: { color: 0x476131, rough: 0.46, detail: ['grain', 0.060, 0.07], wear: [0.30, 0.45, 0.12, 0.22], line: 1, wax: 1 },
-  matte: { color: 0x445d2e, rough: 0.50, detail: ['grain', 0.062, 0.18], wear: [0.38, 0.60, 0.12, 0.24], line: 1, wax: 1 },
-  cloth: { color: 0x455e2e, rough: 0.50, detail: ['grain', 0.066, 0.16], wear: [0.30, 0.40, 0.12, 0.26], line: 1, wax: 1 },
-  strap: { color: 0x425b2c, rough: 0.52, detail: ['ripstop', 0.040, 0.30], wear: [0.30, 0.30, 0.10, 0.26], line: 1, wax: 1 },
-  grip: { color: 0x40592b, rough: 0.60, detail: ['stipple', 0.050, 0.30], wear: [0.24, 0.30, 0.10, 0.32], line: 1, wax: 1 },
-  gripSmooth: { color: 0x415a2c, rough: 0.56, detail: ['grain', 0.050, 0.30], wear: [0.24, 0.35, 0.10, 0.32], line: 1, wax: 1 },
-  flex: { color: 0x384e26, rough: 0.46, detail: ['grain', 0.050, 0.16], wear: [0.25, 0.35, 0.14, 0.22], line: 1, wax: 1 },
-  screw: { color: 0x3e562a, rough: 0.42, detail: ['grain', 0.045, 0.10], wear: [0.40, 0.50, 0.12, 0.25], wax: 1 },
-  vestMain: { paint: vestMain, rough: 0.34, detail: ['grain', 0.060, 0.09], wear: [0.35, 0.95, 0.13, 0.20], line: 1, coat: 0.25, wax: 0.6 },
-  vestTrim: { paint: vestTrim, rough: 0.40, detail: ['grain', 0.060, 0.12], wear: [0.30, 0.80, 0.13, 0.22], line: 1, wax: 0.6 },
-  vestGray: { color: 0x3b3f45, rough: 0.46, detail: ['grain', 0.060, 0.14], wear: [0.45, 0.80, 0.13, 0.25], line: 1 },
-  vestPlate: { color: 0xc9cac5, rough: 0.38, detail: ['grain', 0.060, 0.10], wear: [0.15, 0.85, 0.12, 0.30], line: 1, wax: 0.5 },
-  vestAccent: { color: 0xf0b008, rough: 0.38, detail: ['grain', 0.060, 0.10], wear: [0.20, 0.70, 0.12, 0.22], line: 1, wax: 0.6 },
-  webbing: { color: 0x1b1d20, rough: 0.78, detail: ['ripstop', 0.040, 0.75], wear: [0.20, 0.10, 0.08, 0.40] },
+  shell: { color: 0x466030, paint: paint(), rough: 0.40, detail: ['grain', 0.060, 0.09], wear: [0.42, 0.75, 0.12, 0.20], line: 1, wax: 1 },
+  skin: { color: 0x476131, paint: paint(), rough: 0.46, detail: ['grain', 0.060, 0.07], wear: [0.30, 0.45, 0.12, 0.22], line: 1, wax: 1 },
+  matte: { color: 0x445d2e, paint: paint(), rough: 0.50, detail: ['grain', 0.062, 0.18], wear: [0.38, 0.60, 0.12, 0.24], line: 1, wax: 1 },
+  cloth: { color: 0x455e2e, paint: paint(), rough: 0.50, detail: ['grain', 0.066, 0.16], wear: [0.30, 0.40, 0.12, 0.26], line: 1, wax: 1 },
+  strap: { color: 0x425b2c, paint: paint(), rough: 0.52, detail: ['ripstop', 0.040, 0.30], wear: [0.30, 0.30, 0.10, 0.26], line: 1, wax: 1 },
+  grip: { color: 0x40592b, paint: paint(), rough: 0.60, detail: ['stipple', 0.050, 0.30], wear: [0.24, 0.30, 0.10, 0.32], line: 1, wax: 1 },
+  gripSmooth: { color: 0x415a2c, paint: paint(), rough: 0.56, detail: ['grain', 0.050, 0.30], wear: [0.24, 0.35, 0.10, 0.32], line: 1, wax: 1 },
+  flex: { color: 0x384e26, paint: paint(), rough: 0.46, detail: ['grain', 0.050, 0.16], wear: [0.25, 0.35, 0.14, 0.22], line: 1, wax: 1 },
+  screw: { color: 0x3e562a, paint: paint(), rough: 0.42, detail: ['grain', 0.045, 0.10], wear: [0.40, 0.50, 0.12, 0.25], wax: 1 },
+  vestMain: { color: 0x0b57b8, paint: paint(), rough: 0.34, detail: ['grain', 0.060, 0.09], wear: [0.35, 0.95, 0.13, 0.20], line: 1, coat: 0.25, wax: 0.6 },
+  vestTrim: { color: 0xf4590c, paint: paint(), rough: 0.40, detail: ['grain', 0.060, 0.12], wear: [0.30, 0.80, 0.13, 0.22], line: 1, wax: 0.6 },
+  vestGray: { color: 0x3b3f45, paint: paint(), rough: 0.46, detail: ['grain', 0.060, 0.14], wear: [0.45, 0.80, 0.13, 0.25], line: 1 },
+  vestPlate: { color: 0xc9cac5, paint: paint(), rough: 0.38, detail: ['grain', 0.060, 0.10], wear: [0.15, 0.85, 0.12, 0.30], line: 1, wax: 0.5 },
+  vestAccent: { color: 0xf0b008, paint: paint(), rough: 0.38, detail: ['grain', 0.060, 0.10], wear: [0.20, 0.70, 0.12, 0.22], line: 1, wax: 0.6 },
+  webbing: { color: 0x1b1d20, paint: paint(), rough: 0.78, detail: ['ripstop', 0.040, 0.75], wear: [0.20, 0.10, 0.08, 0.40] },
   metal: { color: 0x9a9ea5, metal: 0.82, rough: 0.34, detail: ['grain', 0.045, 0.12], wear: [0.55, 0.9, 0.16, 0.30] },
   steel: { color: 0x54575c, metal: 0.80, rough: 0.38, detail: ['grain', 0.045, 0.12], wear: [0.80, 0.9, 0.16, 0.30] },
   dartFoam: { color: 0x1573d6, rough: 0.88, detail: ['foam', 0.030, 0.65], wear: [0, 0, 0.05, 0.15] },
   dartTip: { color: 0xff6410, rough: 0.52, detail: ['grain', 0.040, 0.18], wear: [0.05, 0.2, 0.08, 0.15], wax: 0.6 },
 };
+const BODY = ['shell', 'skin', 'matte', 'cloth', 'strap', 'grip', 'gripSmooth', 'flex', 'screw'];
+// Each finish keeps the shade it has against the shell in the default green, whatever the team.
+function teamPaint(recipe, hex, out = new THREE.Color()) {
+  const own = new THREE.Color(RECIPE[recipe].color), shell = new THREE.Color(RECIPE.shell.color); out.setHex(hex);
+  return out.setRGB(out.r * own.r / shell.r, out.g * own.g / shell.g, out.b * own.b / shell.b);
+}
+function setTeamColor(hex) { for (const k of BODY) teamPaint(k, hex, RECIPE[k].paint.value); }
+const luminance = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+const contrast = (a, b) => { const x = luminance(a) + 0.05, y = luminance(b) + 0.05; return Math.max(x, y) / Math.min(x, y); };
+function setVestColors(colors) {
+  Object.values(VEST_PARTS).forEach(([, recipe], i) => RECIPE[recipe].paint.value.setHex(colors[i]));
+  const plate = RECIPE.vestPlate.paint.value, plain = contrast(INK.black, plate) > contrast(INK.white, plate) ? INK.black : INK.white;
+  numberInk.set(...plain.toArray(), 0);
+  // The emblem is printed in the vest's own color until that would vanish into the patch.
+  vestInk.set(...[RECIPE.vestMain.paint.value, RECIPE.vestTrim.paint.value, plain].find((c) => c === plain || contrast(c, plate) > 1.7).toArray(), 0);
+}
 
 const MAX_DECALS = 4;
 const PARS = /* glsl */`
@@ -1109,12 +1154,12 @@ function makePlastic(recipeName, { decals = [], line = null, gates = [], mirrore
   const V = (a) => new THREE.Vector3(...a);
   const own = {
     uDetail: { value: new THREE.Vector4(DETAIL[R.detail[0]], 1 / R.detail[1], R.detail[2], (id % 23) * 0.137) },
-    uWear: { value: new THREE.Vector4(...R.wear) }, uPainted: { value: R.paint ? 1 : 0 }, uPaint: R.paint ?? vestMain,
+    uWear: { value: new THREE.Vector4(...R.wear) }, uPainted: { value: R.paint ? 1 : 0 }, uPaint: R.paint ?? { value: m.color },
     uLine: { value: new THREE.Vector4(...(line ?? [1, 0, 0, 0])) },
     uGate: { value: [0, 1].map((i) => new THREE.Vector4(...(gates[i] ?? [99, 99, 99, 0.004]))) },
     uMode: { value: new THREE.Vector4(D.length, f, R.line ? 1 : 0, R.wax ?? 0) },
     uDRect: { value: D.map((d) => ART[d.art]) }, uDAt: { value: D.map((d) => new THREE.Vector4(d.at[0] - at[0], d.at[1] - at[1], d.at[2] - at[2], 0)) },
-    uDX: { value: [] }, uDY: { value: [] }, uDInk: { value: D.map((d) => (d.ink === 'vest' ? vestInk : new THREE.Vector4(...(INK[d.ink] ?? INK.black).toArray(), d.engrave ? 1 : 0))) },
+    uDX: { value: [] }, uDY: { value: [] }, uDInk: { value: D.map((d) => ({ vest: vestInk, number: numberInk }[d.ink] ?? new THREE.Vector4(...(INK[d.ink] ?? INK.black).toArray(), d.engrave ? 1 : 0))) },
   };
   for (const d of D) { const n = V(d.dir).normalize(), up = V(d.up); up.addScaledVector(n, -up.dot(n)).normalize(); const rt = up.clone().cross(n).normalize().multiplyScalar(f); own.uDX.value.push(new THREE.Vector4(rt.x, rt.y, rt.z, 1 / d.size[0])); own.uDY.value.push(new THREE.Vector4(up.x, up.y, up.z, 1 / d.size[1])); }
   for (const k of ['uDRect', 'uDAt', 'uDX', 'uDY', 'uDInk']) while (own[k].value.length < MAX_DECALS) own[k].value.push(new THREE.Vector4());
@@ -1224,7 +1269,7 @@ function screwGeometry(hits, at, protos, molded) {
 }
 
 /* ---------------------------------------------------------------------------
-   The stand: one flat rounded slab in the same green, as if figure and base came
+   The stand: one flat rounded slab in the same team plastic, as if figure and base came
    out of one mold. It stretches to reach whatever touches it in the current pose.
    ------------------------------------------------------------------------- */
 const STAND = { height: 0.024, corner: 0.095, margin: 0.034, front: 0.018 }; // front: extra room at the toes for the molded name
@@ -1524,16 +1569,29 @@ controls.addEventListener('start', () => { flight.on = false; });
 let shift = 0, shiftTo = 0; // slides the figure clear of the open joint panel
 function frameOffset(w, h) { camera.setViewOffset(w, h, shift, (h - $('dock').getBoundingClientRect().top) * 0.46, w, h); } // and up, clear of the dock
 
+let team = Object.keys(TEAMS)[0], vest = [...Object.values(VESTS)[0]], vestPart = 0;
+const PALETTE = { White: 0xe4e4e0, Gray: 0x7d8288, Graphite: 0x3b3f45, Black: 0x15161a, Red: 0xb3201c, Orange: 0xff5a1f, Amber: 0xf2ae0a, Lime: 0xb8f01c, Green: 0x2f7d3a, Teal: 0x16a5b8, Sky: 0x1f9bea, Blue: 0x0b57b8, Navy: 0x14254a, Violet: 0x5a2bb8, Pink: 0xe79fb1, Sand: 0xa08c66 };
 let joint = 'elbow', side = 'both', jointsOpen = false; const pins = [];
 function buildUI() {
   const btn = (host, text, fn, attrs = {}) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; Object.entries(attrs).forEach(([k, v]) => b.setAttribute(k, v)); b.addEventListener('click', fn); host.append(b); return b; };
   for (const [k, P] of Object.entries(POSES)) btn($('poses'), P.label, () => { setPose(k, calm); refresh(); }, { 'data-pose': k });
-  for (const [k, v] of Object.entries(VESTS)) { const n = k[0].toUpperCase() + k.slice(1), b = btn($('vests'), '', () => setVest(k), { 'data-vest': k, title: `${n} vest and helmet`, 'aria-label': `${n} vest and helmet` }), i = document.createElement('i'); v.forEach((c, j) => i.style.setProperty(`--c${j}`, '#' + c.toString(16).padStart(6, '0'))); b.append(i); }
+  const dot = (host, label, colors, fn, attrs) => { const i = document.createElement('i'); colors.forEach((c, j) => i.style.setProperty(`--c${j}`, css(c))); btn(host, '', fn, { title: label, 'aria-label': label, ...attrs }).append(i); };
+  const named = (k) => k[0].toUpperCase() + k.slice(1);
+  for (const [k, c] of Object.entries(TEAMS)) dot($('teams'), `${named(k)} team`, [c], () => setTeam(k), { 'data-team': k });
+  for (const [k, v] of Object.entries(VESTS)) dot($('vests'), `${named(k)} vest`, v.slice(0, 2), () => setVest(k), { 'data-vest': k });
+  Object.values(VEST_PARTS).forEach(([label], i) => btn($('partTabs'), label, () => { vestPart = i; marks(); }, { 'data-part': i }));
+  for (const [n, c] of Object.entries(PALETTE)) dot($('inks'), n, [c], () => paintPart(c), { 'data-ink': c });
+  $('anyColor').lastElementChild.addEventListener('input', (e) => paintPart(parseInt(e.target.value.slice(1), 16)));
   for (const [k, v] of Object.entries(VIEWS)) btn($('views'), v[0], () => flyTo(k), { 'data-view': k });
   for (const [k, J] of Object.entries(JOINTS)) btn($('jointTabs'), J.label, () => pick(k), { 'data-joint': k });
   for (const [k, l] of [['both', 'Both'], ['L', 'Left'], ['R', 'Right']]) btn($('sideRow'), l, () => pick(joint, k), { 'data-side': k });
   for (const [k, J] of Object.entries(JOINTS)) for (const s of J.pair ? ['L', 'R'] : ['']) { const b = btn($('pins'), '', () => pick(k, s || side), { 'aria-label': `${s === 'L' ? 'Left ' : s === 'R' ? 'Right ' : ''}${s ? J.label.toLowerCase() : J.label}`, title: J.label }); pins.push({ b, k, s, bone: bones[J.bone + s] }); }
-  $('jointsToggle').addEventListener('click', () => { jointsOpen = !jointsOpen; $('joints').classList.toggle('open', jointsOpen); $('pins').classList.toggle('open', jointsOpen); $('jointsToggle').setAttribute('aria-expanded', jointsOpen); shiftTo = jointsOpen && innerWidth > 860 ? 130 : 0; });
+  const toggles = [...$('toggles').children];
+  for (const t of toggles) t.addEventListener('click', () => { // the panels share one place, so opening one closes the other
+    const open = t.getAttribute('aria-expanded') === 'true' ? null : t;
+    for (const o of toggles) { o.setAttribute('aria-expanded', o === open); $(o.getAttribute('aria-controls')).classList.toggle('open', o === open); }
+    jointsOpen = open?.getAttribute('aria-controls') === 'joints'; $('pins').classList.toggle('open', jointsOpen); shiftTo = open && innerWidth > 860 ? 130 : 0;
+  });
   pick('elbow', 'both'); refresh();
 }
 const activeSides = () => (!JOINTS[joint].pair ? [''] : side === 'both' ? ['.L', '.R'] : ['.' + side]);
@@ -1551,11 +1609,18 @@ function pick(j, s = side) {
 }
 function marks() {
   const on = (sel, f) => document.querySelectorAll(sel).forEach((b) => b.setAttribute('aria-pressed', f(b.dataset)));
-  on('#poses button', (d) => d.pose === poseName); on('#vests button', (d) => d.vest === vest); on('#jointTabs button', (d) => d.joint === joint); on('#sideRow button', (d) => d.side === side);
+  on('#poses button', (d) => d.pose === poseName); on('#teams button', (d) => d.team === team); on('#vests button', (d) => VESTS[d.vest].every((c, i) => c === vest[i])); on('#partTabs button', (d) => +d.part === vestPart); on('#inks button', (d) => +d.ink === vest[vestPart]);
+  $('anyColor').lastElementChild.value = css(vest[vestPart]);
+  on('#jointTabs button', (d) => d.joint === joint); on('#sideRow button', (d) => d.side === side);
   for (const p of pins) p.b.setAttribute('aria-pressed', p.k === joint && (!p.s || side === 'both' || side === p.s));
 }
 const refresh = () => pick(joint, side);
-let vest = 'blue'; function setVest(k) { vest = k; setVestColor(VESTS[k]); marks(); }
+const css = (hex) => '#' + hex.toString(16).padStart(6, '0');
+function setTeam(k) { if (!(k in TEAMS)) throw new Error(`unknown team ${k}`); team = k; setTeamColor(TEAMS[k]); marks(); }
+function vestColors(v) { // a ready-made vest by name, or one color per part
+  const c = Array.isArray(v) ? v : VESTS[v]; if (c?.length !== Object.keys(VEST_PARTS).length) throw new Error(`unknown vest ${v}`); return [...c]; }
+function setVest(v) { vest = vestColors(v); setVestColors(vest); marks(); }
+function paintPart(hex) { setVest(vest.with(vestPart, hex)); }
 const vPin = new THREE.Vector3();
 function placePins(w, h) { for (const p of pins) { vPin.setFromMatrixPosition(p.bone.matrixWorld).project(camera); const vis = vPin.z < 1; p.b.style.visibility = vis ? 'visible' : 'hidden'; if (vis) p.b.style.transform = `translate(${((vPin.x + 1) / 2 * w).toFixed(1)}px,${((1 - vPin.y) / 2 * h).toFixed(1)}px)`; } }
 
@@ -1581,7 +1646,7 @@ async function start() {
   const bar = $('bar').firstElementChild, msg = $('bootMsg'); msg.textContent = 'Molding parts';
   const defs = KERNEL(ST).PARTS;
   sharedMaps = { tDetail: { value: makeDetailArray(renderer) }, tWear: { value: makeWearMap(renderer) }, tAtlas: { value: makeAtlas(renderer) } };
-  setVestColor(VESTS[vest]);
+  setTeamColor(TEAMS[team]); setVestColors(vest);
   const molded = await moldParts(defs, (k) => { bar.style.width = `${k * 90}%`; msg.textContent = `Molding parts ${Math.round(k * defs.length)} of ${defs.length}`; });
   msg.textContent = 'Lighting the studio'; await new Promise((r) => setTimeout(r));
   scene.environment = studioEnvironment(); assemble(defs, molded); scene.add(figure, buildStand(), buildFloor());
@@ -1598,10 +1663,10 @@ async function start() {
    ------------------------------------------------------------------------- */
 const hold = {}; // where a grip sits in each closed hand
 for (const s of ['L', 'R']) { hold[s] = new THREE.Object3D(); hold[s].name = `hold${s}`; hold[s].position.set(-0.030 * (s === 'L' ? 1 : -1), -0.100, 0.004); bones[`hand${s}`].add(hold[s]); }
-// Resolves to a binary glTF in the neutral pose. coarse 1 is the figure on screen; 3 is about 110,000 triangles, for play.
-async function exportGLB({ coarse = 3, vestColor = vest } = {}) {
+// Resolves to a binary glTF in the neutral pose, in the team and vest on screen unless told otherwise. coarse 1 is the figure on screen; 3 is about 110,000 triangles, for play.
+async function exportGLB({ coarse = 3, teamColor = team, vestColor = vest } = {}) {
   const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
-  const K = KERNEL(ST), [shell, trim] = VESTS[vestColor], paint = { vestMain: shell, vestTrim: trim }, mats = {}, geos = {}, out = new THREE.Group(); out.name = figure.name;
+  const K = KERNEL(ST), worn = vestColors(vestColor), paint = Object.fromEntries([...BODY.map((k) => [k, teamPaint(k, TEAMS[teamColor])]), ...Object.values(VEST_PARTS).map(([, k], i) => [k, worn[i]])]), mats = {}, geos = {}, out = new THREE.Group(); out.name = figure.name;
   const material = (k) => (mats[k] ??= Object.assign(new THREE.MeshStandardMaterial({ color: paint[k] ?? RECIPE[k].color, roughness: RECIPE[k].rough, metalness: RECIPE[k].metal ?? 0 }), { name: k }));
   const copy = {}; for (const [n, b] of Object.entries(bones)) { const c = copy[n] = new THREE.Group(); c.name = n; c.position.copy(b.position); c.scale.copy(b.scale); if (n === 'pelvis') c.position.set(...BIND.pelvis[1]); }
   for (const [n, b] of Object.entries(bones)) { (copy[b.parent.name] ?? out).add(copy[n]); const r = b.userData.rest; copy[n].rotation.set(r[0] * Math.PI / 180, r[1] * Math.PI / 180 * b.userData.side, r[2] * Math.PI / 180 * b.userData.side, b.rotation.order); }
@@ -1615,7 +1680,8 @@ async function exportGLB({ coarse = 3, vestColor = vest } = {}) {
   return new GLTFExporter().parseAsync(out, { binary: true });
 }
 window.FIGURE = {
-  figure, bones, hold, joints: JOINTS, poses: POSES, vests: VESTS, state, scene, camera, controls, renderer, flyTo, exportGLB, setVest,
+  figure, bones, hold, joints: JOINTS, poses: POSES, teams: TEAMS, vests: VESTS, vestParts: VEST_PARTS, state, scene, camera, controls, renderer, flyTo, exportGLB, setTeam, setVest,
+  get look() { return { team, vest: [...vest] }; }, // what setTeam and setVest take back
   setPose(name, snap) { setPose(name, snap); refresh(); },
 };
 start().catch((e) => { console.error(e); bootFailed(`The figure could not be built: ${e.message}`); });
