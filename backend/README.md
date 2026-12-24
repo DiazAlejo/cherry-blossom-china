@@ -24,7 +24,7 @@ npm run sim -- --match 6 --hub 20 --seconds 30
 ## Check it
 
 ```sh
-npm run check   # types, then every test; about two minutes
+npm run check   # types, then every test; about three minutes
 ```
 
 The end-to-end tests start their own server with throwaway storage, so `npm run dev` need not be running.
