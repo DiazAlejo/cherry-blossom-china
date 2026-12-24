@@ -3,7 +3,7 @@ import type { MoveState } from '../shared/movement.ts';
 import { PHASE } from '../shared/protocol.ts';
 
 // The match's own rules, free of Cloudflare imports so they can move to another engine unchanged.
-// Rounds, objectives and combat will extend the state here.
+// Rounds and objectives will extend the state here; combat is in combat.ts.
 
 export interface MatchState { phase: number; phaseEndsAt: number }
 

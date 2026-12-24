@@ -83,6 +83,10 @@ export class RoomClient {
   predictor: Predictor | null = null;
   latest = new Map<number, SnapshotPlayer>();
   roster = new Map<number, RosterEntry>();
+  /** Slots the server has tagged out. */
+  out = new Set<number>();
+  onFired: (message: Extract<ServerMessage, { type: 'fired' }>) => void = () => {};
+  onHit: (message: Extract<ServerMessage, { type: 'hit' }>) => void = () => {};
   readonly interpolator = new Interpolator();
   onReady: () => void = () => {};
   onSnapshot: (message: Extract<ServerMessage, { type: 'snapshot' }>) => void = () => {};
@@ -111,11 +115,23 @@ export class RoomClient {
 
   close(): void { this.transport.close(); }
 
+  /** Asks for one dart, naming the step at which the others are being drawn so the server can judge it from there. */
+  fire(blaster: number, yaw: number, pitch: number): void {
+    const time = this.viewTime();
+    if (time === null) return;
+    this.transport.send(encodeClient({ type: 'shot', blaster, yaw, pitch, viewTick: time * this.tickHz }));
+  }
+
   remote(slot: number) {
+    const time = this.viewTime();
+    return time === null ? null : this.interpolator.sample(slot, time);
+  }
+
+  private viewTime(): number | null {
     if (this.clockOffset === null) return null;
     // About 100 ms behind, and never less than two snapshots so one late packet leaves something to blend.
     const delay = Math.max(0.1, 2 / this.snapshotHz);
-    return this.interpolator.sample(slot, this.now() / 1000 + this.clockOffset - delay);
+    return this.now() / 1000 + this.clockOffset - delay;
   }
 
   private receive(message: ServerMessage): void {
@@ -123,6 +139,7 @@ export class RoomClient {
       case 'welcome':
         ({ slot: this.slot, team: this.team, tickHz: this.tickHz, snapshotHz: this.snapshotHz, inputHz: this.inputHz, sendHz: this.sendHz } = message);
         this.unsent = [];
+        this.out.clear();
         this.predictor = new Predictor(this.kind, message.inputHz);
         this.onReady();
         break;
@@ -130,9 +147,15 @@ export class RoomClient {
       case 'left':
         this.roster.delete(message.slot);
         this.latest.delete(message.slot);
+        this.out.delete(message.slot);
         this.interpolator.remove(message.slot);
         break;
       case 'phase': this.phase = message.phase; break;
+      case 'fired': this.onFired(message); break;
+      case 'hit':
+        this.out.add(message.slot);
+        this.onHit(message);
+        break;
       case 'pong': this.rttMs = Math.floor(this.now()) - message.time; break;
       case 'snapshot': {
         const time = message.tick / this.tickHz;

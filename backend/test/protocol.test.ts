@@ -32,3 +32,15 @@ test('another version, a cut message and an unknown type are refused', () => {
   assert.throws(() => decodeClient(good.slice(0, 4)), /length/);
   assert.throws(() => decodeClient(Uint8Array.from([good[0], 200])), /unknown/);
 });
+
+// Intent: the ask that rooms decide hits, and the project's rule that rooms reject malformed messages.
+test('a shot arrives as sent, and one naming no blaster or view step is refused', () => {
+  const shot = { type: 'shot' as const, blaster: 2, yaw: 1.5, pitch: -0.5, viewTick: 4321.25 };
+  const read = decodeClient(encodeClient(shot));
+  assert.ok(read.type === 'shot');
+  assert.deepEqual([read.blaster, read.viewTick], [2, 4321.25]);
+  assert.ok(Math.abs(read.yaw - 1.5) < 0.001 && Math.abs(read.pitch + 0.5) < 0.001);
+  assert.throws(() => decodeClient(encodeClient({ ...shot, blaster: 3 })), /blaster/);
+  assert.throws(() => decodeClient(encodeClient({ ...shot, viewTick: NaN })), /number/);
+  assert.throws(() => decodeClient(encodeClient(shot).slice(0, -1)), /length/);
+});

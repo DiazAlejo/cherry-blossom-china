@@ -1,15 +1,18 @@
 import { MAX_INPUTS_PER_MESSAGE } from './config.ts';
+import { BLASTERS } from './darts.ts';
 import type { Input, MoveState } from './movement.ts';
 
 /** Bump whenever a layout below changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5 } as const;
 
 export type ClientMessage =
   /** Oldest first, numbered consecutively: only the first number is sent. */
   | { type: 'input'; inputs: Input[] }
-  | { type: 'ping'; time: number };
+  | { type: 'ping'; time: number }
+  /** One dart. `viewTick` is the step, possibly between two, at which the shooter was drawing the others. */
+  | { type: 'shot'; blaster: number; yaw: number; pitch: number; viewTick: number };
 
 export interface SnapshotPlayer extends MoveState { slot: number }
 
@@ -19,9 +22,12 @@ export type ServerMessage =
   | { type: 'joined'; slot: number; team: number; name: string }
   | { type: 'left'; slot: number }
   | { type: 'phase'; phase: number; remainingMs: number }
-  | { type: 'pong'; time: number };
+  | { type: 'pong'; time: number }
+  | { type: 'fired'; slot: number; blaster: number; x: number; y: number; z: number; yaw: number; pitch: number }
+  /** `slot` was tagged by `by` and is out; also sent to whoever joins later. */
+  | { type: 'hit'; by: number; slot: number; x: number; y: number; z: number };
 
-const TYPE = { input: 1, ping: 2, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15 } as const;
+const TYPE = { input: 1, ping: 2, shot: 3, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 } as const;
 const HEADER = 2;
 const PLAYER_BYTES = 22;
 const INPUT_BYTES = 7;
@@ -53,6 +59,14 @@ export function encodeClient(message: ClientMessage): Uint8Array {
   if (message.type === 'ping') {
     const [bytes, view] = frame(TYPE.ping, 4);
     view.setUint32(2, message.time >>> 0);
+    return bytes;
+  }
+  if (message.type === 'shot') {
+    const [bytes, view] = frame(TYPE.shot, 13);
+    view.setUint8(2, message.blaster);
+    view.setInt16(3, packAngle(message.yaw));
+    view.setInt16(5, packAngle(message.pitch));
+    view.setFloat64(7, message.viewTick);
     return bytes;
   }
   const { inputs } = message;
@@ -121,6 +135,26 @@ export function encodeServer(message: ServerMessage): Uint8Array {
       view.setUint32(2, message.time >>> 0);
       return bytes;
     }
+    case 'fired': {
+      const [bytes, view] = frame(TYPE.fired, 18);
+      view.setUint8(2, message.slot);
+      view.setUint8(3, message.blaster);
+      view.setFloat32(4, message.x);
+      view.setFloat32(8, message.y);
+      view.setFloat32(12, message.z);
+      view.setInt16(16, packAngle(message.yaw));
+      view.setInt16(18, packAngle(message.pitch));
+      return bytes;
+    }
+    case 'hit': {
+      const [bytes, view] = frame(TYPE.hit, 14);
+      view.setUint8(2, message.by);
+      view.setUint8(3, message.slot);
+      view.setFloat32(4, message.x);
+      view.setFloat32(8, message.y);
+      view.setFloat32(12, message.z);
+      return bytes;
+    }
   }
 }
 
@@ -141,6 +175,14 @@ export function decodeClient(bytes: Uint8Array): ClientMessage {
   if (type === TYPE.ping) {
     exact(view, 4);
     return { type: 'ping', time: view.getUint32(2) };
+  }
+  if (type === TYPE.shot) {
+    exact(view, 13);
+    const blaster = view.getUint8(2);
+    const viewTick = view.getFloat64(7);
+    if (blaster >= BLASTERS.length) throw new Error('unknown blaster');
+    if (!Number.isFinite(viewTick)) throw new Error('view step is not a number');
+    return { type: 'shot', blaster, yaw: view.getInt16(3) / ANGLE, pitch: view.getInt16(5) / ANGLE, viewTick };
   }
   if (type !== TYPE.input) throw new Error('unknown message type');
   if (view.byteLength < 7) throw new Error('wrong message length');
@@ -200,6 +242,16 @@ export function decodeServer(bytes: Uint8Array): ServerMessage {
     case TYPE.pong:
       exact(view, 4);
       return { type: 'pong', time: view.getUint32(2) };
+    case TYPE.fired:
+      exact(view, 18);
+      return {
+        type: 'fired', slot: view.getUint8(2), blaster: view.getUint8(3),
+        x: view.getFloat32(4), y: view.getFloat32(8), z: view.getFloat32(12),
+        yaw: view.getInt16(16) / ANGLE, pitch: view.getInt16(18) / ANGLE,
+      };
+    case TYPE.hit:
+      exact(view, 14);
+      return { type: 'hit', by: view.getUint8(2), slot: view.getUint8(3), x: view.getFloat32(4), y: view.getFloat32(8), z: view.getFloat32(12) };
     default:
       throw new Error('unknown message type');
   }

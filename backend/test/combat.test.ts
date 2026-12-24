@@ -1,0 +1,174 @@
+// Intent: the ask that match rooms decide dart hits, rewinding targets to the shooter's view by step number, at
+// most 150 ms, and refusing a hit when cover now blocks the dart from the target's present position; a view from a
+// long freeze is judged on the newest position. One hit puts a player out, as the approved netcode plan keeps.
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+import { RoomClient } from '../shared/netcode.ts';
+import { decodeServer, encodeClient, encodeServer, PHASE, type ServerMessage } from '../shared/protocol.ts';
+import { lobbyNamespace, roomContext } from './workers-stand-in.ts';
+
+// Loaded after the stand-in is registered, and untyped because this file is typed for the Workers runtime.
+const load = async (file: string) => import(`../server/${file}.ts`);
+const { MatchRoom } = await load('match');
+
+type Spot = [x: number, z: number];
+// An open lane across the field, and a line past the pagoda that stands at (9, -0.7).
+const SHOOTER: Spot = [-8, 3], TARGET: Spot = [0, 3], ASIDE: Spot = [0, 4.2];
+const BY_PAGODA: Spot = [3, -0.7], IN_VIEW: Spot = [10.5, 3], BEHIND_PAGODA: Spot = [10.5, -0.7];
+
+function setUp(t: TestContext, teams = [0, 1], live = true) {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
+  const room = new MatchRoom(roomContext().ctx, { LOBBY: lobbyNamespace([]).namespace });
+  if (live) room.match.phase = PHASE.live;
+  const players = teams.map((team, i) => {
+    const got: ServerMessage[] = [];
+    let listeners: Record<string, (event: { data?: ArrayBuffer; code?: number }) => void> = {};
+    const join = () => {
+      listeners = {};
+      room.join({ playerId: `p${i}`, name: `p${i}`, team }, {
+        addEventListener: (name: string, listener: (typeof listeners)[string]) => { listeners[name] = listener; },
+        send: (bytes: Uint8Array) => { got.push(decodeServer(bytes)); },
+        close: () => {},
+      });
+    };
+    join();
+    const member = room.members.get(`p${i}`);
+    return {
+      got,
+      reconnect: () => { listeners.close({ code: 1001 }); join(); },
+      slot: member.slot as number,
+      stand: ([x, z]: Spot) => { member.authority.state = { ...member.authority.state, x, z }; },
+      shoot: (at: Spot, viewAge = 0) => {
+        const { x, z } = member.authority.state;
+        const viewTick = room.status().tick - viewAge;
+        listeners.message({ data: encodeClient({ type: 'shot', blaster: 0, yaw: Math.atan2(x - at[0], z - at[1]), pitch: 0, viewTick }).slice().buffer as ArrayBuffer });
+      },
+    };
+  });
+  const run = (steps: number) => {
+    for (const end = room.status().tick + steps; room.status().tick < end; ) t.mock.timers.tick(1);
+  };
+  const hits = () => players[0].got.filter((m) => m.type === 'hit').map((m) => [m.by, m.slot]);
+  const fired = () => players[0].got.filter((m) => m.type === 'fired').length;
+  return { players, run, hits, fired, room };
+}
+
+/** Both sides standing still long enough to fill the history. */
+function duel(t: TestContext, from = SHOOTER, to = TARGET) {
+  const set = setUp(t);
+  const [shooter, target] = set.players;
+  shooter.stand(from);
+  target.stand(to);
+  set.run(70);
+  return { ...set, shooter, target };
+}
+
+test('a dart tags an enemy in the open, everyone is told, and whoever is out neither shoots nor is hit again', (t) => {
+  const { shooter, target, run, hits, fired, players } = duel(t);
+  shooter.shoot(TARGET);
+  run(30);
+  assert.deepEqual(hits(), [[shooter.slot, target.slot]]);
+  assert.equal(players[1].got.filter((m) => m.type === 'hit').length, 1);
+  target.shoot(SHOOTER);
+  shooter.shoot(TARGET);
+  run(30);
+  assert.equal(fired(), 2);
+  assert.equal(hits().length, 1);
+});
+
+test('a tagged player who drops and returns is still out on everyone’s screen', (t) => {
+  const { shooter, target, run } = duel(t);
+  shooter.shoot(TARGET);
+  run(30);
+  target.reconnect();
+  const transport = { send: () => {}, close: () => {}, onMessage: (_bytes: Uint8Array) => {}, onClose: () => {} };
+  const watcher = new RoomClient(transport, 'match');
+  for (const message of shooter.got) transport.onMessage(encodeServer(message));
+  assert.deepEqual([...watcher.out], [target.slot]);
+});
+
+test('a teammate is never tagged, and a dart aimed wide tags nobody', (t) => {
+  const { players: [shooter, mate, enemy], run, hits } = setUp(t, [0, 0, 1]);
+  shooter.stand(SHOOTER);
+  mate.stand(TARGET);
+  enemy.stand(ASIDE);
+  run(70);
+  shooter.shoot(TARGET);
+  run(60);
+  assert.deepEqual(hits(), []);
+});
+
+test('a target who has stepped aside is judged where the shooter saw them', (t) => {
+  for (const [viewAge, expected] of [[9, 1], [0, 0]]) {
+    const { shooter, target, run, hits } = duel(t);
+    shooter.shoot(TARGET, viewAge);
+    run(9);
+    target.stand(ASIDE);
+    run(30);
+    assert.equal(hits().length, expected, `a view ${viewAge} steps old`);
+    t.mock.timers.reset();
+  }
+});
+
+test('a view older than 150 ms is rewound no further than 150 ms', (t) => {
+  const { shooter, target, run, hits } = duel(t);
+  shooter.shoot(TARGET, 40);
+  target.stand(ASIDE);
+  run(40);
+  assert.deepEqual(hits(), []);
+});
+
+test('a view older than the history, after a long freeze, is judged on the newest position', (t) => {
+  const { shooter, target, run, hits } = duel(t);
+  shooter.shoot(TARGET, 61);
+  run(9);
+  target.stand(ASIDE);
+  run(30);
+  assert.deepEqual(hits(), []);
+});
+
+test('a hit is refused when the target has since got behind cover', (t) => {
+  for (const [then, expected] of [[BEHIND_PAGODA, 0], [IN_VIEW, 1]] as const) {
+    const { shooter, target, run, hits } = duel(t, BY_PAGODA, IN_VIEW);
+    shooter.shoot(IN_VIEW, 9);
+    run(9);
+    target.stand(then);
+    run(30);
+    assert.equal(hits().length, expected, `now at ${then}`);
+    t.mock.timers.reset();
+  }
+});
+
+test('a hit is refused when the way to the present position only clips a corner of cover', (t) => {
+  // At z 0.43 the bent path crosses the pagoda's edge for less than the gap between two points of the flight.
+  const { shooter, target, run, hits } = duel(t, BY_PAGODA, IN_VIEW);
+  shooter.shoot(IN_VIEW, 9);
+  run(9);
+  target.stand([10.5, 0.43]);
+  run(30);
+  assert.deepEqual(hits(), []);
+});
+
+test('a target behind cover all along is not tagged', (t) => {
+  const { shooter, run, hits } = duel(t, BY_PAGODA, BEHIND_PAGODA);
+  shooter.shoot(BEHIND_PAGODA);
+  run(60);
+  assert.deepEqual(hits(), []);
+});
+
+test('a blaster gives one dart for each cycle of its bolt, however fast it is asked', (t) => {
+  const { shooter, run, fired } = duel(t);
+  for (let i = 0; i < 5; i++) shooter.shoot(ASIDE);
+  assert.equal(fired(), 1);
+  run(18);
+  shooter.shoot(ASIDE);
+  assert.equal(fired(), 2);
+});
+
+test('nothing is fired before the match is live', (t) => {
+  const { players: [shooter], run, fired } = setUp(t, [0, 1], false);
+  run(10);
+  shooter.shoot(TARGET);
+  run(10);
+  assert.equal(fired(), 0);
+});
