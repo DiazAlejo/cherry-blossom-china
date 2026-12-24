@@ -1275,8 +1275,18 @@ addEventListener('pointermove', (e) => { if (view !== 'walk' || !(dragging || do
 addEventListener('keydown', (e) => { if (view !== 'walk' || e.metaKey || e.ctrlKey || !KEY[e.code]) return; keys.add(KEY[e.code]); e.preventDefault(); }); addEventListener('keyup', (e) => keys.delete(KEY[e.code])); addEventListener('blur', () => keys.clear());
 
 // The picture starts at up to 2.2 million pixels, gives some up after 3 slow seconds and takes them back after `calm`
-// steady ones. Each loss doubles that wait, so a machine at its limit does not swing between the two.
-let ratio = 1, share = 1, calm = 6;
+// steady ones. Each loss doubles that wait, so a machine at its limit does not swing between the two. When the smallest
+// picture is no faster than the full one, something else holds the rate, such as a browser saving battery at 30 a second:
+// then the full picture comes back and that rate becomes the goal.
+let ratio = 1, share = 1, calm = 6, goal = 60, before = 0;
+function pace() { // once a second
+  goal = max(goal, min(fps, 60)); slow = fps < goal * 0.92 ? slow + 1 : 0; good = fps < goal * 0.96 ? 0 : good + 1;
+  if (slow > 2) {
+    slow = 0; if (share === 1) before = fps;
+    if (share > 0.6) { share *= 0.86; calm = min(calm * 2, 96); } else if (fps < before * 1.1) { share = 1; calm = 6; goal = fps; } else return;
+  } else if (good >= calm && share < 1) { share = min(1, share / 0.86); good = 0; } else return;
+  fit();
+}
 function fit() { const w = innerWidth, h = innerHeight; ratio = min(devicePixelRatio || 1, 2, sqrt(2.2e6 / (w * h))) * share; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', fit);
 let last = performance.now(), frames = 0, since = 0, slow = 0, good = 0, fps = 0; const tagAt = new V3();
@@ -1288,7 +1298,7 @@ function frame(now) {
   for (const [m, d, p] of DETAIL) m.visible = camera.position.distanceTo(p) < d;
   scene.fog.density = view === 'map' ? 0 : HAZE.density * (view === 'walk' ? 1 : min(1, sqrt(77 / camera.position.distanceTo(orbit.target)))); // thinner as you zoom out past the Hub view
   renderer.render(scene, camera); frames++;
-  if (!since) since = now, frames = 0; else if (now - since >= 1000) { fps = round(frames * 1000 / (now - since)); $('fps').textContent = `${fps} FPS`; slow = fps < 55 ? slow + 1 : 0; good = fps < 58 ? 0 : good + 1; if (slow > 2 && share > 0.6) { share *= 0.86; calm = min(calm * 2, 96); slow = 0; fit(); } else if (good >= calm && share < 1) { share = min(1, share / 0.86); good = 0; fit(); } frames = 0; since = now; }
+  if (!since) since = now, frames = 0; else if (now - since >= 1000) { fps = round(frames * 1000 / (now - since)); $('fps').textContent = `${fps} FPS`; pace(); frames = 0; since = now; }
 }
 show('hub'); { const t = performance.now(); await renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); } timed('firstFrame', () => renderer.render(scene, camera)); $('veil').classList.add('gone'); requestAnimationFrame(frame);
 if (location.hash === '#debug') window.HUB = { THREE, renderer, scene, camera, orbit, hub, parts, me, keys, solids, decks, show, step, pushOut, floorAt, zoneAt, TARGETS, SPOTS, MAP, took, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
