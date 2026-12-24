@@ -500,7 +500,7 @@ const MAT={
 const lanterns=[];  // [x,y,z,scale] hang points
 const batch=new Map();
 function stash(B,at,world){for(const k in B.g)for(const[g,m,c]of B.g[k]){const e=m.elements,q=k+' '+floor(((at?at[0]:e[12])+40)/56)+' '+floor(((at?at[1]:e[14])-50)/56);let l=batch.get(q);if(!l)batch.set(q,l=[]);l.push([g,world?new M4().multiplyMatrices(world,m):m,c])}}
-function buildBatches(){for(const[q,l]of batch){const B=new Build(),k=q.split(' ')[0];B.g[k]=l;const[m]=B.meshes(MAT);m.geometry.computeBoundingSphere();scene.add(m)}batch.clear()}
+function buildBatches(){for(const[q,l]of batch){const B=new Build(),k=q.split(' ')[0];B.g[k]=l;const[m]=B.meshes(MAT);m.geometry.computeBoundingSphere();scene.add(m);const{center:c,radius:r}=m.geometry.boundingSphere;if(abs(c.x)-r<NX+REACH&&abs(c.z)-r<NZ+REACH)WALLS.push(m)}batch.clear()}
 function site(x,y,z,r,f){S={x,y,z,r};const B=new Build();f(B);stash(B,[x,z],new M4().compose(new V3(x,y,z),new Q4().setFromAxisAngle(UP,r),ONE));S=S0}
 const lant=(x,y,z,s=1)=>{const[a,b]=loc(x,z);lanterns.push([a,S.y+y,b,s])};
 // Curved tiled roof between an outer eave ring and an inner ring, eaves flying up at the corners.
@@ -832,7 +832,7 @@ function makeAudio(){const A=new (window.AudioContext||window.webkitAudioContext
     chord(win){const t=now();(win?[0,2,4,7]:[4,2,0]).forEach((n,i)=>pluck(PENT[n]*(win?1:.5),t+i*.13,.6))}};
   api.setMute(muted);return api}
 /* ================= Off the Break: field ================= */
-const TEAM=[{name:'Lantern Foxes',c:'#ff5a1f',hex:0xff5a1f,dir:1},{name:'Stone Herons',c:'#16a5b8',hex:0x16a5b8,dir:-1}];
+const TEAM=[{name:'Lantern Foxes',c:'#ff5a1f',hex:0xff5a1f,dart:0xff4a12,dir:1},{name:'Stone Herons',c:'#16a5b8',hex:0x16a5b8,dart:0x1f6dff,dir:-1}];
 const fieldFrom=scene.children.length,NX=FX+2.2,NZ=FZ+2.2,NH=6.4,COND='"Avenir Next Condensed","DIN Condensed","Bahnschrift","Arial Narrow",Arial,sans-serif';
 { // turf with painted lines
   const W=2048,Q=1648,wx=50.6,wz=wx*Q/W,k=W/wx,[c,x]=cv(W,Q),X=v=>(v+wx/2)*k,Z=v=>(v+wz/2)*k;x.fillStyle='#7fae58';x.fillRect(0,0,W,Q);
@@ -845,7 +845,7 @@ const fieldFrom=scene.children.length,NX=FX+2.2,NZ=FZ+2.2,NH=6.4,COND='"Avenir N
   const t=ctex(c,{flipY:false}),g=new THREE.PlaneGeometry(wx,wz).rotateX(-PI/2),uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setY(i,1-uv.getY(i));
   const m=new THREE.Mesh(g,Std({map:t,roughness:.9,normalMap:grassNor},'turf',s=>{s.uniforms.tG={value:grassTex};s.uniforms.tGn={value:grassNor};s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tG,tGn,uNoise;').replace('#include <map_fragment>',`vec4 mc=texture2D(map,vMapUv);float tl=dot(texture2D(tG,vFogW.xz*.9).rgb,vec3(2.2)),wear=texture2D(uNoise,vFogW.xz*.05).r;diffuseColor.rgb=mc.rgb*(.36+.85*tl)*(.72+.5*wear);`).replace('#include <normal_fragment_maps>','vec2 tn=texture2D(tGn,vFogW.xz*.9).xy*2.-1.;normal=normalize(normal+(viewMatrix*vec4(tn.x*.6,0.,tn.y*.6,0.)).xyz*(1.-smoothstep(12.,40.,distance(vFogW,cameraPosition))));')}));
   m.position.y=.016;m.receiveShadow=true;scene.add(m)}
-let gate;
+let gate,netFrame; // posts, ropes and skirt, kept so that darts can stick to them
 { // netting on timber posts, with a gate for walkers on the south side
   const[c,x]=cv(256);x.clearRect(0,0,256,256);x.strokeStyle='rgba(26,30,28,1)';x.lineWidth=5;for(let i=-8;i<=16;i++){x.beginPath();x.moveTo(i*32,0);x.lineTo(i*32+256,256);x.moveTo(i*32,0);x.lineTo(i*32-256,256);x.stroke()}
   const t=ctex(c,{...REP}),mk=(w,h,o=1)=>{const g=new THREE.PlaneGeometry(w,h),u=g.attributes.uv;for(let i=0;i<u.count;i++)u.setXY(i,u.getX(i)*w/.62,u.getY(i)*h/.62);const m=new THREE.Mesh(g,netMat);m.renderOrder=6;return m};
@@ -857,7 +857,7 @@ let gate;
   const rope=(a,b,y)=>B.bar('paint',[a[0],y,a[1]],[b[0],y,b[1]],.022,.022,0x222a27,5);const K=[[-NX,-NZ],[NX,-NZ],[NX,NZ],[-NX,NZ]];K.forEach((a,i)=>rope(a,K[(i+1)%4],NH));K.forEach((a,i)=>{const b=K[(i+1)%4];if(i!==2)rope(a,b,.45)});rope([-NX,NZ],[-gw,NZ],.45);rope([gw,NZ],[NX,NZ],.45);rope([-gw,NZ],[gw,NZ],2.7);
   // painted cloth skirt keeps rolling darts in
   const skirt=(cx,cz,w,r)=>B.add('paint',box(w,.44,.05),cx,.22,cz,0x7c1f1a,0,r);skirt(0,-NZ,NX*2,0);skirt(-NX,0,NZ*2,PI/2);skirt(NX,0,NZ*2,PI/2);for(const s of[-1,1])skirt(s*(NX+gw)/2,NZ,NX-gw,0);
-  stash(B);
+  netFrame=Object.keys(B.g).map(k=>B.geo(k));stash(B);
   cBox(0,-NZ,NX,.1);cBox(-NX,0,.1,NZ);cBox(NX,0,.1,NZ);for(const s of[-1,1])cBox(s*(NX+gw)/2,NZ,(NX-gw)/2,.1);
   gate=new THREE.Group();const p=mk(gw*2,2.7);p.position.y=1.35;const sk=new THREE.Mesh(box(gw*2,.44,.05),Std({color:0x7c1f1a}));sk.position.y=.22;gate.add(p,sk);gate.position.set(0,0,NZ);scene.add(gate);gate.solid=cBox(0,NZ,gw,.1);gate.visible=gate.solid.on=false;
   const[c2,q]=cv(1024,160);q.fillStyle='#fff6f2';q.fillRect(0,0,1024,160);q.fillStyle='#c8312b';q.fillRect(0,0,160,160);q.fillStyle='#fff';q.font='700 104px "Songti SC","SimSun",serif';q.textAlign='center';q.textBaseline='middle';q.fillText('花',80,84);q.fillStyle='#1d1418';q.font=`800 104px ${COND}`;q.textAlign='left';q.fillText('OFF THE BREAK',200,86);const sG=new THREE.PlaneGeometry(5.6,.875),sM=Std({map:ctex(c2),roughness:.8});
@@ -910,17 +910,35 @@ const flag={g:new THREE.Group(),state:'centre',by:null,home(){this.state='centre
 const FIELD=scene.children.slice(fieldFrom);
 function flagWave(t){const p=flag.cloth.geometry.attributes.position,w=min(1,.35+mood.wind.length()*.3);for(let j=0;j<=6;j++)for(let i=0;i<=14;i++){const u=i/14,k=j*15+i;p.setZ(k,sin(u*7-t*7+j*.25)*.13*u*w);p.setY(k,.33-j*.11-(1-w)*.5*u*u-u*.04)}p.needsUpdate=true;flag.cloth.geometry.computeVertexNormals()}
 
-/* ================= foam darts: drag, drop and curve ================= */
+/* ================= foam darts: drag, drop and curve, and they stay where they stick ================= */
 const AIR={rho:1.225,g:9.81},DART={m:.00102,r:.0064,len:.072,cd:.67};DART.k=.5*AIR.rho*DART.cd*PI*DART.r**2/DART.m; // per metre
-const FPS=3.28084;
-const darts=[],DMAX=240;let dHead=0;
-const dartMat=Std({vertexColors:true,roughness:.85}),dartGeo=(()=>{const B=new Build();B.add('a',cyl(DART.r,DART.r,DART.len-.012,10),0,-.006,0,0xffffff);B.add('a',lathe([[DART.r*1.04,0],[DART.r*1.04,.006],[DART.r*.8,.0105],[0,.0125]],10),0,DART.len/2-.012,0,0x3a3436);B.add('a',cyl(DART.r*.42,DART.r*.42,.001,8),0,-DART.len/2-.0002,0,0x222222);return B.geo('a').rotateX(-PI/2)})();
-const dartI=new THREE.InstancedMesh(dartGeo,dartMat,DMAX),trailI=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,.35,1,6,1,true).rotateX(-PI/2).translate(0,0,.5),Bas({transparent:true,opacity:.3,depthWrite:false}),DMAX);
-for(const m of[dartI,trailI]){m.frustumCulled=false;m.setColorAt(0,new Col(1,1,1));scene.add(m)}dartI.castShadow=true;trailI.renderOrder=7;trailI.count=0;dartI.count=0;
-const FOAM=[new Col(0xff7a1f),new Col(0x25d0e6)],DKS=1/240;
-function fireDart(p,dir,v0,team,by,stab=1){const hook=Math.random()<.2,c=(hook?mix(.014,.036,Math.random()):abs(gauss())*.0022)*stab;const d={p:p.clone(),v:dir.clone().multiplyScalar(v0),v0,team,by,live:true,t:0,c,a:Math.random()*TAU,sp:(hook?.8:3)*(Math.random()<.5?-1:1),rest:false,wob:Math.random()*9,q:new Q4(),spin:new V3(),from:p.clone(),wz:false,far:0};
-  if(darts.length<DMAX)darts.push(d);else{darts[dHead]=d;dHead=(dHead+1)%DMAX}return d}
-const _l=new V3(),_ax=new V3(),_n=new V3(),_a=new V3();
+const FPS=3.28084,DMAX=200,DKEEP=40,DKS=1/240,LEAN=.68; // LEAN is the sine of the flattest angle a stuck dart may make with its surface, 42.8 degrees
+const FOAM=TEAM.map(t=>new Col(t.dart));
+// Origin at the centre of the cup's rim, body behind it on +Z. uv.x is 1 on foam, so the team colour skips the rubber and the hollow.
+const dartGeo=(()=>{const o={p:[],n:[],u:[],c:[],i:[]},N=10,sec=(hex,foam,P)=>{const b=o.p.length/3,k=new Col(hex);P.forEach(([r,z,nr,nz],j)=>{const l=hypot(nr,nz);for(let i=0;i<=N;i++){const a=i/N*TAU,c=cos(a),s=sin(a),q=b+(j-1)*(N+1)+i;o.p.push(c*r,s*r,z);o.n.push(c*nr/l,s*nr/l,nz/l);o.u.push(foam,0);o.c.push(k.r,k.g,k.b);if(j&&i<N){if(P[j-1][0])o.i.push(q,q+1,q+N+1);if(r)o.i.push(q+1,q+N+2,q+N+1)}}})};
+  sec(0xa79f92,0,[[0,.0022,0,-1],[.007,0,-.3,-1]]);sec(0xece5d8,0,[[.007,0,1,-.3],[.0067,.0011,.8,.6],[.0043,.0028,.55,.83],[.0026,.005,.9,.4],[.0023,.008,1,0]]);
+  sec(0xffffff,1,[[.0021,.0078,.1,-1],[.0046,.0084,.5,-.85],[.006,.0106,.87,-.5],[.0064,.014,1,0],[.0064,.07,1,0],[.0059,.0713,.75,.66],[.0047,.072,.15,1],[.0027,.072,0,1]]);sec(0x15110f,0,[[.0027,.072,-1,.4],[0,.067,0,1]]);return toGeo(o)})();
+const foamTint=s=>{s.vertexShader=s.vertexShader.replace('#include <color_vertex>','vColor=color;\n#ifdef USE_INSTANCING_COLOR\nvColor*=mix(vec3(1.),instanceColor,step(.5,uv.x));\n#endif')};
+const dartMat=Std({vertexColors:true,roughness:.85},'dart',foamTint); // magazines and breech, true size
+// In flight or stuck, a dart is drawn at 1.35 times its size or more, never under 3 pixels wide. aT tilts the cup flat to the surface while the body leans.
+const uDp={value:.5},DSC='float dS=clamp(uDp*-(modelViewMatrix*instanceMatrix[3]).z/projectionMatrix[1][1],1.35,6.);';
+const dartI=new THREE.InstancedMesh(dartGeo.clone(),Std({vertexColors:true,roughness:.85},'dartw',s=>{foamTint(s);s.uniforms.uDp=uDp;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 aT;uniform float uDp;').replace('#include <beginnormal_vertex>',DSC+'float dL=min(dS,3.2);vec3 objectNormal=vec3(normal.xy/dS,normal.z/dL);').replace('#include <begin_vertex>','vec3 transformed=vec3(position.xy*dS,position.z*dL);transformed.z+=dot(aT,transformed.xy)*(1.-smoothstep(0.,.0075,position.z));')}),DMAX);
+const trailI=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,.35,1,6,1,true).rotateX(-PI/2).translate(0,0,.5),Bas({transparent:true,opacity:.3,depthWrite:false},'trail',s=>{s.uniforms.uDp=uDp;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uDp;').replace('#include <begin_vertex>',DSC+'vec3 transformed=vec3(position.xy*dS,position.z);')}),DMAX);
+dartI.geometry.setAttribute('aT',new THREE.InstancedBufferAttribute(new Float32Array(DMAX*2),2));
+for(const m of[dartI,trailI]){m.frustumCulled=false;m.setColorAt(0,FOAM[0]);m.count=0;scene.add(m)}trailI.renderOrder=7;
+// one standing update range per buffer, stretched over the slots written since the last upload; addUpdateRange would allocate every frame
+const slots=(a,n)=>{const r={start:0,count:0};let lo=DMAX,hi=-1;a.updateRanges=[r];a.clearUpdateRanges=()=>{};a.onUpload(()=>{lo=DMAX;hi=-1});a.setUsage(THREE.DynamicDrawUsage);return i=>{lo=min(lo,i);hi=max(hi,i);r.start=lo*n;r.count=(hi-lo+1)*n;a.needsUpdate=true}};
+const sentM=slots(dartI.instanceMatrix,16),sentC=slots(dartI.instanceColor,3),sentT=slots(dartI.geometry.attributes.aT,2),sentTM=slots(trailI.instanceMatrix,16),sentTC=slots(trailI.instanceColor,3);
+// st: 0 spare, 1 in flight, 2 stuck to the world, 3 to a bunker, 4 to a player. A stuck dart's matrix m is in the space of o (the world if null); on cloth between two bones, e and w hold the pull of the second
+const darts=Array.from({length:DMAX},(_,i)=>({i,id:0,st:0,live:false,team:0,by:null,p:new V3(),v:new V3(),from:new V3(),q:new Q4(),v0:0,t:0,c:0,a:0,sp:0,wob:0,dk:0,wz:false,m:new M4(),e:new V3(),w:0,o:null,o2:null,who:null,skip:null,put:false}));
+let dHead=0,dTop=0,dSeq=0;
+function dropDart(d){d.st=0;d.live=false;d.o=d.o2=d.who=d.skip=null;dartI.instanceMatrix.array.fill(0,d.i*16,d.i*16+15);sentM(d.i)}
+function clearDarts(){for(let i=0;i<DMAX;i++)if(darts[i].st)dropDart(darts[i]);dHead=dTop=dartI.count=trailI.count=0}
+function fireDart(p,dir,v0,team,by,stab=1){let d=null,old=darts[0];for(let i=0;i<DMAX&&!d;i++){const q=darts[(dHead+i)%DMAX];if(!q.st)d=q;else if(q.id<old.id)old=q}if(!d)dropDart(d=old);
+  dHead=(d.i+1)%DMAX;dTop=max(dTop,d.i+1);const hook=Math.random()<.2;d.c=(hook?mix(.014,.036,Math.random()):abs(gauss())*.0022)*stab;d.a=Math.random()*TAU;d.sp=(hook?.8:3)*(Math.random()<.5?-1:1);d.wob=Math.random()*9;
+  d.v.copy(dir).multiplyScalar(v0);d.p.copy(p);if(p.y<NH){d.p.x=clamp(p.x,.07-NX,NX-.07);d.p.z=clamp(p.z,.07-NZ,NZ-.07)}d.from.copy(d.p); // a muzzle poked through the net still fires into it
+  if(!d.id||d.team!==team){FOAM[team].toArray(dartI.instanceColor.array,d.i*3);sentC(d.i)}d.id=++dSeq;d.st=1;d.live=true;d.team=team;d.by=by;d.v0=v0;d.t=0;d.dk=0;d.wz=false;tiltCup(d,0,0);return d}
+const _l=new V3(),_n=new V3(),_a=new V3();
 function dartForces(d,h){ // one step of flight: quadratic drag against the moving air, gravity, and an off-axis lift that makes some darts hook
   const wx=mood.wind.x*.5,wz=mood.wind.z*.5,rx=d.v.x-wx,ry=d.v.y,rz=d.v.z-wz,s=hypot(rx,ry,rz),k=DART.k*s;let ax=-k*rx,ay=-k*ry-AIR.g,az=-k*rz;
   if(d.live&&s>3){d.a+=d.sp*h;const l=hypot(rx,rz)||1,ux=-rz/l,uz=rx/l,vx=-ry*rx/(s*l),vy=l/s,vz=-ry*rz/(s*l),L=d.c*s*s*min(1,d.t*5),ca=cos(d.a),sa=sin(d.a);ax+=L*(ux*ca+vx*sa);ay+=L*vy*sa;az+=L*(uz*ca+vz*sa)}
@@ -929,23 +947,83 @@ function bunkerHit(x,y,z){if(y>2.8)return null;for(const b of bunkers){const dx=
 const inWay=[];
 function segClear(a,b,step=.22){const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,l=hypot(dx,dy,dz),n=Math.ceil(l/step),list=inWay;list.length=0;for(const k of bunkers){const t=clamp(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz+1e-6)),ex=a.x+dx*t-k.x,ez=a.z+dz*t-k.z;if(ex*ex+ez*ez<k.rad*k.rad*1.1)list.push(k)}if(!list.length)return true;
   for(let i=1;i<n;i++){const t=i/n,x=a.x+dx*t,y=a.y+dy*t,z=a.z+dz*t;for(const k of list){if(y>k.h+.05)continue;const ex=x-k.x,ez=z-k.z;if(k.inside(ex*k.c-ez*k.s,y,ex*k.s+ez*k.c))return false}}return true}
+const segS=new Float64Array(1); // where on pq the last segSeg came closest
 function segSeg(p,q,a,b){ // closest distance between segments pq and ab
-  const ux=q.x-p.x,uy=q.y-p.y,uz=q.z-p.z,vx=b.x-a.x,vy=b.y-a.y,vz=b.z-a.z,wx=p.x-a.x,wy=p.y-a.y,wz=p.z-a.z,A=ux*ux+uy*uy+uz*uz,B=ux*vx+uy*vy+uz*vz,C=vx*vx+vy*vy+vz*vz,D=ux*wx+uy*wy+uz*wz,E=vx*wx+vy*wy+vz*wz,den=A*C-B*B;let s=den>1e-9?clamp((B*E-C*D)/den):0,t=C>1e-9?clamp((B*s+E)/C):0;s=A>1e-9?clamp((B*t-D)/A):0;
+  const ux=q.x-p.x,uy=q.y-p.y,uz=q.z-p.z,vx=b.x-a.x,vy=b.y-a.y,vz=b.z-a.z,wx=p.x-a.x,wy=p.y-a.y,wz=p.z-a.z,A=ux*ux+uy*uy+uz*uz,B=ux*vx+uy*vy+uz*vz,C=vx*vx+vy*vy+vz*vz,D=ux*wx+uy*wy+uz*wz,E=vx*wx+vy*wy+vz*wz,den=A*C-B*B;let s=den>1e-9?clamp((B*E-C*D)/den):0,t=C>1e-9?clamp((B*s+E)/C):0;s=A>1e-9?clamp((B*t-D)/A):0;segS[0]=s;
   return hypot(wx+ux*s-vx*t,wy+uy*s-vy*t,wz+uz*s-vz*t)}
-const _pp=new V3();
-function stepDarts(dt){const n=max(1,Math.round(dt/DKS)),h=dt/n;for(const d of darts){if(d.rest)continue;for(let i=0;i<n;i++){d.t+=h;_pp.copy(d.p);dartForces(d,h);d.p.addScaledVector(d.v,h);
-      const hit=bunkerHit(d.p.x,d.p.y,d.p.z);if(hit){const[b,nx,ny,nz]=hit;_n.set(nx,ny,nz);const vn_=d.v.dot(_n);d.p.copy(_pp);if(vn_<0){if(d.live||vn_<-1.5){b.jv+=min(3,-vn_*.09);b.nx=-nx;b.nz=-nz;if(-vn_>2)audio?.thup('vinyl',d.p,min(1,-vn_/14))}d.v.addScaledVector(_n,-1.32*vn_).multiplyScalar(.5);tumble(d)}else d.v.addScaledVector(_n,.6);d.live=false}
-      if(d.live&&game.on)for(const c of game.chars){if(c.out||c.team===d.team||abs(c.x-d.p.x)>1.6||abs(c.z-d.p.z)>1.6)continue;let got=false;for(const s of c.hit)if(segSeg(_pp,d.p,s[0],s[1])<s[2]+DART.r){got=true;break}
-          if(got){d.live=false;d.v.multiplyScalar(-.16);d.v.y+=.6;tumble(d);audio?.thup('body',d.p);game.hitChar(c,d);break}
-          if(c===game.you&&!d.wz&&hypot(d.p.x-c.x,d.p.z-c.z)<1.3){d.wz=true;audio?.whiz(d.p)}}
-      if(abs(d.p.x)>NX-.05||abs(d.p.z)>NZ-.05){if(d.p.y<NH){const ix=abs(d.p.x)>NX-.05;d.p.copy(_pp);if(ix)d.v.x*=-.07;else d.v.z*=-.07;d.v.multiplyScalar(.5);if(d.live)tumble(d);d.live=false}else if(abs(d.p.x)>NX+30||abs(d.p.z)>NZ+30){d.rest=true;d.p.y=-9;break}}
-      const g=abs(d.p.x)<NX&&abs(d.p.z)<NZ?.03:groundY(d.p.x,d.p.z)+.02;if(d.p.y<g){d.p.y=g;const vy=-d.v.y;if(d.live)audio?.thup('turf',d.p,.4);d.live=false;d.v.x*=.55;d.v.z*=.55;d.v.y=vy*.28;tumble(d,.5);if(hypot(d.v.x,d.v.y,d.v.z)<.55){d.rest=true;d.v.set(0,0,0);d.q.setFromEuler(new Euler(0,Math.random()*TAU,0));break}}}}}
-function tumble(d,k=1){d.spin.set(gauss()*16*k,gauss()*12*k,gauss()*16*k)}
-function drawDarts(dt){let n=0,m=0;const c=U.uCam.value,px=innerHeight/(2*Math.tan(cam.fov*PI/360));for(const d of darts){const v=d.v.length();if(!d.rest){if(d.live){const w=(.05+d.c*9)*min(1,d.t*4)*(1+4/(1+v*.3)),a=d.t*31+d.wob;_a.copy(d.v).normalize();_a.x+=sin(a)*w;_a.y+=cos(a*1.1)*w;_a.normalize();d.q.setFromUnitVectors(_l.set(0,0,-1),_a)}else{d.q.multiply(_q.setFromEuler(_e.set(d.spin.x*dt,d.spin.y*dt,d.spin.z*dt)))}}
-    const dist=d.p.distanceTo(c),s=max(1,1.35*dist/(px*DART.r));  // never thinner than about 2.7 pixels, so a dart can be tracked at range
-    const sc=min(s,3.4);_m.compose(d.p,d.q,_v2.set(sc,sc,min(sc,2)));dartI.setMatrixAt(n,_m);dartI.setColorAt(n++,FOAM[d.team]);
-    if(d.live&&v>5){_q.setFromUnitVectors(_l.set(0,0,1),_a.copy(d.v).multiplyScalar(-1/v));const L=min(v/75,d.t*v);_m.compose(d.p,_q,_v2.set(DART.r*sc*.95,DART.r*sc*.95,max(L,.01)));trailI.setMatrixAt(m,_m);trailI.setColorAt(m++,FOAM[d.team])}}
-  dartI.count=n;trailI.count=m;dartI.instanceMatrix.needsUpdate=trailI.instanceMatrix.needsUpdate=true;if(dartI.instanceColor)dartI.instanceColor.needsUpdate=true;if(trailI.instanceColor)trailI.instanceColor.needsUpdate=true}
+
+/* where a dart meets the visible mesh. Slot k of RAY holds a ray in one mesh's space: 0 to 14 are a player's bones, 15 the blaster, 16 the lens */
+const WORLD=new M4(),RAY=new Float64Array(17*6),near=new Float64Array(1),tri=new THREE.Triangle(),_pp=new V3(),_sg=new V3(),_f=new V3(),_o=new V3(),_at=new V3(),_w=new V3(),_im=new M4();let hitG=null,hitI=-1,hitK=0;
+function aim(k,m,o,f){_im.copy(m).invert();const r=k*6;_w.copy(o).applyMatrix4(_im);RAY[r]=_w.x;RAY[r+1]=_w.y;RAY[r+2]=_w.z;_l.copy(o).add(f).applyMatrix4(_im).sub(_w);RAY[r+3]=_l.x;RAY[r+4]=_l.y;RAY[r+5]=_l.z}
+function scan(g,k,close=false){ // first front face along the ray, or the face closest to its origin. Skinned triangles use the ray of the bone that owns them
+  const P=g.attributes.position.array,I=g.index.array,s=g.attributes.skinIndex?.array,w=g.attributes.skinWeight?.array;let best=near[0];
+  for(let i=0;i<I.length;i+=3){const a=I[i]*3,b=I[i+1]*3,c=I[i+2]*3;if(s){const j=I[i]*4;k=w[j]<w[j+1]?s[j+1]:s[j]}const r=k*6;
+    if(close){tri.a.fromArray(P,a);tri.b.fromArray(P,b);tri.c.fromArray(P,c);const d=tri.closestPointToPoint(_w.fromArray(RAY,r),_l).distanceTo(_w);if(d<best){best=d;hitG=g;hitI=i;hitK=k}continue}
+    const x=P[a],y=P[a+1],z=P[a+2],ax=P[b]-x,ay=P[b+1]-y,az=P[b+2]-z,bx=P[c]-x,by=P[c+1]-y,bz=P[c+2]-z,dx=RAY[r+3],dy=RAY[r+4],dz=RAY[r+5],px=dy*bz-dz*by,py=dz*bx-dx*bz,pz=dx*by-dy*bx,det=ax*px+ay*py+az*pz;if(det<1e-14)continue;
+    const tx=RAY[r]-x,ty=RAY[r+1]-y,tz=RAY[r+2]-z,u=tx*px+ty*py+tz*pz;if(u<0||u>det)continue;const qx=ty*az-tz*ay,qy=tz*ax-tx*az,qz=tx*ay-ty*ax,v=dx*qx+dy*qy+dz*qz;if(v<0||u+v>det)continue;const t=(bx*qx+by*qy+bz*qz)/det;if(t>=0&&t<best){best=t;hitG=g;hitI=i;hitK=k}}
+  near[0]=best}
+function face(close,m){ // the triangle scan found: contact in _at, outward normal in _n, flight in _f, all in the mesh's space or, given m, in m's parent space
+  const P=hitG.attributes.position.array,I=hitG.index.array,r=hitK*6;tri.a.fromArray(P,I[hitI]*3);tri.b.fromArray(P,I[hitI+1]*3);tri.c.fromArray(P,I[hitI+2]*3);_at.fromArray(RAY,r);_f.fromArray(RAY,r+3);if(close)tri.closestPointToPoint(_w.copy(_at),_at);else _at.addScaledVector(_f,near[0]);
+  if(m){_f.add(_at).applyMatrix4(m);tri.a.applyMatrix4(m);tri.b.applyMatrix4(m);tri.c.applyMatrix4(m);_at.applyMatrix4(m);_f.sub(_at)}_f.normalize();tri.getNormal(_n)}
+function tiltCup(d,x,y){const a=dartI.geometry.attributes.aT.array,k=d.i*2;if(a[k]!==x||a[k+1]!==y){a[k]=x;a[k+1]=y;sentT(d.i)}}
+function stick(d,st,o){ // from _at, _n and _f: lean halfway back to the way it came, but never flatter than LEAN
+  _a.copy(_f).multiplyScalar(.65).addScaledVector(_n,-.35).normalize();const c=-_a.dot(_n);if(c<LEAN){_a.addScaledVector(_n,c);const l=_a.length();l>1e-5?_a.multiplyScalar(sqrt(1-LEAN*LEAN)/l).addScaledVector(_n,-LEAN):_a.copy(_n).negate()}
+  d.q.setFromUnitVectors(_l.set(0,0,-1),_a);d.m.compose(_at,d.q,ONE);_l.copy(_n).applyQuaternion(_q.copy(d.q).conjugate());tiltCup(d,-_l.x/_l.z,-_l.y/_l.z);d.st=st;d.live=false;d.o=o;d.o2=null;d.put=true;
+  let n=0,old=d;for(let i=0;i<dTop;i++){const q=darts[i];if(q.st>1&&q.by===d.by){n++;if(q.id<old.id)old=q}}if(n>DKEEP)dropDart(old)}
+function stickBunker(d,b,na){const g=b.kind.geo,M=b.m.parent.matrixWorld,k=min(.35,_o.distanceTo(d.from));let close=false;hitI=-1;near[0]=k+.6;aim(0,M,_w.copy(_o).addScaledVector(_f,-k),_f);scan(g,0);
+  _l.set(na[0]*b.c+na[2]*b.s,na[1],-na[0]*b.s+na[2]*b.c);const vn=max(0,-d.v.dot(_l));b.jv+=min(3,vn*.09);b.nx=-_l.x;b.nz=-_l.z;if(vn>2)audio?.thup('vinyl',d.p,min(1,vn/14));
+  if(hitI<0){near[0]=.9;_at.copy(_o).addScaledVector(_l,.3);aim(0,M,_at,_n.copy(_l).negate());scan(g,0)}if(hitI<0){near[0]=9;aim(0,M,_o,_f);scan(g,0,close=true)}
+  _a.copy(_f);face(close);_f.copy(_a).applyQuaternion(_q.copy(b.m.parent.quaternion).conjugate());if(b.type==='wall'&&_at.x*b.x<0&&abs(_at.y-1.02)<.525&&abs(_at.z)<1.15)_at.x=Math.sign(_at.x)*.226; // the start station plate hangs in front of the mesh
+  d.who=b;stick(d,3,b.m)}
+function scanBody(c,o,f,close){for(let i=0;i<BN;i++)aim(i,_m.multiplyMatrices(c.bones[i].matrixWorld,INV[i]),o,f);aim(15,c.gun.matrixWorld,o,f);aim(16,c.lens.matrixWorld,o,f);scan(c.mesh[0].geometry,0,close);scan(c.mesh[1].geometry,0,close);scan(c.gun.geometry,15,close);scan(c.lens.geometry,16,close)}
+function stickPlayer(d,c,s){const k=min(.35,_o.distanceTo(d.from));_at.copy(_o).addScaledVector(_f,1.2);segSeg(_o,_at,s[0],s[1]);_a.copy(_o).addScaledVector(_f,1.2*segS[0]);
+  hitI=-1;near[0]=k+1;scanBody(c,_o.addScaledVector(_f,-k),_f,false);const close=hitI<0;if(close){near[0]=9;scanBody(c,_a,_f,true)} // the capsules are a little fatter than the body, so a graze sticks to the closest face
+  face(close);d.who=c;stick(d,4,hitK<BN?c.bones[hitK]:hitK===BN?c.gun:c.lens);if(hitK>=BN)return;
+  const A=hitG.attributes,I=hitG.index.array,si=A.skinIndex.array,sw=A.skinWeight.array;let W=0,k2=0;THREE.Triangle.getBarycoord(_at,tri.a,tri.b,tri.c,_w);d.e.set(0,0,0);for(let j=0;j<6;j++){const q=I[hitI+(j>>1)]*4+(j&1),u=sw[q]*(j<2?_w.x:j<4?_w.y:_w.z);if(si[q]!==hitK&&u>0){W+=u;k2=si[q];d.e.addScaledVector(j<2?tri.a:j<4?tri.b:tri.c,u)}}
+  if(W>.001){d.o2=c.bones[k2];d.w=W;d.m.setPosition(_at.sub(d.e).divideScalar(max(1-W,1e-6)));d.e.divideScalar(W).applyMatrix4(INV[k2])}d.m.premultiply(INV[hitK])} // each bone carries its own weighted point, as in the skinning shader
+
+/* what a dart can hit. Who hits what is decided on the simple shapes only; the meshes above just place the dart */
+const TURF=[25.3,50.6*1648/4096],groundAt=(x,z)=>abs(x)<TURF[0]&&abs(z)<TURF[1]?max(.016,groundY(x,z)):groundY(x,z);
+const WALLS=[],REACH=45,nearB=bunkers.map(()=>null);let nB=0,hitM=null;
+for(const b of bunkers){b.mj=b.j;b.mv=false}
+trees.forEach((L,v)=>{for(const t of L){const o=cells.get(floor(t.x/8)*4096+floor(t.z/8)).find(o=>o.x===t.x&&o.z===t.z);if(o){o.bark=VAR[v].hiT;o.m=t.m}}});
+// the skirt and the sponsor signs stand this far in front of the netting
+const netOff=(onX,p)=>p.y<.44?.025:abs(p.y-1.02)<.4375&&(onX?abs(p.z+Math.sign(p.x)*9)<2.8:p.z<0&&abs(abs(p.x)-12)<2.8)?.06:0;
+function insideAt(b,t){const x=_pp.x+_sg.x*t-b.x,y=_pp.y+_sg.y*t,z=_pp.z+_sg.z*t-b.z;return y>b.h+.05||x*x+z*z>b.rad*b.rad*1.1?null:b.inside(x*b.c-z*b.s,y,x*b.s+z*b.c)}
+function outside(d,len){ // trunks and buildings beyond the net: the collision shape only says where to look, the dart needs the real mesh
+  const p=d.p,L=cells.get(floor(p.x/8)*4096+floor(p.z/8));if(L)for(let i=0;i<L.length;i++){const o=L[i],x=p.x-o.x,z=p.z-o.z;if(!o.on||o===d.skip||p.y<o.y0||p.y>o.y1||(o.r!==undefined?x*x+z*z>o.r*o.r:abs(x*o.c-z*o.s)>o.hx||abs(x*o.s+z*o.c)>o.hz))continue;
+    d.skip=o;hitI=-1;near[0]=1.2;_o.copy(_pp).addScaledVector(_f,-.3);if(o.bark){hitM=o.m;aim(0,hitM,_o,_f);scan(o.bark,0)}
+    else{for(let j=0;j<WALLS.length;j++){const w=WALLS[j],s=w.geometry.boundingSphere,q=near[0];if(_w.copy(s.center).applyMatrix4(w.matrixWorld).distanceTo(_o)>s.radius+1.2)continue;aim(0,w.matrixWorld,_o,_f);scan(w.geometry,0);if(near[0]<q)hitM=w.matrixWorld}if(hitI>=0)aim(0,hitM,_o,_f)}
+    if(hitI>=0)return max(0,near[0]-.3)/len}
+  return 9}
+function flyDart(d,h){d.t+=h;_pp.copy(d.p);dartForces(d,h);d.p.addScaledVector(d.v,h);_sg.copy(d.p).sub(_pp);const p=d.p,len=_sg.length(),field=abs(_pp.x)<NX&&abs(_pp.z)<NZ;_f.copy(_sg).divideScalar(len);
+  let T=9,K=0,X=null,Y=null,nx=0; // earliest contact as a fraction of this substep, and what it is
+  for(let j=0;j<nB;j++){const b=nearB[j],m=Math.ceil(len/.07);for(let i=1;i<=m&&i/m<T;i++){let a=insideAt(b,i/m);if(!a)continue;let lo=(i-1)/m,hi=i/m;for(let e=0;e<5;e++){const c=(lo+hi)/2,q=insideAt(b,c);if(q){hi=c;a=q}else lo=c}T=hi;K=1;X=b;Y=a}}
+  const g=groundAt(p.x,p.z);if(p.y<g){const q=max(0,_pp.y-groundAt(_pp.x,_pp.z)),t=q/(q+g-p.y);if(t<T){T=t;K=2}}
+  if(field){const x=abs(p.x)-NX+netOff(true,p),z=abs(p.z)-NZ+netOff(false,p),ex=abs(p.x)-abs(_pp.x),ez=abs(p.z)-abs(_pp.z);
+    if(x>0&&ex>0){const t=clamp(1-x/ex);if(t<T&&_pp.y+_sg.y*t<NH){T=t;K=3;nx=-Math.sign(p.x)}}if(z>0&&ez>0){const t=clamp(1-z/ez);if(t<T&&_pp.y+_sg.y*t<NH){T=t;K=3;nx=0}}
+    if((x>-.15||z>-.15)&&p.y<NH+.3){hitI=-1;near[0]=len*min(T,1);aim(0,WORLD,_pp,_f);for(let i=0;i<netFrame.length;i++)scan(netFrame[i],0);if(hitI>=0){T=near[0]/len;K=4}}}
+  else if(abs(p.x)>NX+.3||abs(p.z)>NZ+.3){const t=outside(d,len);if(t<T&&t<9){T=t;K=5}}
+  if(game.on)for(let i=0;i<game.chars.length;i++){const c=game.chars[i];if(c.out||c.team===d.team||abs(c.x-p.x)>1.6||abs(c.z-p.z)>1.6)continue;for(let j=0;j<c.hit.length;j++){const s=c.hit[j],R=s[2]+DART.r;if(segSeg(_pp,p,s[0],s[1])>=R)continue;let lo=0,hi=1;for(let e=0;e<8;e++){const t=(lo+hi)/2;_at.copy(_pp).addScaledVector(_sg,t);segSeg(_pp,_at,s[0],s[1])<R?hi=t:lo=t}if(hi<T){T=hi;K=6;X=c;Y=s}}
+      if(!K&&c===game.you&&!d.wz&&hypot(p.x-c.x,p.z-c.z)<1.3){d.wz=true;audio?.whiz(p)}}
+  if(!K){if(p.y<WY||abs(p.x)>NX+REACH||abs(p.z)>NZ+REACH)dropDart(d);return}
+  _o.copy(_pp).addScaledVector(_sg,T);p.copy(_o);if(K===1)return stickBunker(d,X,Y);if(K===6){audio?.thup('body',p);stickPlayer(d,X,Y);return game.hitChar(X,d)}
+  if(K>3)face(false,K===5?hitM:null);else{_at.copy(_o);if(K===2){if((_at.y=groundAt(p.x,p.z))<WY)return dropDart(d);_n.set(groundAt(p.x-.01,p.z)-groundAt(p.x+.01,p.z),.02,groundAt(p.x,p.z-.01)-groundAt(p.x,p.z+.01)).normalize()}
+    else if(nx){_at.x=-nx*(NX-netOff(true,p));_n.set(nx,0,0)}else{const q=Math.sign(p.z);_at.z=q*(NZ-netOff(false,p));_n.set(0,0,-q)}}
+  audio?.thup('turf',p,.4);stick(d,2,null)}
+function stepDarts(dt){const n=max(1,Math.round(dt/DKS)),h=dt/n;for(let i=0;i<dTop;i++){const d=darts[i];if(d.st!==1)continue;
+  // only bunkers this frame's path can reach; the slack covers gravity and the strongest curve
+  nB=0;const dx=d.v.x*dt,dz=d.v.z*dt,l=dx*dx+dz*dz+1e-9;for(let j=0;j<bunkers.length;j++){const b=bunkers[j],x=b.x-d.p.x,z=b.z-d.p.z,t=clamp((x*dx+z*dz)/l),r=b.rad*1.05+.05+75*dt*dt;if((x-dx*t)**2+(z-dz*t)**2<r*r)nearB[nB++]=b}
+  for(let k=0;k<n&&d.st===1;k++)flyDart(d,h)}}
+function drawDarts(){uDp.value=3/(DART.r*innerHeight);const M=dartI.instanceMatrix.array;let m=0;for(let i=0;i<bunkers.length;i++){const b=bunkers[i];b.mv=b.j!==b.mj;b.mj=b.j}
+  for(let i=0;i<dTop;i++){const d=darts[i],st=d.st;if(!st||st===2&&!d.put||st===3&&!d.put&&!d.who.mv)continue;
+    if(st===1){const v=d.v.length(),w=(.05+d.c*9)*min(1,d.t*4)*(1+4/(1+v*.3)),a=d.t*31+d.wob;_a.copy(d.v).multiplyScalar(1/v);
+      if(v>5){_q.setFromUnitVectors(_l.set(0,0,1),_n.copy(_a).negate());_m.compose(_w.copy(d.p).addScaledVector(_n,.036),_q,_v2.set(DART.r*.95,DART.r*.95,max(min(v/75,d.t*v)-.036,.001))).toArray(trailI.instanceMatrix.array,m*16);FOAM[d.team].toArray(trailI.instanceColor.array,m*3);sentTM(m);sentTC(m++)}
+      _a.x+=sin(a)*w;_a.y+=cos(a*1.1)*w;_m.compose(d.p,d.q.setFromUnitVectors(_l.set(0,0,-1),_a.normalize()),ONE)}
+    else if(st===2)_m.copy(d.m);else{_m.multiplyMatrices(d.o.matrixWorld,d.m);if(d.o2){const e=_m.elements;_w.copy(d.e).applyMatrix4(d.o2.matrixWorld);e[12]+=(_w.x-e[12])*d.w;e[13]+=(_w.y-e[13])*d.w;e[14]+=(_w.z-e[14])*d.w}
+      if(st===4&&d.who.hid)_m.makeScale(0,0,0)} // your own body is not drawn, so darts on it would hang in the air
+    d.put=false;_m.toArray(M,i*16);sentM(i)}
+  dartI.count=dTop;trailI.count=m}
 // firing solution without wind or curve: launch pitch and flight time to a point r metres away and dy above the muzzle
 function solve(r,dy,v0){let a=atan2(dy,r),t=0;for(let it=0;it<7;it++){let x=0,y=0,vx=v0*cos(a),vy=v0*sin(a);t=0;const h=.012;while(x<r&&t<2.6){const s=hypot(vx,vy);vx-=DART.k*s*vx*h;vy-=(DART.k*s*vy+AIR.g)*h;x+=vx*h;y+=vy*h;t+=h}const e=dy-y;if(abs(e)<.02)break;a=clamp(a+e/max(r,1)*.85,-1.3,.8)}return[a,t]}
 
@@ -990,9 +1068,9 @@ function blaster(id){const A=[[0xf3ead9,0xf2541b,0x23262b,0xffc21a],[0xf7c325,0x
   if(id===0)part('pump',B=>{B.add('g',prof([[.186,.012],[.192,.046],[.3,.046],[.312,.03],[.3,.006],[.2,.002]],.054,.008),0,0,0,dk);for(let i=0;i<7;i++)B.add('g',box(.0555,.028,.0045),0,.022,-(.203+i*.0145),0x3b4047);B.add('g',box(.03,.007,.09),0,.047,-.245,c2)});
   const mg=part('mag',B=>{const h=S.mh,d=.077,w=.021;B.add('c',box(w,h,d),0,-h/2,0);for(const s of[-1,1])B.add('g',box(w+.003,h,.0035),0,-h/2,s*d/2,id===2?c1:ac);B.add('g',rbox(w+.009,.013,d+.01,.004),0,-h-.004,0,dk);B.add('g',box(w+.002,.004,d),0,-.002,0,dk)});
   mg.position.set(0,id===1?-.004:-.006,id===1?.014:-(S.mw[0]+S.mw[1])/2);if(id===1)mg.rotation.x=.16;P.magHome=mg.position.clone();
-  P.stack=[];const fm=new THREE.InstancedMesh(dartGeo,dartMat,BL[id].cap);mg.add(fm);P.foam=fm;P.showDarts=n=>{if(n===P.shown)return;P.shown=fm.count=n;for(let i=0;i<n;i++){fm.setMatrixAt(i,_m.makeTranslation((i%2?.0018:-.0018),-.009-i*.0136,0));fm.setColorAt(i,FOAM[P.team??0])}fm.instanceMatrix.needsUpdate=true;if(fm.instanceColor)fm.instanceColor.needsUpdate=true};
+  P.stack=[];const fm=new THREE.InstancedMesh(dartGeo,dartMat,BL[id].cap);mg.add(fm);P.foam=fm;P.showDarts=n=>{if(n===P.shown)return;P.shown=fm.count=n;for(let i=0;i<n;i++){fm.setMatrixAt(i,_m.makeTranslation((i%2?.0018:-.0018),-.009-i*.0136,-DART.len/2));fm.setColorAt(i,FOAM[P.team??0])}fm.instanceMatrix.needsUpdate=true;if(fm.instanceColor)fm.instanceColor.needsUpdate=true};
   const coil=new THREE.Mesh(sg,P.spring.material);coil.rotation.x=PI/2;mg.add(coil);P.follower=coil;coil.scale.set(.5/ (S.tr/.021),1,.1);
-  P.round=new THREE.Mesh(dartGeo,dartMat.clone());M(P.round.material);P.round.material.color=FOAM[0];P.round.position.set(0,y,-(S.br[0]+S.br[1])/2);g.add(P.round);
+  P.round=new THREE.InstancedMesh(dartGeo,dartMat,1);P.round.setMatrixAt(0,new M4());P.round.setColorAt(0,FOAM[0]);P.round.position.set(0,y,-(S.br[0]+S.br[1]+DART.len)/2);g.add(P.round);
   {const[c,x]=cv(256,48);x.fillStyle='#1d1418';x.font=`800 40px ${COND}`;x.textBaseline='middle';x.fillText(BL[id].name.toUpperCase(),4,26);const t=ctex(c);for(const s of[-1,1]){const m=new THREE.Mesh(new THREE.PlaneGeometry(id===1?.05:.078,id===1?.0094:.0146),M(new THREE.MeshStandardMaterial({map:t,transparent:true,roughness:.5})));m.position.set(s*(id===1?.0186:.0237),id===1?.03:y-.013,id===1?-.06:-(S.sh[0]+.052));m.rotation.y=s*PI/2;g.add(m)}}
   P.g=g;P.S=S;P.magLen=S.mh;
   // t 0 spring released, 1 primed; pull 0..1 how far the pump, slide or bolt is back
@@ -1056,7 +1134,7 @@ class Char{constructor(team,i){Object.assign(this,{team,i,name:ROSTER[team][i][0
     for(const m of this.mesh){m.frustumCulled=false;m.castShadow=m.receiveShadow=true;m.bind(this.skel,new M4());this.root.add(m)}
     this.lens=new THREE.Mesh(lensGeo,lensMat);this.root.add(this.lens);this.gun=new THREE.Mesh(worldGun,gunMat);this.gun.castShadow=true;this.root.add(this.gun);scene.add(this.root);
     this.J=BIND.map(J);this.tip=J();this.grip=J();this.eye=J();this.muz=J();const A=this.J;this.hd=J();this.hd2=J();this.hit=[[this.hd,this.hd2,.112],[A[0],A[1],.165],[A[1],A[2],.17],[A[3],A[4],.055],[A[4],A[5],.048],[A[6],A[7],.055],[A[7],A[8],.048],[A[9],A[10],.085],[A[10],A[11],.064],[A[12],A[13],.085],[A[13],A[14],.064],[this.grip,this.muz,.025]]}
-  ghost(on){for(const m of[...this.mesh,this.lens,this.gun])m.layers.set(on?2:1)}  // layer 2 is drawn into the shadow map only: the first-person player still casts a shadow
+  ghost(on){this.hid=on;for(const m of[...this.mesh,this.lens,this.gun])m.layers.set(on?2:1)}  // layer 2 is drawn into the shadow map only: the first-person player still casts a shadow
   show(v){this.root.visible=v}
   pose(dt){poseChar(this,dt)}}
 const K={pp:J(),cp:J(),hp:J(),a:J(),b:J(),d:J(),e:J(),f:J(),x:J(),y:J(),z:J(),t:J(),g:J(),qP:new Q4(),qS:new Q4(),qA:new Q4(),qG:new Q4(),qT:new Q4(),m:new M4()};
@@ -1103,10 +1181,10 @@ const VIEW={pos:new V3(),shadow:0,slack:0,live:false,reflEvery:0,vm:null,sat:1},
 const game={on:false,skill:1,chars:[],you:null,phase:'idle',t:0,clock:180,score:[0,0],feedN:0,
  lookScale:()=>gun.ads>.5?cam.fov/70*.9:1,
  make(){for(let t=0;t<2;t++)for(let i=0;i<SIDE;i++)this.chars.push(new Char(t,i));this.you=this.chars[0];this.chars.forEach(c=>c.show(false))},
- show(v){if(v&&!this.chars.length)this.make();this.chars.forEach(c=>c.show(v));gate.visible=v;gate.solid.on=v;if(v){this.saved={x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch,moved:me.moved};if(!this.on){this.newPoint(true)}else this.restore?.()}else{this.keep={x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch};Object.assign(me,this.saved,{vx:0,vz:0});for(const g of vmG)g.g.visible=false;hands.R.g.visible=hands.L.g.visible=false}},
+ show(v){if(v&&!this.chars.length)this.make();this.chars.forEach(c=>c.show(v));gate.visible=dartI.visible=trailI.visible=v;gate.solid.on=v;if(v){this.saved={x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch,moved:me.moved};if(!this.on){this.newPoint(true)}else this.restore?.()}else{this.keep={x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch};Object.assign(me,this.saved,{vx:0,vz:0});for(const g of vmG)g.g.visible=false;hands.R.g.visible=hands.L.g.visible=false}},
  restore(){Object.assign(me,this.keep)},
  enter(){if(!this.on){this.on=true;this.score=[0,0];this.newPoint()}hud()},
- newPoint(demo){for(const d of darts){d.rest=true;d.live=false}this.phase=demo?'idle':'count';this.t=5.99;this.clock=180;flag.home();
+ newPoint(demo){clearDarts();this.phase=demo?'idle':'count';this.t=5.99;this.clock=180;flag.home();
   for(const c of this.chars){const d=TEAM[c.team].dir;Object.assign(c,{x:-d*(FX-1.15),z:[0,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,prone:0,lean:0,out:false,outT:0,ready:.2,rel:0,mag:12,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:Math.random()*.2,adv:rr(9,18),leanT:0,st:'stand',react:0,duck:0,flagPath:false,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}
   const y=this.you;Object.assign(me,{x:y.x,z:y.z,y:0,vx:0,vz:0,yaw:-PI/2,pitch:0});stance.set('stand');stance.h=1.6;stance.lean=0;this.you.ghost(!demo);this.spec=null;gun.refill();$('#out').style.opacity=0;big('');this.lastN=6;hud()},
  key(k){if(this.phase==='over'){if(k==='Enter'||k==='KeyR'){this.score=[0,0];this.newPoint()}return}
@@ -1120,7 +1198,7 @@ const game={on:false,skill:1,chars:[],you:null,phase:'idle',t:0,clock:180,score:
  win(t,why){if(this.phase!=='live')return;this.phase='won';this.t=4.2;clearTimeout(big.t);audio?.horn(1.1);if(t===null)big('No point',why);else{this.score[t]++;audio?.chord(t===0);const f=this.score[t]>=4;big(f?`${TEAM[t].name} take the match`:`Point to the ${TEAM[t].name.split(' ')[1]}`,f?`${this.score[0]} to ${this.score[1]}`:why);if(f)this.t=1e9,this.phase='over',tip('Press Enter for a new match')}hud()},
  nextSpec(){const L=this.chars.filter(c=>c.team===0&&!c.out);if(!L.length)return;this.spec=L[(L.indexOf(this.spec)+1)%L.length]},
  frame(dt){const live=app.active&&this.on;U.dummy;flagWave(U.uTime.value);if(live)this.tick(dt);for(const b of bunkers){if(abs(b.j)+abs(b.jv)>.001){b.jv+=(-b.j*260-b.jv*9)*dt;b.j+=b.jv*dt;const k=clamp(b.j,-.12,.12),u=b.nx*b.c-b.nz*b.s,v=b.nx*b.s+b.nz*b.c;b.m.rotation.set(v*k*.55,0,-u*k*.55);b.m.scale.set(1+abs(k)*.2,1-abs(k)*.35,1+abs(k)*.2);drawBunker(b)}}
-  if(this.on)drawDarts(dt);else{for(const c of this.chars)c.pose(dt)}
+  if(this.on)drawDarts();else{for(const c of this.chars)c.pose(dt)}
   if(flag.state==='carried'&&flag.by){const c=flag.by;flag.g.position.set(c.x+sin(c.yaw)*.25,(c.prone>.5?.6:1.55),c.z+cos(c.yaw)*.25);flag.g.rotation.y=c.yaw+PI/2}
   flag.g.updateMatrixWorld();
   if(!this.on){const a=U.uTime.value*.05;cam.position.set(sin(a)*27-6,7.5,17+cos(a)*3);cam.lookAt(2,0,-3);setFov(60);return fieldView(4,null,1)}
@@ -1159,7 +1237,7 @@ const brain={
   if(game.phase!=='live'){c.vx=damp(c.vx,0,8,dt);c.vz=damp(c.vz,0,8,dt);step2(c,dt);c.ready=damp(c.ready,game.phase==='count'?.25:.1,4,dt);if(game.phase==='count')c.crouch=damp(c.crouch,.35,4,dt);return}
   if((c.think-=dt)<0){c.think=.13+Math.random()*.08;const e=this.see(c);if(e&&e!==c.seen)c.react=sk.react*(.7+Math.random()*.7);c.seen=e;if(e){(c.last??={}).x=e.x;c.last.z=e.z;c.aimP=solve(hypot(e.x-c.x,e.z-c.z),e.J[1].y-1.3,BL[0].v)[0]}
     // darts in the air: work out the nearest pass and drop if it is close
-    if(c.duck<=0)for(const q of darts){if(!q.live||q.team===c.team||q.dk?.[c.i+c.team*SIDE])continue;const rx=c.x-q.p.x,rz=c.z-q.p.z,vv=q.v.x**2+q.v.z**2,t=(rx*q.v.x+rz*q.v.z)/vv;if(t<.16||t>1)continue;if(hypot(rx-q.v.x*t,rz-q.v.z*t)<.75){(q.dk??={})[c.i+c.team*SIDE]=1;if(Math.random()<sk.dodge*(t>.32?1.35:.6)){c.duck=.75;c.dside=Math.random()<.5?-1:1}}}}
+    if(c.duck<=0)for(const q of darts){if(!q.live||q.team===c.team||q.dk>>c.i+c.team*SIDE&1)continue;const rx=c.x-q.p.x,rz=c.z-q.p.z,vv=q.v.x**2+q.v.z**2,t=(rx*q.v.x+rz*q.v.z)/vv;if(t<.16||t>1)continue;if(hypot(rx-q.v.x*t,rz-q.v.z*t)<.75){q.dk|=1<<c.i+c.team*SIDE;if(Math.random()<sk.dodge*(t>.32?1.35:.6)){c.duck=.75;c.dside=Math.random()<.5?-1:1}}}}
   c.react-=dt;if(c.rel>0){c.rel-=dt/2;if(c.rel<=0){c.rel=0;c.mag=12}}
   const s=c.spot,shootNow=()=>{if(c.seen&&c.react<0&&c.pump<0&&c.mag>0&&!c.rel){const e=c.seen,yy=atan2(-(e.x-c.x),-(e.z-c.z));if(abs(angDiff(c.yaw,yy))<.22&&segClear(c.muz,segClear(c.muz,e.J[1])?e.J[1]:e.hd)){this.shoot(c,e,sk);c.shots++}}};
   if(c.seen){const e=c.seen;wy=atan2(-(e.x-c.x),-(e.z-c.z));wp=c.aimP}else if(c.last)wy=atan2(-(c.last.x-c.x),-(c.last.z-c.z));
@@ -1225,7 +1303,7 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
   const c=this.cy-.1;let pull=0,pr=1;if(!this.primed){pr=0;if(this.rel){pull=0}else if(c<0)pr=0;else if(c<b.back){pull=ss(0,b.back,c);pr=pull}else{pull=1-ss(b.back,b.back+b.fwd,c);pr=1}}
   if(this.id===1&&pull>0)P.g.rotation.x+=pull*.12;P.pose(pr,pull);P.trigger.position.z=this.trig*.006;
   // chambered dart shows in the open breech; the stack climbs as the bolt returns
-  const loading=!this.primed&&c>b.back&&s.mag>0;P.round.visible=s.chamber||loading;P.round.position.z=-(P.S.br[0]+P.S.br[1])/2;P.round.position.y=P.S.ty-(loading?.03*(1-ss(b.back,b.back+b.fwd*.6,c)):0);
+  const loading=!this.primed&&c>b.back&&s.mag>0;P.round.visible=s.chamber||loading;P.round.position.z=-(P.S.br[0]+P.S.br[1]+DART.len)/2;P.round.position.y=P.S.ty-(loading?.03*(1-ss(b.back,b.back+b.fwd*.6,c)):0);
   const mOut=R0>=.18&&R0<.68;const show=R0>=.4&&R0<.68;P.mag.visible=!mOut||show;if(show){const k=ss(.4,.68,R0);P.mag.position.copy(P.magHome).add(_v3.set(-.05*(1-k),-.24*(1-k),.06*(1-k)))}else P.mag.position.copy(P.magHome);P.showDarts(show?b.cap:max(0,s.mag-(loading?1:0)));
   const left=show?b.cap:s.mag,room=max(.012,P.magLen-.012-left*.0136);P.follower.position.set(0,-(P.magLen-.004),0);P.follower.scale.z=room;P.follower.rotation.x=PI/2;P.g.updateMatrixWorld(true);
   // hands: right on the grip, left on the pump, slide, fore-end or magazine
@@ -1317,13 +1395,14 @@ function step(dt){U.uTime.value+=dt;tickMood(dt);const inGame=app.mode==='game';
 buildBatches();
 if(!game.chars.length)game.make();
 const MOVERS=[flag.g,...game.chars.map(c=>c.root)];
-moving.children=[...MOVERS,dartI];
+moving.children=MOVERS;
 const stillPlay=[...forest.flatMap(f=>f.s),...shrubs.map(o=>o.s)];
 for(const o of scene.children){let c=false;o.traverse(q=>c||=q.castShadow&&!q.isLight);if(c&&!moving.children.includes(o))stillPlay.push(o)}
 const stillPark=[...stillPlay,flag.g];
-for(const o of[...FIELD,...moving.children,trailI])noMirror(o);
+for(const o of[...FIELD,...MOVERS,dartI,trailI])noMirror(o);
 scene.updateMatrixWorld(true);scene.traverse(o=>o.matrixAutoUpdate=false);scene.matrixWorldAutoUpdate=false;for(const o of[...MOVERS,...lampL,sun,sun.target])o.traverse(q=>q.matrixAutoUpdate=true);
-{const drop=function(){this.array=null},seen=new Set([flag.cloth.geometry]);const free=o=>{const g=o.geometry;if(!g||o.isSkinnedMesh||seen.has(g))return;seen.add(g);if(!g.boundingSphere)g.computeBoundingSphere();for(const k in g.attributes)g.attributes[k].onUpload(drop);g.index?.onUpload(drop)};scene.traverse(free);vmScene.traverse(free);still.children=stillPlay;for(const f of stillPlay)free(f);
+{const drop=function(){this.array=null},seen=new Set([flag.cloth.geometry,dartI.geometry]),solid=new Set([worldGun,lensGeo,...VAR.map(v=>v.hiT),...bunkers.map(b=>b.kind.geo),...WALLS.map(m=>m.geometry)]);  // darts look for these surfaces
+  const free=o=>{const g=o.geometry;if(!g||o.isSkinnedMesh||seen.has(g))return;seen.add(g);if(!g.boundingSphere)g.computeBoundingSphere();const keep=solid.has(g);for(const k in g.attributes)if(!keep||k!=='position')g.attributes[k].onUpload(drop);if(!keep)g.index?.onUpload(drop)};scene.traverse(free);vmScene.traverse(free);still.children=stillPlay;for(const f of stillPlay)free(f);
   const wipe=t=>{const i=t.image;if(i.getContext)i.width=i.height=0;else i.data=null};for(const t of TEX)t.onUpdate=wipe;
   canvas.addEventListener('webglcontextrestored',()=>location.reload())}  // the copies needed to rebuild the scene are gone
 setMood(0,true);resize();
@@ -1331,7 +1410,7 @@ await new Promise(r=>setTimeout(r,30));
 // build the players and compile both modes' shaders now, so the first switch does not freeze
 {const m=[me.x,me.y,me.z,me.yaw,me.pitch];app.mode='game';game.show(true);step(.016);renderer.setRenderTarget(post.main);renderer.compile(vmScene,vmCam);game.show(false);app.mode='walk';[me.x,me.y,me.z,me.yaw,me.pitch]=m;step(.016);lodAt.set(1e9,0,0)}
 app.ready=true;$('#enter').disabled=$('#play').disabled=false;$('#enter').textContent='Enter Park';
-if(DEBUG)window.OTB={app,me,cam,game,scene,renderer,U,mood,setMood,setMode,start,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,flag,me}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,get resScale(){return resScale},set resScale(v){resScale=v;resize()},hold(v){hold=v}};
+if(DEBUG)window.OTB={app,me,cam,game,scene,renderer,U,mood,setMood,setMode,start,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,drawDarts,dartI,WALLS,vmG,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,flag,me}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,get resScale(){return resScale},set resScale(v){resScale=v;resize()},hold(v){hold=v}};
 requestAnimationFrame(t=>{last=t;frame(t)});
 </script>
 </body>
