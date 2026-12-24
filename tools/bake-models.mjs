@@ -21,7 +21,7 @@ const IN_PAGE = async () => {
   await S.ready; S.useExperimentalFeatures = true; // simplifyWithAttributes sits behind this switch in 0.22
   const { THREE } = window.BAKE;
   // One piece per call: every source mesh is simplified alone to `error` metres, then packed into one buffer set.
-  // A source is { mesh, matrix, slot, bone, uv(p, n) }; its matrix lands it in the piece's own space, in metres.
+  // A source is { mesh, matrix, slot, bone, uv(p, n), shade }; its matrix lands it in the piece's own space, in metres, and shade is the darkest it may be, 0 to 1.
   window.pack = (sources, { error, angle = 0.6, drop = 0, crease = 0 }) => {
     const P = [], N = [], X = [], U = [], I = [];
     // Machined parts split their points at every edge, which stops the simplifier. Join them, simplify by shape alone, then split again where faces turn by more than `crease`
@@ -41,7 +41,7 @@ const IN_PAGE = async () => {
       }
     };
     const n3 = new THREE.Matrix3(), v = new THREE.Vector3(), n = new THREE.Vector3();
-    for (const { mesh, matrix, slot, bone = 0, uv, scale = 1 } of sources) {
+    for (const { mesh, matrix, slot, bone = 0, uv, scale = 1, shade = 0 } of sources) {
       const g = mesh.geometry, p = g.attributes.position, q = g.attributes.normal, s = g.attributes.aSurf, count = p.count;
       const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3); n3.getNormalMatrix(matrix);
       for (let i = 0; i < count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(matrix).toArray(pos, i * 3); n.fromBufferAttribute(q, i).applyMatrix3(n3).normalize().toArray(nor, i * 3); }
@@ -65,7 +65,7 @@ const IN_PAGE = async () => {
         P.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
         // The fine normal belongs to detail that is gone; the light mesh's own normal steadies it
         n.fromArray(face, i * 3).normalize(); v.fromArray(nor, i * 3); if (n.dot(v) > 0.2) v.lerp(n, 0.45).normalize(); N.push(v.x, v.y, v.z);
-        X.push(slot, bone, s ? s.getX(i) * 255 : 0, s ? s.getZ(i) * 255 : 255);
+        X.push(slot, bone, s ? s.getX(i) * 255 : 0, s ? Math.max(s.getZ(i), shade) * 255 : 255);
         const t = uv ? uv(v.fromArray(pos, i * 3), n.fromArray(nor, i * 3)) : null; U.push(t ? t[0] : -9, t ? t[1] : -9);
         return k;
       };
@@ -86,7 +86,7 @@ const IN_PAGE = async () => {
 const CHARACTER = () => {
   const { THREE, meshes, bones, figure, setJoint, RECIPE, TEAMS, BODY, teamPaint, VESTS, VEST_PARTS, INK, contrast, BIND } = window.BAKE, { renderer } = window.FIGURE;
   renderer.setAnimationLoop(null);
-  // Straight limbs, hands closed round a grip. The right index finger stays out for the trigger.
+  // Straight limbs and half-closed hands. The match turns every finger joint itself, from this pose.
   for (const [name, b] of Object.entries(bones)) {
     const f = /^(index|middle|ring|pinky|thumb)(\d)([LR])$/.exec(name); if (!f) { setJoint(name); continue; }
     const [, finger, joint, side] = f, c = side === 'R' ? (finger === 'index' ? 0.34 : 0.80) : 0.74;
@@ -96,7 +96,9 @@ const CHARACTER = () => {
   // The page's figure faces +Z; players in the match face -Z
   const back = new THREE.Matrix4().makeRotationY(Math.PI).multiply(figure.matrixWorld.clone().invert());
   const BONE = { pelvis: 0, chest: 1, neck: 2, head: 2, upperArm: 3, foreArm: 4, hand: 5, thigh: 9, shin: 10, foot: 11, waist: 15, kneeCap: 16 };
-  const boneOf = (name, side) => { const k = BONE[name] ?? 5; return side === 'R' ? k + (k === 16 ? 1 : 3) : k; };
+  // After the 18 body bones come the finger joints, 15 a hand: five fingers of three joints, knuckle first, left hand before right
+  const FINGERS = ['index', 'middle', 'ring', 'pinky', 'thumb'], jointOf = (name) => { const m = /^([a-z]+)([012])$/.exec(name); return m ? FINGERS.indexOf(m[1]) * 3 + +m[2] : -1; };
+  const boneOf = (name, side) => { const j = jointOf(name); if (j >= 0) return 18 + (side === 'R' ? 15 : 0) + j; const k = BONE[name]; return side === 'R' ? k + (k === 16 ? 1 : 3) : k; };
   const slots = Object.keys(RECIPE);
   // The chest and back plates each print the player's number
   const printer = (d, at) => {
@@ -117,13 +119,24 @@ const CHARACTER = () => {
   out.vests = Object.fromEntries(Object.entries(VESTS).map(([k, v]) => [k, { hex: v, colors: v.map((h) => rgb(new THREE.Color(h))), ink: rgb(inkOn(new THREE.Color(v[3]))) }]));
   const at = (n) => { const v = new THREE.Vector3().setFromMatrixPosition(back.clone().multiply(bones[n].matrixWorld)); return v.toArray().map((x) => +x.toFixed(4)); };
   out.bind = Object.fromEntries(['pelvis', 'waist', 'chest', 'neck', 'head', 'upperArmL', 'foreArmL', 'handL', 'thighL', 'shinL', 'footL', 'upperArmR', 'foreArmR', 'handR', 'thighR', 'shinR', 'footR'].map((n) => [n, at(n)]));
+  // Where each finger joint sits from the wrist and how it is turned in the baked pose, then the knuckles' own set in degrees
+  const turn = new THREE.Quaternion().setFromRotationMatrix(back), spot = new THREE.Vector3(), quat = new THREE.Quaternion(), five = (v) => v.toArray().map((x) => +x.toFixed(5));
+  out.fingers = Object.fromEntries(['L', 'R'].map((k) => [k, FINGERS.flatMap((f) => [0, 1, 2].map((j) => {
+    const b = bones[f + j + k]; b.getWorldQuaternion(quat).premultiply(turn).multiply(turn.clone().invert());
+    return { at: five(spot.setFromMatrixPosition(back.clone().multiply(b.matrixWorld)).sub(new THREE.Vector3(...out.bind['hand' + k]))), turn: five(quat) };
+  }))]));
+  out.knuckles = FINGERS.map((f) => bones[f + '0L'].userData.rest);
+  // The shade is worked out in this pose. Fingers leave it, and a thumb that swings out would show the black patch it had against the palm
+  for (const s of all) if (s.bone === 5 || s.bone === 8 || s.bone > 17) s.shade = 0.6;
   const fine = (s) => ({ ...s, scale: /hand|thumb|index|middle|ring|pinky/.test(s.joint) ? 0.6 : 1 });
   const E = window.ERR;
   out.pieces.body = window.pack(all.map(fine), { error: E.body, drop: 6 });
   out.pieces.bodyFar = window.pack(all.map(fine), { error: E.bodyFar, drop: 10 });
   for (const [k, b] of [['L', 4], ['R', 7]]) {
     const wrist = new THREE.Vector3(...out.bind['hand' + k]), move = new THREE.Matrix4().makeTranslation(-wrist.x, -wrist.y, -wrist.z);
-    for (const [name, bone] of [['fore', b], ['hand', b + 1]]) out.pieces[name + k] = window.pack(all.filter((s) => s.bone === bone).map((s) => ({ ...s, bone: 0, matrix: move.clone().multiply(s.matrix) })), { error: name === 'hand' ? E.hand : E.fore });
+    const first = k === 'R' ? 33 : 18, part = (mine, boneIn, error) => window.pack(all.filter(mine).map((s) => ({ ...s, bone: boneIn(s.bone), matrix: move.clone().multiply(s.matrix) })), { error });
+    out.pieces['fore' + k] = part((s) => s.bone === b, () => 0, E.fore);
+    out.pieces['hand' + k] = part((s) => s.bone === b + 1 || (s.bone >= first && s.bone < first + 15), (i) => (i < 18 ? 0 : i - first + 1), E.hand); // the palm, then the 15 joints
   }
   return out;
 };

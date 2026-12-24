@@ -1,11 +1,12 @@
 // Intent: the game plays the same when its code is split into separate files, and still opens straight from disk.
 // Run: node --test tests/game.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
-import { test, before, after } from 'node:test';
+import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { copyWithout, openPage } from './page.mjs';
 
 let page;
 before(async () => { page = await openPage('index.html'); });
+beforeEach(() => { page.errors.length = 0; });
 after(() => page.close());
 
 const value = (expression) => page.value(expression), until = (expression) => page.until(expression), open = (root) => page.open(root);
@@ -64,11 +65,164 @@ test('says what to do when a game file is missing', async (t) => {
 
 test('stops at the message when models.js is missing', async (t) => {
   const copy = copyWithout(t, 'index.html', 'models.js');
-  page.errors.length = 0;
   await open(copy);
   await until(`document.querySelector('#err')?.hidden === false`);
   // Long enough for the later files to have loaded and thrown, had the loader gone on to them.
   await new Promise((r) => setTimeout(r, 2000));
   assert.equal(await text('#err'), 'The players and blasters did not load. Keep models.js in the same folder as index.html and reload.');
   assert.equal(page.errors.length, 1, page.errors.join('\n'));
+});
+
+// Loads a match with everyone standing still, so a test decides who moves and when.
+const match = async () => {
+  await open();
+  await until(ready);
+  await value('OTB.hold(true)');
+  await click('#toggle [data-m=game]');
+  await click('#play');
+  await play(6);
+  await value(`game.tick = (dt) => { player(dt); stepDarts(dt); }; game.clock = 1e6;
+    game.chars.forEach((c, i) => { if (c !== game.you) Object.assign(c, { x: -18, z: 14 + i * 0.7, vx: 0, vz: 0 }); }); 0`);
+};
+// Runs in the page. It adds `fingerGaps`: how many millimetres of air lie between each finger, past its knuckle, and the
+// blaster or the magazine, as they are drawn. Order: index, middle, ring, little, thumb.
+const addFingerGaps = () => {
+  const faces = (g) => {
+    const p = g.attributes.position, I = g.index.array, out = [];
+    for (let i = 0; i < I.length; i += 3) {
+      const t = new THREE.Triangle(...[0, 1, 2].map((k) => new V3().fromBufferAttribute(p, I[i + k]))), s = new THREE.Sphere();
+      t.getMidpoint(s.center);
+      s.radius = Math.max(...[t.a, t.b, t.c].map((v) => v.distanceTo(s.center)));
+      out.push([t, s]);
+    }
+    return out;
+  };
+  const parts = (names) => joined(names.map((n) => model('gun_' + n)));
+  const solids = {
+    blaster: faces(parts(['body', 'bolt', 'charge', 'trigger', 'mag', 'smoke'])),
+    magazine: faces(parts(['mag', 'smoke']).translate(-MAGC.x, -MAGC.y, -MAGC.z)),
+  };
+  const skin = (piece, first) => {
+    const g = model(piece, true), p = g.attributes.position, bone = g.attributes.aS, fingers = [[], [], [], [], []];
+    for (let i = 0; i < p.count; i++) {
+      const j = bone.getY(i) - first;
+      if (j >= 0 && j < 15 && j % 3) fingers[Math.floor(j / 3)].push([new V3().fromBufferAttribute(p, i), first + j]);
+    }
+    return fingers;
+  };
+  const first = { L: skin('handL', 1), R: skin('handR', 1) }, third = { L: skin('body', 18), R: skin('body', 33) }, near = new V3();
+  const measure = (fingers, skeleton, solid, what) => {
+    skeleton.update();
+    const back = solid.matrixWorld.clone().invert(), bones = skeleton.bones.map((_, i) => back.clone().multiply(new M4().fromArray(skeleton.boneMatrices, i * 16)));
+    return fingers.map((points) => {
+      const P = points.map(([v, b]) => v.clone().applyMatrix4(bones[b])), hull = new THREE.Sphere().setFromPoints(P);
+      let best = 0.2;
+      for (const [t, s] of solids[what]) {
+        if (s.center.distanceTo(hull.center) - s.radius - hull.radius >= best) continue;
+        for (const p of P) if (s.center.distanceTo(p) - s.radius < best) { t.closestPointToPoint(p, near); best = Math.min(best, near.distanceTo(p)); }
+      }
+      return Math.round(best * 1e4) / 10;
+    });
+  };
+  window.fingerGaps = {
+    first(k, what = 'blaster') { vmScene.updateMatrixWorld(true); const P = vmG[gun.id]; return measure(first[k], hands[k].g.skeleton, what === 'magazine' ? P.mag : P.g, what); },
+    third(c, k, what = 'blaster') { c.root.updateMatrixWorld(true); return measure(third[k], c.skel, what === 'magazine' ? c.magazine : c.gun, what); },
+  };
+};
+const TOUCHING = 6; // millimetres: the grips are fitted to within 5
+
+// Intent: players said the hands holding the blaster looked horrible, so every finger rests on it in both views.
+test('keeps every finger on the blaster in both views', async () => {
+  await match();
+  await value(`(${addFingerGaps})()`);
+  const seen = await value(`(() => {
+    const out = {}, both = (name, f) => { out[name + ', left hand'] = f('L'); out[name + ', right hand'] = f('R'); };
+    const go = (n) => { for (let i = 0; i < n; i++) OTB.step(1 / 60, false); gun.draw(1 / 60); };
+    go(60); both('first person, standing', fingerGaps.first);
+    app.mouse = 4; go(60); both('first person, aiming', fingerGaps.first); app.mouse = 0;
+    app.keys = { KeyW: true, ShiftLeft: true }; go(60); both('first person, running', fingerGaps.first); app.keys = {};
+    const c = game.chars[1], still = { x: -10, z: 9, yaw: 0, pitch: 0, ready: 1, rel: 0, vx: 0, vz: 0, spd: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, air: 0, lean: 0 };
+    const stances = { aiming: {}, 'aiming up': { pitch: 0.8 }, 'aiming down': { pitch: -0.8 }, resting: { ready: 0.2 }, running: { ready: 0, vz: -5.5 }, crouching: { crouch: 1 }, kneeling: { crouch: 1, kneel: 1 },
+      prone: { prone: 1 }, sliding: { slide: 1 }, jumping: { air: 1 }, 'leaning left': { lean: -1 }, 'leaning right': { lean: 1 } };
+    for (const [name, how] of Object.entries(stances)) { Object.assign(c, still, how); for (let i = 0; i < 60; i++) c.pose(1 / 60); both('third person, ' + name, (k) => fingerGaps.third(c, k)); }
+    return out; })()`);
+  assert.equal(Object.keys(seen).length, 30);
+  for (const [name, gaps] of Object.entries(seen)) assert.ok(Math.max(...gaps) < TOUCHING, `${name}: ${gaps} mm away`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the same feedback asked for a better reload. Both hands stay in the picture, the left one never jumps, and a
+// magazine that is out of the blaster is in that hand.
+test('changes the magazine by hand in both views', async () => {
+  await match();
+  await value(`(${addFingerGaps})()`);
+  const seen = await value(`(() => {
+    const from = (o, solid) => new V3().setFromMatrixPosition(solid.matrixWorld.clone().invert().multiply(o.matrixWorld)), out = {};
+    // Fingers close on a fresh magazine in the first hundredths of a second after the hand finds it.
+    const watch = (name, change, step, shown, hand, solid, magazine, gaps) => {
+      const o = out[name] = { frames: 0, hidden: 0, fastest: 0, carried: 0, loosest: 0 };
+      let last = null, run = 0;
+      while (change() && o.frames < 300) {
+        step(); o.frames++;
+        if (!shown()) o.hidden++;
+        const at = from(hand, solid);
+        if (last) o.fastest = Math.max(o.fastest, at.distanceTo(last) * 60);
+        last = at;
+        const away = magazine.visible && from(magazine, solid).distanceTo(MAGC) > 0.004;
+        run = away ? run + 1 : 0;
+        if (run > 4) { o.carried++; const g = gaps(); o.loosest = Math.max(o.loosest, g[4], [...g.slice(0, 4)].sort((a, b) => a - b)[2]); }
+      }
+    };
+    for (const id of [0, 1, 2]) for (const empty of [false, true]) {
+      gun.refill(); gun.id = id; for (let i = 0; i < 30; i++) OTB.step(1 / 60, false); gun.draw(1 / 60);
+      const s = gun.s, P = vmG[id];
+      s.mag = empty ? 0 : 9; if (empty) s.chamber = false;
+      gun.reload();
+      watch(BL[id].name + (empty ? ', empty' : ''), () => gun.rel || gun.rack, () => { OTB.step(1 / 60, false); gun.draw(1 / 60); vmScene.updateMatrixWorld(true); },
+        () => ['L', 'R'].every((k) => hands[k].g.visible && hands[k].arm.visible), hands.L.wrist, P.g, P.mag, () => fingerGaps.first('L', 'magazine'));
+      out[BL[id].name + (empty ? ', empty' : '')].darts = s.mag + s.chamber;
+    }
+    const c = game.chars[1]; Object.assign(c, { x: -10, z: 9, vx: 0, vz: 0, ready: 1, rel: 1 }); c.pose(1 / 60);
+    watch('third person', () => c.rel > 0, () => { c.rel = Math.max(0, c.rel - 1 / 105); c.pose(1 / 60); c.root.updateMatrixWorld(true); }, () => c.root.visible, c.bones[5], c.gun, c.magazine, () => fingerGaps.third(c, 'L', 'magazine'));
+    return out; })()`);
+  assert.equal(Object.keys(seen).length, 7);
+  for (const [name, o] of Object.entries(seen)) {
+    assert.equal(o.hidden, 0, `${name}: a hand is missing in ${o.hidden} of ${o.frames} frames`);
+    assert.ok(o.fastest < 3, `${name}: the left hand moves at ${o.fastest} m/s`);
+    assert.ok(o.carried >= 15, `${name}: the hand carries a magazine for ${o.carried} frames`);
+    assert.ok(o.loosest < TOUCHING, `${name}: the magazine is ${o.loosest} mm from the thumb and three fingers`);
+    if (name !== 'third person') assert.equal(o.darts, 25, name);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: players asked for darts that differ by side and match the team's color.
+test('gives darts the color of the team that fires them', async () => {
+  await match();
+  const hues = await value(`(() => {
+    const hue = (c) => Math.round(c.getHSL({}).h * 360), of = (a, i) => hue(new Col().fromArray(a.array, i * 3)), out = [];
+    for (const team of [0, 1]) {
+      clearDarts(); game.you.team = team; gun.refill();
+      const d = fireDart(new V3(0, 2, 0), new V3(0, 0, -1), 30, team, game.you), P = vmG[gun.id];
+      stepDarts(1 / 60); drawDarts(); gun.draw(1 / 60); hud();
+      out.push({ team: hue(new Col(TEAM[team].c)), flying: of(dartI.instanceColor, d.i), trail: of(trailI.instanceColor, 0), magazine: of(P.foam.instanceColor, 0), barrel: of(P.round.instanceColor, 0),
+        counter: hue(new Col(getComputedStyle(document.querySelector('#darts i:not(.x)')).backgroundImage.match(/rgb\\([^)]*\\)/g).at(-1))) });
+    }
+    game.you.team = 0; return out; })()`);
+  const apart = (a, b) => Math.abs((a - b + 540) % 360 - 180);
+  assert.ok(apart(hues[0].team, hues[1].team) > 90, `the teams are ${hues[0].team} and ${hues[1].team} degrees`);
+  for (const { team, ...darts } of hues) for (const [where, h] of Object.entries(darts)) assert.ok(apart(h, team) <= 6, `${where}: hue ${h}, team ${team}`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: changing blaster once left the sights down until the next round.
+test('aims again after changing blaster', async () => {
+  await match();
+  await key('keydown', 'Digit2');
+  await play(1);
+  await value(`document.querySelector('canvas').dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true }))`);
+  await play(1);
+  assert.equal(await value('gun.id'), 1);
+  assert.ok(await value('gun.ads') > 0.9);
+  assert.deepEqual(page.errors, []);
 });

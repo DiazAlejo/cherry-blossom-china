@@ -1,7 +1,7 @@
 'use strict';
 /* ================= players: jointed plastic soldiers, posed by inverse kinematics ================= */
 const BN=18,BIND=(b=>[b.pelvis,[0,1.28,0],[0,b.neck[1],0],b.upperArmL,b.foreArmL,b.handL,b.upperArmR,b.foreArmR,b.handR,b.thighL,b.shinL,b.footL,b.thighR,b.shinR,b.footR,b.waist,b.shinL,b.shinR])(FIG.bind); // 0 hips, 1 chest, 2 head, arms, legs, then the waist and kneecaps, which turn half as far as what they join
-const INV=BIND.map(b=>new M4().makeTranslation(-b[0],-b[1],-b[2]));
+const INV=[...BIND.map(b=>new M4().makeTranslation(-b[0],-b[1],-b[2])),...fingerInverse('L',new V3(...BIND[5])),...fingerInverse('R',new V3(...BIND[8]))]; // the finger joints follow the 18 body bones, left hand first
 const bodyGeo=model('body',true),bodyFar=model('bodyFar',true);
 const NEAR=9;  // metres; a player closer than this is drawn in full detail
 const numberTex=n=>{const[c,x]=cv(256,200);x.fillStyle='#000';x.fillRect(0,0,256,200);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font=`800 190px ${COND}`;x.fillText(n,128,108,236);x.fillStyle='#000';x.translate(128,100);x.rotate(-.16);x.fillRect(-160,10,320,6);return ctex(c,{colorSpace:THREE.NoColorSpace})};
@@ -9,8 +9,8 @@ const numberTex=n=>{const[c,x]=cv(256,200);x.fillStyle='#000';x.fillRect(0,0,256
 const SIDE=3,ROSTER=[[['You','07','orange','lantern'],['Ines','14','arctic','sakura'],['Bao','22','sakura','moss']],[['Dov','09','teal','heron'],['Lian','18','volt','arctic'],['Otis','41','midnight','volt']]]; // three a side, never more
 const PLASTIC=['yellow','blue'],J=()=>new V3();
 class Char{constructor(team,i){const[name,num,vest,way]=ROSTER[team][i];Object.assign(this,{team,i,name,num,x:0,y:0,z:0,vx:0,vz:0,yaw:0,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,land:0,lean:0,ph:Math.random()*6,out:false,outT:0,ready:1,rel:0,kick:0,spd:0,near:true});
-    this.root=new THREE.Group();this.bones=BIND.map(b=>{const o=new THREE.Bone();o.position.set(...b);this.root.add(o);return o});this.skel=new THREE.Skeleton(this.bones,INV);
-    const p=this.paint=newPaint();this.ink=new Col();FIG.slots.forEach((s,i)=>dab(p,i,s.color,s));FIG.bodySlots.forEach((s,i)=>dab(p,s,FIG.teams[PLASTIC[team]][i],FIG.slots[s]));const foam=FIG.slots.findIndex(s=>s.name==='dartFoam');dab(p,foam,FOAM[team].toArray(),FIG.slots[foam]);this.wear(vest);
+    this.root=new THREE.Group();this.bones=BIND.map(b=>{const o=new THREE.Bone();o.position.set(...b);this.root.add(o);return o});this.fingers={L:fingerBones('L',this.bones[5]),R:fingerBones('R',this.bones[8])};this.bones.push(...this.fingers.L,...this.fingers.R);this.skel=new THREE.Skeleton(this.bones,INV);
+    const p=this.paint=newPaint();this.ink=new Col();FIG.slots.forEach((s,i)=>dab(p,i,s.color,s));FIG.bodySlots.forEach((s,i)=>dab(p,s,FIG.teams[PLASTIC[team]][i],FIG.slots[s]));const foam=FIG.slots.findIndex(s=>s.name==='dartFoam');dab(p,foam,new Col(TEAM[team].hex).toArray(),FIG.slots[foam]);this.wear(vest);
     const mat=paintMat(p,{skin:true,num:numberTex(num),ink:this.ink}),add=(geo,m,shadow)=>{const o=geo.attributes.skinIndex?new THREE.SkinnedMesh(geo,m):new THREE.Mesh(geo,m);if(o.isSkinnedMesh){o.frustumCulled=false;o.bind(this.skel,new M4())}o.castShadow=shadow;o.receiveShadow=true;this.root.add(o);return o};
     // the light copies always cast the shadow; up close the full ones take their place on screen
     this.full=add(bodyGeo,mat,false);this.far=add(bodyFar,mat,true);this.fullGun=add(nearGun,gunMats[way],false);this.gun=add(farGun,gunMats[way],true);this.magazine=add(handMag,gunMats[way],true);scene.add(this.root);
@@ -20,26 +20,20 @@ class Char{constructor(team,i){const[name,num,vest,way]=ROSTER[team][i];Object.a
   ghost(on){this.hid=on;this.detail()}
   show(v){this.root.visible=v}
   pose(dt){poseChar(this,dt);const d=hypot(this.x-cam.position.x,this.z-cam.position.z)*cam.fov/70,n=d<(this.near?NEAR+1:NEAR);if(n!==this.near){this.near=n;this.detail()}}}
-const K={pp:J(),cp:J(),hp:J(),a:J(),b:J(),d:J(),e:J(),f:J(),h:J(),x:J(),y:J(),z:J(),t:J(),g:J(),w:J(),pole:J(),palm:J(),swap:J(),free:J(),qP:new Q4(),qS:new Q4(),qG:new Q4(),qT:new Q4(),qI:new Q4(),qH:new Q4(),m:new M4()};
+const K={pp:J(),cp:J(),hp:J(),a:J(),b:J(),d:J(),e:J(),f:J(),h:J(),x:J(),y:J(),z:J(),t:J(),g:J(),w:J(),pole:J(),swap:J(),free:J(),qP:new Q4(),qS:new Q4(),qG:new Q4(),qT:new Q4(),qH:new Q4(),m:new M4()};
 function aimBone(b,pos,dir,front){K.y.copy(dir).negate();K.z.copy(front).addScaledVector(K.y,-front.dot(K.y)).normalize().negate();K.x.crossVectors(K.y,K.z);K.m.makeBasis(K.x,K.y,K.z);b.position.copy(pos);b.quaternion.setFromRotationMatrix(K.m)}
 // A toy joint is a hinge: both bones turn so their front lies in the plane of the bend. bend is -1 for an elbow, which points back, and 1 for a knee
 function ik(b1,b2,root,target,l1,l2,pole,bend){K.d.copy(target).sub(root);let L=K.d.length();const m=(l1+l2)*.999;if(L>m){target.copy(root).addScaledVector(K.d,m/L);L=m}K.d.normalize();const a=clamp((l1*l1+L*L-l2*l2)/(2*l1*L),-1,1),h=l1*sqrt(1-a*a);K.e.copy(pole).addScaledVector(K.d,-pole.dot(K.d)).normalize();K.f.copy(root).addScaledVector(K.d,l1*a).addScaledVector(K.e,h);K.h.copy(K.e).multiplyScalar(bend);
   K.t.copy(K.f).sub(root).normalize();aimBone(b1,root,K.t,K.h);K.t.copy(target).sub(K.f).normalize();aimBone(b2,K.f,K.t,K.h)}
 const AX=new V3(1,0,0),AZ=new V3(0,0,1),rE=new Euler();
-const HOLD={blade:-0.669,follow:0.6,prot:0.065,wrist:0.56,proneTl:0.9,pronePocket:0.19,nod:0.3,tilt:0.32,neck:0.1,eyeZ:0.15,
-  pocket:new V3(0.1,0.172,-0.15),carry:new V3(0.05,-0.023,-0.3),low:[-0.45,0.6,-0.2],run:[0.463,0.6,0.356],poleR:[0.844,-1,0.406],poleL:[-0.205,-1,-0.446],dirR:[-0.328,0,-0.97],dirL:[0.512,-0.2,-0.83]};
-// Palms close round these points, given in hand-bone space, and each hand has an ideal attitude on the blaster
-const PALMR=new V3(-.033,-.11,-.004),PALML=new V3(.033,-.105,-.004),EYE=new V3(0,.15,-.1),DOWN=new V3(0,-1,0),ARM=[.285,.252],LEG=[.43,.388];
-const handQ=(dx,dy,dz,tx,ty,tz)=>{const y=new V3(-dx,-dy,-dz).normalize(),z=new V3(tx,ty,tz);z.addScaledVector(y,-z.dot(y)).normalize().negate();return new Q4().setFromRotationMatrix(new M4().makeBasis(new V3().crossVectors(y,z),y,z))}; // where the fingers point, then where the thumb does
-const QHR=handQ(...HOLD.dirR,0,.98,-.2),QHL=handQ(...HOLD.dirL,-.8,0,-.6),QMAG=handQ(.35,.2,-.9,-.2,1,0),QFREE=handQ(0,-.5,-.85,0,1,-.3);
+const HOLD={blade:-0.669,follow:0.6,prot:0.065,proneTl:0.9,pronePocket:0.19,nod:0.3,tilt:0.32,neck:0.1,eyeZ:0.15,
+  pocket:new V3(0.1,0.172,-0.15),carry:new V3(0.05,-0.023,-0.3),low:[-0.45,0.6,-0.2],run:[0.463,0.6,0.356],poleR:[0.844,-1,0.406],poleL:[-0.205,-1,-0.446]};
+const EYE=new V3(0,.15,-.1),ARM=[.285,.252],LEG=[.43,.388],QPOUCH=handQ([0,-.5,-.85],[0,1,-.3]),QUP=handQ([.05,1,0],[1,0,.15]);  // the left hand off the blaster: at the pouch, and raised, palm forward, by a player who is out
 const FOOT=.117;  // the ankle's height over the sole
-function reach(B,b,sd,c,qh,palm,at,up,pr,fw,free){const left=sd<0;K.a.set(sd*.196-(left?0:.01*up),.148,.008-(left?HOLD.prot*up:0)).applyQuaternion(B[1].quaternion).add(K.cp);K.qI.copy(K.qG).multiply(qh);if(fw>0)K.qI.slerp(QFREE,fw);K.qH.copy(K.qI);
-  const P=HOLD[left?'poleL':'poleR'];K.pole.set(sd*(mix(P[0],.8,pr)+.9*fw*(1-c.outT)),P[1],mix(P[2],0,pr));
-  // solve the arm, then let the hand turn from its ideal grip by no more than the wrist allows
-  for(let i=0;i<5;i++){K.b.copy(at).applyQuaternion(K.qG).add(K.g).sub(K.w.copy(palm).applyQuaternion(K.qH));if(fw>0)K.b.lerp(free,fw);
-    ik(B[b],B[b+1],K.a,K.b,ARM[0],ARM[1],K.pole,-1);K.w.copy(DOWN).applyQuaternion(K.qI);const ang=K.w.angleTo(K.t);K.qH.copy(K.qI);if(ang>HOLD.wrist)K.qH.premultiply(K.qT.setFromAxisAngle(K.w.cross(K.t).normalize(),ang-HOLD.wrist))}
-  B[b+2].position.copy(K.b);B[b+2].quaternion.copy(K.qH)}
-const _qh=new Q4();
+// The hand sits exactly in its grip, `at` and `turn` in blaster space, and the arm is solved to its wrist. fw 0..1 takes it off the blaster to `free`
+function reach(B,b,sd,c,at,turn,up,pr,fw,free){const left=sd<0;K.a.set(sd*.196-(left?0:.01*up),.148,.008-(left?HOLD.prot*up:0)).applyQuaternion(B[1].quaternion).add(K.cp);K.qH.copy(K.qG).multiply(turn);K.b.copy(at).applyQuaternion(K.qG).add(K.g);
+  if(fw>0){K.qH.slerp(c.outT>.01?QUP:QPOUCH,fw);K.b.lerp(free,fw)}
+  const P=HOLD[left?'poleL':'poleR'];K.pole.set(sd*(mix(P[0],.8,pr)+.9*fw*(1-c.outT)),P[1],mix(P[2],0,pr));ik(B[b],B[b+1],K.a,K.b,ARM[0],ARM[1],K.pole,-1);B[b+2].position.copy(K.b);B[b+2].quaternion.copy(K.qH)}
 function poseChar(c,dt){const B=c.bones,sy=sin(c.yaw),cy=cos(c.yaw),lf=-(c.vx*sy+c.vz*cy),lr=c.vx*cy-c.vz*sy,sp=hypot(lf,lr);c.spd=damp(c.spd,sp,10,dt);
   const s=c.spd,sl=c.slide,air=c.air,cr=c.crouch*(1-air),pr=c.prone,w=min(1,s/.7)*(1-sl)*(1-air),kn=c.kneel*cr*(1-pr)*(1-w),D=(.85+.33*s)*(1-.35*cr)*(1-.5*pr);c.ph+=TAU*s*dt/D*(1-air);const mx=sp>.1?lr/sp:0,mz=sp>.1?-lf/sp:-1;
   const run=ss(2.2,5.5,s)*(1-cr)*(1-pr),bob=abs(sin(c.ph))*.045*w*(1-pr),py=mix(mix(mix(.945-.05*w-.03*run,mix(.53,.55,kn),cr),.34,sl),.2,pr)+bob-.14*c.land*(1-cr)*(1-pr);
@@ -59,12 +53,12 @@ function poseChar(c,dt){const B=c.bones,sy=sin(c.yaw),cy=cos(c.yaw),lf=-(c.vx*sy
   // head drops onto the stock: eye moves toward the sight line, the neck stretches at most HOLD.neck
   B[2].quaternion.setFromEuler(rE.set(pt-.06-HOLD.nod*up-rl*.12,rl*.1,-c.lean*.2-HOLD.tilt*up*(1-.6*rl),'YXZ'));
   K.a.set(0,SIGHT,HOLD.eyeZ).applyQuaternion(K.qG).add(K.g).sub(K.t.copy(EYE).applyQuaternion(B[2].quaternion)).sub(K.hp).clampLength(0,HOLD.neck);K.hp.addScaledVector(K.a,up*(1-.7*rl));B[2].position.copy(K.hp);
-  reach(B,6,1,c,QHR,PALMR,AT.grip_right_hand,up,pr,0,null);
-  // left hand on the fore grip, or through a magazine change by way of a pouch on the vest
-  const F=K.free;let fw=out;if(R>0){const q=swapHand(R,false,K.swap);fw=ss(.19,.36,R)*(1-ss(.42,.62,R));if(fw>0){K.swap.copy(MAGHOLD);F.set(-.13,-.16,-.2).applyQuaternion(B[1].quaternion).add(K.cp)}_qh.copy(QHL).slerp(QMAG,q)}else{K.swap.copy(SUPPORT);_qh.copy(QHL)}
-  if(out>.01)F.set(-.24,K.cp.y+.66,-.04);reach(B,3,-1,c,_qh,PALML,K.swap,up,pr,fw,F);
-  // the magazine sits in the blaster, or in the left palm on its way up
-  const held=R>=.36&&R<.68;c.magazine.visible=!(R>=.19&&R<.36);c.magazine.quaternion.copy(K.qG);c.magazine.position.copy(MAGC);if(held){c.magazine.position.sub(MAGHOLD);c.magazine.position.applyQuaternion(K.qG).add(K.palm.copy(PALML).applyQuaternion(B[5].quaternion)).add(B[5].position)}else c.magazine.position.applyQuaternion(K.qG).add(K.g);
+  reach(B,6,1,c,GRIP.trigger.at,GRIP.trigger.turn,up,pr,0,null);const off=max(rc,rl,out);bend(c.fingers.R,GRIP.trigger.F,off>.01?ALONG:SQUEEZE,off>.01?off:min(1,kk*1.5));
+  // left hand on the fore grip, or through a magazine change by way of a pouch on the vest. There is one magazine to draw, so from outside the empty one is not let go: the hand stays shut round it at the pouch and comes back with it full
+  const F=K.free;let fw=out;if(R>0){changeHand(R,false,K.swap,K.qS,c.fingers.L);if(R>MAG.drop&&R<MAG.held)bend(c.fingers.L,GRIP.mag.F);fw=ss(MAG.drop-.05,MAG.fresh-.03,R)*(1-ss(MAG.fresh+.04,.6,R));if(fw>0)F.set(-.13,-.16,-.2).applyQuaternion(B[1].quaternion).add(K.cp)}else{K.swap.copy(GRIP.fore.at);K.qS.copy(GRIP.fore.turn);bend(c.fingers.L,GRIP.fore.F,OPEN,out)}
+  if(out>.01)F.set(-.24,K.cp.y+.66,-.04);reach(B,3,-1,c,K.swap,K.qS,up,pr,fw,F);
+  // the magazine sits in the blaster, or goes with the left hand, which brings a full one back
+  if(R>MAG.out&&R<MAG.home)carryMag(B[5].position,B[5].quaternion,c.magazine.position,c.magazine.quaternion);else{c.magazine.quaternion.copy(K.qG);c.magazine.position.copy(MAGC).applyQuaternion(K.qG).add(K.g)}
   for(const sd of[-1,1]){const b=sd<0?9:12,p=c.ph+(sd<0?0:PI),lift=max(0,sin(p)),st=-cos(p)*D*.25*w,still=cr*(1-w),R0=sd>0;K.a.set(sd*.096,-.04,0).applyQuaternion(K.qP).add(K.pp);
     const ix=sd*mix(.13,.17,cr),iz=mix(sd<0?-.12:.14,sd<0?-.24:.2,cr);K.b.set(mix(ix,sd*.1+mx*st,w),FOOT+lift*(.05+.045*s)*w*(1-pr),mix(iz,mz*st,w));if(R0)K.b.y+=.05*still;
     let toe=-lift*.75*w*(st<0?1:-.35)-(R0?.55*still:0),px=.12+.25*cr;

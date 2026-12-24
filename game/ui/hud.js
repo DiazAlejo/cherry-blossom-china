@@ -8,7 +8,7 @@ let dropKey='';const shown=new Map();
 function put(q,v,key='textContent'){const k=q+key;if(shown.get(k)===v)return;shown.set(k,v);const e=$(q);key==='opacity'?e.style.opacity=v:e[key]=v}
 function hud(){if(!game.on)return;const m=max(0,Math.ceil(game.clock));put('#score .c',floor(m/60)+':'+String(m%60).padStart(2,'0'));
   for(let t=0;t<2;t++){let h='';for(const c of game.chars)if(c.team===t)h+=c.out?'<i class="x"></i>':'<i></i>';const q=t?'#score .b':'#score .a';put(q+' em',game.score[t]);put(q+' .pips',h,'innerHTML')}
-  const b=BL[gun.id],s=gun.s,n=s.mag+(s.chamber?1:0);put('#gun',game.you.out?0:1,'opacity');put('#cross',game.you.out||gun.run>.5?0:1,'opacity');put('#gun .n',b.name);put('#gun .m',gun.rel?'<small>swapping</small>':`${n} <small>/ ${s.spare} mags</small>`,'innerHTML');
+  const b=BL[gun.id],s=gun.s,n=s.mag+(s.chamber?1:0);put('#gun',game.you.out?0:1,'opacity');put('#gun',game.you.team?'glass b':'glass','className');put('#cross',game.you.out||gun.run>.5?0:1,'opacity');put('#gun .n',b.name);put('#gun .m',gun.rel?'<small>swapping</small>':`${n} <small>/ ${s.spare} mags</small>`,'innerHTML');
   let h='';for(let i=0;i<LOAD;i++)h+=i<LOAD-n?'<i class="x"></i>':'<i></i>';put('#darts',h,'innerHTML');
   put('#gun .c',gun.chrono?`Last shot ${gun.chrono.toFixed(0)} fps at the muzzle`:`Chronographed at ${(b.v*FPS).toFixed(0)} fps`);
   // drop marks: where the dart lands at each range for this blaster, drawn while aiming

@@ -15,7 +15,11 @@ export async function openPage(file) {
   const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
   const send = (method, params) => browser.send(method, params, sessionId);
   await send('Runtime.enable');
-  const value = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+  const value = async (expression) => {
+    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  };
   return {
     errors, value, close: browser.close,
     async until(expression) {
