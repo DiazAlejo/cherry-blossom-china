@@ -51,7 +51,8 @@ Combat, darts, rounds and objectives; the hub's areas, shooting range and store;
 
 ## Before any deploy
 
-- Create the D1 database, put its id in `wrangler.jsonc` and apply the migrations to it.
+- The D1 database named in `wrangler.jsonc` has its tables. Apply a later migration with `npx wrangler d1 migrations apply DB --remote`, with a Cloudflare API token in `CLOUDFLARE_API_TOKEN`.
+- Check that the account has a `workers.dev` subdomain.
 - Set `SIGNING_SECRET` as a Worker secret, at least 32 characters.
 - Leave `DEV_SIGN_IN_KEY` unset except for a short private test: whoever holds it can sign in as any name.
 - Nothing limits how often someone may ask for a guest token or sign in.

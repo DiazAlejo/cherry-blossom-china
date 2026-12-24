@@ -13,6 +13,5 @@
     ]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LobbyRoom", "HubRoom", "MatchRoom"] }],
-  // The id is a placeholder that only local runs accept: create the database before any deploy.
-  "d1_databases": [{ "binding": "DB", "database_name": "cherry-blossom", "database_id": "local", "migrations_dir": "migrations" }]
+  "d1_databases": [{ "binding": "DB", "database_name": "cherry-blossom", "database_id": "96eee78d-1f48-48db-b11a-e7bda3c1c16e", "migrations_dir": "migrations" }]
 }
