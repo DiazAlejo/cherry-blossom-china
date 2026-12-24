@@ -783,8 +783,10 @@ const INK = '#b9bcc1', DIM = '#7d8187', ORANGE = '#e0561a';
 
 const PALE = { ink: INK, dim: DIM, hot: ORANGE };
 
-/* on(zone) → the inks that read on that zone's paint. The layout never depends on
-   them, so a repaint keeps every quad's place in the atlas. */
+/* on(zone, up) → the inks that read on that zone's paint. Metal mirrors the dark
+   room, so its sides need pale ink whatever its colour; `up` is for print that faces
+   the strip. The layout never depends on the inks, so a repaint keeps every quad's
+   place in the atlas. */
 function drawMarkings(canvas, on) {
   const M = Marks; M.init(canvas);
   const roundRect = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
@@ -819,7 +821,7 @@ function drawMarkings(canvas, on) {
   M.def('charge', 22, 4, c => { const { ink, hot } = on('shell'); text(c, 'PRIME', -10, 0.1, 2.1, { align: 'left', weight: 700, track: 0.25, color: ink }); c.fillStyle = hot; c.beginPath(); c.moveTo(1.5, -1.1); c.lineTo(-0.6, 0.05); c.lineTo(1.5, 1.2); c.closePath(); c.fill(); c.fillRect(1.4, -0.18, 7.5, 0.46); }, 20);
   M.def('breech', 34, 4, c => text(c, 'KEEP CLEAR — MOVING BREECH', 0, 0.1, 1.85, { weight: 700, track: 0.1, color: on('shell').hot }), 20);
   M.def('patent', 60, 5.4, c => { const { dim } = on('shell'); text(c, 'TARN KINETICS — DESIGNED FOR COMPETITION FOAM', 0, -1.2, 1.75, { weight: 600, track: 0.08, color: dim }); text(c, 'MADE FROM RECYCLED PA12-GF · REV C', 0, 1.4, 1.65, { weight: 500, track: 0.08, color: dim }); }, 20);
-  for (let k = 2; k <= 30; k += 2) M.def('T' + k, 7, 3, c => text(c, 'T' + k, 0, 0.1, 2.0, { weight: 600, color: on('anodised').dim }), 20);
+  for (let k = 2; k <= 30; k += 2) M.def('T' + k, 7, 3, c => text(c, 'T' + k, 0, 0.1, 2.0, { weight: 600, color: on('anodised', true).dim }), 20);
 }
 function markingTexture() {
   const canvas = Object.assign(document.createElement('canvas'), { width: Marks.W, height: Marks.H }); drawMarkings(canvas, () => PALE);
@@ -1543,16 +1545,16 @@ function inksOn(paint) {
 class Paint {
   constructor(mats, mags, markMat, dartGeo) {
     this.map = markMat.map; this.dartGeo = dartGeo; this.way = COLORWAYS[0]; this.darts = DARTS[0]; this.t = 1; this.seconds = 0;
-    const coats = [...Object.entries(mats).map(([k, m]) => [k, m.color]), ...mags.flatMap(({ mats: m }) => [['mag', m.poly.color], ['rubber', m.foot.color], ['accent', m.follower.color], ['smoke', m.back.color], ['smoke', m.front.color]]),
+    const coats = [...Object.entries(mats).map(([k, m]) => [k, m.color, m.metalness > 0.5]), ...mags.flatMap(({ mats: m }) => [['mag', m.poly.color], ['rubber', m.foot.color], ['accent', m.follower.color], ['smoke', m.back.color], ['smoke', m.front.color]]),
       ['foam', new THREE.Color(this.darts.foam)], ['tip', new THREE.Color(this.darts.tip)]];
-    this.coats = coats.map(([zone, now]) => ({ zone, now, made: now.clone(), from: now.clone(), to: now.clone() }));
+    this.coats = coats.map(([zone, now, metal]) => ({ zone, now, metal, made: now.clone(), from: now.clone(), to: now.clone() }));
     this.#dip();
   }
   coat(zone) { return this.coats.find(c => c.zone === zone); }
   /* A colorway brings its own darts; load() then changes the darts alone. */
   wear(id, seconds = 0) {
     this.way = named(COLORWAYS, id); this.darts = named(DARTS, this.way.darts); this.#start(seconds);
-    drawMarkings(this.map.image, zone => inksOn(this.coat(zone).to)); this.map.needsUpdate = true;
+    drawMarkings(this.map.image, (zone, up) => this.coat(zone).metal && !up ? PALE : inksOn(this.coat(zone).to)); this.map.needsUpdate = true;
   }
   load(id, seconds = 0) { this.darts = named(DARTS, id); this.#start(seconds); }
   #start(seconds) {
