@@ -950,9 +950,10 @@ const BK={
  dragon:{cls:'low',h:1.85,rad:13.6,span:[13.3,1],
   build(B){
     const Z=x=>dragonZ(max(-DL,min(DL,x)));
-    // one skin through cross-sections [x, centre height, half height, half width]: a smooth curve joins them
+    // one skin through cross-sections [x, centre height, half height, half width]: height and half sizes follow a smooth curve.
+    // x steps evenly: smoothed too, it turns back where a long section meets a short one and the skin folds over itself
     const loft=(K,sides,a0=0,a1=TAU)=>{const P=[],U=[],I=[],at=(i,c,t)=>{const a=K[max(0,i-1)][c],b=K[i][c],d=K[i+1][c],e=K[min(K.length-1,i+2)][c];return b+.5*t*(d-a+t*(2*a-5*b+4*d-e+t*(3*(b-d)+e-a)))};
-      const rings=[];for(let i=0;i<K.length-1;i++){const n=max(2,Math.ceil((K[i+1][0]-K[i][0])/.07));for(let k=0;k<n+(i===K.length-2);k++)rings.push([0,1,2,3].map(c=>at(i,c,k/n)))}
+      const rings=[];for(let i=0;i<K.length-1;i++){const n=max(2,Math.ceil((K[i+1][0]-K[i][0])/.07));for(let k=0;k<n+(i===K.length-2);k++)rings.push([mix(K[i][0],K[i+1][0],k/n),...[1,2,3].map(c=>at(i,c,k/n))])}
       rings.forEach(([x,y,ry,rz])=>{for(let j=0;j<=sides;j++){const a=mix(a0,a1,j/sides);P.push(x,y+sin(a)*ry,Z(x)+cos(a)*rz);U.push(x/1.5,a/TAU*2)}});
       const w=sides+1;for(let i=0;i<rings.length-1;i++)for(let j=0;j<sides;j++){const a=i*w+j,b=a+w;I.push(a,b,a+1,a+1,b,b+1)}
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.setIndex(I);g.computeVertexNormals();return g};
