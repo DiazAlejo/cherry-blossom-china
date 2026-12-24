@@ -20,11 +20,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #toggle button[aria-pressed=true]{background:var(--paper);color:var(--ink);opacity:1}
 #toggle button[data-m=game][aria-pressed=true]{background:var(--fox);color:#fff}
 #panel{position:fixed;top:14px;right:14px;width:178px;border-radius:4px;padding:10px;z-index:30;font-size:13px}
-#panel .moods{display:grid;gap:2px}
-#panel .moods button{display:flex;align-items:center;gap:9px;text-align:left;padding:6px 8px;border-radius:3px;white-space:nowrap}
-#panel .moods button i{width:14px;height:14px;border-radius:50%;flex:none}
 #panel button:hover{background:rgba(255,246,242,.12)}
-#panel .moods button[aria-pressed=true]{background:rgba(255,246,242,.2);font-weight:600}
 #panel .row{display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,246,242,.18)}
 #panel .row button{padding:4px 8px;border-radius:3px;min-width:66px;text-align:left}
 #fps{font-variant-numeric:tabular-nums;padding-right:8px}
@@ -87,11 +83,6 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <button data-m="walk" aria-pressed="true">Park walk</button><button data-m="game" aria-pressed="false">Off the Break</button>
 </div>
 <div id="panel" class="glass">
-  <div class="moods" role="group" aria-label="Mood">
-    <button data-mood="0" aria-pressed="true"><i style="background:linear-gradient(#a9d4ee,#ffd9e2)"></i>Sakura Morning</button>
-    <button data-mood="1" aria-pressed="false"><i style="background:linear-gradient(#8a7fb5,#ff9d4d)"></i>Golden Hour</button>
-    <button data-mood="2" aria-pressed="false"><i style="background:linear-gradient(#77808f,#e59ab2)"></i>Blossom Storm</button>
-  </div>
   <div class="row"><button id="mute" aria-pressed="false">Mute</button><span id="fps">-- FPS</span></div>
 </div>
 <div id="menu"><div class="in">
@@ -100,7 +91,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <h1>Cherry Blossom China</h1>
     <p>A lakeside park in full bloom. Cross the bridges, climb to the lookout, and find the lantern street.</p>
     <button class="go" id="enter" disabled>Growing the trees…</button>
-    <dl class="keys"><dt>W A S D</dt><dd>walk, with Shift to hurry</dd><dt>Mouse</dt><dd>look around, or drag if the pointer stays free</dd><dt>N</dt><dd>next mood</dd><dt>M</dt><dd>mute</dd><dt>G</dt><dd>switch to the match</dd><dt>Esc</dt><dd>free the pointer</dd></dl>
+    <dl class="keys"><dt>W A S D</dt><dd>walk, with Shift to hurry</dd><dt>Mouse</dt><dd>look around, or drag if the pointer stays free</dd><dt>M</dt><dd>mute</dd><dt>G</dt><dd>switch to the match</dd><dt>Esc</dt><dd>free the pointer</dd></dl>
   </div>
   <div class="body" id="mgame" hidden>
     <h1>Off the Break</h1>
@@ -481,7 +472,7 @@ const fpMat=Lam({color:0xffffff,side:THREE.DoubleSide},'fpet',s=>{s.vertexShader
   b+=floor((uCam+vec3(0.,3.,0.)-b)/A+.5)*A;float t1=uTime*(1.4+aI.w*2.)+ph,t2=uTime*(1.+aI.z*2.)+ph*2.;vec3 q=position*.046*(.75+.6*aI.z);q=vec3(q.x*cos(t1)-q.z*sin(t1),q.y,q.x*sin(t1)+q.z*cos(t1));q=vec3(q.x,q.y*cos(t2)-q.z*sin(t2),q.y*sin(t2)+q.z*cos(t2));
   float dc=distance(b,uCam);q*=smoothstep(.35,1.1,dc)*smoothstep(17.,12.5,dc)*(1.+dc*.035);vec3 transformed=b+q;vT=aI.w;`);
   s.fragmentShader=s.fragmentShader.replace('#include <common>',AMBU+'varying float vT;uniform vec3 uSunCol;').replace('#include <map_fragment>',PETCOL).replace('#include <opaque_fragment>',AMB+'outgoingLight+=diffuseColor.rgb*uSunCol*.1;\n#include <opaque_fragment>')});
-const PETALS=2400;  // in the heaviest mood; a calm morning shows about a third
+const PETALS=1200;
 const fPet=(()=>{const g=new THREE.InstancedBufferGeometry();g.index=petalGeo.index;for(const k in petalGeo.attributes)g.setAttribute(k,petalGeo.attributes[k]);const a=new Float32Array(PETALS*4);for(let i=0;i<a.length;i++)a[i]=Math.random();g.setAttribute('aI',new THREE.InstancedBufferAttribute(a,4));const m=new THREE.Mesh(g,fpMat);m.frustumCulled=false;scene.add(m);return m})();
 /* ================= architecture ================= */
 const RED=0x9c1f17,DRED=0x5d1510,GREEN=0x1d5a4a,BLUE=0x23467c,GOLD=0xd9a441,CREAM=0xefe6d6,WOOD=0x7a4a2c,DWOOD=0x4a2c1c,GREY=0xa29c93,WHITE=0xf2ece2;
@@ -675,15 +666,15 @@ const lanternM=lanterns.map(([x,y,z,s],i)=>({x,z,m:new M4().compose(new V3(x,y,z
 lodHooks.push(p=>{const n=[0,0];for(const l of lanternM){const k=(l.x-p.x)**2+(l.z-p.z)**2<256?0:1;lanternI[k].setMatrixAt(n[k]++,l.m)}lanternI.forEach((I,k)=>{I.count=n[k];I.instanceMatrix.needsUpdate=true})});
 const lampL=[0,1].map(()=>{const l=new THREE.PointLight(0xff8a4a,0,13,1.6);scene.add(l);return l});
 
-/* ================= sky, sun and moods ================= */
-const SKY=`uniform vec3 uZen,uHor,uSunC,uSunDir,uGnd,uCloudC;uniform float uCloud,uTime,uHaze;uniform sampler2D uNoise;
+/* ================= sky and sun ================= */
+const SKY=`uniform vec3 uZen,uHor,uSunC,uSunDir,uGnd,uCloudC;uniform float uCloud,uTime;uniform sampler2D uNoise;
 vec3 sky(vec3 d){float h=max(d.y,0.);float s=max(dot(d,uSunDir),0.);vec3 c=mix(uHor,uZen,pow(smoothstep(0.,.75,h),.62));
  c+=uSunC*(pow(s,6.)*.1+pow(s,48.)*.4)*(1.-.5*h);
  if(d.y>.0){vec2 p=d.xz/(d.y+.12);vec2 q=p*.055+vec2(uTime*.0006,0.);float n=texture2D(uNoise,q).r*.6+texture2D(uNoise,q*2.7+.3).g*.28+texture2D(uNoise,q*7.1).r*.12;
   float cl=smoothstep(1.-uCloud,1.18-uCloud*.8,n+.22)*smoothstep(.0,.2,d.y);vec3 cc=mix(uCloudC,uCloudC*1.18+uSunC*.32*pow(s,3.),smoothstep(.45,.75,1.-n+.35*s));c=mix(c,cc,cl*.85);}
- c+=uSunC*smoothstep(.99955,.9998,s)*22.*(1.-uHaze);
+ c+=uSunC*smoothstep(.99955,.9998,s)*22.;
  return d.y<0.?mix(uHor,uGnd,smoothstep(0.,-.12,d.y)):c;}`;
-const skyU={uZen:{value:new Col()},uHor:{value:new Col()},uSunC:{value:new Col()},uSunDir:U.uSunDir,uGnd:{value:new Col()},uCloudC:{value:new Col()},uCloud:{value:.5},uHaze:{value:0},uTime:U.uTime,uNoise:U.uNoise};
+const skyU={uZen:{value:new Col()},uHor:{value:new Col()},uSunC:{value:new Col()},uSunDir:U.uSunDir,uGnd:{value:new Col()},uCloudC:{value:new Col()},uCloud:{value:.5},uTime:U.uTime,uNoise:U.uNoise};
 const skyMat=new THREE.ShaderMaterial({uniforms:skyU,side:THREE.BackSide,depthWrite:false,vertexShader:'varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}',fragmentShader:SKY+'varying vec3 vD;void main(){gl_FragColor=vec4(sky(normalize(vD)),1.);}'});
 const skyMesh=new THREE.Mesh(new THREE.SphereGeometry(500,32,24),skyMat);skyMesh.frustumCulled=false;skyMesh.renderOrder=5;scene.add(skyMesh);
 const envScene=new THREE.Scene();envScene.add(new THREE.Mesh(skyMesh.geometry,skyMat));
@@ -697,22 +688,14 @@ shadowMap.render=function(lights){if(!shadowMap.needsUpdate||!lights.length)retu
   if(keepDue){keepDue=false;drawShadows.call(shadowMap,lights,still,casterEye);const t=renderer.getRenderTarget();renderer.initRenderTarget(kept);copyShadow(sun.shadow.map,kept);renderer.setRenderTarget(t);shadowMap.needsUpdate=moving.visible}
   if(shadowMap.needsUpdate){const clear=renderer.clear;renderer.clear=()=>copyShadow(kept,sun.shadow.map);drawShadows.call(shadowMap,lights,moving,casterEye);renderer.clear=clear}};
 const L3=(r,g,b)=>new Col(r,g,b);
-const MOODS=[
- {name:'Sakura Morning',dir:[.66,.5,-.5],sunC:L3(1,.86,.72),sunI:4.6,zen:L3(.2,.42,.78),hor:L3(1.0,.93,.98),gnd:L3(.32,.3,.28),cl:L3(1,.95,.97),cloud:.4,haze:0,fog:L3(.74,.83,1.0),fogSun:L3(1.3,1.06,.96),fd:.00145,fh:.007,env:.95,ex:1.12,pet:.34,wind:[.9,.35],glow:.55,neon:1.5,rays:.55,sat:1.08},
- {name:'Golden Hour',dir:[.44,.32,-.84],sunC:L3(1,.55,.24),sunI:4.1,zen:L3(.17,.25,.52),hor:L3(1,.6,.42),gnd:L3(.27,.2,.17),cl:L3(1,.62,.5),cloud:.52,haze:0,fog:L3(.8,.55,.5),fogSun:L3(1.6,.8,.38),fd:.0021,fh:.008,env:.72,ex:.98,pet:.5,wind:[.6,-.4],glow:1.25,neon:2.3,rays:.9,sat:1.12},
- {name:'Blossom Storm',dir:[-.35,.62,-.5],sunC:L3(.86,.84,.95),sunI:1.7,zen:L3(.3,.34,.44),hor:L3(.86,.7,.78),gnd:L3(.24,.23,.24),cl:L3(.56,.5,.59),cloud:.95,haze:1,fog:L3(.74,.6,.69),fogSun:L3(.95,.78,.82),fd:.0036,fh:.004,env:.95,ex:1.02,pet:1,wind:[4.4,1.7],glow:1.05,neon:2.2,rays:.12,sat:.96}];
-const mood={i:0,cur:null,from:null,t:1,wind:new V3(),pet:.4};
-const blend={},copyM=(o,a)=>{for(const k in a){const x=a[k];if(x.isColor)(o[k]??=new Col()).copy(x);else if(Array.isArray(x))o[k]=x.slice();else o[k]=x}return o};
-const lerpM=(a,b,t)=>{const o=blend;for(const k in b){const x=a[k],y=b[k];if(y.isColor)(o[k]??=new Col()).copy(x).lerp(y,t);else if(Array.isArray(y)){o[k]??=[];for(let i=0;i<y.length;i++)o[k][i]=mix(x[i],y[i],t)}else o[k]=typeof y==='number'?mix(x,y,t):y}return o};
-const pmrem=new THREE.PMREMGenerator(renderer);let envRT=null,envAge=0;
-function bakeEnv(){const r=pmrem.fromScene(envScene,0,1,1000);scene.environment=vmScene.environment=r.texture;envRT?.dispose();envRT=r}
-function applyMood(m){mood.cur=m;const d=U.uSunDir.value.set(...m.dir).normalize();skyU.uZen.value.copy(m.zen);skyU.uHor.value.copy(m.hor);skyU.uSunC.value.copy(m.sunC).multiplyScalar(min(m.sunI,3.6)/3.5);skyU.uGnd.value.copy(m.gnd);skyU.uCloudC.value.copy(m.cl);skyU.uCloud.value=m.cloud;skyU.uHaze.value=m.haze;
+const mood={dir:[.44,.32,-.84],sunC:L3(1,.55,.24),sunI:4.1,zen:L3(.17,.25,.52),hor:L3(1,.6,.42),gnd:L3(.27,.2,.17),cl:L3(1,.62,.5),cloud:.52,fog:L3(.8,.55,.5),fogSun:L3(1.6,.8,.38),fd:.0021,fh:.008,env:.72,ex:.98,gust:[.6,-.4],glow:1.25,neon:2.3,rays:.9,sat:1.12,wind:new V3()};  // golden hour, the only look
+const pmrem=new THREE.PMREMGenerator(renderer);
+function lightScene(){const m=mood;U.uSunDir.value.set(...m.dir).normalize();skyU.uZen.value.copy(m.zen);skyU.uHor.value.copy(m.hor);skyU.uSunC.value.copy(m.sunC).multiplyScalar(min(m.sunI,3.6)/3.5);skyU.uGnd.value.copy(m.gnd);skyU.uCloudC.value.copy(m.cl);skyU.uCloud.value=m.cloud;
   sun.color.copy(m.sunC);sun.intensity=m.sunI;U.uSunCol.value.copy(m.sunC).multiplyScalar(m.sunI);U.uAmbU.value.copy(m.zen).lerp(m.hor,.62).multiplyScalar(m.env*1.3);U.uAmbD.value.copy(m.gnd).lerp(m.hor,.28).multiplyScalar(m.env*1.3);scene.fog.color.copy(m.fog);U.uFogSun.value.copy(m.fogSun);scene.fog.density=m.fd;U.uFogH.value=m.fh;scene.environmentIntensity=vmScene.environmentIntensity=m.env;
-  vmSun.color.copy(sun.color);vmSun.intensity=m.sunI*.8;U.uGlow.value=m.glow;MAT.glow.emissiveIntensity=.12+m.glow*.55;MAT.lamp.emissiveIntensity=m.glow*1.6;mood.pet=m.pet;void d}
-function setMood(i,now){mood.i=i;mood.from=mood.cur&&copyM({},mood.cur);mood.t=now?1:0;if(now){applyMood(MOODS[i]);bakeEnv()}$$('#panel [data-mood]').forEach((b,k)=>b.setAttribute('aria-pressed',k===i));audio?.mood(i)}
-function tickMood(dt){if(mood.t<1){mood.t=min(1,mood.t+dt/2.2);applyMood(mood.t===1?MOODS[mood.i]:lerpM(mood.from,MOODS[mood.i],ss(0,1,mood.t)));envAge+=dt;if(envAge>.75||mood.t===1){envAge=0;bakeEnv()}shadowDue=true}
-  const m=mood.cur,t=U.uTime.value,g=1+.35*sin(t*.31)+.3*sin(t*.83+1)+(mood.i===2?.35*sin(t*1.7):0);mood.wind.set(m.wind[0]*g,0,m.wind[1]*g);U.uWind.value.copy(mood.wind);U.uFall.value.addScaledVector(mood.wind,dt*.95);U.uFall.value.y-=dt*(.72+.1*mood.wind.length());
-  fPet.geometry.instanceCount=floor(PETALS*m.pet*(app.mode==='game'?.55:1))}
+  vmSun.color.copy(sun.color);vmSun.intensity=m.sunI*.8;U.uGlow.value=m.glow;MAT.glow.emissiveIntensity=.12+m.glow*.55;MAT.lamp.emissiveIntensity=m.glow*1.6;
+  scene.environment=vmScene.environment=pmrem.fromScene(envScene,0,1,1000).texture}
+function tickWind(dt){const t=U.uTime.value,g=1+.35*sin(t*.31)+.3*sin(t*.83+1);mood.wind.set(mood.gust[0]*g,0,mood.gust[1]*g);U.uWind.value.copy(mood.wind);U.uFall.value.addScaledVector(mood.wind,dt*.95);U.uFall.value.y-=dt*(.72+.1*mood.wind.length());
+  fPet.geometry.instanceCount=app.mode==='game'?660:PETALS}
 
 /* ================= lake ================= */
 const packed=(gl=>gl.getExtension('EXT_color_buffer_float')&&max(0,...gl.getInternalformatParameter(gl.RENDERBUFFER,gl.R11F_G11F_B10F,gl.SAMPLES))>=4)(renderer.getContext());
@@ -779,17 +762,16 @@ function resize(){const w=innerWidth,h=innerHeight,pr=min(devicePixelRatio||1,1.
   let a=W,b=Q;post.d.forEach((r,i)=>{a=max(2,a>>1);b=max(2,b>>1);r.setSize(a,b);if(i<4)post.u[i].setSize(a,b)});post.ray.forEach(r=>r.setSize(max(2,W>>2),max(2,Q>>2)));refl.rt.setSize(max(2,floor(W*.42)),max(2,floor(Q*.42)));pOut.uniforms.px.value.set(1/W,1/Q)}
 addEventListener('resize',resize);
 const _fr=new THREE.Frustum(),lakeBox=new THREE.Box3(new V3(48,WY-.1,-300),new V3(700,WY+.1,300)),_sp=new V3();
-const sunAt=new V3(1e9,0,0),_sx=new V3(),_sy=new V3();let sunWait=0;
+const sunAt=new V3(1e9,0,0),_sx=new V3(),_sy=new V3();
 function placeSun(p,E,slack,play){ // true when the kept shadow map is redrawn this frame
-  const c=sun.shadow.camera,d=U.uSunDir.value;sunWait--;if(moving.visible!==play||c.right!==E)shadowDue=true;
+  const c=sun.shadow.camera,d=U.uSunDir.value;if(moving.visible!==play||c.right!==E)shadowDue=true;
   if(!shadowDue&&abs(p.x-sunAt.x)<=slack&&abs(p.z-sunAt.z)<=slack)return false;
-  if(mood.t<1&&sunWait>0)return false;sunWait=6;  // while the sun swings to a new mood
   if(c.right!==E){Object.assign(c,{left:-E,right:E,top:E,bottom:-E,near:1,far:240});c.updateProjectionMatrix()}
   sunAt.copy(p);shadowDue=false;keepDue=true;moving.visible=play;still.children=play?stillPlay:stillPark;
   // step the square by whole texels along the light's own axes, so shadow edges stay put
   const t=2*E/SHADOW;_sx.crossVectors(UP,d).normalize();_sy.crossVectors(d,_sx);const a=p.x*_sx.x+p.z*_sx.z,b=p.x*_sy.x+p.z*_sy.z,da=Math.round(a/t)*t-a,db=Math.round(b/t)*t-b;
   sun.target.position.set(p.x,0,p.z).addScaledVector(_sx,da).addScaledVector(_sy,db);sun.position.copy(sun.target.position).addScaledVector(d,120);sun.updateMatrixWorld();sun.target.updateMatrixWorld();shadowTrees(p.x,p.z,E);return true}
-function renderFrame(o){renderer.info.reset();frameN++;const m=mood.cur,d=U.uSunDir.value,eye=U.uCam.value;
+function renderFrame(o){renderer.info.reset();frameN++;const m=mood,d=U.uSunDir.value,eye=U.uCam.value;
   cam.updateMatrixWorld(true);eye.setFromMatrixPosition(cam.matrixWorld);_fr.setFromProjectionMatrix(_m2.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));updateLOD(eye);grass.follow(eye,_fr);gPet.follow(eye,_fr);vmSun.position.copy(d);
   const baked=placeSun(o.pos,o.shadow,o.slack,o.live);if(baked||o.live)shadowMap.needsUpdate=true;
   // one heavy pass a frame: the mirror waits when the shadows were just redrawn
@@ -825,12 +807,12 @@ function makeAudio(){const A=new (window.AudioContext||window.webkitAudioContext
     else if(k===1){tone(g,t,{f:base*.72,f2:base*.78,d:.26,a:.04});tone(g,t+.33,{f:base*.62,f2:base*.58,d:.34,a:.04})}
     else if(k===2)for(let i=0;i<9;i++)tone(g,t+i*.055,{f:base*(1.3-.04*i),f2:base*1.05,d:.035,a:.006,v:.8});
     else{tone(g,t,{f:base*.8,f2:base*1.25,d:.15,a:.03});tone(g,t+.2,{f:base*1.22,f2:base*.9,d:.2,a:.02});tone(g,t+.46,{f:base*1.02,f2:base*1.06,d:.12,a:.02})}};
-  const api={ctx:A,setMute(m){master.gain.cancelScheduledValues(now());master.gain.setTargetAtTime(m?0:.9,now(),.08)},mood(i){api.m=i},m:0,due:0,
+  const api={ctx:A,setMute(m){master.gain.cancelScheduledValues(now());master.gain.setTargetAtTime(m?0:.9,now(),.08)},due:0,
     tick(step_,p,gameOn){if((api.due+=step_)<.1)return;const dt=api.due,t=now(),w=mood.wind.length(),k=gameOn?.55:1;windV=damp(windV,w,1.5,dt);wg.gain.setTargetAtTime((.1+.13*windV)*k,t,.3);wf.frequency.setTargetAtTime(300+130*windV+60*sin(t*.4),t,.4);wg2.gain.setTargetAtTime((.004+.012*windV)*k,t,.3);
       const sx=shoreX(p.z)+3,dl=min(max(0,sx-p.x),abs(hypot(p.x-ISLE.x,p.z-ISLE.z)-20)+(p.x<sx?99:0)),lv=1/(1+dl*.16);lg.gain.setTargetAtTime(.05*lv*(1+.3*sin(t*.9))*k,t,.3);lg2.gain.setTargetAtTime(.055*lv*(.6+.4*sin(t*1.7+sin(t*.6)*2))*k,t,.2);lp.pan.setTargetAtTime(clamp(cos(cam.rotation.y)*.5*(p.x<sx?1:0),-1,1),t,.3);
       if(lv>.25&&Math.random()<dt*2.6*lv)tone(out({v:.035*lv,amb:1,verb:.5}),t,{f:420+Math.random()*500,f2:900+Math.random()*700,d:.05,a:.008});
-      if((nb1-=dt)<0){nb1=(api.m===2?7:1.7)+Math.random()*(api.m===2?9:4);bird()}
-      api.due=0;if((nb2-=dt)<0&&!gameOn){const n=1+floor(Math.random()*3);for(let i=0;i<n;i++){step=clamp(step+floor(Math.random()*5)-2,0,7);pluck(PENT[step]*(api.m===2?.5:1)*.5,t+i*(.42+Math.random()*.1),.09)}nb2=3.2+Math.random()*4.5}},
+      if((nb1-=dt)<0){nb1=1.7+Math.random()*4;bird()}
+      api.due=0;if((nb2-=dt)<0&&!gameOn){const n=1+floor(Math.random()*3);for(let i=0;i<n;i++){step=clamp(step+floor(Math.random()*5)-2,0,7);pluck(PENT[step]*.5,t+i*(.42+Math.random()*.1),.09)}nb2=3.2+Math.random()*4.5}},
     foot(k,v=1){const g=out({v:.3*v}),t=now();if(k==='wood'){tone(g,t,{f:150+Math.random()*30,f2:80,d:.09,v:.8});noise(g,t,{f:700,d:.05,v:.35})}else if(k==='stone'){noise(g,t,{f:1700,q:.8,d:.035,v:.3});noise(g,t+.02,{f:500,d:.06,v:.35})}else noise(g,t,{f:900,f2:380,q:.6,d:.1,a:.012,v:.35})},
     // spring blasters: sear click, plunger slap and air pop, then the coil ringing; each frame has its own body
     fire(id,at,v=1){const t=now(),g=out({v:v*1.15,at,ref:7,verb:.35}),k=id===0?{thump:165,pop:900,ring:[410,655,1180],rd:.16,bv:1,air:.09}:id===1?{thump:260,pop:1700,ring:[760,1240,2100],rd:.09,bv:.72,air:.05}:{thump:98,pop:560,ring:[230,372,705,1330],rd:.3,bv:1.25,air:.15};
@@ -1545,13 +1527,12 @@ function setMode(m){if(m===app.mode)return;const was=app.active; // keep the poi
   app.mode=m;app.active=false;app.keys={};app.mouse=0;quality.reset();$('#place').style.opacity=0;placeNow=null;if(m==='game')game.show(true);else game.show(false);setMenu(true);if(was)start()}
 $('#enter').onclick=start;$('#play').onclick=start;
 $$('#toggle button').forEach(b=>b.onclick=()=>{setMode(b.dataset.m);b.blur()});
-$$('#panel [data-mood]').forEach(b=>b.onclick=()=>{setMood(+b.dataset.mood);b.blur()});
 $$('#skill button').forEach(b=>b.onclick=()=>{$$('#skill button').forEach(x=>x.setAttribute('aria-pressed',x===b));game.skill=+b.dataset.v});
 function toggleMute(){muted=!muted;audio?.setMute(muted);$('#mute').textContent=muted?'Unmute':'Mute';$('#mute').setAttribute('aria-pressed',muted)}
 $('#mute').onclick=e=>{toggleMute();e.target.blur()};
 document.addEventListener('pointerlockchange',()=>{const l=document.pointerLockElement===canvas;if(l){app.locked=true;app.free=false;if(!app.active)document.exitPointerLock()}else{const was=app.locked;app.locked=false;if(was&&app.active)pause()}});
 document.addEventListener('pointerlockerror',fallback);
-addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.code;if(!e.repeat){if(k==='KeyM')toggleMute();else if(k==='KeyN')setMood((mood.i+1)%3);else if(k==='KeyG')setMode(app.mode==='walk'?'game':'walk');else if(k==='Escape'&&app.active&&!app.locked)pause();else if(app.active&&app.mode==='game')game.key(k)}
+addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.code;if(!e.repeat){if(k==='KeyM')toggleMute();else if(k==='KeyG')setMode(app.mode==='walk'?'game':'walk');else if(k==='Escape'&&app.active&&!app.locked)pause();else if(app.active&&app.mode==='game')game.key(k)}
   if(app.active){app.keys[k]=true;if(['Space','Tab','ArrowUp','ArrowDown'].includes(k))e.preventDefault()}});
 addEventListener('keyup',e=>{app.keys[e.code]=false});
 addEventListener('blur',()=>{app.keys={};app.mouse=0;gun.q=0});
@@ -1569,7 +1550,7 @@ function walk(dt){const on=app.active,[wx,wz]=on?wishDir():[0,0],sp=pressed('Shi
   const a=me.bob*PI;cam.position.set(me.x+cos(me.yaw)*cos(a)*.022*me.bobA,me.y+1.66+abs(sin(a))*.05*me.bobA-.02*me.bobA,me.z-sin(me.yaw)*cos(a)*.022*me.bobA);cam.rotation.set(me.pitch,me.yaw,cos(a)*.0028*me.bobA);
   let p=null;if(on)for(const q of PLACES)if(hypot(me.x-q[0],me.z-q[1])<q[2]){p=q;break}if(p!==placeNow){placeNow=p;const e=$('#place');e.style.opacity=p?1:0;if(p){e.children[0].textContent=p[3];e.children[1].textContent=p[4]}}}
 function nearLamps(p){let a=null,b=null,da=1e9,db=1e9;for(const l of lanterns){const d=(l[0]-p.x)**2+(l[2]-p.z)**2;if(d<da){b=a;db=da;a=l;da=d}else if(d<db&&(!a||hypot(l[0]-a[0],l[2]-a[2])>5)){b=l;db=d}}
-  [a,b].forEach((l,i)=>{if(l){const d=sqrt(i?db:da);lampL[i].position.set(l[0],l[1]-.6,l[2]);lampL[i].intensity=mood.cur.glow*5*ss(26,8,d);lampL[i].updateMatrixWorld()}})}
+  [a,b].forEach((l,i)=>{if(l){const d=sqrt(i?db:da);lampL[i].position.set(l[0],l[1]-.6,l[2]);lampL[i].intensity=mood.glow*5*ss(26,8,d);lampL[i].updateMatrixWorld()}})}
 const tour=t=>{const a=t*.045+.1;cam.position.set(40+sin(a)*5,3.1+sin(a*1.7)*.5,56-cos(a)*4);cam.lookAt(96,5.2,-6+sin(a*.8)*8)};
 let last=performance.now(),fpsT=0,fpsN=0,late=0,lampT=0,hold=false;
 // Frames the graphics chip has not finished. A browser lets four pile up when the chip is busy, and each one waiting shows an older key press, so a new frame waits until at most one is left
@@ -1582,10 +1563,10 @@ function frame(t){requestAnimationFrame(frame);if(hold)return;
   unfinished.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0));
   if(raw>1){fpsN=fpsT=late=0;return}  // back from another tab
   fpsN++;fpsT+=raw;if(raw>.0205)late++;if(fpsT>.5){$('#fps').textContent=Math.round(fpsN/fpsT)+' FPS';quality.tune(fpsN,late);fpsN=fpsT=late=0}}
-function step(dt,draw=true){U.uTime.value+=dt;tickMood(dt);const inGame=app.mode==='game';let o;
+function step(dt,draw=true){U.uTime.value+=dt;tickWind(dt);const inGame=app.mode==='game';let o;
   if(inGame)o=game.frame(dt);else{if(app.active||me.moved){me.moved=true;walk(app.active?dt:dt)}else tour(U.uTime.value);if(cam.fov!==70){cam.fov=70;cam.updateProjectionMatrix()}o=VIEW;o.pos.set(cam.position.x-sin(cam.rotation.y)*18,0,cam.position.z-cos(cam.rotation.y)*18);o.shadow=50;o.slack=9;o.live=false;o.reflEvery=2;o.vm=null;o.sat=1}
   if((lampT-=dt)<0){lampT=.4;nearLamps(cam.position)}
-  for(let i=0;i<neon.length;i++){const n=neon[i],s=i%4===2?sin(U.uTime.value*7+n.ph)*sin(U.uTime.value*2.3+n.ph*2):0;n.mat.color.setScalar(mood.cur.neon*(s>.93?.45:1))}
+  for(let i=0;i<neon.length;i++){const n=neon[i],s=i%4===2?sin(U.uTime.value*7+n.ph)*sin(U.uTime.value*2.3+n.ph*2):0;n.mat.color.setScalar(mood.neon*(s>.93?.45:1))}
   audio?.tick(dt,cam.position,inGame);if(draw)renderFrame(o)}
 buildBatches();
 if(!game.chars.length)game.make();
@@ -1600,12 +1581,12 @@ scene.updateMatrixWorld(true);scene.traverse(o=>o.matrixAutoUpdate=false);scene.
   const free=o=>{const g=o.geometry;if(!g||o.isSkinnedMesh||seen.has(g))return;seen.add(g);if(!g.boundingSphere)g.computeBoundingSphere();const keep=solid.has(g);for(const k in g.attributes)if(!keep||k!=='position')g.attributes[k].onUpload(drop);if(!keep)g.index?.onUpload(drop)};scene.traverse(free);vmScene.traverse(free);still.children=stillPlay;for(const f of stillPlay)free(f);
   const wipe=t=>{const i=t.image;if(i.getContext)i.width=i.height=0;else i.data=null};for(const t of TEX)t.onUpdate=wipe;
   canvas.addEventListener('webglcontextrestored',()=>location.reload())}  // the copies needed to rebuild the scene are gone
-setMood(0,true);resize();
+lightScene();resize();
 await new Promise(r=>setTimeout(r,30));
 // build the players and compile both modes' shaders now, so the first switch does not freeze
 {const m=[me.x,me.y,me.z,me.yaw,me.pitch];app.mode='game';game.show(true);step(.016);renderer.setRenderTarget(post.main);renderer.compile(vmScene,vmCam);game.show(false);app.mode='walk';[me.x,me.y,me.z,me.yaw,me.pitch]=m;step(.016);lodAt.set(1e9,0,0)}
 app.ready=true;$('#enter').disabled=$('#play').disabled=false;$('#enter').textContent='Enter Park';
-if(DEBUG)window.OTB={get net(){return net},online,app,me,cam,game,scene,renderer,U,mood,setMood,setMode,start,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,drawDarts,clearDarts,dartI,WALLS,vmG,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,flag,me}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,quality,hold(v){hold=v}};
+if(DEBUG)window.OTB={get net(){return net},online,app,me,cam,game,scene,renderer,U,mood,setMode,start,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,drawDarts,clearDarts,dartI,WALLS,vmG,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,flag,me}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,quality,hold(v){hold=v}};
 requestAnimationFrame(t=>{last=t;frame(t)});
 </script>
 </body>
