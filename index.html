@@ -748,7 +748,7 @@ function renderReflection(){const c=refl.cam;if(cam.matrixWorld.elements[13]<WY+
 for(const o of[water,grass,gPet,fPet])noMirror(o);
 
 /* ================= post: bloom, sun shafts, tone ================= */
-const post={main:hdr({samples:devicePixelRatio>1.2?2:4,resolveDepthBuffer:false}),d:[0,1,2,3,4].map(()=>hdr({depthBuffer:false})),u:[0,1,2,3].map(()=>hdr({depthBuffer:false})),ray:[0,1].map(()=>hdr({depthBuffer:false})),cam:new THREE.Camera(),sc:new THREE.Scene()};
+const post={main:hdr({samples:2,resolveDepthBuffer:false}),d:[0,1,2,3,4].map(()=>hdr({depthBuffer:false})),u:[0,1,2,3].map(()=>hdr({depthBuffer:false})),ray:[0,1].map(()=>hdr({depthBuffer:false})),cam:new THREE.Camera(),sc:new THREE.Scene()};
 const FV='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const fs=(u,f)=>new THREE.ShaderMaterial({uniforms:u,vertexShader:FV,fragmentShader:'varying vec2 v;'+f,depthTest:false,depthWrite:false});
 const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),null);quad.frustumCulled=false;post.sc.add(quad);
@@ -762,8 +762,20 @@ const pOut=fs({t:{value:null},b:{value:null},r:{value:null},ra:{value:0},rc:{val
   c+=texture2D(b,v).rgb*.14+texture2D(r,v).rgb*rc*ra;c*=ex*1.12;c=aces(c);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,sat);
   vec2 q=v-.5;c*=1.-dot(q,q)*.42;c=mix(c*12.92,1.055*pow(max(c,vec3(.0001)),vec3(1./2.4))-.055,step(.0031308,c));c+=(fract(sin(dot(gl_FragCoord.xy+tm,vec2(12.9898,78.233)))*43758.5)-.5)*.014;gl_FragColor=vec4(c,1.);}`);
 const pass=(m,rt)=>{quad.material=m;renderer.setRenderTarget(rt);renderer.render(post.sc,post.cam)};
-const MAXPX=2.1e6;let resScale=1,frameN=0,shadowDue=true;
-function resize(){const w=innerWidth,h=innerHeight,pr=min(devicePixelRatio||1,1.5,sqrt(MAXPX/(w*h)))*resScale;renderer.setPixelRatio(pr);renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();const W=max(2,floor(w*pr)),Q=max(2,floor(h*pr));post.main.setSize(W,Q);
+let frameN=0,shadowDue=true;
+// what a picture may cost, cheapest first: most pixels, edge samples
+const LADDER=[[.4e6,0],[.6e6,0],[.8e6,2],[1.05e6,2],[1.3e6,2],[1.65e6,2],[2.1e6,2],[2.1e6,4]];
+// Climbs or drops the ladder to what this computer draws in time. A drop comes within a second, a climb takes eight calm seconds
+const quality={level:4,top:7,back:4,was:0,flat:0,calm:0,rest:0,up:0,tries:0,
+ set(l){this.level=clamp(l,0,LADDER.length-1);this.rest=1;this.calm=0;const aa=LADDER[this.level][1];if(post.main.samples!==aa){post.main.samples=aa;post.main.dispose()}resize()},
+ reset(){Object.assign(this,{top:7,back:this.level,was:0,flat:0,calm:0,up:0,tries:0})},
+ // n frames in the last half second, late of them missed their turn on the screen
+ tune(n,late){if(this.rest-->0)return;this.up--;
+  if(late<=n*.15){if(late>n*.04)this.calm=0;else if(++this.calm>=(this.level<this.top?16:120)&&this.level<LADDER.length-1){this.was=this.flat=0;this.up=8;this.set(this.level+1);this.top=max(this.top,this.level);this.back=this.level}return}
+  this.calm=0;if(this.up>0)this.top=max(0,this.level-1);
+  if(this.was&&n<this.was*1.05){if(++this.flat>1){this.was=this.flat=0;if(this.level<this.back)this.set(this.back);this.rest=40*++this.tries;return}}else this.flat=0;  // fewer pixels brought no more frames: the screen or the processor sets the pace, so give them back, and try again after a rest that grows
+  if(!this.was)this.back=min(this.level,4);if(this.level){this.was=n;this.set(this.level-(n<18?3:n<24?2:1))}}};
+function resize(){const w=innerWidth,h=innerHeight,pr=min(devicePixelRatio||1,1.5,sqrt(LADDER[quality.level][0]/(w*h)));renderer.setPixelRatio(pr);renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();const W=max(2,floor(w*pr)),Q=max(2,floor(h*pr));post.main.setSize(W,Q);
   let a=W,b=Q;post.d.forEach((r,i)=>{a=max(2,a>>1);b=max(2,b>>1);r.setSize(a,b);if(i<4)post.u[i].setSize(a,b)});post.ray.forEach(r=>r.setSize(max(2,W>>2),max(2,Q>>2)));refl.rt.setSize(max(2,floor(W*.42)),max(2,floor(Q*.42)));pOut.uniforms.px.value.set(1/W,1/Q)}
 addEventListener('resize',resize);
 const _fr=new THREE.Frustum(),lakeBox=new THREE.Box3(new V3(48,WY-.1,-300),new V3(700,WY+.1,300)),_sp=new V3();
@@ -1282,8 +1294,8 @@ const brain={
 /* ================= the player on the field ================= */
 const stance={st:'stand',h:1.6,lean:0,slide:0,set(s){this.st=s},crouch(){if(this.st==='stand'){const v=hypot(me.vx,me.vz);if(v>5&&!net){this.slide=.75;const k=7.4/v;me.vx*=k;me.vz*=k;audio?.foot('grass',2.2)}this.st='crouch'}else this.st='stand'}};
 function player(dt){const y=game.you;if(y.out){walkOff(y,dt);y.pose(dt);return}const can=game.phase==='live'||game.phase==='won',[wx,wz,f,r]=wishDir();const shift=pressed('ShiftLeft')||pressed('ShiftRight'),sprint=shift&&f>.3&&stance.st!=='prone'&&!gun.rel&&!(app.mouse&4);if(sprint&&stance.st==='crouch'&&stance.slide<=0&&hypot(wx,wz)>.1)stance.set('stand');
-  const sp=stance.st==='stand'?(sprint?6.1:gun.ads>.5?2.2:3.9):stance.st==='crouch'?2.1:1.05;gun.sprint=sprint&&hypot(me.vx,me.vz)>4;
-  if(!can){me.vx=damp(me.vx,0,12,dt);me.vz=damp(me.vz,0,12,dt)}else if(stance.slide>0){stance.slide-=dt;const k=exp(-1.9*dt);me.vx*=k;me.vz*=k}else{me.vx=damp(me.vx,wx*sp,9,dt);me.vz=damp(me.vz,wz*sp,9,dt)}
+  const sp=stance.st==='stand'?(sprint?6.1:gun.ads>.5?2.2:3.9):stance.st==='crouch'?2.1:1.05;gun.sprint=sprint&&hypot(me.vx,me.vz)>4&&gun.q<=0;  // a press while sprinting raises the blaster and fires
+  if(!can){me.vx=damp(me.vx,0,12,dt);me.vz=damp(me.vz,0,12,dt)}else if(stance.slide>0){stance.slide-=dt;const k=exp(-1.9*dt);me.vx*=k;me.vz*=k}else{me.vx=damp(me.vx,wx*sp,PACE,dt);me.vz=damp(me.vz,wz*sp,PACE,dt)}
   const ox=me.x,oz=me.z;if(net)online.move(dt,f,r,sprint,can);else{me.y=moveBody(me,dt,.32);me.x=clamp(me.x,-NX+.5,NX-.5);me.z=clamp(me.z,-NZ+.5,NZ-.5)}const v=hypot(me.x-ox,me.z-oz)/max(dt,1e-3);me.bobA=damp(me.bobA,stance.slide>0?0:min(v/4,1.3),8,dt);me.bob+=min(v,7)*dt*1.05;const st=floor(me.bob);if(st!==me.step&&v>.7){me.step=st;audio?.foot('grass',stance.st==='stand'?min(1.2,v/4):.35)}
   stance.h=damp(stance.h,stance.st==='stand'?1.6:stance.st==='crouch'?(stance.slide>0?.8:1.04):.42,10,dt);stance.lean=damp(stance.lean,(pressed('KeyE')-pressed('KeyQ'))*(sprint?0:1),10,dt);
   Object.assign(y,{x:me.x,z:me.z,y:me.y,vx:me.vx,vz:me.vz,yaw:me.yaw,pitch:me.pitch,lean:stance.lean,crouch:damp(y.crouch,stance.st==='stand'?0:1,10,dt),prone:damp(y.prone,stance.st==='prone'?1:0,9,dt),ready:1-gun.run});y.pose(dt);gun.tick(dt,can)}
@@ -1520,6 +1532,7 @@ function drawMap(){const c=mapC,x=mapX,k=c.width/(FX*2+3),X=v=>(v+FX+1.5)*k,Z=v=
 const app={mode:'walk',active:false,locked:false,drag:false,free:false,keys:{},mouse:0,ready:false};
 const me={x:31,z:97,y:0,vy:0,yaw:-.12,pitch:.03,vx:0,vz:0,bob:0,bobA:0,eye:1.66,step:0,roll:0};
 const pressed=k=>!!app.keys[k];
+const PACE=22;  // how fast you reach the speed you ask for: nine tenths of it in a tenth of a second
 const PLACES=[[31,90,12,'南门','South gate'],[4,-70,17,'映雪堂','Snow Blossom Hall'],[-10,74,25,'灯笼街','Lantern street'],[-81,10,19,'月门园','Moon gate garden'],[-62,-58,10,'望春亭','Spring lookout'],[116,-20,17,'湖心塔','Lake pagoda'],[74,60,9,'听雨轩','Rain listening tea house'],[62,-52,9,'望湖楼','Lake view tea house'],[74,-20,20,'虹桥','Rainbow bridge'],[95,28,16,'九曲桥','Nine-turn bridge']];
 let placeNow=null;
 function hint(t,ms=6000){const h=$('#hint');h.textContent=t;h.hidden=!t;clearTimeout(hint.t);if(t&&ms)hint.t=setTimeout(()=>h.hidden=true,ms)}
@@ -1529,7 +1542,7 @@ function setMenu(on){$('#menu').hidden=!on;$('#menu').classList.toggle('game',ap
 function start(){if(!app.ready)return;audio??=makeAudio();audio.ctx.resume();app.active=true;app.free=false;setMenu(false);canvas.focus();lockPointer();if(app.mode==='game')game.enter();else{hint('W A S D to walk. Hold Shift to hurry.');$('#enter').textContent='Back to the park'}}
 function pause(){if(!app.active)return;app.active=false;app.keys={};app.mouse=0;gun.q=0;setMenu(true);if(app.mode==='game')$('#play').textContent=game.on?'Back to the match':'Take the field'}
 function setMode(m){if(m===app.mode)return;const was=app.active; // keep the pointer: browsers refuse a new lock for a second after one is dropped
-  app.mode=m;app.active=false;app.keys={};app.mouse=0;Object.assign(scaler,{slow:0,quick:0,top:1,was:0,flat:0,stuck:false});$('#place').style.opacity=0;placeNow=null;if(m==='game')game.show(true);else game.show(false);setMenu(true);if(was)start()}
+  app.mode=m;app.active=false;app.keys={};app.mouse=0;quality.reset();$('#place').style.opacity=0;placeNow=null;if(m==='game')game.show(true);else game.show(false);setMenu(true);if(was)start()}
 $('#enter').onclick=start;$('#play').onclick=start;
 $$('#toggle button').forEach(b=>b.onclick=()=>{setMode(b.dataset.m);b.blur()});
 $$('#panel [data-mood]').forEach(b=>b.onclick=()=>{setMood(+b.dataset.mood);b.blur()});
@@ -1551,28 +1564,29 @@ function wishDir(){let f=(pressed('KeyW')||pressed('ArrowUp'))-(pressed('KeyS')|
 function canStand(x,z,y){const[f,k]=floorAt(x,z,y);if(!inBounds(x,z))return false;return k?true:f>WY+.22&&f-y<.62}
 function moveBody(b,dt,rad=.34){const n=max(1,Math.ceil(hypot(b.vx,b.vz)*dt/.12));for(let i=0;i<n;i++){const p={x:b.x+b.vx*dt/n,z:b.z+b.vz*dt/n};pushOut(p,rad,b.y);if(canStand(p.x,p.z,b.y)){b.x=p.x;b.z=p.z}else{const a={x:p.x,z:b.z},c={x:b.x,z:p.z};pushOut(a,rad,b.y);pushOut(c,rad,b.y);if(canStand(a.x,a.z,b.y)){b.x=a.x;b.z=a.z}else if(canStand(c.x,c.z,b.y)){b.x=c.x;b.z=c.z}else break}}
   const[f,k]=floorAt(b.x,b.z,b.y);b.kind=k??(pathAt(b.x,b.z)>.5?'stone':'grass');return f}
-function walk(dt){const on=app.active,[wx,wz]=on?wishDir():[0,0],sp=pressed('ShiftLeft')||pressed('ShiftRight')?5.6:2.9;me.vx=damp(me.vx,wx*sp,9,dt);me.vz=damp(me.vz,wz*sp,9,dt);const ox=me.x,oz=me.z;const f=moveBody(me,dt);me.y=damp(me.y,f,14,dt);if(abs(me.y-f)>1.5)me.y=f;
+function walk(dt){const on=app.active,[wx,wz]=on?wishDir():[0,0],sp=pressed('ShiftLeft')||pressed('ShiftRight')?5.6:2.9;me.vx=damp(me.vx,wx*sp,PACE,dt);me.vz=damp(me.vz,wz*sp,PACE,dt);const ox=me.x,oz=me.z;const f=moveBody(me,dt);me.y=damp(me.y,f,14,dt);if(abs(me.y-f)>1.5)me.y=f;
   const v=hypot(me.x-ox,me.z-oz)/max(dt,1e-3);me.bobA=damp(me.bobA,min(v/3.2,1.35),7,dt);me.bob+=min(v,7)*dt*(v>4?1.05:1.32);const st=floor(me.bob/1.0);if(st!==me.step&&v>.6){me.step=st;audio?.foot(me.kind,min(v/3.5,1.3))}
   const a=me.bob*PI;cam.position.set(me.x+cos(me.yaw)*cos(a)*.022*me.bobA,me.y+1.66+abs(sin(a))*.05*me.bobA-.02*me.bobA,me.z-sin(me.yaw)*cos(a)*.022*me.bobA);cam.rotation.set(me.pitch,me.yaw,cos(a)*.0028*me.bobA);
   let p=null;if(on)for(const q of PLACES)if(hypot(me.x-q[0],me.z-q[1])<q[2]){p=q;break}if(p!==placeNow){placeNow=p;const e=$('#place');e.style.opacity=p?1:0;if(p){e.children[0].textContent=p[3];e.children[1].textContent=p[4]}}}
 function nearLamps(p){let a=null,b=null,da=1e9,db=1e9;for(const l of lanterns){const d=(l[0]-p.x)**2+(l[2]-p.z)**2;if(d<da){b=a;db=da;a=l;da=d}else if(d<db&&(!a||hypot(l[0]-a[0],l[2]-a[2])>5)){b=l;db=d}}
   [a,b].forEach((l,i)=>{if(l){const d=sqrt(i?db:da);lampL[i].position.set(l[0],l[1]-.6,l[2]);lampL[i].intensity=mood.cur.glow*5*ss(26,8,d);lampL[i].updateMatrixWorld()}})}
 const tour=t=>{const a=t*.045+.1;cam.position.set(40+sin(a)*5,3.1+sin(a*1.7)*.5,56-cos(a)*4);cam.lookAt(96,5.2,-6+sin(a*.8)*8)};
-let last=performance.now(),fpsT=0,fpsN=0,lampT=0,hold=false;
-function frame(t){requestAnimationFrame(frame);if(hold)return;const raw=(t-last)/1000;last=t;step(clamp(raw,.0005,.05));
-  fpsN++;fpsT+=raw;if(fpsT>.5){const f=fpsN/fpsT;$('#fps').textContent=Math.round(f)+' FPS';fpsN=fpsT=0;tune(f)}}
-// trade pixels for smoothness. If fewer pixels bring no more frames (a 50 Hz screen, a capped browser), give them back
-const scaler={slow:0,quick:0,top:1,was:0,flat:0,stuck:false};
-function tune(f){const s=scaler;if(f>=54){s.slow=0;if(f>57&&++s.quick>20&&resScale<s.top-.01){resScale=min(s.top,resScale+.08);s.quick=-20;s.was=0;resize()}return}
-  if(s.quick<0)s.top=max(.5,resScale-.05);s.quick=0;if(s.stuck||++s.slow<3||resScale<=.5)return;s.slow=0;
-  if(post.main.samples>2){post.main.samples=2;post.main.dispose();return}  // half the edge samples cost less to lose than sharpness
-  if(s.was&&f<s.was*1.04){if(++s.flat>1){s.stuck=true;resScale=1;resize();return}}else s.flat=0;
-  s.was=f;resScale=max(.5,resScale*clamp(sqrt(f/60),.75,.95));resize()}
-function step(dt){U.uTime.value+=dt;tickMood(dt);const inGame=app.mode==='game';let o;
+let last=performance.now(),fpsT=0,fpsN=0,late=0,lampT=0,hold=false;
+// Frames the graphics chip has not finished. A browser lets four pile up when the chip is busy, and each one waiting shows an older key press, so a new frame waits until at most one is left
+const gl=renderer.getContext(),unfinished=[];
+function frame(t){requestAnimationFrame(frame);if(hold)return;
+  while(unfinished.length&&gl.getSyncParameter(unfinished[0],gl.SYNC_STATUS)===gl.SIGNALED)gl.deleteSync(unfinished.shift());
+  if(unfinished.length>1){if(t-last<250)return;gl.deleteSync(unfinished.shift())}
+  const raw=(t-last)/1000;last=t;
+  let dt=min(raw,.25);for(;dt>.05;dt-=.05)step(.05,false);step(max(dt,.0005));  // long frames move the match in short steps, so it keeps real time and darts do not jump
+  unfinished.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0));
+  if(raw>1){fpsN=fpsT=late=0;return}  // back from another tab
+  fpsN++;fpsT+=raw;if(raw>.0205)late++;if(fpsT>.5){$('#fps').textContent=Math.round(fpsN/fpsT)+' FPS';quality.tune(fpsN,late);fpsN=fpsT=late=0}}
+function step(dt,draw=true){U.uTime.value+=dt;tickMood(dt);const inGame=app.mode==='game';let o;
   if(inGame)o=game.frame(dt);else{if(app.active||me.moved){me.moved=true;walk(app.active?dt:dt)}else tour(U.uTime.value);if(cam.fov!==70){cam.fov=70;cam.updateProjectionMatrix()}o=VIEW;o.pos.set(cam.position.x-sin(cam.rotation.y)*18,0,cam.position.z-cos(cam.rotation.y)*18);o.shadow=50;o.slack=9;o.live=false;o.reflEvery=2;o.vm=null;o.sat=1}
   if((lampT-=dt)<0){lampT=.4;nearLamps(cam.position)}
   for(let i=0;i<neon.length;i++){const n=neon[i],s=i%4===2?sin(U.uTime.value*7+n.ph)*sin(U.uTime.value*2.3+n.ph*2):0;n.mat.color.setScalar(mood.cur.neon*(s>.93?.45:1))}
-  audio?.tick(dt,cam.position,inGame);renderFrame(o)}
+  audio?.tick(dt,cam.position,inGame);if(draw)renderFrame(o)}
 buildBatches();
 if(!game.chars.length)game.make();
 const MOVERS=[flag.g,...game.chars.map(c=>c.root)];
@@ -1591,7 +1605,7 @@ await new Promise(r=>setTimeout(r,30));
 // build the players and compile both modes' shaders now, so the first switch does not freeze
 {const m=[me.x,me.y,me.z,me.yaw,me.pitch];app.mode='game';game.show(true);step(.016);renderer.setRenderTarget(post.main);renderer.compile(vmScene,vmCam);game.show(false);app.mode='walk';[me.x,me.y,me.z,me.yaw,me.pitch]=m;step(.016);lodAt.set(1e9,0,0)}
 app.ready=true;$('#enter').disabled=$('#play').disabled=false;$('#enter').textContent='Enter Park';
-if(DEBUG)window.OTB={get net(){return net},online,app,me,cam,game,scene,renderer,U,mood,setMood,setMode,start,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,drawDarts,clearDarts,dartI,WALLS,vmG,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,flag,me}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,get resScale(){return resScale},set resScale(v){resScale=v;resize()},hold(v){hold=v}};
+if(DEBUG)window.OTB={get net(){return net},online,app,me,cam,game,scene,renderer,U,mood,setMood,setMode,start,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,drawDarts,clearDarts,dartI,WALLS,vmG,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,flag,me}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,quality,hold(v){hold=v}};
 requestAnimationFrame(t=>{last=t;frame(t)});
 </script>
 </body>
