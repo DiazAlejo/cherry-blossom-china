@@ -1,9 +1,9 @@
-// Intent: the backend's "done when": run locally, 6 players move together in a match room at 30 Hz and 20 in a
+// Intent: the backend's "done when": run locally, 6 players move together in a match room at 60 Hz and 20 in a
 // hub room at 15 Hz, a bad or expired ticket is refused and an empty room stops its loop. Guest limits come from
 // the sign-in decision (guests get only the browser game), reconnecting and restarts from the approved plan.
 import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, test } from 'node:test';
-import { encodeClient } from '../shared/protocol.ts';
+import { encodeClient, PROTOCOL_VERSION } from '../shared/protocol.ts';
 import { connectWebSocket } from '../shared/transport.ts';
 import { call, joinHub, joinMatch, signIn, socketUrl, type Player } from '../tools/client.ts';
 import { startBot as connectBot, summarize, type Bot } from '../tools/sim.ts';
@@ -57,13 +57,16 @@ describe('rooms', () => {
     return Object.assign(bots, { players });
   }
 
-  test('six players move together in one match room at 30 Hz, and it stops when they leave', async () => {
+  test('six players move together in one match room at 60 Hz, and it stops when they leave', async () => {
     const bots = await play('match', 6);
     const seen = summarize(bots);
     const room = bots[0].room;
     assert.equal(seen.rooms.length, 1);
     assert.equal(seen.othersSeenMoving, 5);
-    assert.ok(seen.snapshotHz.lowest > 28 && seen.snapshotHz.highest < 32, JSON.stringify(seen.snapshotHz));
+    assert.ok(seen.snapshotHz.lowest > 57 && seen.snapshotHz.highest < 63, JSON.stringify(seen.snapshotHz));
+    assert.ok(seen.inputMessagesHz.lowest > 28 && seen.inputMessagesHz.highest < 32, JSON.stringify(seen.inputMessagesHz));
+    assert.deepEqual(seen.inputsPerMessage, [2]);
+    assert.ok(seen.othersMovedInUpdates > 0.8, `others moved in ${seen.othersMovedInUpdates} of updates`);
     assert.ok(seen.correctionMetres.p95 < 0.05, 'prediction agrees with the server');
     assert.deepEqual(bots.map((b) => b.client.team).sort(), [0, 0, 0, 1, 1, 1]);
     await until(() => bots.every((b) => b.client.phase === 2), 9000, 'the countdown to finish and the match to go live');
@@ -133,7 +136,7 @@ describe('who gets in', () => {
     let closed = false;
     void link.closed.then(() => { closed = true; });
     await wait(500);
-    for (let seq = 1; seq <= 40; seq++) link.transport.send(encodeClient({ type: 'input', seq, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 }));
+    for (let seq = 1; seq <= 40; seq++) link.transport.send(encodeClient({ type: 'input', inputs: [{ seq, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 }] }));
     await wait(500);
     assert.equal(closed, false);
     link.transport.close();
@@ -146,15 +149,15 @@ describe('who gets in', () => {
     const mine = async () => (await status('hub', room)).players;
     const before = (await mine()).at(-1)!;
     // Two seconds' worth of hub input (10 a second) sent in one burst.
-    for (let seq = 1; seq <= 20; seq++) link.transport.send(encodeClient({ type: 'input', seq, forward: 127, right: 0, yaw: 0, pitch: 0, buttons: 0 }));
+    for (let seq = 1; seq <= 20; seq++) link.transport.send(encodeClient({ type: 'input', inputs: [{ seq, forward: 127, right: 0, yaw: 0, pitch: 0, buttons: 0 }] }));
     await wait(500);
     const moved = before.z - (await mine()).at(-1)!.z;
     assert.ok(moved > 0 && moved < 2, `moved ${moved} m, unthrottled would be about 7`);
-    for (let seq = 21; seq <= 200; seq++) link.transport.send(encodeClient({ type: 'input', seq, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 }));
+    for (let seq = 21; seq <= 200; seq++) link.transport.send(encodeClient({ type: 'input', inputs: [{ seq, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 }] }));
     assert.equal(await link.closed, 4008);
 
     const junk = await connect((await joinHub(server.url, await account())).ticket);
-    junk.transport.send(Uint8Array.from([1, 250, 0]));
+    junk.transport.send(Uint8Array.from([PROTOCOL_VERSION, 250, 0]));
     assert.equal(await junk.closed, 4002);
   });
 });

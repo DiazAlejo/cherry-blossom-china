@@ -4,23 +4,34 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { RoomClient } from '../shared/netcode.ts';
 import { connectWebSocket } from '../shared/transport.ts';
+import { decodeClient } from '../shared/protocol.ts';
 import type { RoomKind } from '../shared/config.ts';
 import { joinHub, joinMatch, signIn, socketUrl, type Player } from './client.ts';
 
-export interface Bot { client: RoomClient; room: string; arrivals: number[]; corrections: number[]; seenAt: Map<number, { x: number; z: number; moved: number }>; stop(): void }
+export interface Bot { client: RoomClient; room: string; arrivals: number[]; inputSends: number[]; corrections: number[]; seenAt: Map<number, { x: number; z: number; moved: number; updates: number; changed: number }>; stop(): void }
 
 export async function startBot(base: string, kind: RoomKind, player: Player, index: number): Promise<Bot> {
   const place = kind === 'match' ? await joinMatch(base, player) : await joinHub(base, player);
-  const client = new RoomClient(await connectWebSocket(socketUrl(base, place.ticket)), kind);
-  const bot: Bot = { client, room: place.room, arrivals: [], corrections: [], seenAt: new Map(), stop: () => {} };
+  const transport = await connectWebSocket(socketUrl(base, place.ticket));
+  const client = new RoomClient(transport, kind);
+  const bot: Bot = { client, room: place.room, arrivals: [], inputSends: [], corrections: [], seenAt: new Map(), stop: () => {} };
+  const send = transport.send;
+  transport.send = (bytes) => {
+    const message = decodeClient(bytes);
+    if (message.type === 'input') bot.inputSends.push(message.inputs.length);
+    send(bytes);
+  };
   client.onSnapshot = (snapshot) => {
     bot.arrivals.push(performance.now());
     if (client.predictor) bot.corrections.push(client.predictor.lastCorrection);
     for (const p of snapshot.players) {
       if (p.slot === client.slot) continue;
-      const seen = bot.seenAt.get(p.slot) ?? { x: p.x, z: p.z, moved: 0 };
-      seen.moved += Math.hypot(p.x - seen.x, p.z - seen.z);
-      bot.seenAt.set(p.slot, { x: p.x, z: p.z, moved: seen.moved });
+      const seen = bot.seenAt.get(p.slot) ?? { x: p.x, z: p.z, moved: 0, updates: 0, changed: 0 };
+      const step = Math.hypot(p.x - seen.x, p.z - seen.z);
+      seen.moved += step;
+      seen.updates++;
+      if (step > 0) seen.changed++;
+      bot.seenAt.set(p.slot, { ...seen, x: p.x, z: p.z });
     }
   };
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -47,10 +58,16 @@ export function summarize(bots: Bot[]) {
   const gaps = bots.flatMap((b) => b.arrivals.slice(1).map((t, i) => t - b.arrivals[i]));
   const rates = bots.map((b) => (b.arrivals.length - 1) / ((b.arrivals.at(-1)! - b.arrivals[0]) / 1000));
   const corrections = bots.flatMap((b) => b.corrections);
+  const sends = bots.map((b) => (b.inputSends.length - 1) / ((b.arrivals.at(-1)! - b.arrivals[0]) / 1000));
+  const others = bots.flatMap((b) => [...b.seenAt.values()]);
   return {
     players: bots.length,
     rooms: [...new Set(bots.map((b) => b.room))],
     snapshotHz: { lowest: round(Math.min(...rates)), highest: round(Math.max(...rates)) },
+    inputMessagesHz: { lowest: round(Math.min(...sends)), highest: round(Math.max(...sends)) },
+    inputsPerMessage: [...new Set(bots.flatMap((b) => b.inputSends))],
+    // The share of updates in which another player had moved: low when inputs are applied in bunches.
+    othersMovedInUpdates: round(others.reduce((n, s) => n + s.changed, 0) / others.reduce((n, s) => n + s.updates, 0)),
     gapMs: { median: round(percentile(gaps, 0.5)), p95: round(percentile(gaps, 0.95)), longest: round(Math.max(...gaps)) },
     othersSeenMoving: Math.min(...bots.map((b) => [...b.seenAt.values()].filter((s) => s.moved > 1).length)),
     correctionMetres: { p95: round(percentile(corrections, 0.95)), largest: round(Math.max(...corrections)) },

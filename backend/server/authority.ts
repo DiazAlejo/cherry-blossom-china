@@ -12,13 +12,15 @@ export class Authority {
   private lastQueued = 0;
   private credit = 0;
   private inputDt: number;
+  private perMessage: number;
   private bounds: Bounds;
   private maxCredit: number;
   private maxBacklog: number;
 
-  constructor(spawn: MoveState, inputHz: number, bounds: Bounds) {
+  constructor(spawn: MoveState, inputHz: number, bounds: Bounds, perMessage = 1) {
     this.state = spawn;
     this.inputDt = 1 / inputHz;
+    this.perMessage = perMessage;
     this.bounds = bounds;
     // Enough to absorb a short network hiccup, small enough that saved-up time is no advantage.
     this.maxCredit = Math.max(0.25, 2 * this.inputDt);
@@ -41,7 +43,10 @@ export class Authority {
 
   advance(dt: number): void {
     this.credit = Math.min(this.credit + dt, this.maxCredit);
-    while (this.queue.length && this.credit + 1e-9 >= this.inputDt) {
+    // One step's worth a tick, or both inputs of a message would move the player in one tick and others
+    // would see them stand still on the next. More is spent only when more than a message is waiting.
+    let paced = Math.max(1, Math.round(dt / this.inputDt));
+    while (this.queue.length && this.credit + 1e-9 >= this.inputDt && (paced-- > 0 || this.queue.length > this.perMessage)) {
       const input = this.queue.shift()!;
       this.credit -= this.inputDt;
       this.state = step(this.state, input, this.inputDt, this.bounds);

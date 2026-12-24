@@ -1,0 +1,58 @@
+// Intent: the approved plan has a match room keep one second of each player's positions, at 60 steps a second
+// from 30 messages a second carrying two inputs each, so hits can later be judged against what a shooter saw.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { History } from '../server/history.ts';
+import { decodeServer, encodeClient } from '../shared/protocol.ts';
+import { lobbyNamespace, roomContext } from './workers-stand-in.ts';
+
+// Loaded after the stand-in is registered, and untyped because this file is typed for the Workers runtime.
+const load = async (file: string) => import(`../server/${file}.ts`);
+const { MatchRoom } = await load('match');
+
+const at = (x: number, yaw = 0) => ({ x, z: -x, vx: 0, vz: 0, yaw, pitch: 0, stance: 0 });
+
+test('a position between two ticks is blended, turning the short way', () => {
+  const history = new History(60);
+  history.record(7, at(1, 3));
+  history.record(8, at(3, -3));
+  const half = history.at(7.5)!;
+  assert.deepEqual([half.x, half.z], [2, -2]);
+  assert.ok(Math.abs(Math.abs(half.yaw) - Math.PI) < 1e-9);
+});
+
+test('a match room holds every step of the last second and nothing older', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
+  const match = new MatchRoom(roomContext().ctx, { LOBBY: lobbyNamespace([]).namespace });
+  const listeners: Record<string, (event: { data: ArrayBuffer }) => void> = {};
+  let rates: unknown;
+  match.join({ playerId: 'p1', name: 'p1', team: 0 }, {
+    addEventListener: (name: string, listener: (typeof listeners)[string]) => { listeners[name] = listener; },
+    send: (bytes: Uint8Array) => {
+      const message = decodeServer(bytes);
+      if (message.type === 'welcome') rates = [message.tickHz, message.snapshotHz, message.inputHz, message.sendHz];
+    },
+    close: () => {},
+  });
+  assert.deepEqual(rates, [60, 60, 60, 30]);
+
+  const walk = { forward: 0, right: 127, yaw: 0, pitch: 0, buttons: 0 };
+  let seq = 0;
+  for (let ms = 1; ms <= 2000; ms++) {
+    if (ms % 33 === 0) {
+      const bytes = encodeClient({ type: 'input', inputs: [{ ...walk, seq: ++seq }, { ...walk, seq: ++seq }] });
+      listeners.message({ data: bytes.slice().buffer });
+    }
+    t.mock.timers.tick(1);
+  }
+
+  const now = match.status().tick;
+  assert.ok(now >= 118 && now <= 121, `${now} steps in two seconds`);
+  const { history } = match.members.get('p1');
+  const xs = Array.from({ length: 61 }, (_, i) => history.at(now - 60 + i).x);
+  assert.equal(xs.at(-1), match.status().players[0].x);
+  // Walking right without a pause, so two equal neighbours would mean a message was spent in a single step.
+  assert.ok(xs.slice(1).every((x, i) => x > xs[i]), 'moved on every step');
+  assert.equal(history.at(now - 61), null);
+  assert.equal(history.at(now + 1), null);
+});
