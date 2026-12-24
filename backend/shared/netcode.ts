@@ -213,7 +213,7 @@ export class RoomClient {
     if (view !== null && view > this.lastTick / this.tickHz) this.staleMs += dt * 1000;
     const length = 1 / this.inputHz;
     // The server saves up at most a quarter second for a late player, so a longer stall is not made up.
-    this.waiting = Math.min(this.waiting + dt, length * 6);
+    this.waiting = Math.min(this.waiting + dt, 0.25);
     while (this.waiting > length - 1e-9) {
       // Waiting with one full step saved lets the first input after a rest leave at once.
       if (!this.tick(control)) { this.waiting = length; break; }
@@ -282,7 +282,8 @@ export class RoomClient {
         this.roster.set(message.slot, { team: message.team, name: '' });
         this.predictor = new Predictor(this.kind, message.inputHz);
         this.onReady();
-        this.onRoster();
+        // onReady may leave a room it did not want, and nothing is said after onClose.
+        if (!this.closed) this.onRoster();
         break;
       case 'joined':
         this.roster.set(message.slot, { team: message.team, name: message.name });

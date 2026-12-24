@@ -170,3 +170,23 @@ test('a worse line delays both ways, keeps the order and holds everything while 
   pass(1);
   assert.deepEqual(up, [1, 3, 4]);
 });
+
+// The review's two faults: a room left on arrival, and a catch-up cap that did not match the server's.
+test('a client closed as it is welcomed says nothing more', () => {
+  const said: string[] = [];
+  const link: Transport = { send: () => {}, close: () => {}, onMessage: () => {}, onClose: () => {} };
+  const client = new RoomClient(link, 'match');
+  client.onReady = () => client.close();
+  client.onRoster = () => said.push('roster');
+  client.onClose = () => said.push('closed');
+  link.onMessage(encodeServer({ type: 'welcome', slot: 0, team: 255, tickHz: 15, snapshotHz: 15, inputHz: 10, sendHz: 10 }));
+  assert.deepEqual(said, ['closed']);
+});
+
+test('a long stall is made up only as far as the quarter second the server saves', () => {
+  const { client, server, sent } = connected();
+  server({ type: 'snapshot', tick: 1, ackSeq: 0, players: [{ slot: 0, ...rest }] });
+  client.frame(3, forward);
+  // A quarter second at 60 inputs a second is 15: seven full messages, and the fifteenth waits for its pair.
+  assert.equal(sent.filter((m) => m.type === 'input').length, 7);
+});
