@@ -32,6 +32,15 @@
   #views button:hover { color: var(--ink); }
   #views button[aria-pressed=true] { background: rgba(255,255,255,.11); color: var(--ink); }
 
+  #paint { position: fixed; top: 72px; left: var(--pad); padding: 4px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+  #paint div { display: flex; align-items: center; gap: 2px; }
+  #paint button { width: 28px; height: 30px; border-radius: 8px; display: grid; place-items: center; }
+  #paint i { width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+  #paint #darts i { width: 20px; height: 10px; border-radius: 2px 5px 5px 2px; }
+  #paint button:hover i { outline: 1px solid var(--ink-3); outline-offset: 2px; }
+  #paint button[aria-pressed=true] i { outline: 2px solid var(--ink); outline-offset: 2px; }
+  #paint b { min-width: 94px; padding: 0 4px 0 8px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+
   #bar { position: fixed; left: 50%; bottom: calc(var(--pad) + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
   #bar .cmd { height: 44px; padding: 0 16px; border-radius: 10px; font-size: 14px; font-weight: 500; white-space: nowrap; }
   #bar .cmd:hover:not(:disabled) { background: rgba(255,255,255,.08); }
@@ -68,6 +77,7 @@
     #title p { display: none; }
     #views { top: 44px; left: var(--pad); right: auto; max-width: calc(100vw - 20px); overflow-x: auto; }
     #views button { padding: 0 10px; }
+    #paint { top: 92px; }
     #bar { width: calc(100vw - 20px); justify-content: space-between; gap: 2px; padding: 6px; }
     #bar .cmd { padding: 0 8px; font-size: 13px; }
     #ammo { min-width: 0; padding: 0 4px 0 8px; } #ammo b { font-size: 21px; } #ammo span { font-size: 12px; margin-left: 2px; }
@@ -77,7 +87,8 @@
     #info { bottom: calc(var(--pad) + 120px + env(safe-area-inset-bottom)); width: calc(100vw - 20px); padding: 10px 12px 11px; }
     #info .note { font-size: 13px; margin-top: 4px; }
   }
-  @media (max-width: 420px) { #ammo span { display: none; } }
+  @media (max-width: 420px) { #ammo span { display: none; } #paint b { min-width: 84px; font-size: 12px; } }
+  @media (max-width: 340px) { #paint button { width: 23px; } }
   @media (max-height: 480px) {
     #info { right: auto; width: auto; padding: 8px 14px; }
     #info .mat, #info .note { display: none; }
@@ -101,6 +112,10 @@
   <button data-view="hip">First person</button>
   <button data-view="aim">Aim</button>
 </nav>
+<div id="paint">
+  <div id="ways" role="group" aria-label="Colorway"></div>
+  <div id="darts" role="group" aria-label="Dart colors"></div>
+</div>
 <div id="inspect" class="hidden" role="group" aria-label="Inspection points"></div>
 <section id="info" class="hidden" aria-live="polite"><h2></h2><p class="mat"></p><p class="note"></p></section>
 <div id="toast" role="status"></div>
@@ -659,6 +674,12 @@ function surface(name, { color, rough, metal = 0, grain = 'mould', tile = 14, bu
 }
 const lin = (r, g = r, b = r) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace);
 
+/* Areas a colorway paints on their own, and the material each is moulded in. What
+   is left of a material keeps its own key: `polymer` is the trim (muzzle shroud,
+   foregrip, stock collar), `nylon` the barrel sleeve. The crown is apart from the
+   accents so the dart exit stays orange in every colorway. */
+const ZONES = { shell: 'polymer', armour: 'nylon', guard: 'nylon', lower: 'nylon', stock: 'nylon', crown: 'accent' };
+
 function makeMaterials() {
   const defs = {
     /* moulded polymers */
@@ -673,6 +694,7 @@ function makeMaterials() {
     steel:      { color: lin(0.36, 0.36, 0.37), rough: 0.30, metal: 1, grain: 'brushed', tile: 22, bump: 0.13, vary: 0.13, age: [0.16, -0.1, 0.05, 0] },
     blackSteel: { color: lin(0.085, 0.085, 0.089), rough: 0.35, metal: 1, grain: 'blast', tile: 8, bump: 0.12, vary: 0.2, age: [0.14, -0.1, 0.1, 0] },
   };
+  for (const [zone, base] of Object.entries(ZONES)) defs[zone] = defs[base];
   return Object.fromEntries(Object.entries(defs).map(([k, d]) => [k, surface(k, d)]));
 }
 
@@ -710,11 +732,8 @@ function sheetMaterial({ tint, density, rough, side, name, grain = 0.0, fade = t
    read correctly from both sides.
    ════════════════════════════════════════════════════════════════════════ */
 const Marks = {
-  W: 4096, H: 2048, ppm: 16, x: 8, y: 8, row: 0, items: {}, canvas: null, ctx: null,
-  init() {
-    this.canvas = document.createElement('canvas'); this.canvas.width = this.W; this.canvas.height = this.H;
-    this.ctx = this.canvas.getContext('2d');
-  },
+  W: 4096, H: 2048, ppm: 16, x: 8, y: 8, row: 0, items: {}, ctx: null,
+  init(canvas) { this.ctx = canvas.getContext('2d'); this.ctx.clearRect(0, 0, this.W, this.H); this.x = this.y = 8; this.row = 0; },
   /* Reserve w × h millimetres and draw in millimetres, origin at the centre, y down. */
   def(id, w, h, draw, ppm = this.ppm) {
     const pw = Math.ceil(w * ppm), ph = Math.ceil(h * ppm);
@@ -762,16 +781,20 @@ function wordmark(c, x, y, h, color, align = 'left') {
 }
 const INK = '#b9bcc1', DIM = '#7d8187', ORANGE = '#e0561a';
 
-function drawMarkings() {
-  const M = Marks; M.init();
+const PALE = { ink: INK, dim: DIM, hot: ORANGE };
+
+/* on(zone) → the inks that read on that zone's paint. The layout never depends on
+   them, so a repaint keeps every quad's place in the atlas. */
+function drawMarkings(canvas, on) {
+  const M = Marks; M.init(canvas);
   const roundRect = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
 
-  M.def('brand', 62, 10, c => { logoMark(c, -25.5, 0, 8.4, INK); const w = wordmark(c, -18, 0, 5.6, INK); text(c, 'KINETICS', -18 + w + 3, 1.55, 2.6, { align: 'left', track: 0.5, weight: 500, color: INK }); });
-  M.def('model', 60, 9, c => { const w = text(c, 'SHRIKE', -29, 0.2, 7.4, { align: 'left', weight: 800, track: 0.35, skew: 0.2, color: INK }); text(c, 'S9', -29 + w + 3, 0.2, 7.4, { align: 'left', weight: 300, track: 0.2, skew: 0.2, color: INK }); });
+  M.def('brand', 62, 10, c => { const { ink } = on('armour'); logoMark(c, -25.5, 0, 8.4, ink); const w = wordmark(c, -18, 0, 5.6, ink); text(c, 'KINETICS', -18 + w + 3, 1.55, 2.6, { align: 'left', track: 0.5, weight: 500, color: ink }); });
+  M.def('model', 60, 9, c => { const { ink } = on('armour'), w = text(c, 'SHRIKE', -29, 0.2, 7.4, { align: 'left', weight: 800, track: 0.35, skew: 0.2, color: ink }); text(c, 'S9', -29 + w + 3, 0.2, 7.4, { align: 'left', weight: 300, track: 0.2, skew: 0.2, color: ink }); });
   M.def('serial', 46, 8.6, c => {
-    text(c, 'S/N  TK-S9-004417', -22, -2.5, 2.5, { font: MONO, align: 'left', color: INK, weight: 500 });
-    text(c, 'CAL 12.7 × 36 FOAM ONLY', -22, 0.6, 2.05, { font: MONO, align: 'left', color: DIM, weight: 500 });
-    text(c, 'REV C · LOT 2611', -22, 3.2, 2.05, { font: MONO, align: 'left', color: DIM, weight: 500 });
+    text(c, 'S/N  TK-S9-004417', -22, -2.5, 2.5, { font: MONO, align: 'left', color: on('lower').ink, weight: 500 });
+    text(c, 'CAL 12.7 × 36 FOAM ONLY', -22, 0.6, 2.05, { font: MONO, align: 'left', color: on('lower').dim, weight: 500 });
+    text(c, 'REV C · LOT 2611', -22, 3.2, 2.05, { font: MONO, align: 'left', color: on('lower').dim, weight: 500 });
   }, 20);
   M.def('warning', 40, 17, c => {
     c.fillStyle = '#141517'; roundRect(c, -19.7, -8.2, 39.4, 16.4, 1.4); c.fill();
@@ -782,23 +805,25 @@ function drawMarkings() {
     ['Do not aim at eyes or face.', 'Eye protection required.', 'Use TARN 12.7 foam darts only.'].forEach((s, k) => text(c, s, -8.6, -1.2 + k * 2.15, 1.66, { align: 'left', weight: 500, color: '#c2c4c8' }));
     text(c, 'Keep fingers clear of breech.  Not a toy for under 14.', 0, 5.75, 1.36, { weight: 500, color: '#a4a7ac' });
   }, 24);
-  M.def('safe', 9, 4, c => text(c, 'SAFE', 0, 0.1, 2.5, { weight: 700, track: 0.2, color: INK }), 24);
-  M.def('fire', 9, 4, c => text(c, 'FIRE', 0, 0.1, 2.5, { weight: 700, track: 0.2, color: ORANGE }), 24);
-  M.def('barrel', 58, 5, c => text(c, 'TARN  P2 PRECISION BORE  Ø 13.1  L 248', 0, 0.1, 2.3, { font: MONO, weight: 500, color: INK, track: 0.12 }), 20);
-  M.def('muzzle', 26, 4, c => text(c, 'FOAM DART EXIT', 0, 0.1, 2.0, { weight: 700, color: INK, track: 0.25 }), 24);
-  M.def('optic', 26, 6, c => { wordmark(c, -12, -0.2, 2.5, INK); text(c, 'HX-1', 11.8, -0.1, 3.0, { weight: 700, align: 'right', color: INK }); }, 24);
-  M.def('opticBrt', 18, 5, c => { text(c, '−', -5, 0, 4, { color: INK }); text(c, '+', 5, 0, 4, { color: INK }); }, 24);
-  M.def('magCap', 30, 6, c => { text(c, '18', -8.5, 0.1, 5, { weight: 800, color: INK }); text(c, '× 12.7 FOAM', -3, 0.1, 2.4, { align: 'left', weight: 600, color: INK }); }, 20);
+  M.def('safe', 9, 4, c => text(c, 'SAFE', 0, 0.1, 2.5, { weight: 700, track: 0.2, color: on('lower').ink }), 24);
+  M.def('fire', 9, 4, c => text(c, 'FIRE', 0, 0.1, 2.5, { weight: 700, track: 0.2, color: on('lower').hot }), 24);
+  M.def('barrel', 58, 5, c => text(c, 'TARN  P2 PRECISION BORE  Ø 13.1  L 248', 0, 0.1, 2.3, { font: MONO, weight: 500, color: on('nylon').ink, track: 0.12 }), 20);
+  M.def('muzzle', 26, 4, c => text(c, 'FOAM DART EXIT', 0, 0.1, 2.0, { weight: 700, color: on('polymer').ink, track: 0.25 }), 24);
+  M.def('optic', 26, 6, c => { const { ink } = on('anodised'); wordmark(c, -12, -0.2, 2.5, ink); text(c, 'HX-1', 11.8, -0.1, 3.0, { weight: 700, align: 'right', color: ink }); }, 24);
+  M.def('opticBrt', 18, 5, c => { const { ink } = on('rubber'); text(c, '−', -5, 0, 4, { color: ink }); text(c, '+', 5, 0, 4, { color: ink }); }, 24);
+  M.def('magCap', 30, 6, c => { const { ink } = on('mag'); text(c, '18', -8.5, 0.1, 5, { weight: 800, color: ink }); text(c, '× 12.7 FOAM', -3, 0.1, 2.4, { align: 'left', weight: 600, color: ink }); }, 20);
   for (const n of [18, 15, 12, 9]) M.def('rd' + n, 7, 3, c => { c.fillStyle = '#cfd2d6'; c.fillRect(-3.3, -0.16, 2.2, 0.32); text(c, String(n), 3.2, 0.05, 2.3, { align: 'right', weight: 700, color: '#cfd2d6' }); }, 24);
-  M.def('stockPos', 34, 4, c => { for (let k = 0; k < 5; k++) { text(c, String(k + 1), -14 + k * 7, 0.6, 2.1, { weight: 700, color: INK }); c.fillStyle = INK; c.fillRect(-14.12 + k * 7, -1.8, 0.24, 1.2); } }, 20);
-  M.def('stockTag', 34, 5, c => { logoMark(c, -14, 0, 3.8, INK); text(c, 'CS-5 COMPETITION', -10.5, 0.1, 2.2, { align: 'left', weight: 600, track: 0.16, color: INK }); }, 20);
-  M.def('motto', 74, 4, c => text(c, 'MEASURE  ·  BREATHE  ·  SEND', 0, 0.1, 2.9, { weight: 600, track: 0.6, color: INK }), 18);
-  M.def('charge', 22, 4, c => { text(c, 'PRIME', -10, 0.1, 2.1, { align: 'left', weight: 700, track: 0.25, color: INK }); c.fillStyle = ORANGE; c.beginPath(); c.moveTo(1.5, -1.1); c.lineTo(-0.6, 0.05); c.lineTo(1.5, 1.2); c.closePath(); c.fill(); c.fillRect(1.4, -0.18, 7.5, 0.46); }, 20);
-  M.def('breech', 34, 4, c => text(c, 'KEEP CLEAR — MOVING BREECH', 0, 0.1, 1.85, { weight: 700, track: 0.1, color: ORANGE }), 20);
-  M.def('patent', 60, 5.4, c => { text(c, 'TARN KINETICS — DESIGNED FOR COMPETITION FOAM', 0, -1.2, 1.75, { weight: 600, track: 0.08, color: DIM }); text(c, 'MADE FROM RECYCLED PA12-GF · REV C', 0, 1.4, 1.65, { weight: 500, track: 0.08, color: DIM }); }, 20);
-  for (let k = 2; k <= 30; k += 2) M.def('T' + k, 7, 3, c => text(c, 'T' + k, 0, 0.1, 2.0, { weight: 600, color: DIM }), 20);
-
-  const tex = new THREE.CanvasTexture(M.canvas);
+  M.def('stockPos', 34, 4, c => { const { ink } = on('anodised'); for (let k = 0; k < 5; k++) { text(c, String(k + 1), -14 + k * 7, 0.6, 2.1, { weight: 700, color: ink }); c.fillStyle = ink; c.fillRect(-14.12 + k * 7, -1.8, 0.24, 1.2); } }, 20);
+  M.def('stockTag', 34, 5, c => { const { ink } = on('stock'); logoMark(c, -14, 0, 3.8, ink); text(c, 'CS-5 COMPETITION', -10.5, 0.1, 2.2, { align: 'left', weight: 600, track: 0.16, color: ink }); }, 20);
+  M.def('motto', 74, 4, c => text(c, 'MEASURE  ·  BREATHE  ·  SEND', 0, 0.1, 2.9, { weight: 600, track: 0.6, color: on('guard').ink }), 18);
+  M.def('charge', 22, 4, c => { const { ink, hot } = on('shell'); text(c, 'PRIME', -10, 0.1, 2.1, { align: 'left', weight: 700, track: 0.25, color: ink }); c.fillStyle = hot; c.beginPath(); c.moveTo(1.5, -1.1); c.lineTo(-0.6, 0.05); c.lineTo(1.5, 1.2); c.closePath(); c.fill(); c.fillRect(1.4, -0.18, 7.5, 0.46); }, 20);
+  M.def('breech', 34, 4, c => text(c, 'KEEP CLEAR — MOVING BREECH', 0, 0.1, 1.85, { weight: 700, track: 0.1, color: on('shell').hot }), 20);
+  M.def('patent', 60, 5.4, c => { const { dim } = on('shell'); text(c, 'TARN KINETICS — DESIGNED FOR COMPETITION FOAM', 0, -1.2, 1.75, { weight: 600, track: 0.08, color: dim }); text(c, 'MADE FROM RECYCLED PA12-GF · REV C', 0, 1.4, 1.65, { weight: 500, track: 0.08, color: dim }); }, 20);
+  for (let k = 2; k <= 30; k += 2) M.def('T' + k, 7, 3, c => text(c, 'T' + k, 0, 0.1, 2.0, { weight: 600, color: on('anodised').dim }), 20);
+}
+function markingTexture() {
+  const canvas = Object.assign(document.createElement('canvas'), { width: Marks.W, height: Marks.H }); drawMarkings(canvas, () => PALE);
+  const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
   /* Canvas pixels are premultiplied; keeping them so stops dark halos at glyph edges. */
   tex.premultiplyAlpha = true;
@@ -892,7 +917,7 @@ const ST = {
    one draw per material however many details it carries. */
 class Component {
   constructor(id, o = {}) {
-    Object.assign(this, { id, name: o.name, note: o.note ?? '', material: o.material ?? '', nodes: {} });
+    Object.assign(this, { id, name: o.name, note: o.note ?? '', material: o.material ?? '', zones: o.zones ?? {}, nodes: {} });
     this.group = new THREE.Group(); this.group.name = id;
     this.pivot = o.pivot ?? [0, 0, 0]; this.group.position.set(...this.pivot);
     this.group.userData = { component: o.name ?? id, pivot_mm: this.pivot };
@@ -906,7 +931,7 @@ class Component {
     const [px, py, pz] = this.pivot;
     this.group.position.set(px - origin[0], py - origin[1], pz - origin[2]);
     for (const [k, g] of this.buckets) {
-      const m = new THREE.Mesh(g.move(-px, -py, -pz).buffer(), typeof k === 'string' ? mats[k] : k);
+      const m = new THREE.Mesh(g.move(-px, -py, -pz).buffer(), mats[this.zones[k] ?? k]);
       if (!m.material) throw new Error('unknown material ' + k);
       m.name = `${this.id}_${m.material.name}`; m.castShadow = m.receiveShadow = true; this.group.add(m);
     }
@@ -950,7 +975,7 @@ const SEC = {
 
 /* ── Barrel group ─────────────────────────────────────────────────────── */
 function buildMuzzle() {
-  const c = new Component('muzzle', { name: 'Muzzle shroud', material: 'PA12-GF, orange TPE crown', note: 'Raked crown with three side ports. The orange ring marks the foam-dart exit.' });
+  const c = new Component('muzzle', { name: 'Muzzle shroud', zones: { accent: 'crown' }, material: 'PA12-GF, orange TPE crown', note: 'Raked crown with three side ports. The orange ring marks the foam-dart exit.' });
   const R = 13.6, sec = new Section(circle(R, 56, 0, 0, Math.PI).map(p => [p[0], -p[1]]), { closed: true }), L = sec.length;
   /* The front edge is cut on the product's rake: the lip leads at the top. */
   const front = u => 341.5 - 4.6 * Math.cos(u / L * 2 * Math.PI);
@@ -983,7 +1008,7 @@ function buildBarrel() {
   return c;
 }
 function buildHandguard() {
-  const c = new Component('handguard', { name: 'Vented handguard', material: 'Glass-filled nylon, 2.6 mm wall', note: 'Raked ports lighten the front end. The octagonal section indexes the support hand.' });
+  const c = new Component('handguard', { name: 'Vented handguard', zones: { nylon: 'guard' }, material: 'Glass-filled nylon, 2.6 mm wall', note: 'Raked ports lighten the front end. The octagonal section indexes the support hand.' });
   const S = SEC.guard, u = (y, z) => S.near(y, z), L = S.length, r = ST.handguardRear;
   const outline = [[r, 0.05], [221, 0.05], [223, u(-27, 10)], [226.5, u(-16, 21)], [ST.handguardFront - 0.5, u(10, 21)], [ST.handguardFront, u(30, 11)], [ST.handguardFront, L - 0.05], [r, L - 0.05]];
   const holes = [], yMid = u(3.2, 21), cMid = (u(11.5, 21) + u(30, 10.6)) / 2;
@@ -1034,7 +1059,7 @@ function sideArmour(top, screws, ribs) {
 function buildUpper(side) {
   const R = side > 0;
   const c = new Component(R ? 'upper_right' : 'upper_left', {
-    name: R ? 'Upper receiver, right' : 'Upper receiver, left', material: 'Matte black PC-ABS, textured armour',
+    name: R ? 'Upper receiver, right' : 'Upper receiver, left', material: 'Matte PC-ABS, textured armour', zones: { polymer: 'shell', nylon: 'armour' },
     note: R ? 'Carries the loading window. The bolt and the next dart are visible through it.' : 'Carries the charging slot and a small chamber-check window.' });
   const shell = upperShell(side); c.add('polymer', R ? shell : shell.mirrorZ());
   const [panel, sc] = R
@@ -1112,7 +1137,7 @@ function buildSight(glass) {
 
 /* ── Lower receiver ───────────────────────────────────────────────────── */
 function buildLower() {
-  const c = new Component('lower', { name: 'Lower receiver', material: 'Glass-filled nylon, moulded magazine well', note: 'Holds the fire controls. The flared well guides the magazine in without looking.' });
+  const c = new Component('lower', { name: 'Lower receiver', zones: { nylon: 'lower' }, material: 'Glass-filled nylon, moulded magazine well', note: 'Holds the fire controls. The flared well guides the magazine in without looking.' });
   const side = fillet([[-79.4, -14, 0.6], [33.5, -14, 0.6], [31.5, -37, 2], [-7, -34, 5], [-15, -42, 4], [-59, -46, 4], [-68, -35, 7], [-80, -28, 3]]);
   c.add('nylon', plate(side, { z0: 13, z1: 18.6, bevel: 2, bevelBack: 0.2, segs: 4 }).both());
   c.add('nylon', slab(fillet([[-79.6, -26, 0.5], [32, -30, 0.5], [31, -36.6, 1], [-7, -33.6, 5], [-15, -41.6, 4], [-59, -45.6, 4], [-68, -34.6, 7], [-79.6, -27.6, 1]]), 27, 0.3, { segs: 1 }));
@@ -1167,7 +1192,7 @@ function buildMagRelease() {
   return c;
 }
 function buildTrigger() {
-  const c = new Component('trigger', { name: 'Trigger', material: 'Anodised aluminium, orange safety blade', note: 'Curved single-stage blade with a centre safety tab. 4.5 mm of travel.', pivot: [ST.triggerX, ST.triggerY, 0] });
+  const c = new Component('trigger', { name: 'Trigger', material: 'Anodised aluminium, contrast safety blade', note: 'Curved single-stage blade with a centre safety tab. 4.5 mm of travel.', pivot: [ST.triggerX, ST.triggerY, 0] });
   const blade = fillet([[4, -26, 2], [16, -26, 2], [17, -35, 6], [12.4, -46, 11], [15, -57, 1.8], [10.6, -58.4, 1.8], [6.6, -47, 10], [6, -34, 5]]);
   c.add('anodised', plate(blade, { z0: 1.3, z1: 4.6, bevel: 1.2, bevelBack: 0.2, segs: 4 }).both());
   c.add('anodised', slab(fillet([[3, -24, 2], [15, -24, 2], [15, -36, 4], [6, -36, 3]]), 4, 0.4));
@@ -1212,7 +1237,7 @@ function gripStuds(a0, a1, vTop, vBot, rise) {
   return g;
 }
 function buildGrip() {
-  const c = new Component('grip', { name: 'Pistol grip', material: 'PA12-GF core, 60A rubber panels', note: 'Overmoulded panels carry raked studs that fade out toward the edges. The backstrap is ribbed.' });
+  const c = new Component('grip', { name: 'Pistol grip', zones: { nylon: 'lower' }, material: 'PA12-GF core, 60A rubber panels', note: 'Overmoulded panels carry raked studs that fade out toward the edges. The backstrap is ribbed.' });
   c.add('nylon', surf((u, v) => gripPoint(u * 360, v), 72, 48, { wrapU: true }));
   const vt = t => 0.17 + 0.13 * t, vb = t => 0.87 + 0.03 * t, back = t => 0.13 + 0.03 * Math.cos((t - 0.5) * 5);
   const pr = gripInlay(30, 146, vt, vb, 1.0, 44, 56), pl = pr.clone().mirrorZ(); c.add('rubber', pr, pl);
@@ -1255,7 +1280,7 @@ function buildCharging() {
 
 /* ── Stock ────────────────────────────────────────────────────────────── */
 function buildTube() {
-  const c = new Component('tube', { name: 'Buffer tube', material: 'Anodised aluminium, five detents', note: 'Five numbered positions, 12 mm apart, set the length of pull.' });
+  const c = new Component('tube', { name: 'Buffer tube', zones: { nylon: 'lower' }, material: 'Anodised aluminium, five detents', note: 'Five numbered positions, 12 mm apart, set the length of pull.' });
   const y = ST.tubeY;
   c.add('anodised', revolve([[-84, 0], [-84, 13.8], [-188, 13.8, 2], [ST.tubeEnd, 11.5, 3], [ST.tubeEnd, 0]], 48).move(0, y, 0));
   c.add('anodised', plate(rect(96, 8.6, 1, -140, 0), { holes: [0, 1, 2, 3, 4].map(k => circle(2.1, 18, -120 - k * 12, 0)), z0: -3, z1: 3, bevel: 0.6 }).rot('x', 90).move(0, -14.6, 0));
@@ -1268,7 +1293,7 @@ function buildTube() {
   return c;
 }
 function buildStock() {
-  const c = new Component('stock', { name: 'CS-5 adjustable stock', material: 'PA12-GF, rubber cheek and butt pad', note: 'Open bridge frame. Squeeze the lever under the tube to slide it between five positions.' });
+  const c = new Component('stock', { name: 'CS-5 adjustable stock', zones: { nylon: 'stock' }, material: 'PA12-GF, rubber cheek and butt pad', note: 'Open bridge frame. Squeeze the lever under the tube to slide it between five positions.' });
   const body = fillet([[ST.stockFront, 17.2, 5], [-236, 21.6, 5], [-247.6, -93, 5], [-229, -97.5, 9], [-170, -25, 22], [-150, -20, 8], [ST.stockFront, -20, 4]]);
   const win = fillet([[-186.5, -25, 4], [-229.5, -23, 5], [-235, -74, 5], [-228, -76.5, 5]]);
   c.add('nylon', slab(body, 31, 4.2, { holes: [win], segs: 5 }));
@@ -1341,10 +1366,14 @@ function magSweep(outline, s0, s1, n) {
 
 function dartGeometry() {
   const R = ST.dartRadius, H = ST.dartLength / 2, foam = revolve([[0.4 - H, 0], [4 - H, 2.3], [-H, 2.6, 0.4], [-H, R, 0.7], [10.4, R, 0.3], [10.6, 0]], 26), tip = revolve([[10.2, 0], [10.2, R + 0.05, 0.3], [13.4, R + 0.05, 1.4], [H - 0.8, 4.6, 2.2], [H, 0]], 26);
-  const n0 = foam.size, b = foam.add(tip).buffer(), col = new Float32Array(b.attributes.position.count * 3);
-  for (let k = 0; k < b.attributes.position.count; k++) col.set(k < n0 ? [0.40, 0.385, 0.36] : [0.62, 0.105, 0.010], k * 3);
-  b.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const n0 = foam.size, b = foam.add(tip).buffer();
+  b.setAttribute('color', new THREE.BufferAttribute(new Float32Array(b.attributes.position.count * 3), 3)); b.userData.foamVerts = n0;
   return b;
+}
+function tintDart(b, foam, tip) {
+  const c = b.attributes.color;
+  for (let k = 0; k < c.count; k++) { const q = k < b.userData.foamVerts ? foam : tip; c.setXYZ(k, q.r, q.g, q.b); }
+  c.needsUpdate = true;
 }
 const dartSurface = () => surface('foam', { color: 0xffffff, rough: 0.93, grain: 'foam', tile: 7, bump: 0.5, vary: 0.1, age: [0.05, 0, 0, 0], fade: true, vertexColors: true });
 
@@ -1395,7 +1424,7 @@ function nextDepth(s, side) {
 function magDepth(i) { let s = 0, side = 1; for (let k = 0; k < i; k++) { s = nextDepth(s, side); side = -side; } return s; }
 
 class Magazine {
-  constructor(id, markMat) {
+  constructor(id, markMat, dart) {
     const G = magazineParts(), add = (geo, mat, name, o = {}) => { const m = new THREE.Mesh(geo, mat); m.name = name; m.castShadow = o.cast ?? true; m.receiveShadow = true; m.renderOrder = o.order ?? 0; this.group.add(m); return m; };
     this.group = new THREE.Group(); this.group.name = id;
     this.group.userData = { component: 'Magazine', pivot_mm: [ST.magX, 0, 0] };
@@ -1414,7 +1443,7 @@ class Magazine {
     this.marks = add(G.markGeo ??= G.marks(), markMat, 'magazine_markings', { cast: false, order: 3 });
     this.follower = add(G.follower, M.follower, 'magazine_follower');
     this.coils = new THREE.InstancedMesh(G.turn, M.spring, 9); this.coils.name = 'magazine_spring_coils'; this.coils.frustumCulled = false; this.group.add(this.coils);
-    this.darts = new THREE.InstancedMesh(G.dart, M.dart, ST.capacity); this.darts.name = 'magazine_darts'; this.darts.castShadow = this.darts.receiveShadow = true; this.darts.frustumCulled = false; this.group.add(this.darts);
+    this.darts = new THREE.InstancedMesh(dart, M.dart, ST.capacity); this.darts.name = 'magazine_darts'; this.darts.castShadow = this.darts.receiveShadow = true; this.darts.frustumCulled = false; this.group.add(this.darts);
     this.count = ST.capacity; this.gap = 0; this.layout();
   }
   set fade(v) { for (const m of Object.values(this.mats)) m.userData.uniforms.uFade.value = v; this.marks.visible = v > 0.6; this.group.visible = v > 0.01; }
@@ -1471,8 +1500,77 @@ const SOCKETS = {
   SOCKET_camera_hip: [-214, 116, -92], SOCKET_camera_aim: [-168, ST.sightAxis, 0],
 };
 
+/* ── Colorways ────────────────────────────────────────────────────────────
+   Each names only what it paints differently from Carbon, the colours the parts
+   are made in. Keys are the ZONES, the other materials, and two on the magazine:
+   `mag` is its frame, `smoke` the tint of its clear shell. `darts` is the set it
+   comes loaded with. */
+const COLORWAYS = [
+  { id: 'carbon', name: 'Carbon', darts: 'classic', paint: {} },
+  { id: 'arctic', name: 'Arctic', darts: 'frost', paint: { shell: '#c9cfd2', guard: '#c9cfd2', stock: '#c9cfd2', armour: '#232528', lower: '#232528', polymer: '#17181a', accent: '#1f9bea' } },
+  { id: 'sakura', name: 'Sakura', darts: 'petal', paint: { shell: '#e79fb1', guard: '#e79fb1', stock: '#e79fb1', armour: '#e8dedb', lower: '#3a2933', polymer: '#e8dedb', mag: '#3a2933', rubber: '#2a1d25', anodised: '#75666d', accent: '#e0336b', smoke: '#8f3558' } },
+  { id: 'lantern', name: 'Lantern', darts: 'ember', paint: { shell: '#e2500f', guard: '#e2500f', stock: '#2c2d30', armour: '#1d1e20', lower: '#2c2d30', polymer: '#1d1e20', accent: '#ffb21a' } },
+  { id: 'heron', name: 'Heron', darts: 'lagoon', paint: { shell: '#118a9b', guard: '#118a9b', stock: '#118a9b', armour: '#e4dfd3', lower: '#e4dfd3', polymer: '#20292d', mag: '#20292d', rubber: '#1b2326', accent: '#ffb21a' } },
+  { id: 'moss', name: 'Moss', darts: 'reed', paint: { shell: '#565c3c', guard: '#565c3c', stock: '#a08c66', armour: '#a08c66', lower: '#a08c66', polymer: '#2b2921', mag: '#2b2921', rubber: '#24211b', anodised: '#38352d', accent: '#e89a1c' } },
+  { id: 'midnight', name: 'Midnight', darts: 'ivory', chip: ['shell', 'anodised', 'accent'], paint: { shell: '#14254a', guard: '#14254a', stock: '#14254a', armour: '#0d1730', lower: '#0d1730', polymer: '#0d1730', mag: '#0d1730', rubber: '#0f1320', anodised: '#a9834a', steel: '#d6b06a', accent: '#f0e4c8' } },
+  { id: 'volt', name: 'Volt', darts: 'lime', paint: { shell: '#3a1b7a', guard: '#3a1b7a', stock: '#3a1b7a', armour: '#18151f', lower: '#18151f', polymer: '#18151f', anodised: '#4d4366', accent: '#b8f01c', smoke: '#4f7010' } },
+];
+/* Foam stays light enough to count through the smoked shell. */
+const DARTS = [
+  { id: 'classic', name: 'Classic', foam: lin(0.40, 0.385, 0.36), tip: lin(0.62, 0.105, 0.010) },
+  { id: 'frost', name: 'Frost', foam: '#dbe3e8', tip: '#1f9bea' },
+  { id: 'petal', name: 'Petal', foam: '#f3b3c4', tip: '#e0336b' },
+  { id: 'ember', name: 'Ember', foam: '#ffb21a', tip: '#e2500f' },
+  { id: 'lagoon', name: 'Lagoon', foam: '#22b3c4', tip: '#f1ecdf' },
+  { id: 'reed', name: 'Reed', foam: '#a3ad6b', tip: '#e89a1c' },
+  { id: 'ivory', name: 'Ivory', foam: '#f0e4c8', tip: '#24407f' },
+  { id: 'lime', name: 'Lime', foam: '#b8f01c', tip: '#5a2bb8' },
+];
+const named = (list, id) => { const it = list.find(k => k.id === id); if (!it) throw new Error('unknown colour set ' + id); return it; };
+
+const luminance = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+const contrast = (ink, paint) => { const a = luminance(new THREE.Color(ink)) + 0.05, b = luminance(paint) + 0.05; return Math.max(a, b) / Math.min(a, b); };
+/* Mid-tones take dark ink: under the strip their upper faces turn too light for pale
+   ink. Warnings stay orange unless the paint would hide them. */
+function inksOn(paint) {
+  if (luminance(paint) < 0.075) return PALE;
+  const ink = '#17181a', dim = '#4b4e53';
+  return { ink, dim: contrast(dim, paint) > 3 ? dim : ink, hot: contrast(ORANGE, paint) > 1.9 ? ORANGE : ink };
+}
+
+/* The paint on one blaster and its darts. A change fades from whatever is showing,
+   so quick changes in a row never jump. */
+class Paint {
+  constructor(mats, mags, markMat, dartGeo) {
+    this.map = markMat.map; this.dartGeo = dartGeo; this.way = COLORWAYS[0]; this.darts = DARTS[0]; this.t = 1; this.seconds = 0;
+    const coats = [...Object.entries(mats).map(([k, m]) => [k, m.color]), ...mags.flatMap(({ mats: m }) => [['mag', m.poly.color], ['rubber', m.foot.color], ['accent', m.follower.color], ['smoke', m.back.color], ['smoke', m.front.color]]),
+      ['foam', new THREE.Color(this.darts.foam)], ['tip', new THREE.Color(this.darts.tip)]];
+    this.coats = coats.map(([zone, now]) => ({ zone, now, made: now.clone(), from: now.clone(), to: now.clone() }));
+    this.#dip();
+  }
+  coat(zone) { return this.coats.find(c => c.zone === zone); }
+  /* A colorway brings its own darts; load() then changes the darts alone. */
+  wear(id, seconds = 0) {
+    this.way = named(COLORWAYS, id); this.darts = named(DARTS, this.way.darts); this.#start(seconds);
+    drawMarkings(this.map.image, zone => inksOn(this.coat(zone).to)); this.map.needsUpdate = true;
+  }
+  load(id, seconds = 0) { this.darts = named(DARTS, id); this.#start(seconds); }
+  #start(seconds) {
+    for (const c of this.coats) { c.from.copy(c.now); c.to.set(this.darts[c.zone] ?? this.way.paint[c.zone] ?? c.made); }
+    this.t = 0; this.seconds = seconds; if (!seconds) this.update(0);
+  }
+  #dip() { tintDart(this.dartGeo, this.coat('foam').now, this.coat('tip').now); }
+  update(dt) {
+    if (this.t >= 1) return false;
+    this.t = this.seconds ? Math.min(1, this.t + dt / this.seconds) : 1;
+    for (const c of this.coats) c.now.lerpColors(c.from, c.to, smooth(0, 1, this.t));
+    this.#dip();
+    return true;
+  }
+}
+
 function buildBlaster() {
-  const mats = makeMaterials(), markMat = markMaterial(drawMarkings()), glass = [reticleGlass(true), reticleGlass(false)];
+  const mats = makeMaterials(), markMat = markMaterial(markingTexture()), dartGeo = magazineParts().dart.clone(), glass = [reticleGlass(true), reticleGlass(false)];
   const list = [
     buildSight(glass), buildRail(), buildMuzzle(), buildBarrel(), buildHandguard(), buildForegrip(),
     buildUpper(-1), buildUpper(1), buildCharging(), buildBolt(),
@@ -1485,15 +1583,15 @@ function buildBlaster() {
   const parts = {};
   for (const c of list) { parts[c.id] = c; weapon.add(c.group); c.home = c.group.position.clone(); }
   parts.selector.group.rotation.z = -38 * DEG; /* set to FIRE */
-  const mags = [new Magazine('magazine', markMat), new Magazine('magazine_spare', markMat)];
+  const mags = [new Magazine('magazine', markMat, dartGeo), new Magazine('magazine_spare', markMat, dartGeo)];
   mags.forEach(m => weapon.add(m.group)); mags[1].fade = 0;
-  parts.magazine = { id: 'magazine', name: 'Smoked magazine', material: 'Polycarbonate shell, PA12 frame', note: 'Eighteen 12.7 mm darts in two staggered columns. The orange follower shows when it is empty.', nodes: {}, get group() { return mags[0].group; } };
+  parts.magazine = { id: 'magazine', name: 'Smoked magazine', material: 'Polycarbonate shell, PA12 frame', note: 'Eighteen 12.7 mm darts in two staggered columns. The bright follower shows when it is empty.', nodes: {}, get group() { return mags[0].group; } };
 
   const sockets = {};
   for (const [k, p] of Object.entries(SOCKETS)) { const o = new THREE.Object3D(); o.name = k; o.position.set(...p); weapon.add(o); sockets[k] = o; }
 
   const root = new THREE.Group(); root.name = 'WeaponRoot'; root.scale.setScalar(MM); root.add(weapon);
-  return { root, weapon, parts, mags, sockets, glass, dartGeo: magazineParts().dart };
+  return { root, weapon, parts, mags, sockets, glass, paint: new Paint(mats, mags, markMat, dartGeo), dartGeo };
 }
 
 /* ════════════════════════════════════════════════════════════════════════
@@ -2100,6 +2198,29 @@ function focusPart(id) {
   flyTo({ target: sphere.center.clone(), pos: sphere.center.clone().addScaledVector(dir, dist), fov: 26 }, 0.9);
 }
 
+/* ── Colour pickers ───────────────────────────────────────────────────── */
+const paint = blaster.paint, fadeTime = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.35;
+function swatchRow(row, key, sets, face, pick) {
+  const label = document.createElement('b');
+  for (const w of sets) {
+    const b = document.createElement('button'), chip = document.createElement('i'); chip.style.background = face(w);
+    b.dataset.set = w.id; b.title = `${w.name} (${key} for the next)`; b.setAttribute('aria-label', w.name); b.onclick = () => pick(w.id); b.append(chip); row.append(b);
+  }
+  row.append(label);
+  return (id, words) => { label.textContent = words; row.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.set === id))); };
+}
+const css = c => '#' + new THREE.Color(c).getHexString();
+/* The three colours seen first, cut on the blaster's own rake. */
+const showWay = swatchRow($('#ways'), 'C', COLORWAYS, w => {
+  const [body, second, spark] = (w.chip ?? ['shell', 'lower', 'accent']).map(z => css(w.paint[z] ?? paint.coat(z).made));
+  return `linear-gradient(${90 + RAKE}deg, ${body} 50%, ${second} 50% 76%, ${spark} 76%)`;
+}, setColorway);
+const showDarts = swatchRow($('#darts'), 'D', DARTS, d => `linear-gradient(90deg, ${css(d.foam)} 68%, ${css(d.tip)} 68%)`, setDarts);
+function showPaint() { showWay(paint.way.id, paint.way.name); showDarts(paint.darts.id, paint.darts.name + ' darts'); studio.wake(); }
+function setColorway(id, seconds = fadeTime()) { paint.wear(id, seconds); showPaint(); }
+function setDarts(id, seconds = fadeTime()) { paint.load(id, seconds); showPaint(); }
+const after = (list, it) => list[(list.indexOf(it) + 1) % list.length].id;
+
 /* ── Controls ─────────────────────────────────────────────────────────── */
 let toastTimer = 0;
 function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 1700); }
@@ -2124,6 +2245,8 @@ addEventListener('keydown', e => {
   else if (k === 'r') { if (!$('#reload').disabled) reload(); }
   else if (k === 'i') { setInspect(!inspecting); }
   else if (k === 'm') setMute(!muted);
+  else if (k === 'c') setColorway(after(COLORWAYS, paint.way));
+  else if (k === 'd') setDarts(after(DARTS, paint.darts));
   else if (k === 'escape' && inspecting) setInspect(false);
 });
 
@@ -2143,7 +2266,7 @@ function frame(now) {
   mech.dartSpeed = camera.fov >= 32 ? 2400 : 950;
   const live = mech.moving; if (live) mech.update(dt);
   const lampGoal = inspecting ? 1 : 0, lampMoves = Math.abs(lampGoal - lamp) > 0.002; if (lampMoves) lamp += (lampGoal - lamp) * (1 - Math.exp(-dt * 6)); else lamp = lampGoal;
-  const moving = camMoved || live || lampMoves;
+  const painting = paint.update(dt), moving = camMoved || live || lampMoves || painting;
   if (moving) stirred = now;
   /* Between quick shots, hold the full-resolution frames back: they are slower. */
   if (moving || (!studio.idle && now - stirred > 140)) {
@@ -2158,18 +2281,20 @@ function frame(now) {
   }
   frame.prev = now;
 }
-resize(); setCamera(poseFor('hero')); mech.pose(); refresh();
+resize(); setCamera(poseFor('hero')); mech.pose(); refresh(); showPaint();
 await studio.renderer.compileAsync(studio.scene, camera);
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); requestAnimationFrame(() => $('#veil').classList.add('gone')); });
 
 /* ── Integration surface ──────────────────────────────────────────────────
    window.BLASTER exposes the frame, stations and sockets for game work.
+   setColorway(id) paints it and loads that colorway's darts; setDarts(id) changes
+   the darts alone. A second argument sets the fade in seconds, 0 for none.
    exportGLB() resolves to a binary glTF in metres with −Z forward, +Y up and
    the pivot on the bore line above the trigger. */
 window.BLASTER = {
   frame: { units: 'mm', forward: '+X', up: '+Y', right: '+Z', exported: { units: 'm', forward: '-Z', up: '+Y', right: '+X' } },
   stations: ST, sockets: SOCKETS, parts: Object.keys(blaster.parts), blaster, mech, studio, camera, controls, Sound, STOPS, VIEWS,
-  setCamera, poseFor, flyTo, pick,
+  setCamera, poseFor, flyTo, pick, COLORWAYS, DARTS, setColorway, setDarts,
   async exportGLB() {
     const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
     const out = new THREE.Group(); out.name = 'SHRIKE_S9'; const body = blaster.weapon.clone(true); out.add(body);
