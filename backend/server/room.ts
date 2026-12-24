@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { BOUNDS, BURST_SECONDS, HISTORY_SECONDS, RATES, type RoomKind } from '../shared/config.ts';
 import type { MoveState } from '../shared/movement.ts';
 import type { RoomStatus } from '../shared/status.ts';
-import { decodeClient, encodeServer, type ServerMessage, type SnapshotPlayer } from '../shared/protocol.ts';
+import { decodeClient, encodeServer, type ClientMessage, type ServerMessage, type SnapshotPlayer } from '../shared/protocol.ts';
 import { Authority } from './authority.ts';
 import { History } from './history.ts';
 import type { Env } from './env.ts';
@@ -15,6 +15,8 @@ export interface Member {
   slot: number;
   authority: Authority;
   history: History;
+  /** The hit that put this player out, or null while they are in. */
+  out: Extract<ServerMessage, { type: 'hit' }> | null;
   socket: WebSocket | null;
   /** Messages this connection may still send; refills with time. */
   allowance: number;
@@ -28,7 +30,7 @@ const maxCatchUp = (tickHz: number) => Math.max(4, Math.ceil((tickHz * 4) / 30))
 export abstract class Room extends DurableObject<Env> {
   protected members = new Map<string, Member>();
   protected abstract readonly kind: RoomKind;
-  private tickCount = 0;
+  protected tickCount = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private nextAt = 0;
 
@@ -39,6 +41,10 @@ export abstract class Room extends DurableObject<Env> {
   protected abstract disconnected(member: Member): void;
   protected abstract phase(): { phase: number; remainingMs: number };
   protected afterStep(): void {}
+  /** Only a match has darts; anywhere else a shot is a message that should not have been sent. */
+  protected shot(member: Member, _shot: Extract<ClientMessage, { type: 'shot' }>): void {
+    if (member.socket) this.drop(member, member.socket, 4002, 'no shooting here');
+  }
 
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
@@ -118,7 +124,7 @@ export abstract class Room extends DurableObject<Env> {
         playerId: ticket.playerId, name: ticket.name, team: ticket.team, slot,
         authority: new Authority(this.spawn(ticket.team, slot), rates.inputHz, BOUNDS[this.kind], rates.inputHz / rates.sendHz),
         history: new History(rates.tickHz * HISTORY_SECONDS),
-        socket: null, allowance: 0, allowanceAt: 0,
+        out: null, socket: null, allowance: 0, allowanceAt: 0,
       };
       this.members.set(ticket.playerId, member);
     }
@@ -138,6 +144,7 @@ export abstract class Room extends DurableObject<Env> {
     this.send(current, encodeServer({ type: 'welcome', slot: current.slot, team: current.team, ...rates }));
     for (const other of this.present()) {
       this.send(current, encodeServer({ type: 'joined', slot: other.slot, team: other.team, name: other.name }));
+      if (other.out) this.send(current, encodeServer(other.out));
       if (other !== current) this.send(other, encodeServer({ type: 'joined', slot: current.slot, team: current.team, name: current.name }));
     }
     this.connected(current);
@@ -174,6 +181,7 @@ export abstract class Room extends DurableObject<Env> {
       return this.drop(member, socket, 4002, (error as Error).message);
     }
     if (message.type === 'ping') this.send(member, encodeServer({ type: 'pong', time: message.time }));
+    else if (message.type === 'shot') this.shot(member, message);
     else for (const input of message.inputs) member.authority.push(input);
   }
 

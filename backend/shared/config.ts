@@ -10,6 +10,8 @@ export const RATES = {
 export const MAX_INPUTS_PER_MESSAGE = 2;
 /** How far back a match room remembers where each player was, for lag compensation. */
 export const HISTORY_SECONDS = 1;
+/** The most a shot's targets are rewound to what its shooter saw: beyond this, cover would protect too late. */
+export const REWIND_MS = 150;
 
 export const HUB_CAPACITY = 20;
 export const TEAM_SIZE = 3;

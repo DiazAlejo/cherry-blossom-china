@@ -26,9 +26,17 @@ A dropped match player has 20 seconds to ask the queue again and return to the s
 
 The browser sends intentions (direction, look, stance) numbered in order, never positions. The room applies them with `shared/movement.ts`, and only as fast as real time passes. A match message carries two inputs, which the room applies one a step unless more are waiting. The browser runs the same function at once, then replays unanswered input on top of each correction. Others are drawn about 100 ms in the past, between two snapshots.
 
-A match room keeps one second of where each player was at every step (`server/history.ts`), for judging shots against what the shooter saw. Nothing reads it yet.
+## Darts
 
-The messages are at protocol version 2. The game's own online mode in `index.html` still speaks version 1, so this server refuses it until the game is connected to the new messages.
+The browser asks for a dart: which blaster, which way, and the step at which it was drawing the others. The room launches it from its own copy of the shooter's eye, flies it (`shared/darts.ts`) and decides what it meets (`server/combat.ts`). One hit puts a player out. A teammate is never tagged, darts are fired only while the match is live, and a blaster gives no more than one per cycle of its bolt.
+
+- A match room keeps one second of where each player was at every step (`server/history.ts`). Targets are judged that many steps back for the dart's whole flight, at most 150 ms (9 steps).
+- A view older than the history, after a long freeze, or one from the future is judged on the newest positions.
+- A hit on a past position is refused when cover now stands in the way: the dart's path, bent to end on the same part of the target where they are now, must still be clear. The cover is in `shared/cover.ts`.
+
+Not decided here yet: spread and the hooking curve, wind, ammunition and reloading, hits on walkers in the hub, and the bodies of jumping, sliding or leaning players. Players can still walk through cover until the server's movement matches the game.
+
+The messages are at protocol version 3. The game's own online mode in `index.html` still speaks version 1, so this server refuses it until the game is connected to the new messages.
 
 Cloudflare bills incoming messages, 20 to a request: six players at 30 a second is 32,400 requests an hour. Local runs hold 60 Hz; Cloudflare timing is unmeasured.
 
@@ -57,8 +65,8 @@ The wish for the match engine is to study [Speedball Legends](https://speedballl
 |---|---|---|
 | 3v3 and 5v5 | 3v3, team size is a setting | built |
 | Quick play joins the best match by ping; bots hold empty places | First come, first served; no bots | matchmaking step |
-| 7 second countdown, then everyone runs | Countdown of 7 seconds, movement not yet frozen | combat step |
-| One hit and you are out until the next point | Same as the plan: no respawn in a round | combat step |
+| 7 second countdown, then everyone runs | Countdown of 7 seconds, movement not yet frozen | rounds step |
+| One hit and you are out until the next point | Same as the plan: no respawn in a round | built; nothing brings a player back until rounds exist |
 | Hold a key 4 seconds at the enemy buzzer to win the point | Plan: a 2 to 5 second interaction at the enemy objective | combat step |
 | Shooting everyone out does not win by itself | Same in the plan | combat step |
 | First to 4 points, up to 5 minutes a point | Plan says first to 3; point time limit undecided | to decide |
@@ -70,7 +78,7 @@ A point time limit answers the plan's open case where all six players are out an
 
 ## Not built yet
 
-Combat, darts, rounds and objectives; the hub's areas, shooting range and store; results; bots; ranked, parties and private matches; a real sign-in provider; any change to the game.
+Rounds and objectives; the hub's areas, shooting range and store; results; bots; ranked, parties and private matches; a real sign-in provider; any change to the game, which does not yet send shots or show the server's hits.
 
 ## Before any deploy
 

@@ -35,7 +35,7 @@ The end-to-end tests start their own server with throwaway storage, so `npm run 
 
 | Folder | Holds |
 |---|---|
-| `shared/` | Rules, movement, binary messages and the browser's netcode. No Three.js or Cloudflare imports. |
+| `shared/` | Rules, movement, darts, cover, binary messages and the browser's netcode. No Three.js or Cloudflare imports. |
 | `server/` | The Worker, the lobby, hub and match rooms, tickets. |
 | `tools/` | Simulated players and the test page. |
 | `migrations/` | Database tables. |

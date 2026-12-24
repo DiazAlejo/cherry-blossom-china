@@ -1,9 +1,11 @@
 // Intent: the backend's "done when": run locally, 6 players move together in a match room at 60 Hz and 20 in a
 // hub room at 15 Hz, a bad or expired ticket is refused and an empty room stops its loop. Guest limits come from
-// the sign-in decision (guests get only the browser game), reconnecting and restarts from the approved plan.
+// the sign-in decision (guests get only the browser game), reconnecting and restarts from the approved plan. Darts
+// tagging for everyone in a live match come from the ask that match rooms decide dart hits.
 import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, test } from 'node:test';
-import { encodeClient, PROTOCOL_VERSION } from '../shared/protocol.ts';
+import { RoomClient } from '../shared/netcode.ts';
+import { encodeClient, PHASE, PROTOCOL_VERSION } from '../shared/protocol.ts';
 import { connectWebSocket } from '../shared/transport.ts';
 import { call, joinHub, joinMatch, signIn, socketUrl, type Player } from '../tools/client.ts';
 import { startBot as connectBot, summarize, type Bot } from '../tools/sim.ts';
@@ -76,8 +78,11 @@ describe('rooms', () => {
     await until(() => bots.every((b) => b.client.phase === 2), 9000, 'the countdown to finish and the match to go live');
     assert.ok((await status('match', room)).running);
 
-    const seventh = await call<{ status: string }>(server.url, 'POST', '/api/queue', {}, (await account()).token);
+    const extra = await account();
+    const seventh = await call<{ status: string }>(server.url, 'POST', '/api/queue', {}, extra.token);
     assert.equal(seventh.data.status, 'queued');
+    // Left queued, they would take a place in the next test's match and leave one of its players waiting for good.
+    await call(server.url, 'DELETE', '/api/queue', undefined, extra.token);
 
     bots.forEach((b) => b.stop());
     await assertStops('match', room);
@@ -105,6 +110,59 @@ describe('rooms', () => {
     const back = await connect(spare.ticket);
     await until(async () => (await status('hub', room)).tick > stopped, 3000, 'the same loop to run again');
     back.transport.close();
+  });
+});
+
+describe('darts', () => {
+  /** A player who runs to wherever it is told and stands there. */
+  async function soldier(player: Player) {
+    const { ticket } = await joinMatch(server.url, player);
+    const { transport } = await connect(ticket);
+    const client = new RoomClient(transport, 'match');
+    const me = { client, goal: null as [number, number] | null, hits: [] as number[][], shots: [] as number[] };
+    client.onHit = (hit) => me.hits.push([hit.by, hit.slot]);
+    client.onFired = (shot) => me.shots.push(shot.slot);
+    let last = performance.now();
+    let owed = 0;
+    const timer = setInterval(() => {
+      const now = performance.now();
+      owed += ((now - last) / 1000) * client.inputHz;
+      last = now;
+      for (; owed >= 1; owed--) {
+        const at = client.predictor?.state;
+        if (!at) continue;
+        const [dx, dz] = me.goal ? [me.goal[0] - at.x, me.goal[1] - at.z] : [0, 0];
+        const away = Math.hypot(dx, dz);
+        client.tick({ forward: away > 0.2 ? Math.min(127, 40 * away) : 0, right: 0, yaw: away > 0.2 ? Math.atan2(-dx, -dz) : 0, pitch: 0, buttons: away > 3 ? 1 : 0 });
+      }
+    }, 5);
+    running.push({ stop: () => { clearInterval(timer); client.close(); } } as Bot);
+    return me;
+  }
+
+  test('in a live match a dart at an enemy tags them for all six players', async () => {
+    const soldiers = await Promise.all((await accounts(6)).map(soldier));
+    await until(() => soldiers.every((s) => s.client.predictor?.state), 3000, 'every player to be placed');
+    const shooter = soldiers.find((s) => s.client.team === 0)!;
+    const target = soldiers.find((s) => s.client.team === 1)!;
+    // Both run to the open lane between the planter and the crates.
+    shooter.goal = [-6, 3];
+    target.goal = [3, 3];
+    const arrived = (s: typeof shooter) => Math.hypot(s.client.predictor!.state!.x - s.goal![0], s.client.predictor!.state!.z - s.goal![1]) < 0.3;
+    await until(() => arrived(shooter) && arrived(target) && shooter.client.phase === PHASE.live, 15_000, 'both to be in place in a live match');
+    await wait(500);
+    const aim = () => {
+      const from = shooter.client.predictor!.state!;
+      const to = shooter.client.remote(target.client.slot)!;
+      shooter.client.fire(0, Math.atan2(from.x - to.x, from.z - to.z), 0);
+    };
+    aim();
+    await until(() => soldiers.every((s) => s.hits.length === 1), 3000, 'all six to hear of the hit');
+    assert.deepEqual(soldiers[0].hits, [[shooter.client.slot, target.client.slot]]);
+    assert.ok(target.client.out.has(target.client.slot));
+    target.client.fire(0, 0, 0);
+    await wait(500);
+    assert.deepEqual(shooter.shots, [shooter.client.slot], 'a tagged player fires nothing');
   });
 });
 
@@ -169,6 +227,10 @@ describe('who gets in', () => {
     const input = { seq: 1, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 };
     const old = encodeClient({ type: 'input', inputs: [input] });
     old[0] = 1;
+    const hubShot = await connect((await joinHub(server.url, await account())).ticket);
+    hubShot.transport.send(encodeClient({ type: 'shot', blaster: 0, yaw: 0, pitch: 0, viewTick: 1 }));
+    assert.equal(await Promise.race([hubShot.closed, wait(3000)]), 4002, 'a shot in the hub');
+
     const overFull = encodeClient({ type: 'input', inputs: [input, { ...input, seq: 2 }, { ...input, seq: 3 }] });
     for (const [what, bytes] of [['version 1', old], ['three inputs', overFull]] as const) {
       const refused = await connect((await joinHub(server.url, await account())).ticket);

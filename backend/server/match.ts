@@ -1,4 +1,6 @@
-import { JOIN_DEADLINE_MS, LOBBY_RETRY_MS, RECONNECT_MS, TEAM_SIZE, TEAMS, type RoomKind } from '../shared/config.ts';
+import { JOIN_DEADLINE_MS, LOBBY_RETRY_MS, RATES, RECONNECT_MS, TEAM_SIZE, TEAMS, type RoomKind } from '../shared/config.ts';
+import { PHASE, type ClientMessage } from '../shared/protocol.ts';
+import { Combat, EYE } from './combat.ts';
 import { matchSpawn, newMatch, startCountdown, tickMatch } from './match-rules.ts';
 import { Room, type Member } from './room.ts';
 import { lobbyStub } from './rooms.ts';
@@ -20,6 +22,7 @@ interface Saved {
 export class MatchRoom extends Room {
   protected readonly kind: RoomKind = 'match';
   private match = newMatch();
+  private combat = new Combat(RATES.match.tickHz);
 
   /** Called once by the lobby. Places are saved so they outlast a restart of this room. */
   async open(room: string, playerIds: string[]): Promise<void> {
@@ -65,6 +68,23 @@ export class MatchRoom extends Room {
 
   protected override afterStep(): void {
     if (tickMatch(this.match, Date.now())) this.broadcast({ type: 'phase', ...this.phase() });
+    const standing = this.present().filter((m) => !m.out);
+    const targets = standing.map((m) => ({ slot: m.slot, team: m.team, state: m.authority.state, history: m.history }));
+    for (const hit of this.combat.step(this.tickCount, targets)) {
+      const member = standing.find((m) => m.slot === hit.slot)!;
+      member.out = { type: 'hit', ...hit };
+      this.broadcast(member.out);
+    }
+  }
+
+  protected override shot(member: Member, shot: Extract<ClientMessage, { type: 'shot' }>): void {
+    // A shot that arrives during the countdown or after a tag is late, not hostile: it is ignored.
+    if (this.match.phase !== PHASE.live || member.out) return;
+    const { slot, team } = member;
+    const { state } = member.authority;
+    if (!this.combat.fire({ slot, team, state }, shot, this.tickCount)) return;
+    const { blaster, yaw, pitch } = shot;
+    this.broadcast({ type: 'fired', slot, blaster, x: state.x, y: EYE[state.stance], z: state.z, yaw, pitch });
   }
 
   /** Lapsed places are handled here rather than in the loop, which is stopped when nobody is connected. */
