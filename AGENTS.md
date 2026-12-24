@@ -1,0 +1,26 @@
+# Project practices
+
+## Reuse
+- Reuse existing code that works instead of rewriting it; extend or share it.
+- Make it work first, then optimize. Measure before and after an optimization.
+
+## Assets
+- character.html and blaster.html are the source of the models. After changing either, run tools/bake-models.mjs and commit models.js with it. Never edit models.js by hand.
+- Run the bake and browser tests with Playwright's Chromium (set CHROME), not the installed Google Chrome.
+- All pages use one Three.js version. Upgrade them together.
+- Draw repeated things with instancing or merged geometry.
+
+## Game logic
+- Anything that decides an outcome advances in bounded time steps, never by drawing speed.
+- Keep match rules free of drawing and Cloudflare code, and pass time in.
+- Where the game page must copy server code or numbers, change both together and add a test that compares them.
+
+## Online matches
+- The server decides positions, hits and results. The browser sends what the player wants to do.
+- Predict your own movement; draw others slightly in the past.
+- Raise the protocol version when a message layout changes. Reject malformed or excessive messages.
+
+## Server
+- Keep secrets out of the repository. Change the database with a new migration file.
+- Run npm run check in backend/ before pushing a change to the server or to code it shares with the game.
+- Before any public deploy: turn on logs, limit sign-in requests, allow only known site origins, leave DEV_SIGN_IN_KEY unset and measure on Cloudflare.
