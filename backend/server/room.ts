@@ -189,7 +189,7 @@ export abstract class Room extends DurableObject<Env> {
   }
 
   private schedule(): void {
-    // Aiming at the next deadline rather than a fixed interval keeps a 33.3 ms step from drifting on whole milliseconds.
+    // Aiming at the next deadline rather than a fixed interval keeps a fractional step, such as 16.7 ms, from drifting on whole milliseconds.
     this.timer = setTimeout(() => this.run(), Math.max(0, this.nextAt - Date.now()));
   }
 

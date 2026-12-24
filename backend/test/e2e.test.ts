@@ -88,6 +88,8 @@ describe('rooms', () => {
     assert.equal(seen.rooms.length, 1);
     assert.equal(seen.othersSeenMoving, 19);
     assert.ok(seen.snapshotHz.lowest > 14 && seen.snapshotHz.highest < 16, JSON.stringify(seen.snapshotHz));
+    assert.ok(seen.inputMessagesHz.lowest > 9 && seen.inputMessagesHz.highest < 11, JSON.stringify(seen.inputMessagesHz));
+    assert.deepEqual(seen.inputsPerMessage, [1]);
     assert.ok(seen.correctionMetres.p95 < 0.05);
 
     assert.notEqual((await joinHub(server.url, await account())).room, room);
@@ -161,6 +163,18 @@ describe('who gets in', () => {
     const junk = await connect((await joinHub(server.url, await account())).ticket);
     junk.transport.send(Uint8Array.from([PROTOCOL_VERSION, 250, 0]));
     assert.equal(await junk.closed, 4002);
+
+    const input = { seq: 1, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 };
+    const old = encodeClient({ type: 'input', inputs: [input] });
+    old[0] = 1;
+    const overFull = encodeClient({ type: 'input', inputs: [input, { ...input, seq: 2 }, { ...input, seq: 3 }] });
+    for (const [what, bytes] of [['version 1', old], ['three inputs', overFull]] as const) {
+      const refused = await connect((await joinHub(server.url, await account())).ticket);
+      refused.transport.send(bytes);
+      // A server that accepted it would leave the connection open for good.
+      assert.equal(await Promise.race([refused.closed, wait(3000)]), 4002, what);
+      refused.transport.close();
+    }
   });
 });
 

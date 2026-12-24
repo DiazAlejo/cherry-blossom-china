@@ -36,8 +36,8 @@ test('a diagonal or oversized move is no faster than walking', () => {
   assert.ok(speed(after(3, press({ forward: 127, right: 127 }))) < 3.91);
 });
 
-test('a hub input step lands where three match steps do', () => {
-  assert.ok(Math.abs(after(2, press({}), 0.1).z - after(2, press({})).z) < 1e-9);
+test('a hub input step lands where six match steps do', () => {
+  assert.ok(Math.abs(after(2, press({}), 0.1).z - after(2, press({}), 1 / 60).z) < 1e-9);
 });
 
 test('nobody leaves the walkable area', () => {
