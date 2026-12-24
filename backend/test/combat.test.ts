@@ -3,7 +3,8 @@
 // long freeze is judged on the newest position. One hit puts a player out, as the approved netcode plan keeps.
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { decodeServer, encodeClient, PHASE, type ServerMessage } from '../shared/protocol.ts';
+import { RoomClient } from '../shared/netcode.ts';
+import { decodeServer, encodeClient, encodeServer, PHASE, type ServerMessage } from '../shared/protocol.ts';
 import { lobbyNamespace, roomContext } from './workers-stand-in.ts';
 
 // Loaded after the stand-in is registered, and untyped because this file is typed for the Workers runtime.
@@ -21,21 +22,26 @@ function setUp(t: TestContext, teams = [0, 1], live = true) {
   if (live) room.match.phase = PHASE.live;
   const players = teams.map((team, i) => {
     const got: ServerMessage[] = [];
-    let listen = (_event: { data: ArrayBuffer }) => {};
-    room.join({ playerId: `p${i}`, name: `p${i}`, team }, {
-      addEventListener: (name: string, listener: typeof listen) => { if (name === 'message') listen = listener; },
-      send: (bytes: Uint8Array) => { got.push(decodeServer(bytes)); },
-      close: () => {},
-    });
+    let listeners: Record<string, (event: { data?: ArrayBuffer; code?: number }) => void> = {};
+    const join = () => {
+      listeners = {};
+      room.join({ playerId: `p${i}`, name: `p${i}`, team }, {
+        addEventListener: (name: string, listener: (typeof listeners)[string]) => { listeners[name] = listener; },
+        send: (bytes: Uint8Array) => { got.push(decodeServer(bytes)); },
+        close: () => {},
+      });
+    };
+    join();
     const member = room.members.get(`p${i}`);
     return {
       got,
+      reconnect: () => { listeners.close({ code: 1001 }); join(); },
       slot: member.slot as number,
       stand: ([x, z]: Spot) => { member.authority.state = { ...member.authority.state, x, z }; },
       shoot: (at: Spot, viewAge = 0) => {
         const { x, z } = member.authority.state;
         const viewTick = room.status().tick - viewAge;
-        listen({ data: encodeClient({ type: 'shot', blaster: 0, yaw: Math.atan2(x - at[0], z - at[1]), pitch: 0, viewTick }).slice().buffer as ArrayBuffer });
+        listeners.message({ data: encodeClient({ type: 'shot', blaster: 0, yaw: Math.atan2(x - at[0], z - at[1]), pitch: 0, viewTick }).slice().buffer as ArrayBuffer });
       },
     };
   });
@@ -68,6 +74,17 @@ test('a dart tags an enemy in the open, everyone is told, and whoever is out nei
   run(30);
   assert.equal(fired(), 2);
   assert.equal(hits().length, 1);
+});
+
+test('a tagged player who drops and returns is still out on everyone’s screen', (t) => {
+  const { shooter, target, run } = duel(t);
+  shooter.shoot(TARGET);
+  run(30);
+  target.reconnect();
+  const transport = { send: () => {}, close: () => {}, onMessage: (_bytes: Uint8Array) => {}, onClose: () => {} };
+  const watcher = new RoomClient(transport, 'match');
+  for (const message of shooter.got) transport.onMessage(encodeServer(message));
+  assert.deepEqual([...watcher.out], [target.slot]);
 });
 
 test('a teammate is never tagged, and a dart aimed wide tags nobody', (t) => {
@@ -120,6 +137,16 @@ test('a hit is refused when the target has since got behind cover', (t) => {
     assert.equal(hits().length, expected, `now at ${then}`);
     t.mock.timers.reset();
   }
+});
+
+test('a hit is refused when the way to the present position only clips a corner of cover', (t) => {
+  // At z 0.43 the bent path crosses the pagoda's edge for less than the gap between two points of the flight.
+  const { shooter, target, run, hits } = duel(t, BY_PAGODA, IN_VIEW);
+  shooter.shoot(IN_VIEW, 9);
+  run(9);
+  target.stand([10.5, 0.43]);
+  run(30);
+  assert.deepEqual(hits(), []);
 });
 
 test('a target behind cover all along is not tagged', (t) => {

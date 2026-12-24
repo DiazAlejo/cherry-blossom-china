@@ -145,7 +145,10 @@ export abstract class Room extends DurableObject<Env> {
     for (const other of this.present()) {
       this.send(current, encodeServer({ type: 'joined', slot: other.slot, team: other.team, name: other.name }));
       if (other.out) this.send(current, encodeServer(other.out));
-      if (other !== current) this.send(other, encodeServer({ type: 'joined', slot: current.slot, team: current.team, name: current.name }));
+      if (other === current) continue;
+      this.send(other, encodeServer({ type: 'joined', slot: current.slot, team: current.team, name: current.name }));
+      // Their 'left' made the others forget that this player is out.
+      if (current.out) this.send(other, encodeServer(current.out));
     }
     this.connected(current);
     this.send(current, encodeServer({ type: 'phase', ...this.phase() }));

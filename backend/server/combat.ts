@@ -25,9 +25,19 @@ const SUBSTEPS = 4;
 /** How finely a flight is tested, so that nothing thinner than a screen is skipped. */
 const SAMPLE = 0.025;
 const DART_SECONDS = 3;
-const FIELD = { x: 25.06, z: 20.49 };
+export const FIELD = { x: 25.06, z: 20.49 };
 // Held-up messages arrive together, so a dart may follow the last one a little early.
 const EARLY_SECONDS = 0.1;
+
+/** Whether `meets` holds anywhere from just past `from` to `to`, looked at finely enough that no cover slips between. */
+function along(from: Vec, to: Vec, meets: (p: Vec) => boolean): boolean {
+  const samples = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / SAMPLE);
+  for (let s = 1; s <= samples; s++) {
+    const t = s / samples;
+    if (meets({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t })) return true;
+  }
+  return false;
+}
 
 export function inBody(state: MoveState, p: Vec): boolean {
   const fx = -Math.sin(state.yaw), fz = -Math.cos(state.yaw);
@@ -60,12 +70,13 @@ function coveredSince(path: Vec[], seen: MoveState, present: MoveState): boolean
   const dy = end.y * (EYE[present.stance] / EYE[seen.stance] - 1);
   const lengths = path.map((p, i) => (i ? Math.hypot(p.x - path[i - 1].x, p.y - path[i - 1].y, p.z - path[i - 1].z) : 0));
   const total = lengths.reduce((sum, length) => sum + length, 0) || 1;
-  let along = 0;
-  return path.some((p, i) => {
-    along += lengths[i];
-    const t = along / total;
-    return inCover(p.x + dx * t, p.y + dy * t, p.z + dz * t);
+  let travelled = 0;
+  const bent = path.map((p, i) => {
+    travelled += lengths[i];
+    const t = travelled / total;
+    return { x: p.x + dx * t, y: p.y + dy * t, z: p.z + dz * t };
   });
+  return bent.some((p, i) => i > 0 && along(bent[i - 1], p, (q) => inCover(q.x, q.y, q.z)));
 }
 
 interface Dart { by: number; team: number; position: Vec; velocity: Vec; lag: number; age: number; path: Vec[] }
@@ -111,16 +122,14 @@ export class Combat {
       const from = { ...dart.position };
       fly(dart.position, dart.velocity, h);
       const to = dart.position;
-      const samples = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / SAMPLE);
-      for (let s = 1; s <= samples; s++) {
-        const t = s / samples;
-        const p = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t };
-        if (p.y < 0 || Math.abs(p.x) > FIELD.x || Math.abs(p.z) > FIELD.z || inCover(p.x, p.y, p.z)) return false;
+      const stopped = along(from, to, (p) => {
+        if (p.y < 0 || Math.abs(p.x) > FIELD.x || Math.abs(p.z) > FIELD.z || inCover(p.x, p.y, p.z)) return true;
         const found = enemies.find((enemy) => inBody(enemy.seen, p));
-        if (!found) continue;
+        if (!found) return false;
         if (!coveredSince([...dart.path, p], found.seen, found.target.state)) hits.push({ by: dart.by, slot: found.target.slot, ...p });
-        return false;
-      }
+        return true;
+      });
+      if (stopped) return false;
       dart.path.push({ ...to });
     }
     dart.age += 1 / this.tickHz;

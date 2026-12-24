@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { EYE } from '../server/combat.ts';
-import { COVER, KINDS } from '../shared/cover.ts';
-import { BLASTERS, DART, launch } from '../shared/darts.ts';
+import { EYE, FIELD } from '../server/combat.ts';
+import { COVER, inCover, KINDS } from '../shared/cover.ts';
+import { BLASTERS, DART, fly, launch } from '../shared/darts.ts';
 
 const page = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const between = (from: string, to: string) => {
@@ -49,4 +49,53 @@ test('the cover is the game page’s', () => {
   run({ ...math, FX: 22.86, TEAM: [{}, {}], bunker: (type: string, x: number, z: number, r: number) => placed.push({ type, x, z, r }) },
     between("bunker('planter'", 'for(const K of kinds'));
   assert.deepEqual(COVER, placed);
+});
+
+test('the field’s limits and a dart’s flight are the game page’s', () => {
+  const [, fx, fz] = /FX=([\d.]+), FZ=([\d.]+)/.exec(page)!;
+  const [, margin] = /NX=FX\+([\d.]+),NZ=FZ\+\1,/.exec(page)!;
+  assert.deepEqual([FIELD.x, FIELD.z].map((v) => v.toFixed(3)), [fx, fz].map((v) => (Number(v) + Number(margin)).toFixed(3)));
+
+  const theirs = run(math, `return ${between('DART={', '; // darts fall').slice('DART='.length)}`);
+  const k = 0.5 * 1.225 * theirs.cd * PI * theirs.r ** 2 / theirs.m;
+  const dartForces = run({ ...math, min: Math.min, DART: { ...theirs, k }, mood: { wind: { x: 0, z: 0 } } },
+    `${between('function dartForces(d,h){', 'function bunkerHit')}return dartForces`);
+  const h = 1 / 240;
+  const position = { x: 0, y: 1.6, z: 0 }, velocity = { x: 30, y: 2, z: -20 };
+  const at = { ...position }, v = { ...velocity };
+  for (let i = 0; i < 240; i++) {
+    fly(position, velocity, h);
+    // A dart that is not live has no hooking lift.
+    dartForces({ v, live: false }, h);
+    at.x += v.x * h;
+    at.y += v.y * h;
+    at.z += v.z * h;
+  }
+  for (const axis of ['x', 'y', 'z'] as const) assert.ok(Math.abs(position[axis] - at[axis]) < 1e-9, `${axis}: ${position[axis]} is not ${at[axis]}`);
+});
+
+test('what counts as inside cover is what the game page counts', () => {
+  const norm3 = run(math, `${between('const norm3=', '// hit shapes')}return norm3`);
+  const inShape = run({ ...math, norm3 }, `${between('function inShape(p,x,y,z){', '// one long dragon')}return inShape`);
+  const inside = between('inside:(x,y,z)=>{', ',c:cos(r)').slice('inside:'.length);
+  const bunkers = COVER.map(({ type, x, z, r }) => ({
+    x, z, ...KINDS[type], c: cos(r), s: sin(r), inside: run({ abs, inShape, P: KINDS[type] }, `return ${inside}`),
+  }));
+  // The game's own test of one point of a flight, asked about a flight of no length.
+  const p = { x: 0, y: 0, z: 0 };
+  const insideAt = run({ _pp: p, _sg: { x: 0, y: 0, z: 0 } }, `${between('function insideAt(b,t)', 'function outside')}return insideAt`);
+
+  const differ: number[][] = [];
+  let covered = 0;
+  for (p.x = -23; p.x <= 23; p.x += 0.17) {
+    for (p.z = -18; p.z <= 18; p.z += 0.17) {
+      for (p.y = 0.05; p.y < 3; p.y += 0.17) {
+        const there = bunkers.some((b) => insideAt(b, 0));
+        if (there) covered++;
+        if (there !== inCover(p.x, p.y, p.z)) differ.push([p.x, p.y, p.z]);
+      }
+    }
+  }
+  assert.ok(covered > 1000, `only ${covered} points were in cover, so the comparison says little`);
+  assert.deepEqual(differ.slice(0, 5), []);
 });
