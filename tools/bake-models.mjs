@@ -1,15 +1,31 @@
 // Turns the two showcase models, character.html and blaster.html, into models.js, the light copies the match in index.html draws.
-// Run it again after changing either page:  node tools/bake-models.mjs   (Node 22 or newer, Google Chrome, internet for three.js)
-// CHROME names another Chrome or Chromium program.
+// Run it again after changing either page:  node tools/bake-models.mjs   (Node 22 or newer, Playwright's Chromium, internet for three.js)
+// The Chromium comes from Playwright's own cache (npx playwright install chromium). CHROME names another Chrome or Chromium program.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 
 const ROOT = join(import.meta.dirname, '..');
-const CHROME = process.env.CHROME ?? { darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', win32: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' }[process.platform] ?? 'google-chrome';
+
+/* Playwright keeps each Chromium build in chromium-<build>/, and the program sits at a fixed path inside it. The newest build wins. */
+const BROWSERS = process.env.PLAYWRIGHT_BROWSERS_PATH ?? {
+  darwin: join(homedir(), 'Library', 'Caches', 'ms-playwright'),
+  win32: join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'ms-playwright'),
+}[process.platform] ?? join(homedir(), '.cache', 'ms-playwright');
+const PROGRAM = {
+  darwin: [`chrome-mac-${process.arch === 'arm64' ? 'arm64' : 'x64'}/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`],
+  win32: ['chrome-win64\\chrome.exe', 'chrome-win\\chrome.exe'],
+  linux: ['chrome-linux64/chrome', 'chrome-linux/chrome'],
+}[process.platform] ?? [];
+const bundledChromium = () => {
+  const builds = existsSync(BROWSERS) ? readdirSync(BROWSERS).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => Number(b.slice(9)) - Number(a.slice(9))) : [];
+  for (const build of builds) for (const p of PROGRAM) if (existsSync(join(BROWSERS, build, p))) return join(BROWSERS, build, p);
+  throw new Error(`No Playwright Chromium under ${BROWSERS}. Run: npx playwright install chromium (or set CHROME)`);
+};
+const CHROME = process.env.CHROME ?? bundledChromium();
 
 /* Both pages keep their models inside a module, so each is served with one line added that hands them out. */
 const PAGES = {
