@@ -775,7 +775,7 @@ function pushButton(k, x, y, z, sign) { // faces +z
     if (sign) { k.add('paint', box(0.42, 0.115, 0.02, 0.004), 0, 0.17, 0.012, INK); k.add('signGlow', panel(0.4, 0.1, CELL.drill), 0, 0.17, 0.0235); } SWITCHES.push(new V3(0, 0, 0.1).applyMatrix4(k.at));
   });
 }
-// The two tall covers of the game field, from BK in index.html: same sizes and colors, fewer rings on the canes and plain stone where the game has carving.
+// The two tall covers of the game field, from BK in game/world/field.js: same sizes and colors, fewer rings on the canes and plain stone where the game has carving.
 const COVER_KIT = {
   bamboo(k) { // a screen of canes in a stone trough, wide along x
     const S = 0xb9b2a6, P = 0xc4bdb0; k.add('stone', box(2.02, 0.3, 0.52, 0.03, 0.5), 0, 0.15, 0, S); for (const s of [-1, 1]) { k.add('stone', box(1.8, 0.2, 0.04, 0.008), 0, 0.15, s * 0.262, P); k.add('stone', box(0.04, 0.2, 0.34, 0.008), s * 1.012, 0.15, 0, P); } k.add('stone', box(2.08, 0.07, 0.58, 0.02, 0.5), 0, 0.33, 0, 0x7d776e); k.add('lacquer', box(1.86, 1.8, 0.07, 0, 0.4), 0, 1.26, 0, 0x39561f);
@@ -1239,7 +1239,7 @@ function plantTrees() {
    pagodas on a terrace, and skyscrapers with neon signs behind them. Nobody can
    walk there, so all of it is made to be seen from 75 metres and more.
    ========================================================================== */
-/* The park's building code from index.html. hall, pavilion and pagoda are the same there; the parts they are
+/* The park's building code from game/world/architecture.js. hall, pavilion and pagoda are the same there; the parts they are
    made of keep their sizes and colors but are lighter: no rafters, a rail is one band, a window one lit pane. */
 class FarKit extends Kit {
   add(mat, ...rest) { super.add({ tile: 'farTile', facade: 'facade', lamp: 'lamp', neon: 'neon' }[mat] ?? 'far', ...rest); }
