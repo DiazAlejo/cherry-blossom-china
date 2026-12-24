@@ -6,7 +6,7 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const fail=m=>{$('#err').hidden=false;$('#err').textContent=m};
 
 const FILES=[
- ['core','world/ground','world/renderer','world/textures','world/build','world/terrain','world/plants','world/architecture','world/lanterns','world/sites','world/park','world/sky-water','ui/settings','world/frame','audio','world/covers','world/field','blaster/darts','model-data'],
+ ['core','world/ground','world/renderer','world/textures','world/build','world/terrain','world/plants','world/architecture','world/lanterns','world/sites','world/park','world/sky-water','ui/settings','world/frame','audio','world/covers','world/field','blaster/darts','model-data','net-shared'],
  ['blaster/blasters'],
  ['blaster/assembly','player/hands','player/soldier','match/bots','match/rules','match/draw','player/movement','blaster/gun','online','ui/hud','player/state','ui/controls','player/walk','player/steps','world/ambience','main']];
 

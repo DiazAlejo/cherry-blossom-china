@@ -1,16 +1,28 @@
-import { BOUNDS, type RoomKind } from './config.ts';
+import { BOUNDS, MIN_VIEW_DELAY, type RoomKind } from './config.ts';
 import { step, type Input, type MoveState } from './movement.ts';
 import { decodeServer, encodeClient, quantizeInput, type ServerMessage, type SnapshotPlayer } from './protocol.ts';
 import type { Transport } from './transport.ts';
 
 export type Control = Omit<Input, 'seq'>;
 
+/** Unanswered inputs kept for replay. */
+const RING = 64;
+/** The server closes a connection that delivers too much at once, so a stalled line may never hold many messages. */
+const MAX_UNSEEN = 48;
+/** A correction longer than this is shown at once; a shorter one is eased in. Metres. */
+const SNAP = 1;
+
 /** Moves the local player at once, then replays what the server has not seen on top of each correction. */
 export class Predictor {
   state: MoveState | null = null;
   lastCorrection = 0;
-  private pending: Input[] = [];
-  private seq = 0;
+  largestCorrection = 0;
+  seq = 0;
+  private acked = 0;
+  private ring: Input[] = Array.from({ length: RING }, () => ({ seq: 0, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 }));
+  /** Where the player was before the newest input, and what is left of past corrections: only for drawing. */
+  private before = { x: 0, z: 0 };
+  private offset = { x: 0, z: 0 };
   private dt: number;
   private kind: RoomKind;
 
@@ -19,68 +31,129 @@ export class Predictor {
     this.dt = 1 / inputHz;
   }
 
+  /**
+   * Null when there is nothing to tell the server: no answer yet, too many inputs unanswered, or a player at rest
+   * asking for the same as last time. The server moves a player only when an input arrives, so both sides can stop.
+   */
   predict(control: Control): Input | null {
-    if (!this.state) return null;
-    const input = quantizeInput({ ...control, seq: ++this.seq });
-    this.pending.push(input);
-    this.state = step(this.state, input, this.dt, BOUNDS[this.kind]);
+    const state = this.state;
+    if (!state || this.seq - this.acked >= MAX_UNSEEN) return null;
+    const last = this.ring[this.seq % RING];
+    const input = this.ring[(this.seq + 1) % RING];
+    quantizeInput({ ...control, seq: this.seq + 1 }, input);
+    this.before.x = state.x;
+    this.before.z = state.z;
+    if (this.seq && !input.forward && !input.right && input.yaw === last.yaw && input.pitch === last.pitch
+      && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4) return null;
+    this.seq++;
+    step(state, input, this.dt, BOUNDS[this.kind], state);
     return input;
   }
 
   reconcile(authoritative: MoveState, ackSeq: number): void {
-    this.pending = this.pending.filter((input) => input.seq > ackSeq);
-    let next: MoveState = authoritative;
-    for (const input of this.pending) next = step(next, input, this.dt, BOUNDS[this.kind]);
-    this.lastCorrection = this.state ? Math.hypot(next.x - this.state.x, next.z - this.state.z) : 0;
-    this.state = next;
+    this.acked = Math.max(this.acked, ackSeq);
+    const first = !this.state;
+    const state = (this.state ??= { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0 });
+    const wasX = state.x, wasZ = state.z;
+    state.x = authoritative.x; state.z = authoritative.z; state.vx = authoritative.vx; state.vz = authoritative.vz;
+    state.yaw = authoritative.yaw; state.pitch = authoritative.pitch; state.stance = authoritative.stance;
+    for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, BOUNDS[this.kind], state);
+    const dx = wasX - state.x, dz = wasZ - state.z;
+    this.lastCorrection = first ? 0 : Math.hypot(dx, dz);
+    this.largestCorrection = Math.max(this.largestCorrection, this.lastCorrection);
+    if (first || this.lastCorrection > SNAP) {
+      this.before.x = state.x; this.before.z = state.z;
+      this.offset.x = this.offset.z = 0;
+    } else {
+      this.before.x -= dx; this.before.z -= dz;
+      this.offset.x += dx; this.offset.z += dz;
+    }
+  }
+
+  /**
+   * Where to draw the player: `part` of the way from the step before to the newest one, with what is left of
+   * any correction fading over `dt` seconds.
+   */
+  drawn(part: number, dt: number, out: { x: number; z: number }): void {
+    if (!this.state) return;
+    const fade = Math.exp(-30 * dt);
+    this.offset.x *= fade;
+    this.offset.z *= fade;
+    out.x = this.before.x + (this.state.x - this.before.x) * part + this.offset.x;
+    out.z = this.before.z + (this.state.z - this.before.z) * part + this.offset.z;
   }
 }
 
-interface Sample { time: number; x: number; z: number; yaw: number }
+export interface Pose { x: number; z: number; yaw: number; pitch: number; stance: number }
+export interface Sample extends Pose { time: number }
+
+/** Snapshots kept for each player: half a second of a match. */
+const HELD = 32;
+/** Nobody runs this far between two snapshots, so it is a move to a new place and is not swept through walls. */
+const JUMPED = 3;
+
+const emptyPose = (): Pose => ({ x: 0, z: 0, yaw: 0, pitch: 0, stance: 0 });
 
 /** Draws other players slightly in the past, between two snapshots that have already arrived. */
 export class Interpolator {
-  private samples = new Map<number, Sample[]>();
+  private players = new Map<number, { ring: Sample[]; count: number }>();
 
   push(slot: number, sample: Sample): void {
-    const list = this.samples.get(slot) ?? [];
-    list.push(sample);
-    while (list.length > 60) list.shift();
-    this.samples.set(slot, list);
+    let player = this.players.get(slot);
+    if (!player) {
+      player = { ring: Array.from({ length: HELD }, () => ({ time: 0, ...emptyPose() })), count: 0 };
+      this.players.set(slot, player);
+    }
+    const kept = player.ring[player.count++ % HELD];
+    kept.time = sample.time; kept.x = sample.x; kept.z = sample.z;
+    kept.yaw = sample.yaw; kept.pitch = sample.pitch; kept.stance = sample.stance;
   }
 
-  remove(slot: number): void { this.samples.delete(slot); }
+  remove(slot: number): void { this.players.delete(slot); }
 
-  sample(slot: number, time: number): Omit<Sample, 'time'> | null {
-    const list = this.samples.get(slot);
-    if (!list?.length) return null;
-    let after = list.findIndex((s) => s.time >= time);
+  /** Fills and returns `out`, or null when nothing has arrived for this player. */
+  sample(slot: number, time: number, out: Pose = emptyPose()): Pose | null {
+    const player = this.players.get(slot);
+    if (!player) return null;
+    const { ring, count } = player;
     // Past the newest snapshot the player holds still: guessing ahead would draw them through walls later.
-    if (after === -1) after = list.length - 1;
-    const b = list[after];
-    const a = list[Math.max(0, after - 1)];
-    const span = b.time - a.time;
-    const t = span > 0 ? Math.min(1, Math.max(0, (time - a.time) / span)) : 1;
-    const turn = Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw));
-    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: a.yaw + turn * t };
+    let a = count - 1, b = a;
+    while (a > 0 && a > count - HELD && ring[a % HELD].time > time) b = a--;
+    const from = ring[a % HELD], to = ring[b % HELD];
+    const span = to.time - from.time;
+    const dx = to.x - from.x, dz = to.z - from.z;
+    const t = span > 0 && dx * dx + dz * dz < JUMPED * JUMPED ? Math.min(1, Math.max(0, (time - from.time) / span)) : 1;
+    const turn = Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw));
+    out.x = from.x + dx * t;
+    out.z = from.z + dz * t;
+    out.yaw = from.yaw + turn * t;
+    out.pitch = from.pitch + (to.pitch - from.pitch) * t;
+    out.stance = (t < 0.5 ? from : to).stance;
+    return out;
   }
 }
 
 export interface RosterEntry { team: number; name: string }
 
-/** One connection to one room. The caller drives `tick` at the input rate and reads positions when it draws. */
+/**
+ * One connection to one room, good for one ticket: once closed it stays closed. The caller drives `frame` as it
+ * draws, or `tick` at the input rate, and reads positions when it draws.
+ */
 export class RoomClient {
   slot = -1;
   team = -1;
   phase = -1;
   inputHz = 0;
   sendHz = 0;
-  /** Predicted already, waiting to share a message. */
-  private unsent: Input[] = [];
   snapshotHz = 0;
   tickHz = 0;
   rttMs = 0;
+  /** Milliseconds of `frame` for which others had nothing newer to be drawn towards. */
+  staleMs = 0;
+  closed = false;
   predictor: Predictor | null = null;
+  /** Where `frame` says to draw the local player. */
+  readonly draw = { x: 0, z: 0 };
   latest = new Map<number, SnapshotPlayer>();
   roster = new Map<number, RosterEntry>();
   /** Slots the server has tagged out. */
@@ -89,7 +162,16 @@ export class RoomClient {
   onHit: (message: Extract<ServerMessage, { type: 'hit' }>) => void = () => {};
   readonly interpolator = new Interpolator();
   onReady: () => void = () => {};
+  onRoster: () => void = () => {};
+  onPhase: (phase: number, remainingMs: number) => void = () => {};
   onSnapshot: (message: Extract<ServerMessage, { type: 'snapshot' }>) => void = () => {};
+  /** Called once, however the connection ended. */
+  onClose: (code: number) => void = () => {};
+  /** Predicted already, waiting to share a message. */
+  private unsent: Input[] = [];
+  private lastTick = 0;
+  private waiting = 0;
+  private pingAt = -Infinity;
   private clockOffset: number | null = null;
   private transport: Transport;
   private kind: RoomKind;
@@ -99,21 +181,54 @@ export class RoomClient {
     this.transport = transport;
     this.kind = kind;
     this.now = now;
-    transport.onMessage = (bytes) => this.receive(decodeServer(bytes));
+    transport.onMessage = (bytes) => this.receive(bytes);
+    transport.onClose = (code) => this.ended(code);
   }
 
-  tick(control: Control): void {
+  /** Predicts one input and sends it once its message is full. False when there was nothing to predict. */
+  tick(control: Control): boolean {
+    if (this.closed) return false;
     const input = this.predictor?.predict(control);
-    if (!input) return;
-    this.unsent.push(input);
-    if (this.unsent.length < Math.round(this.inputHz / this.sendHz)) return;
-    this.transport.send(encodeClient({ type: 'input', inputs: this.unsent }));
-    this.unsent = [];
+    if (input) this.unsent.push(input);
+    // A player coming to rest must not leave half a message behind.
+    if (this.unsent.length && (!input || this.unsent.length >= Math.round(this.inputHz / this.sendHz))) {
+      this.transport.send(encodeClient({ type: 'input', inputs: this.unsent }));
+      this.unsent.length = 0;
+    }
+    return !!input;
+  }
+
+  /** `dt` seconds of play: sends the inputs due, pings, and moves `draw`. */
+  frame(dt: number, control: Control): void {
+    if (this.closed || this.slot < 0) return;
+    const now = this.now();
+    if (now - this.pingAt >= 2000) {
+      this.pingAt = now;
+      this.ping();
+    }
+    const predictor = this.predictor;
+    if (!predictor?.state) return;
+    if (!(dt > 0)) dt = 0;
+    const view = this.viewTime();
+    if (view !== null && view > this.lastTick / this.tickHz) this.staleMs += dt * 1000;
+    const length = 1 / this.inputHz;
+    // The server saves up at most a quarter second for a late player, so a longer stall is not made up.
+    this.waiting = Math.min(this.waiting + dt, length * 6);
+    while (this.waiting > length - 1e-9) {
+      // Waiting with one full step saved lets the first input after a rest leave at once.
+      if (!this.tick(control)) { this.waiting = length; break; }
+      this.waiting -= length;
+    }
+    predictor.drawn(this.waiting / length, dt, this.draw);
   }
 
   ping(): void { this.transport.send(encodeClient({ type: 'ping', time: Math.floor(this.now()) })); }
 
-  close(): void { this.transport.close(); }
+  close(): void {
+    if (this.closed) return;
+    this.transport.close();
+    this.ended(1000);
+  }
 
   /** Asks for one dart, naming the step at which the others are being drawn so the server can judge it from there. */
   fire(blaster: number, yaw: number, pitch: number, ads = 0): void {
@@ -126,35 +241,65 @@ export class RoomClient {
     this.transport.send(encodeClient({ type: 'reload' }));
   }
 
-  remote(slot: number) {
+  remote(slot: number, out?: Pose): Pose | null {
     const time = this.viewTime();
-    return time === null ? null : this.interpolator.sample(slot, time);
+    return time === null || slot === this.slot ? null : this.interpolator.sample(slot, time, out);
   }
 
   private viewTime(): number | null {
     if (this.clockOffset === null) return null;
-    // About 100 ms behind, and never less than two snapshots so one late packet leaves something to blend.
-    const delay = Math.max(0.1, 2 / this.snapshotHz);
+    // Never less than two snapshots, so one late packet leaves something to blend.
+    const delay = Math.max(MIN_VIEW_DELAY, 2 / this.snapshotHz);
     return this.now() / 1000 + this.clockOffset - delay;
   }
 
-  private receive(message: ServerMessage): void {
+  private ended(code: number): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.onClose(code);
+  }
+
+  /** A server that says something this cannot read is left, not guessed at. */
+  private refuse(): void {
+    this.transport.close();
+    this.ended(4002);
+  }
+
+  private receive(bytes: Uint8Array): void {
+    if (this.closed) return;
+    let message: ServerMessage;
+    try {
+      message = decodeServer(bytes);
+    } catch {
+      return this.refuse();
+    }
+    // One welcome, always first.
+    if ((this.slot < 0) !== (message.type === 'welcome')) return this.refuse();
     switch (message.type) {
       case 'welcome':
+        if (!message.tickHz || !message.snapshotHz || !message.inputHz || !message.sendHz) return this.refuse();
         ({ slot: this.slot, team: this.team, tickHz: this.tickHz, snapshotHz: this.snapshotHz, inputHz: this.inputHz, sendHz: this.sendHz } = message);
-        this.unsent = [];
-        this.out.clear();
+        this.roster.set(message.slot, { team: message.team, name: '' });
         this.predictor = new Predictor(this.kind, message.inputHz);
         this.onReady();
+        this.onRoster();
         break;
-      case 'joined': this.roster.set(message.slot, { team: message.team, name: message.name }); break;
+      case 'joined':
+        this.roster.set(message.slot, { team: message.team, name: message.name });
+        this.onRoster();
+        break;
       case 'left':
+        if (message.slot === this.slot) break;
         this.roster.delete(message.slot);
         this.latest.delete(message.slot);
         this.out.delete(message.slot);
         this.interpolator.remove(message.slot);
+        this.onRoster();
         break;
-      case 'phase': this.phase = message.phase; break;
+      case 'phase':
+        this.phase = message.phase;
+        this.onPhase(message.phase, message.remainingMs);
+        break;
       case 'fired': this.onFired(message); break;
       case 'hit':
         this.out.add(message.slot);
@@ -162,14 +307,17 @@ export class RoomClient {
         break;
       case 'pong': this.rttMs = Math.floor(this.now()) - message.time; break;
       case 'snapshot': {
+        if (message.ackSeq > this.predictor!.seq || !message.players.every((p) => Number.isFinite(p.x + p.z + p.vx + p.vz))) return this.refuse();
+        if (message.tick <= this.lastTick) break;
+        this.lastTick = message.tick;
         const time = message.tick / this.tickHz;
         const offset = time - this.now() / 1000;
         this.clockOffset = this.clockOffset === null || Math.abs(offset - this.clockOffset) > 0.5
           ? offset : this.clockOffset + (offset - this.clockOffset) * 0.1;
         for (const player of message.players) {
           this.latest.set(player.slot, player);
-          if (player.slot === this.slot) this.predictor?.reconcile(player, message.ackSeq);
-          else this.interpolator.push(player.slot, { time, x: player.x, z: player.z, yaw: player.yaw });
+          if (player.slot === this.slot) this.predictor!.reconcile(player, message.ackSeq);
+          else this.interpolator.push(player.slot, { time, x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch, stance: player.stance });
         }
         this.onSnapshot(message);
         break;
