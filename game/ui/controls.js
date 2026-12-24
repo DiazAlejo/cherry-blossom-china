@@ -1,7 +1,7 @@
 'use strict';
 function hint(t,ms=6000){const h=$('#hint');h.textContent=t;h.hidden=!t;clearTimeout(hint.t);if(t&&ms)hint.t=setTimeout(()=>h.hidden=true,ms)}
 function lockPointer(){if(document.pointerLockElement===canvas){app.locked=true;return}let p;try{p=canvas.requestPointerLock()}catch(e){fallback();return}p?.catch?.(()=>{if(!app.locked)fallback()})}
-function fallback(){if(!app.active||app.locked)return;app.free=true;hint(app.mode==='game'?'Drag to look. Enter fires, right button aims.':'Drag to look around. Click the view to try holding the pointer again.',7000)}
+function fallback(){if(!app.active||app.locked)return;app.free=true;hint(app.mode==='game'?'Click the view to hold the mouse again, or drag to look. Enter fires, right button aims.':'Drag to look around. Click the view to try holding the pointer again.',7000)}
 const NOTE={auto:'Auto changes the sharpness by itself to keep the game smooth.',low:'Low is the fastest and the least sharp.',medium:'Medium keeps one sharpness, right for most laptops.',high:'High is the sharpest. A laptop may run it slowly and answer your keys later.'};
 const SHOW={look:v=>v.toFixed(2)+'×',aim:v=>v.toFixed(2)+'×',fov:v=>v+'°'};
 function applySettings(){audio?.mix();$('#fps').hidden=!settings.frameRate;

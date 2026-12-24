@@ -2,6 +2,7 @@
 // Run: node --test tests/game.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { copyWithout, openPage } from './page.mjs';
 
 let page;
@@ -9,7 +10,7 @@ before(async () => { page = await openPage('index.html'); });
 beforeEach(() => { page.errors.length = 0; });
 after(() => page.close());
 
-const value = (expression) => page.value(expression), until = (expression) => page.until(expression), open = (root) => page.open(root), send = (method, params) => page.send(method, params);
+const value = (expression) => page.value(expression), until = (expression) => page.until(expression), open = (root, hash) => page.open(root, hash), send = (method, params) => page.send(method, params);
 const ready = `!!window.OTB && !document.querySelector('#play').disabled`;
 // The test stops the drawing loop and advances the game itself, so the computer's speed does not change what happens.
 const play = (seconds) => value(`for (let i = 0; i < ${Math.round(seconds * 60)}; i++) OTB.step(1 / 60, false)`);
@@ -135,6 +136,30 @@ test('resumes a paused match, ends it on quit, and starts a new one from the res
   assert.equal(await screen(), 'result');
   await click('#again');
   assert.deepEqual(await value('[OTB.app.screen, OTB.game.score, OTB.game.phase]'), [null, [0, 0], 'count']);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: a bug fixed: a room that closed during a pause left the offline opponents it brought back invisible after Resume.
+test('shows every player after an online room closes during a pause', async (t) => {
+  // A room that takes the connection and never answers, until the test drops it.
+  const sockets = [];
+  const room = createServer().on('upgrade', (request, socket) => sockets.push(socket));
+  await new Promise((ok) => room.listen(0, '127.0.0.1', ok));
+  t.after(() => room.close());
+  await open(undefined, `#debug&room=ws://127.0.0.1:${room.address().port}`);
+  await until(ready);
+  await value('OTB.hold(true)');
+  const visible = () => value('OTB.game.chars.filter((c) => c.root.visible).length');
+
+  await click('#play');
+  assert.equal(await visible(), 1);
+  await value('OTB.menu.pause()');
+  for (let i = 0; i < 100 && !sockets.length; i++) await new Promise((r) => setTimeout(r, 100));
+  sockets.forEach((socket) => socket.destroy());
+  await until('OTB.net === null');
+  assert.equal(await visible(), 0);
+  await click('#resume');
+  assert.equal(await visible(), 6);
   assert.deepEqual(page.errors, []);
 });
 

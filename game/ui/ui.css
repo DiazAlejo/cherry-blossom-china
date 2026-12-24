@@ -82,7 +82,6 @@ kbd{font:inherit;min-width:40px;text-align:center;border:1px solid rgba(255,246,
 #place b{display:block;font-size:34px;line-height:1.1}#place span{font-size:18px}
 #fps{position:fixed;left:14px;top:12px;z-index:30;font-size:18px;font-variant-numeric:tabular-nums;text-shadow:0 1px 6px #000;pointer-events:none}
 #pausebtn{display:none;position:fixed;top:10px;right:12px;z-index:30;width:48px;height:48px;border-radius:4px;background:rgba(36,25,30,.7);font-weight:800;font-size:20px}
-@media(pointer:coarse){#pausebtn{display:block}}
 #err{position:fixed;inset:0;display:grid;place-items:center;background:var(--ink);z-index:60;padding:30px;text-align:center;font-size:18px;line-height:1.5}
 #hud{position:fixed;inset:0;z-index:12;pointer-events:none;font-family:var(--cond);font-weight:800}
 #score{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:16px;padding:6px 26px 8px;background:rgba(36,25,30,.78);clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,10px 100%);font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}
@@ -107,8 +106,10 @@ kbd{font:inherit;min-width:40px;text-align:center;border:1px solid rgba(255,246,
 #tip{position:absolute;left:50%;top:61%;transform:translateX(-50%);font-size:22px;font-weight:700;text-shadow:0 1px 8px rgba(20,12,16,.9);white-space:nowrap}
 #netstat{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);padding:4px 10px;font-size:12px;white-space:nowrap;z-index:5}
 
+/* a touch screen has the pause button in the corner, so the tag messages start under it */
+@media(pointer:coarse){#pausebtn{display:block}#feed{top:64px}}
 @media(max-width:900px){#settings{display:block}#settings>.help{margin-top:14px}.who{display:none}#feed{top:64px}.set{grid-template-columns:130px 1fr 64px;gap:10px;padding-inline:12px 18px;letter-spacing:.06em}.set.choice{flex-wrap:wrap}}
-@media(max-width:560px){#keys{display:none}#score{gap:9px;padding-inline:16px}#hint{bottom:110px}.items .choice{margin-left:0;gap:6px}.choice>span{min-width:100%}}
+@media(max-width:560px){#keys{display:none}#score{gap:9px;padding-inline:16px}#hint{bottom:110px}.items .choice{margin-left:0;gap:6px}#vest button{width:34px}.choice>span{min-width:100%}}
 @media(max-width:560px){h2{font-size:44px;letter-spacing:.04em}.kicker{letter-spacing:.16em}.rule{gap:8px;font-size:19px}.rule::before{width:20px}.rule span{white-space:nowrap}
  .set{grid-template-columns:1fr 60px;row-gap:2px}.set>span,.set.choice>span{grid-column:1/-1;min-width:100%}.set.tick{grid-template-columns:1fr 60px}.set.tick>span{grid-column:1}.set.tick input{grid-column:1}}
 @media(prefers-reduced-motion:reduce){.screen{animation:none}.item{transition:none}#feed div{animation:none}}

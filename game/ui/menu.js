@@ -4,7 +4,7 @@ function wake(){audio??=makeAudio();audio.ctx.resume()}  // a browser starts sou
 const HINTS={title:[['↑↓','Select'],['Enter','Confirm']],pause:[['↑↓','Select'],['Enter','Confirm'],['Esc','Resume']],result:[['↑↓','Select'],['Enter','Confirm']],settings:[['↑↓','Select'],['← →','Change'],['R','Restore defaults'],['Esc','Back']]};
 // where the soldier stands and where the camera looks from, on the field
 const HERO={x:6,z:9,yaw:PI+.35},EYEPOINT=new V3(5.2,1.45,12.6),AIM=new V3(5,1.12,9);
-const menu={hero:null,from:'title',since:0,hidden:null,
+const menu={hero:null,from:'title',since:0,
  get root(){return app.screen&&$('#'+app.screen)},
  show(name){const was=app.screen;app.screen=name;app.active=false;app.keys={};app.mouse=0;gun.q=0;this.since=performance.now();if(!was)this.stage(true);
   $('#menu').hidden=false;$('#menu').dataset.screen=name;for(const s of $$('#menu .screen'))s.hidden=s.id!==name;$('#hud').hidden=true;$('#pausebtn').hidden=true;hint('');$('#place').style.opacity=0;placeNow=null;
@@ -12,7 +12,7 @@ const menu={hero:null,from:'title',since:0,hidden:null,
   this.quiet=true;(name==='settings'?$('#settings [aria-selected=true]'):$(`#${name} .primary`)).focus({preventScroll:true});this.quiet=false},
  hide(){if(!app.screen)return;app.screen=null;this.stage(false);$('#menu').hidden=true;document.activeElement?.blur()},
  // the match's own figures and darts leave the picture while a menu is up, and come back as they were
- stage(on){if(on){this.hidden=game.chars.map(c=>c.root.visible);game.chars.forEach(c=>c.show(false))}else game.chars.forEach((c,i)=>c.show(this.hidden[i]));
+ stage(on){game.chars.forEach(c=>c.setAside(on));
   this.hero?.show(on);gate.visible=on||app.mode==='game';dartI.visible=trailI.visible=!on&&app.mode==='game'},
  view(dt){const h=this.hero,t=U.uTime.value;Object.assign(h,HERO,{ready:.25,land:.04+.04*sin(t*1.6)});h.pose(dt);flagWave(t);
   cam.position.set(EYEPOINT.x+sin(t*.11)*.16,EYEPOINT.y+sin(t*.07)*.04,EYEPOINT.z);cam.rotation.set(0,0,0);cam.lookAt(AIM);

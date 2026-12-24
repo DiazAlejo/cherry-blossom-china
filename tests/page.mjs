@@ -30,9 +30,9 @@ export async function openPage(file) {
       for (let i = 0; i < 600; i++) { if (await value(expression).catch(() => false)) return; await new Promise((r) => setTimeout(r, 100)); }
       assert.fail(`never true: ${expression}\n${errors.join('\n')}`);
     },
-    async open(root = ROOT) {
+    async open(root = ROOT, hash = '#debug') {
       await send('Page.navigate', { url: 'about:blank' });
-      await send('Page.navigate', { url: pathToFileURL(join(root, file)).href + '#debug' });
+      await send('Page.navigate', { url: pathToFileURL(join(root, file)).href + hash });
     },
   };
 }
