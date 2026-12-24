@@ -1496,24 +1496,28 @@ const VIEWS = { // target, azimuth, elevation, distance; follow names the joint 
   full: ['Full figure', [0, 0.90, 0], 24, 5, 4.8], back: ['Back', [0, 0.90, 0], 206, 7, 4.8], face: ['Face', 'head', 27, 3, 0.86, [0, 0.105, 0.03]], vest: ['Vest', 'chest', 16, 5, 1.35, [0, 0.12, 0.05]],
   belt: ['Belt', 'pelvis', 34, 6, 1.05, [0.02, 0.05, 0.05]], hand: ['Hand', 'handL', 72, 8, 0.72, [0, -0.06, 0]], knee: ['Knee', 'shinL', 30, 4, 1.0, [0, -0.05, 0.02]], boot: ['Boot', 'footL', 48, 16, 0.92, [0, -0.02, 0.05]],
 };
-const flight = { on: false, k: 0, p0: new THREE.Vector3(), t0: new THREE.Vector3(), p1: new THREE.Vector3(), t1: new THREE.Vector3() };
+const flight = { on: false, k: 0, view: 'full', p0: new THREE.Vector3(), t0: new THREE.Vector3(), p1: new THREE.Vector3(), t1: new THREE.Vector3() };
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function place(tx, ty, tz, az, el, dist, p, t) { const a = az * Math.PI / 180, e = el * Math.PI / 180; t.set(tx, ty, tz); p.set(tx + Math.sin(a) * Math.cos(e) * dist, ty + Math.sin(e) * dist, tz + Math.cos(a) * Math.cos(e) * dist); }
-function flyTo(name, snap) {
-  const [, at, az, el, d, o] = VIEWS[name], v = new THREE.Vector3(); let dir = 0;
+function aim() {
+  const [, at, az, el, d, o] = VIEWS[flight.view], v = new THREE.Vector3(); let dir = 0;
   if (typeof at === 'string') { const m = bones[at].matrixWorld; v.set(...o).applyMatrix4(m); if (/head|chest|pelvis/.test(at)) dir = Math.atan2(m.elements[8], m.elements[10]) * 180 / Math.PI; } else v.set(...at);
   const fit = camera.aspect < 0.8 && typeof at !== 'string' ? 0.8 / camera.aspect : 1;
   place(v.x, v.y, v.z, az + dir, el, d * fit, flight.p1, flight.t1);
+}
+function flyTo(name, snap) {
+  flight.view = name; aim();
   if (snap || calm) { camera.position.copy(flight.p1); controls.target.copy(flight.t1); controls.update(); flight.on = false; return; }
   flight.p0.copy(camera.position); flight.t0.copy(controls.target); flight.k = 0; flight.on = true;
 }
 const sph0 = new THREE.Spherical(), sph1 = new THREE.Spherical(), vA = new THREE.Vector3(), vB = new THREE.Vector3();
-function stepFlight(dt) { // interpolate on the orbit sphere, so the camera never cuts through the figure
+function stepFlight(dt, moving) { // interpolate on the orbit sphere, so the camera never cuts through the figure
+  aim(); // every frame: a joint still moving to a new pose would leave the camera where it used to be
   flight.k = Math.min(1, flight.k + dt / 1.15); const k = flight.k, e = k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
   sph0.setFromVector3(vA.subVectors(flight.p0, flight.t0)); sph1.setFromVector3(vB.subVectors(flight.p1, flight.t1));
   let dth = sph1.theta - sph0.theta; dth = Math.atan2(Math.sin(dth), Math.cos(dth));
   controls.target.lerpVectors(flight.t0, flight.t1, e); sph0.set(sph0.radius * (sph1.radius / sph0.radius) ** e, sph0.phi + (sph1.phi - sph0.phi) * e, sph0.theta + dth * e); camera.position.setFromSpherical(sph0).add(controls.target);
-  if (k === 1) flight.on = false;
+  if (k === 1 && !moving) flight.on = false;
 }
 controls.addEventListener('start', () => { flight.on = false; });
 
@@ -1563,7 +1567,7 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000 || 0.016, 0.1); last = now; frameNo++;
   const moving = stepSprings(dt), breath = calm ? 0 : Math.sin(now * 0.0013);
   standLag = 1 - Math.exp(-dt * 10); applyState(breath);
-  if (flight.on) stepFlight(dt);
+  if (flight.on) stepFlight(dt, moving);
   if (Math.abs(shift - shiftTo) > 0.5) { shift += (shiftTo - shift) * (calm ? 1 : 1 - Math.exp(-dt * 9)); frameOffset(innerWidth, innerHeight); camera.updateProjectionMatrix(); }
   controls.update();
   // Breathing moves shadows by less than a texel per frame, so a quarter of the rate is enough while a pose holds.
