@@ -10,4 +10,7 @@ export interface Env {
   SIGNING_SECRET: string;
   /** Turns on the stand-in sign-in. Unset, nobody can use it. */
   DEV_SIGN_IN_KEY?: string;
+  SIGN_IN_LIMIT: RateLimit;
+  /** Comma-separated origins, besides the Worker's own, whose pages may call it. */
+  ALLOWED_ORIGINS?: string;
 }

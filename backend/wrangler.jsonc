@@ -5,12 +5,21 @@
   "compatibility_date": "2026-12-01",
   "send_metrics": false,
   "assets": { "directory": "tools/page/public" },
+  // Query strings carry room tickets, so they are kept out of the logs.
+  "observability": { "enabled": true, "head_sampling_rate": 1, "redact_query_string": true },
+  // Sites, besides the Worker's own, whose pages may call it. Comma-separated, such as "https://example.com".
+  "vars": { "ALLOWED_ORIGINS": "" },
+  // Sign-ins per address. Cloudflare counts in each of its locations separately and only approximately.
+  "ratelimits": [{ "name": "SIGN_IN_LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
   "durable_objects": {
     "bindings": [
       { "name": "LOBBY", "class_name": "LobbyRoom" },
       { "name": "HUB", "class_name": "HubRoom" },
       { "name": "MATCH", "class_name": "MatchRoom" }
-    ]
+    ],
+    // A deploy leaves a running room on its old code for up to an hour, longer than the longest planned match
+    // (seven points of five minutes). Without this, rooms reset after five minutes.
+    "code_update_strategy": { "mode": "deferred", "max_delay": 3600 }
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LobbyRoom", "HubRoom", "MatchRoom"] }],
   "d1_databases": [{ "binding": "DB", "database_name": "cherry-blossom", "database_id": "96eee78d-1f48-48db-b11a-e7bda3c1c16e", "migrations_dir": "migrations" }]

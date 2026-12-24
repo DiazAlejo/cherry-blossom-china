@@ -58,6 +58,20 @@ async function devSignIn(request: Request, env: Env): Promise<Response> {
   return signedIn(env, { playerId, name: subject, kind: 'account' });
 }
 
+// Browsers name the calling page in Origin. Other clients can send anything, so a request without one is let through:
+// this stops other sites using a visitor's browser, not scripts.
+function originAllowed(origin: string, request: Request, env: Env): boolean {
+  if (origin === new URL(request.url).origin) return true;
+  return (env.ALLOWED_ORIGINS ?? '').split(',').some((allowed) => allowed.trim() === origin);
+}
+
+/** One count for both ways of signing in, so neither is a way around the other. */
+async function signInLimited(request: Request, env: Env): Promise<Response | null> {
+  const { success } = await env.SIGN_IN_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' });
+  if (success) return null;
+  return Response.json({ error: 'too many sign-ins, try again in a minute' }, { status: 429, headers: { 'Retry-After': '60' } });
+}
+
 async function sessionFor(request: Request, env: Env, feature?: Feature): Promise<Session | Response> {
   const header = request.headers.get('Authorization') ?? '';
   const session = header.startsWith('Bearer ') ? await readSession(header.slice(7), env.SIGNING_SECRET) : null;
@@ -80,35 +94,55 @@ async function roomStatus(request: Request, env: Env, kind: string, id: string):
   return json(await (kind === 'hub' ? hubStub(env, id) : matchStub(env, id)).status());
 }
 
+async function answer(request: Request, env: Env): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  const route = `${request.method} ${pathname}`;
+  if (route === 'GET /api/health') return json({ ok: true });
+  if (route === 'GET /ws') return connect(request, env);
+  if (route === 'POST /api/guest') return (await signInLimited(request, env)) ?? guest(request, env);
+  if (route === 'POST /api/dev/sign-in') return (await signInLimited(request, env)) ?? devSignIn(request, env);
+
+  const status = /^GET \/api\/dev\/rooms\/(hub|match)\/([\w-]+)$/.exec(route);
+  if (status) return roomStatus(request, env, status[1], status[2]);
+
+  if (route === 'GET /api/me') {
+    const session = await sessionFor(request, env);
+    return session instanceof Response ? session : json({ playerId: session.playerId, name: session.name, kind: session.kind, features: featuresOf(session.kind) });
+  }
+  if (route === 'POST /api/hub/join') {
+    const session = await sessionFor(request, env, 'hub');
+    return session instanceof Response ? session : json(await lobbyStub(env).joinHub({ playerId: session.playerId, name: session.name }));
+  }
+  if (route === 'POST /api/queue' || route === 'DELETE /api/queue') {
+    const session = await sessionFor(request, env, 'matchmaking');
+    if (session instanceof Response) return session;
+    if (request.method === 'DELETE') {
+      await lobbyStub(env).leaveQueue(session.playerId);
+      return json({ status: 'left' });
+    }
+    return json(await lobbyStub(env).queue({ playerId: session.playerId, name: session.name }));
+  }
+  return refuse(404, 'not found');
+}
+
 export default {
   async fetch(request, env): Promise<Response> {
-    const { pathname } = new URL(request.url);
-    const route = `${request.method} ${pathname}`;
-    if (route === 'GET /api/health') return json({ ok: true });
-    if (route === 'GET /ws') return connect(request, env);
-    if (route === 'POST /api/guest') return guest(request, env);
-    if (route === 'POST /api/dev/sign-in') return devSignIn(request, env);
+    const origin = request.headers.get('Origin');
+    if (origin === null) return answer(request, env);
+    if (!originAllowed(origin, request, env)) return refuse(403, 'origin not allowed');
 
-    const status = /^GET \/api\/dev\/rooms\/(hub|match)\/([\w-]+)$/.exec(route);
-    if (status) return roomStatus(request, env, status[1], status[2]);
-
-    if (route === 'GET /api/me') {
-      const session = await sessionFor(request, env);
-      return session instanceof Response ? session : json({ playerId: session.playerId, name: session.name, kind: session.kind, features: featuresOf(session.kind) });
+    // A page on a listed site can read an answer only if the answer names it, and asks first before sending a token.
+    const preflight = request.method === 'OPTIONS';
+    const response = preflight ? new Response(null, { status: 204 }) : await answer(request, env);
+    // A WebSocket upgrade cannot be copied, and browsers do not apply these headers to it.
+    if (response.status === 101) return response;
+    const shared = new Response(response.body, response);
+    shared.headers.set('Access-Control-Allow-Origin', origin);
+    shared.headers.append('Vary', 'Origin');
+    if (preflight) {
+      shared.headers.set('Access-Control-Allow-Methods', 'GET, POST, DELETE');
+      shared.headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
     }
-    if (route === 'POST /api/hub/join') {
-      const session = await sessionFor(request, env, 'hub');
-      return session instanceof Response ? session : json(await lobbyStub(env).joinHub({ playerId: session.playerId, name: session.name }));
-    }
-    if (route === 'POST /api/queue' || route === 'DELETE /api/queue') {
-      const session = await sessionFor(request, env, 'matchmaking');
-      if (session instanceof Response) return session;
-      if (request.method === 'DELETE') {
-        await lobbyStub(env).leaveQueue(session.playerId);
-        return json({ status: 'left' });
-      }
-      return json(await lobbyStub(env).queue({ playerId: session.playerId, name: session.name }));
-    }
-    return refuse(404, 'not found');
+    return shared;
   },
 } satisfies ExportedHandler<Env>;

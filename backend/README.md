@@ -13,6 +13,8 @@ npm run setup   # writes .dev.vars with local secrets, once
 npm run dev     # http://localhost:8787 is a plain test page
 ```
 
+Sign-in is limited to 30 a minute from one address, so a second large simulation within a minute can be refused.
+
 The test page asks for `DEV_SIGN_IN_KEY` from `.dev.vars`. That stand-in sign-in is used until Google or another provider is registered.
 
 Simulated players, against the running server:

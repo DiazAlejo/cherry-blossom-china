@@ -18,7 +18,7 @@ const freePort = () => new Promise<number>((resolve) => {
   });
 });
 
-export async function startServer() {
+export async function startServer(vars: Record<string, string> = {}) {
   const state = mkdtempSync(join(tmpdir(), 'backend-test-'));
   const key = randomBytes(32).toString('hex');
   const secret = randomBytes(32).toString('hex');
@@ -30,7 +30,8 @@ export async function startServer() {
   async function start() {
     let log = '';
     child = spawn(process.execPath, [wrangler, 'dev', '--ip', '127.0.0.1', '--port', String(port), '--persist-to', state,
-      '--inspector-port', String(await freePort()), '--var', `SIGNING_SECRET:${secret}`, '--var', `DEV_SIGN_IN_KEY:${key}`],
+      '--inspector-port', String(await freePort()), '--var', `SIGNING_SECRET:${secret}`, '--var', `DEV_SIGN_IN_KEY:${key}`,
+      ...Object.entries(vars).flatMap(([name, value]) => ['--var', `${name}:${value}`])],
       { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout!.on('data', (d) => (log += d));
     child.stderr!.on('data', (d) => (log += d));
@@ -61,8 +62,8 @@ export async function startServer() {
 }
 
 /** The HTTP status a connection attempt gets, which a WebSocket client does not reveal. */
-export const upgradeStatus = (url: string) => new Promise<number>((resolve, reject) => {
-  const attempt = request(url, { headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': randomBytes(16).toString('base64') } });
+export const upgradeStatus = (url: string, origin?: string) => new Promise<number>((resolve, reject) => {
+  const attempt = request(url, { headers: { ...(origin ? { Origin: origin } : {}), Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': randomBytes(16).toString('base64') } });
   attempt.on('upgrade', (_res, socket) => { socket.destroy(); resolve(101); });
   attempt.on('response', (res) => { res.resume(); resolve(res.statusCode!); });
   attempt.on('error', reject);
