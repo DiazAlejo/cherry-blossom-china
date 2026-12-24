@@ -1098,7 +1098,7 @@ function dartForces(d,h){ // one step of flight: quadratic drag against the movi
   d.v.x+=ax*h;d.v.y+=ay*h;d.v.z+=az*h}
 function bunkerHit(x,y,z){if(y>2.8)return null;for(const b of bunkers){const dx=x-b.x,dz=z-b.z;if(dx*dx+dz*dz>b.rad*b.rad*1.1||y>b.h+.05)continue;const n=b.inside(dx*b.c-dz*b.s,y,dx*b.s+dz*b.c);if(n)return[b,n[0]*b.c+n[2]*b.s,n[1],-n[0]*b.s+n[2]*b.c]}return null}
 const inWay=[];
-function segClear(a,b,step=.22){const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,l=hypot(dx,dy,dz),n=Math.ceil(l/step),list=inWay;list.length=0;for(const k of bunkers){const t=clamp(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz+1e-6)),ex=a.x+dx*t-k.x,ez=a.z+dz*t-k.z;if(ex*ex+ez*ez<k.rad*k.rad*1.1)list.push(k)}if(!list.length)return true;
+function segClear(a,b,step=.1){const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,l=hypot(dx,dy,dz),n=Math.ceil(l/step),list=inWay;list.length=0;for(const k of bunkers){const t=clamp(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz+1e-6)),ex=a.x+dx*t-k.x,ez=a.z+dz*t-k.z;if(ex*ex+ez*ez<k.rad*k.rad*1.1)list.push(k)}if(!list.length)return true;
   for(let i=1;i<n;i++){const t=i/n,x=a.x+dx*t,y=a.y+dy*t,z=a.z+dz*t;for(const k of list){if(y>k.h+.05)continue;const ex=x-k.x,ez=z-k.z;if(k.inside(ex*k.c-ez*k.s,y,ex*k.s+ez*k.c))return false}}return true}
 const segS=new Float64Array(1); // where on pq the last segSeg came closest
 function segSeg(p,q,a,b){ // closest distance between segments pq and ab
@@ -1327,7 +1327,7 @@ function findPath(a,b){if(walkable(a,b))return[b];const[s0,s1]=freeCell(...cellO
   const push=q=>{heap.push(q);let i=heap.length-1;while(i){const p=i-1>>1;if(heap[p][0]<=heap[i][0])break;[heap[p],heap[i]]=[heap[i],heap[p]];i=p}},pop=()=>{const t=heap[0],l=heap.pop();if(heap.length){heap[0]=l;let i=0;for(;;){let m=i,a=2*i+1;if(a<heap.length&&heap[a][0]<heap[m][0])m=a;if(a+1<heap.length&&heap[a+1][0]<heap[m][0])m=a+1;if(m===i)break;[heap[m],heap[i]]=[heap[i],heap[m]];i=m}}return t};
   while(heap.length){const[,k]=pop();if(k===E)break;const x=k%NW,y=k/NW|0;for(let q=0;q<8;q++){const dx=[1,-1,0,0,1,1,-1,-1][q],dy=[0,0,1,-1,1,-1,1,-1][q],X=x+dx,Y=y+dy;if(X<0||Y<0||X>=NW||Y>=NHh||blocked[Y*NW+X]||(q>3&&(blocked[y*NW+X]||blocked[Y*NW+x])))continue;const n=Y*NW+X,c=g[k]+(q>3?1.414:1);if(c<g[n]){g[n]=c;from[n]=k;push([c+hypot(X-e0,Y-e1),n])}}}
   if(from[E]<0)return[b];const P=[b];for(let k=from[E];k!==S&&k>=0;k=from[k])P.unshift({x:-FX+(k%NW+.5)*NC,z:-FZ+((k/NW|0)+.5)*NC});const o=[];let c=a;for(let i=0;i<P.length;){let j=P.length-1;while(j>i&&!walkable(c,P[j]))j--;o.push(P[j]);c=P[j];i=j+1}return o}
-const COVER=[0,1].map(t=>{const d=TEAM[t].dir;return bunkers.filter(b=>b.cls!=='start').flatMap(b=>{const depth=(b.x*d+FX)/(2*FX);if(b.cls==='middle')return[-1,1].map(s=>({b,x:b.x-d*1.15,z:s*.0+s*.35,depth,st:'crouch',side:1.75,low:true}));if(b.cls==='low')return[{b,x:b.x,z:b.z-.98,depth,st:'prone',up:true}];return[{b,x:b.x-d*BK[b.type].off,z:b.z,depth,st:b.cls==='tall'?'stand':'crouch',side:BK[b.type].side}]})});
+const COVER=[0,1].map(t=>{const d=TEAM[t].dir;return bunkers.filter(b=>b.cls!=='start').flatMap(b=>{const depth=(b.x*d+FX)/(2*FX);if(b.cls==='middle')return[-1,1].map(s=>({b,x:b.x-d*1.22,z:s*.35,depth,st:'crouch',side:1.75,low:true}));if(b.cls==='low')return[{b,x:b.x,z:b.z-.98,depth,st:'prone',up:true}];return[{b,x:b.x-d*BK[b.type].off,z:b.z,depth,st:b.cls==='tall'?'stand':'crouch',side:BK[b.type].side}]})});
 
 /* ================= match ================= */
 const SK=[{err:.05,react:.75,dodge:.12,agg:.55},{err:.03,react:.45,dodge:.34,agg:1},{err:.017,react:.25,dodge:.62,agg:1.35}];
