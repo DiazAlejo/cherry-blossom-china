@@ -25,7 +25,7 @@ export async function openPage(file) {
     return result.value;
   };
   return {
-    errors, value, close: browser.close,
+    errors, value, send, close: browser.close,
     async until(expression) {
       for (let i = 0; i < 600; i++) { if (await value(expression).catch(() => false)) return; await new Promise((r) => setTimeout(r, 100)); }
       assert.fail(`never true: ${expression}\n${errors.join('\n')}`);

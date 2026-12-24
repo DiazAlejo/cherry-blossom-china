@@ -1,4 +1,4 @@
-// Intent: the game plays the same when its code is split into separate files, and still opens straight from disk.
+// Intent: the game plays from its separate files and still opens straight from disk; each later test names its own.
 // Run: node --test tests/game.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ before(async () => { page = await openPage('index.html'); });
 beforeEach(() => { page.errors.length = 0; });
 after(() => page.close());
 
-const value = (expression) => page.value(expression), until = (expression) => page.until(expression), open = (root) => page.open(root);
+const value = (expression) => page.value(expression), until = (expression) => page.until(expression), open = (root) => page.open(root), send = (method, params) => page.send(method, params);
 const ready = `!!window.OTB && !document.querySelector('#play').disabled`;
 // The test stops the drawing loop and advances the game itself, so the computer's speed does not change what happens.
 const play = (seconds) => value(`for (let i = 0; i < ${Math.round(seconds * 60)}; i++) OTB.step(1 / 60, false)`);
@@ -17,31 +17,51 @@ const click = (selector) => value(`document.querySelector('${selector}').click()
 const key = (type, code) => value(`dispatchEvent(new KeyboardEvent('${type}', { code: '${code}' }))`);
 const text = (selector) => value(`document.querySelector('${selector}').textContent`);
 
-test('walks the park, then plays a match from the countdown to a shot', async () => {
+// A key goes to whatever has the focus, as a real one does.
+const press = async (code) => {
+  await value(`for (const t of ['keydown', 'keyup']) (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(t, { code: '${code}', bubbles: true }))`);
+};
+const screen = () => value('OTB.app.screen');
+const shown = (selector) => value(`document.querySelector('${selector}').checkVisibility()`);
+const focused = () => value('document.activeElement.textContent.trim()');
+const fresh = async () => {
   await open();
   await until(ready);
-  await value('OTB.hold(true)');
+  await value('localStorage.clear()');
+  await open();
+  await until(ready);
+};
 
+// Intent: "a beeter start menue for all the game park and nerf game": one title screen leads to both.
+test('walks the park, then plays a match from the one title screen', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  assert.equal(await screen(), 'title');
+  assert.equal(await focused(), 'Play match');
+  assert.equal(await value('OTB.hero.root.visible'), true);
+
+  // Down past the difficulty and vest rows to the park, by keyboard.
+  for (let i = 0; i < 3; i++) await press('ArrowDown');
+  assert.equal(await focused(), 'Walk the park');
   await click('#enter');
+  assert.equal(await screen(), null);
   const from = await value('[OTB.me.x, OTB.me.z]');
   await key('keydown', 'KeyW');
   await play(2);
   await key('keyup', 'KeyW');
   const to = await value('[OTB.me.x, OTB.me.z]');
   assert.ok(Math.hypot(to[0] - from[0], to[1] - from[1]) > 3, `W walked from ${from} to ${to}`);
+  assert.equal(await shown('#hud'), false);
 
-  await click('#toggle [data-m=game]');
+  await value('OTB.menu.pause()');
+  assert.equal(await shown('#quitnote'), false);
+  await click('#pause .quit');
   await click('#play');
   assert.equal(await value('OTB.game.phase'), 'count');
   await play(6);
   assert.equal(await value('OTB.game.phase'), 'live');
   assert.equal(await value('OTB.game.chars.length'), 6);
-
-  assert.equal(await text('#gun .c'), 'Chronographed at 130 fps');
-  await key('keydown', 'Enter');
-  await play(1);
-  await key('keyup', 'Enter');
-  assert.match(await text('#gun .c'), /^Last shot \d+ fps at the muzzle$/);
+  assert.equal(await value('OTB.hero.root.visible'), false);
   assert.deepEqual(page.errors, []);
 });
 
@@ -59,14 +79,125 @@ test('compiles every shader of the park and of a match', async () => {
   assert.deepEqual(page.errors, []);
 });
 
-test('keeps the mute setting after a reload', async () => {
+// Intent: "ther should only be a thr top the score and bottom right the bullets".
+test('shows only the score and the darts during a match', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await click('#play');
+  await play(6.5);
+  const panels = () => value(`[...document.querySelectorAll('body *')].filter((e) => e.checkVisibility({ opacityProperty: true }) && getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' && !e.closest('#score, #cross') && e.getBoundingClientRect().width > 20).map((e) => e.id || e.tagName)`);
+  await value("document.querySelector('#hint').hidden = true");
+  assert.deepEqual(await panels(), ['gun']);
+  assert.match(await text('#score'), /^0\d:\d\d0$/);
+  assert.equal(await text('#gun'), '25/ 5');
+
+  await key('keydown', 'Enter');
+  await play(0.2);
+  await key('keyup', 'Enter');
+  await play(1);
+  assert.equal(await text('#gun'), '24/ 5');
+  await press('KeyR');
+  await play(0.3);
+  assert.equal(await text('#gun'), 'swapping');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the approved flow: quit ends the match, a start is always a new one, resume is the only way back.
+test('resumes a paused match, ends it on quit, and starts a new one from the result screen', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await click('#play');
+  await play(8);
+  await value('OTB.game.score = [2, 1]');
+  const clock = await value('OTB.game.clock');
+  await value('OTB.menu.pause()');
+  assert.equal(await text('#standing'), 'Lantern Foxes 2 · Stone Herons 1');
+  await play(3);
+  assert.equal(await value('OTB.game.clock'), clock);
+  await click('#resume');
+  assert.deepEqual(await value('OTB.game.score'), [2, 1]);
+
+  await value('OTB.menu.pause()');
+  await click('#pause .quit');
+  assert.equal(await screen(), 'title');
+  assert.equal(await value('OTB.game.on'), false);
+  await click('#play');
+  assert.deepEqual(await value('[OTB.game.score, OTB.game.phase, OTB.game.clock]'), [[0, 0], 'count', 180]);
+
+  await play(6);
+  await value('OTB.game.score = [3, 2]; OTB.game.chars.filter((c) => c.team === 1).forEach((c) => (c.out = true))');
+  await play(3);
+  assert.equal(await screen(), 'result');
+  assert.equal(await text('#verdict'), 'Victory');
+  assert.deepEqual(await value("[...document.querySelectorAll('#result .final b')].map((b) => b.textContent)"), ['4', '2']);
+  // A key still held from firing must not skip the result.
+  await value("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', repeat: true, bubbles: true, cancelable: true }))");
+  assert.equal(await screen(), 'result');
+  await click('#again');
+  assert.deepEqual(await value('[OTB.app.screen, OTB.game.score, OTB.game.phase]'), [null, [0, 0], 'count']);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "the huds for the seeting ans start gmae": one settings screen, reachable and usable by keys, that keeps what you set.
+test('changes settings by keyboard from the title and from pause, and keeps them after a reload', async () => {
+  await fresh();
+  // A save from before the frame rate reading started off.
+  await value(`localStorage.setItem('park-settings', JSON.stringify({ fps: true, volume: 0.5 }))`);
   await open();
   await until(ready);
-  await key('keydown', 'KeyM');
-  assert.equal(await text('#mute'), 'Unmute');
+  assert.equal(await shown('#fps'), false);
+  await press('KeyO');
+  assert.equal(await screen(), 'settings');
+  await press('ArrowDown');
+  assert.equal(await value('document.activeElement.dataset.s'), 'volume');
+  assert.equal(await value("document.activeElement.parentElement.querySelector('output').textContent"), '50%');
+  await press('ArrowUp');
+  await press('ArrowRight');
+  await press('ArrowRight');
+  assert.equal(await focused(), 'Picture');
+  await press('ArrowDown');
+  await press('ArrowRight');
+  assert.equal(await value("document.querySelector('#graphics [aria-pressed=true]').textContent"), 'Low');
+  await press('KeyM');
+  await press('Escape');
+  assert.equal(await screen(), 'title');
+
   await open();
   await until(ready);
-  assert.equal(await text('#mute'), 'Unmute');
+  assert.equal(await value("document.querySelector('[data-s=mute]').checked"), true);
+  assert.equal(await value("document.querySelector('#graphics [aria-pressed=true]').textContent"), 'Low');
+
+  await value('OTB.hold(true)');
+  await click('#play');
+  await press('KeyO');
+  await press('Escape');
+  assert.equal(await screen(), 'pause');
+  assert.equal(await value('OTB.game.on'), true);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the approved plan: smallest text 18 px at 1080p, and no slide between screens for who asks for less motion.
+test('keeps menu and match text at 18 px or more, and stills the screens under reduced motion', async () => {
+  await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+  await fresh();
+  await value('OTB.hold(true)');
+  const small = () => value(`[...document.querySelectorAll('body *')].filter((e) => e.checkVisibility() && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 18).map((e) => e.outerHTML.slice(0, 60))`);
+  assert.deepEqual(await small(), []);
+  for (const tab of ['sound', 'mouse', 'picture', 'controls']) {
+    await click(`#settings [data-tab=${tab}]`);
+    await value(`OTB.menu.settings('${tab}')`);
+    assert.deepEqual(await small(), [], tab);
+  }
+  const animation = () => value("getComputedStyle(document.querySelector('#settings')).animationName");
+  assert.equal(await animation(), 'enter');
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  assert.equal(await animation(), 'none');
+  await send('Emulation.setEmulatedMedia', { features: [] });
+  await click('#back');
+  await click('#play');
+  await play(6.5);
+  assert.deepEqual(await small(), []);
+  await send('Emulation.clearDeviceMetricsOverride');
   assert.deepEqual(page.errors, []);
 });
 
@@ -92,7 +223,6 @@ const match = async () => {
   await open();
   await until(ready);
   await value('OTB.hold(true)');
-  await click('#toggle [data-m=game]');
   await click('#play');
   await play(6);
   await value(`game.tick = (dt) => { player(dt); stepDarts(dt); }; game.clock = 1e6;
@@ -329,7 +459,7 @@ test('gives darts the color of the team that fires them', async () => {
       const d = fireDart(new V3(0, 2, 0), new V3(0, 0, -1), 30, team, game.you), P = vmG[gun.id];
       stepDarts(1 / 60); drawDarts(); gun.draw(1 / 60); hud();
       out.push({ team: hue(new Col(TEAM[team].c)), flying: of(dartI.instanceColor, d.i), trail: of(trailI.instanceColor, 0), magazine: of(P.foam.instanceColor, 0), barrel: of(P.round.instanceColor, 0),
-        counter: hue(new Col(getComputedStyle(document.querySelector('#darts i:not(.x)')).backgroundImage.match(/rgb\\([^)]*\\)/g).at(-1))) });
+        counter: hue(new Col(getComputedStyle(document.querySelector('#gun')).borderBottomColor)) });
     }
     game.you.team = 0; return out; })()`);
   const apart = (a, b) => Math.abs((a - b + 540) % 360 - 180);
