@@ -171,7 +171,6 @@ test('a worse line delays both ways, keeps the order and holds everything while 
   assert.deepEqual(up, [1, 3, 4]);
 });
 
-// The review's two faults: a room left on arrival, and a catch-up cap that did not match the server's.
 test('a client closed as it is welcomed says nothing more', () => {
   const said: string[] = [];
   const link: Transport = { send: () => {}, close: () => {}, onMessage: () => {}, onClose: () => {} };
