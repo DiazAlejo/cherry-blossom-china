@@ -11,7 +11,8 @@ import type { RoomStatus } from '../shared/status.ts';
 import { startServer, upgradeStatus } from './server.ts';
 
 let server: Awaited<ReturnType<typeof startServer>>;
-before(async () => { server = await startServer(); });
+const gameSite = 'https://game.example';
+before(async () => { server = await startServer({ ALLOWED_ORIGINS: gameSite }); });
 after(async () => { await server.stop(); });
 
 // Stopped even when a test fails, or its sockets and timers would keep the run alive.
@@ -25,7 +26,8 @@ const startBot = async (...args: Parameters<typeof connectBot>) => {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let named = 0;
-const account = () => signIn(server.url, `player-${++named}`, server.key);
+// Sign-ins are limited by address, so each test player has their own, as players at different homes do.
+const account = () => signIn(server.url, `player-${++named}`, server.key, { 'CF-Connecting-IP': `10.0.${named >> 8}.${named & 255}` });
 const accounts = (n: number) => Promise.all(Array.from({ length: n }, account));
 const ticketUrl = (ticket: string) => `${server.url}/ws?ticket=${encodeURIComponent(ticket)}`;
 const status = async (kind: 'hub' | 'match', room: string) =>
@@ -175,6 +177,44 @@ describe('who gets in', () => {
       assert.equal(await Promise.race([refused.closed, wait(3000)]), 4002, what);
       refused.transport.close();
     }
+  });
+});
+
+// Intent, both below: the practices approved for a public deploy, "limit sign-in requests, allow only known site origins".
+describe('before the server is public', () => {
+  test('a page on an unknown site is refused, and the own and listed sites are served', async () => {
+    const from = (origin: string, path: string, method = 'GET') => fetch(server.url + path, { method, headers: { Origin: origin } });
+    const stranger = 'https://elsewhere.example';
+    assert.equal((await from(stranger, '/api/health')).status, 403);
+    assert.equal((await from(stranger, '/api/guest', 'POST')).status, 403);
+    assert.equal((await from('null', '/api/health')).status, 403);
+    const { ticket } = await joinHub(server.url, await account());
+    assert.equal(await upgradeStatus(ticketUrl(ticket), stranger), 403);
+    assert.equal(await upgradeStatus(ticketUrl(ticket), gameSite), 101, 'the refused attempt did not use up the ticket');
+
+    assert.equal((await from(server.url, '/api/health')).status, 200);
+    const listed = await from(gameSite, '/api/health');
+    assert.equal(listed.status, 200);
+    assert.equal(listed.headers.get('Access-Control-Allow-Origin'), gameSite);
+    const preflight = await from(gameSite, '/api/queue', 'OPTIONS');
+    assert.equal(preflight.status, 204);
+    assert.match(preflight.headers.get('Access-Control-Allow-Methods')!, /DELETE/);
+    assert.match(preflight.headers.get('Access-Control-Allow-Headers')!, /Authorization/);
+  });
+
+  test('one address gets 30 sign-ins a minute across both ways in, and others are unaffected', async () => {
+    // The count restarts on each minute of the clock, so the run must not straddle one.
+    const left = 60_000 - (Date.now() % 60_000);
+    if (left < 10_000) await wait(left + 100);
+    const attempt = (path: string, address: string) =>
+      call(server.url, 'POST', path, { name: 'x', key: 'wrong' }, undefined, { 'CF-Connecting-IP': address });
+    for (let i = 0; i < 15; i++) {
+      assert.equal((await attempt('/api/guest', '192.0.2.1')).status, 200);
+      assert.equal((await attempt('/api/dev/sign-in', '192.0.2.1')).status, 401);
+    }
+    assert.equal((await attempt('/api/guest', '192.0.2.1')).status, 429);
+    assert.equal((await attempt('/api/dev/sign-in', '192.0.2.1')).status, 429);
+    assert.equal((await attempt('/api/guest', '192.0.2.2')).status, 200);
   });
 });
 
