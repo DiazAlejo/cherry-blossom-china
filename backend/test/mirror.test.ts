@@ -6,10 +6,13 @@ import { EYE, FIELD } from '../server/combat.ts';
 import { COVER, inCover, KINDS } from '../shared/cover.ts';
 import { BLASTERS, DART, fly, launch } from '../shared/darts.ts';
 
-const page = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+// The game files that hold the copied numbers and rules.
+const page = ['world/ground', 'world/field', 'blaster/darts', 'blaster/blasters', 'player/movement']
+  .map((name) => readFileSync(new URL(`../../game/${name}.js`, import.meta.url), 'utf8'))
+  .join('\n');
 const between = (from: string, to: string) => {
   const start = page.indexOf(from), end = page.indexOf(to, start);
-  assert.ok(start >= 0 && end > start, `the page no longer has ${from}`);
+  assert.ok(start >= 0 && end > start, `the game no longer has ${from}`);
   return page.slice(start, end);
 };
 const run = (names: Record<string, unknown>, body: string) => new Function(...Object.keys(names), body)(...Object.values(names));

@@ -36,7 +36,7 @@ The browser asks for a dart: which blaster, which way, and the step at which it 
 
 Not decided here yet: spread and the hooking curve, wind, ammunition and reloading, hits on walkers in the hub, and the bodies of jumping, sliding or leaning players. Players can still walk through cover until the server's movement matches the game.
 
-The messages are at protocol version 3. The game's own online mode in `index.html` still speaks version 1, so this server refuses it until the game is connected to the new messages.
+The messages are at protocol version 3. The game's own online mode in `game/online.js` still speaks version 1, so this server refuses it until the game is connected to the new messages.
 
 Cloudflare bills incoming messages, 20 to a request: six players at 30 a second is 32,400 requests an hour. Local runs hold 60 Hz; Cloudflare timing is unmeasured.
 

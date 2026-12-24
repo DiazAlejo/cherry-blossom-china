@@ -1,0 +1,29 @@
+'use strict';
+// The game is plain scripts that share one global scope, not modules, so index.html still opens straight from disk.
+// A file may use at load time only what an earlier file declared, so a new file goes into FILES after what it needs.
+// A group ends with a file that sets `loading`: the next group starts when that promise is done.
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const fail=m=>{$('#err').hidden=false;$('#err').textContent=m};
+
+const FILES=[
+ ['core','world/ground','world/renderer','world/textures','world/build','world/terrain','world/plants','world/architecture','world/park','world/sky-water','ui/settings','world/frame','audio','world/field','blaster/darts','model-data'],
+ ['blaster/blasters'],
+ ['blaster/assembly','player/soldier','match/bots','match/rules','player/movement','blaster/gun','online','ui/hud','player/state','ui/controls','player/walk','world/ambience','main']];
+
+const load=name=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=`game/${name}.js`;s.async=false;s.onload=ok;s.onerror=no;document.body.append(s)});
+
+(async()=>{
+  // Two CDNs: jsDelivr is blocked on some networks, unpkg on others.
+  const THREE=await import('https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js')
+    .catch(()=>import('https://unpkg.com/three@0.169.0/build/three.module.min.js'))
+    .catch(()=>{fail('Three.js could not be loaded. Connect to the internet and reload this page.');throw new Error('three.js unavailable')});
+  globalThis.THREE=THREE;
+  // A file that throws does not stop the scripts after it, so no later group may start on what it left half made.
+  let broken=false;const note=()=>broken=true;addEventListener('error',note);
+  for(const group of FILES){
+    if(broken)break;
+    await Promise.all(group.map(load)).catch(()=>{fail('The game did not load. Keep the game folder beside index.html and reload.');throw new Error('a game file is missing')});
+    await globalThis.loading;
+  }
+  removeEventListener('error',note);
+})();

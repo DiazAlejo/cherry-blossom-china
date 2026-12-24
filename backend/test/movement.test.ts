@@ -1,5 +1,5 @@
 // Intent: the approved backend plan asks for server-authoritative movement that browser and server share,
-// moving as the game's own player does (speeds copied from the game's index.html).
+// moving as the game's own player does (speeds copied from the game's game/player/movement.js).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BUTTON, step, type Input, type MoveState } from '../shared/movement.ts';
