@@ -1163,7 +1163,7 @@ const PARK = (() => {
   function rail(B, a, b, y, o = {}) { const [L, x, z, r] = along(a, b); B.add('lacq', box(L, 0.5, 0.08), x, y + 0.4, z, o.c ?? RED, 0, r); B.add('lacq', box(L, 0.12, 0.12), x, y + 0.92, z, GOLD, 0, r); }
   function wall(B, a, b, y, h) { // lit paper windows in a red frame
     const [L, x, z, r] = along(a, b), n = max(1, round(L / 2.5)), w = L / n; B.add('lacq', box(L, h, 0.1), x, y + h / 2, z, DRED, 0, r); B.add('lacq', box(L, 0.24, 0.2), x, y + h - 0.12, z, RED, 0, r);
-    for (let i = 0; i < n; i++) B.add('lamp', panel(w - 0.34, h - 0.95, { u0: 0, u1: 1, v0: 0, v1: 1 }), mix(a[0], b[0], (i + 0.5) / n) + sin(r) * 0.08, y + 0.65 + (h - 0.95) / 2, mix(a[1], b[1], (i + 0.5) / n) + cos(r) * 0.08, PANE, 0, r);
+    for (let i = 0; i < n; i++) B.add('lamp', panel(w - 0.34, h - 0.95, { u0: 0, u1: 1, v0: 0, v1: 1 }), mix(a[0], b[0], (i + 0.5) / n) + sin(r) * 0.14, y + 0.65 + (h - 0.95) / 2, mix(a[1], b[1], (i + 0.5) / n) + cos(r) * 0.14, PANE, 0, r);
   }
   function frieze(B, a, b, y) { const [L, x, z, r] = along(a, b), n = max(2, round(L / 1.7)); B.add('paint', box(L, 0.62, 0.2), x, y + 0.12, z, GREEN, 0, r); for (let i = 0; i < n; i++) B.add('paint', box(L / n * 0.6, 0.24, 0.26), mix(a[0], b[0], (i + 0.5) / n), y, mix(a[1], b[1], (i + 0.5) / n), i % 2 ? BLUE : RED, 0, r); }
   const rect=(w,d)=>[[-w/2,d/2],[w/2,d/2],[w/2,-d/2],[-w/2,-d/2]], poly=(n,r,a0=0)=>Array.from({length:n},(_,i)=>{const a=a0-i*TAU/n;return[cos(a)*r,sin(a)*r]});
@@ -1205,7 +1205,7 @@ const NEON_CELL = NEON.map(([zh, en, hue, hue2, icon]) => neonSheet.cell(160, 51
   const words = en.split(' '); q.font = `700 ${words.some((w) => w.length > 8) ? 31 : 38}px ${COND}`; q.fillStyle = '#fff'; words.forEach((w, i) => q.fillText(w, W / 2, Ht - 66 - (words.length - 1 - i) * 46));
 })).map((c) => { const e = (c.u1 - c.u0) * 0.1; return { ...c, u0: c.u0 + e, u1: c.u1 - e }; });
 const glowOf = (hue) => new Color().setHSL(hue / 360, 1, 0.46);
-function neonSign(k, x, y, z, n, h) { k.add('paint', box(h * 0.26, h * 1.02, 0.4), x, y, z, 0x1a1216); for (const s of [1, -1]) k.add('neon', panel(h * 0.25, h, NEON_CELL[n]), x, y, z + s * 0.22, 0xffffff, 0, s > 0 ? 0 : PI); }
+function neonSign(k, x, y, z, n, h) { k.add('paint', box(h * 0.26, h * 1.02, 0.4), x, y, z, 0x1a1216); for (const s of [1, -1]) k.add('neon', panel(h * 0.25, h, NEON_CELL[n]), x, y, z + s * 0.4, 0xffffff, 0, s > 0 ? 0 : PI); } // the lettering stands off its box: from 150 metres in the walk, depth is only good to a few centimetres
 /* Skyscrapers. One picture holds 16 window bays by 16 floors, glass fronts in its left half and plain walls in its
    right; it repeats up the height, and one side of a tower never spans more than the 8 bays of its half. */
 const BAY = 3.6, FLOOR = 3.5;
