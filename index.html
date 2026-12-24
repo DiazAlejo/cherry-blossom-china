@@ -715,7 +715,9 @@ function tickMood(dt){if(mood.t<1){mood.t=min(1,mood.t+dt/2.2);applyMood(mood.t=
   fPet.geometry.instanceCount=floor(PETALS*m.pet*(app.mode==='game'?.55:1))}
 
 /* ================= lake ================= */
-const refl={cam:new THREE.PerspectiveCamera(),rt:new THREE.WebGLRenderTarget(64,64,{type:THREE.HalfFloatType,samples:0}),m:new M4()};
+const packed=(gl=>gl.getExtension('EXT_color_buffer_float')&&max(0,...gl.getInternalformatParameter(gl.RENDERBUFFER,gl.R11F_G11F_B10F,gl.SAMPLES))>=4)(renderer.getContext());
+const hdr=o=>{const t=new THREE.WebGLRenderTarget(8,8,{type:THREE.HalfFloatType,...o});if(packed){t.texture.format=THREE.RGBFormat;t.texture.internalFormat='R11F_G11F_B10F'}return t}; // half the memory traffic; nothing reads alpha
+const refl={cam:new THREE.PerspectiveCamera(),rt:hdr(),m:new M4()};
 const waterMat=new THREE.ShaderMaterial({uniforms:{...U,...skyU,tR:{value:refl.rt.texture},tW:{value:waveNor},uRM:{value:refl.m},fogColor:{value:scene.fog.color},fogDensity:{value:0},uRefl:{value:1}},
  vertexShader:'varying vec3 vFogW;varying vec4 vR;uniform mat4 uRM;void main(){vec4 w=modelMatrix*vec4(position,1.);vFogW=w.xyz;vR=uRM*w;gl_Position=projectionMatrix*viewMatrix*w;}',
  fragmentShader:C3.fog_pars_fragment+SKY.replace('uSunC,uSunDir,uGnd','uSunC,uGnd')+`
@@ -746,8 +748,7 @@ function renderReflection(){const c=refl.cam;if(cam.matrixWorld.elements[13]<WY+
 for(const o of[water,grass,gPet,fPet])noMirror(o);
 
 /* ================= post: bloom, sun shafts, tone ================= */
-const HF={type:THREE.HalfFloatType,depthBuffer:false};
-const post={main:new THREE.WebGLRenderTarget(8,8,{type:THREE.HalfFloatType,samples:4}),d:[0,1,2,3,4].map(()=>new THREE.WebGLRenderTarget(8,8,HF)),u:[0,1,2,3].map(()=>new THREE.WebGLRenderTarget(8,8,HF)),ray:[0,1].map(()=>new THREE.WebGLRenderTarget(8,8,HF)),cam:new THREE.Camera(),sc:new THREE.Scene()};
+const post={main:hdr({samples:devicePixelRatio>1.2?2:4,resolveDepthBuffer:false}),d:[0,1,2,3,4].map(()=>hdr({depthBuffer:false})),u:[0,1,2,3].map(()=>hdr({depthBuffer:false})),ray:[0,1].map(()=>hdr({depthBuffer:false})),cam:new THREE.Camera(),sc:new THREE.Scene()};
 const FV='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const fs=(u,f)=>new THREE.ShaderMaterial({uniforms:u,vertexShader:FV,fragmentShader:'varying vec2 v;'+f,depthTest:false,depthWrite:false});
 const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),null);quad.frustumCulled=false;post.sc.add(quad);
@@ -1410,6 +1411,7 @@ function frame(t){requestAnimationFrame(frame);if(hold)return;const raw=(t-last)
 const scaler={slow:0,quick:0,top:1,was:0,flat:0,stuck:false};
 function tune(f){const s=scaler;if(f>=54){s.slow=0;if(f>57&&++s.quick>20&&resScale<s.top-.01){resScale=min(s.top,resScale+.08);s.quick=-20;s.was=0;resize()}return}
   if(s.quick<0)s.top=max(.5,resScale-.05);s.quick=0;if(s.stuck||++s.slow<3||resScale<=.5)return;s.slow=0;
+  if(post.main.samples>2){post.main.samples=2;post.main.dispose();return}  // half the edge samples cost less to lose than sharpness
   if(s.was&&f<s.was*1.04){if(++s.flat>1){s.stuck=true;resScale=1;resize();return}}else s.flat=0;
   s.was=f;resScale=max(.5,resScale*clamp(sqrt(f/60),.75,.95));resize()}
 function step(dt){U.uTime.value+=dt;tickMood(dt);const inGame=app.mode==='game';let o;
@@ -1435,7 +1437,7 @@ await new Promise(r=>setTimeout(r,30));
 // build the players and compile both modes' shaders now, so the first switch does not freeze
 {const m=[me.x,me.y,me.z,me.yaw,me.pitch];app.mode='game';game.show(true);step(.016);renderer.setRenderTarget(post.main);renderer.compile(vmScene,vmCam);game.show(false);app.mode='walk';[me.x,me.y,me.z,me.yaw,me.pitch]=m;step(.016);lodAt.set(1e9,0,0)}
 app.ready=true;$('#enter').disabled=$('#play').disabled=false;$('#enter').textContent='Enter Park';
-if(DEBUG)window.OTB={app,me,cam,game,scene,renderer,U,mood,setMood,setMode,start,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,drawDarts,dartI,WALLS,vmG,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,flag,me}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,get resScale(){return resScale},set resScale(v){resScale=v;resize()},hold(v){hold=v}};
+if(DEBUG)window.OTB={app,me,cam,game,scene,renderer,U,mood,setMood,setMode,start,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,drawDarts,clearDarts,dartI,WALLS,vmG,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,flag,me}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,get resScale(){return resScale},set resScale(v){resScale=v;resize()},hold(v){hold=v}};
 requestAnimationFrame(t=>{last=t;frame(t)});
 </script>
 </body>
