@@ -1,0 +1,39 @@
+'use strict';
+let last=performance.now(),fpsT=0,fpsN=0,late=0,lampT=0,hold=false;
+// Frames the graphics chip has not finished. A browser lets four pile up when the chip is busy, and each one waiting shows an older key press, so a new frame waits until at most one is left
+const gl=renderer.getContext(),unfinished=[];
+function frame(t){requestAnimationFrame(frame);if(hold)return;
+  while(unfinished.length&&gl.getSyncParameter(unfinished[0],gl.SYNC_STATUS)===gl.SIGNALED)gl.deleteSync(unfinished.shift());
+  if(unfinished.length>1){if(t-last<250)return;gl.deleteSync(unfinished.shift())}
+  const raw=(t-last)/1000;last=t;
+  let dt=min(raw,.25);for(;dt>.05;dt-=.05)step(.05,false);step(max(dt,.0005));  // long frames move the match in short steps, so it keeps real time and darts do not jump
+  unfinished.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0));
+  if(raw>1){fpsN=fpsT=late=0;return}  // back from another tab
+  fpsN++;fpsT+=raw;if(raw>.0205)late++;if(fpsT>.5){$('#fps').textContent=Math.round(fpsN/fpsT)+' FPS';quality.tune(fpsN,late);fpsN=fpsT=late=0}}
+function step(dt,draw=true){U.uTime.value+=dt;tickWind(dt);const inGame=app.mode==='game';let o;
+  if(inGame)o=game.frame(dt);else{if(app.active||me.moved){me.moved=true;walk(app.active?dt:dt)}else tour(U.uTime.value);setFov(settings.fov-4);o=VIEW;o.pos.set(cam.position.x-sin(cam.rotation.y)*18,0,cam.position.z-cos(cam.rotation.y)*18);o.shadow=50;o.slack=9;o.live=false;o.reflEvery=2;o.vm=null;o.sat=1}
+  if((lampT-=dt)<0){lampT=.4;nearLamps(cam.position)}
+  for(let i=0;i<neon.length;i++){const n=neon[i],s=i%4===2?sin(U.uTime.value*7+n.ph)*sin(U.uTime.value*2.3+n.ph*2):0;n.mat.color.setScalar(mood.neon*(s>.93?.45:1))}
+  audio?.tick(dt,cam.position,inGame);if(draw)renderFrame(o)}
+buildBatches();
+if(!game.chars.length)game.make();
+const MOVERS=[flag.g,...game.chars.map(c=>c.root)];
+moving.children=MOVERS;
+const stillPlay=[...forest.flatMap(f=>f.s),...shrubs.map(o=>o.s)];
+for(const o of scene.children){let c=false;o.traverse(q=>c||=q.castShadow&&!q.isLight);if(c&&!moving.children.includes(o))stillPlay.push(o)}
+const stillPark=[...stillPlay,flag.g];
+for(const o of[...FIELD,...MOVERS,dartI,trailI])noMirror(o);
+scene.updateMatrixWorld(true);scene.traverse(o=>o.matrixAutoUpdate=false);scene.matrixWorldAutoUpdate=false;for(const o of[...MOVERS,...lampL,sun,sun.target])o.traverse(q=>q.matrixAutoUpdate=true);
+{const drop=function(){this.array=null},seen=new Set([flag.cloth.geometry,dartI.geometry]),solid=new Set([farGun,...VAR.map(v=>v.hiT),...bunkers.map(b=>b.kind.geo),...WALLS.map(m=>m.geometry)]);  // darts look for these surfaces
+  const free=o=>{const g=o.geometry;if(!g||o.isSkinnedMesh||seen.has(g))return;seen.add(g);if(!g.boundingSphere)g.computeBoundingSphere();const keep=solid.has(g);for(const k in g.attributes)if(!keep||k!=='position')g.attributes[k].onUpload(drop);if(!keep)g.index?.onUpload(drop)};scene.traverse(free);vmScene.traverse(free);still.children=stillPlay;for(const f of stillPlay)free(f);
+  const wipe=t=>{const i=t.image;if(i.getContext)i.width=i.height=0;else i.data=null};for(const t of TEX)t.onUpdate=wipe;
+  canvas.addEventListener('webglcontextrestored',()=>location.reload())}  // the copies needed to rebuild the scene are gone
+lightScene();resize();
+// the rest waits a moment, so the page can draw before the long compile
+setTimeout(()=>{
+// build the players and compile both modes' shaders now, so the first switch does not freeze
+{const m=[me.x,me.y,me.z,me.yaw,me.pitch];app.mode='game';game.show(true);step(.016);renderer.setRenderTarget(post.main);renderer.compile(vmScene,vmCam);game.show(false);app.mode='walk';[me.x,me.y,me.z,me.yaw,me.pitch]=m;step(.016);lodAt.set(1e9,0,0)}
+app.ready=true;$('#enter').disabled=$('#play').disabled=false;$('#enter').textContent='Enter Park';
+if(DEBUG)window.OTB={get net(){return net},online,app,me,cam,game,scene,renderer,U,mood,setMode,start,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,drawDarts,clearDarts,dartI,WALLS,vmG,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,flag,me}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,quality,hold(v){hold=v}};
+requestAnimationFrame(t=>{last=t;frame(t)});
+},30);

@@ -1,0 +1,47 @@
+'use strict';
+/* first-person arms: the same plastic hands and forearms, unposed */
+const armPaint={c:{value:null},m:{value:null}},armMat=paintMat(armPaint);
+const hands=Object.fromEntries(['R','L'].map(k=>{const g=new THREE.Mesh(model('hand'+k),armMat),arm=new THREE.Mesh(model('fore'+k),armMat);for(const o of[g,arm]){o.visible=o.frustumCulled=false;vmScene.add(o)}return[k,{g,arm}]}));
+const spentMag={g:null,v:new V3(),t:9};for(const P of vmG){P.spent=P.mag.clone();P.spent.visible=false;vmScene.add(P.spent)}
+const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,lower:0,swapT:0,next:0,state:[],ly:0,lp:0,trig:0,q:0,sway:0,rack:0,
+ // sights are zeroed at one range, so the barrel points a little above the line of sight
+ lift:b=>Math.tan(b.lift??=solve(b.zero,0,b.v)[0]),
+ refill(){this.state=BL.map(b=>({mag:LOAD-1,spare:b.mags,chamber:true}));this.rel=this.swapT=this.q=this.rack=0;this.cy=9;this.lower=0;this.primed=true;this.kickZ=this.kickP=0},
+ get s(){return this.state[this.id]},
+ // a press asks for one dart. It waits at most .15 s for the blaster to be ready, and holding the button asks for nothing more
+ press(){if(app.active&&app.mode==='game'&&!game.you.out&&(game.phase==='live'||game.phase==='won'))this.q=.15},
+ swap(i){if(i===this.id||this.swapT>0||this.rel)return;this.next=i;this.q=0;this.swapT=.5;this.swapped=false;audio?.mag(2)},
+ reload(){const b=BL[this.id],s=this.s;if(this.rel||s.spare<=0||s.mag+s.chamber>=LOAD||this.swapT>0)return;this.rel=1e-4;this.q=0},
+ fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+.1||this.rel||this.swapT>0||this.run>.5)return;if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
+  const mz=vmG[this.id].g.localToWorld(AT.muzzle.clone());mz.applyMatrix4(cam.matrixWorld);const eye=cam.position,L=mz.clone().sub(eye),D=L.length();L.divideScalar(D);for(let k=.1;k<D;k+=.05){_v3.copy(eye).addScaledVector(L,k);if(bunkerHit(_v3.x,_v3.y,_v3.z)){mz.copy(eye).addScaledVector(L,k-.08);break}}
+  const dir=cam.getWorldDirection(new V3()),aim=eye.clone().addScaledVector(dir,b.zero).sub(mz).normalize(),sp=mix(.011,.003,this.ads)*(1+hypot(me.vx,me.vz)*.25)*(this.id===2?.6:1);aim.y+=this.lift(b)*hypot(aim.x,aim.z);aim.x+=gauss()*sp;aim.y+=gauss()*sp;aim.z+=gauss()*sp;aim.normalize();
+  const v=b.v*(1+gauss()*.025);fireDart(mz,aim,v,game.you.team,game.you,b.stab);this.chrono=v*FPS;s.chamber=false;this.cy=0;this.primed=false;this.pk=0;this.trig=1;this.kickZ=1;this.kickP=1;game.you.kick=1;audio?.fire(this.id);return true},
+ tick(dt,can){const b=BL[this.id],s=this.s,P=vmG[this.id];this.cy+=dt;
+  // after the shot the bolt runs back against its spring, then home with the next dart. An empty chamber is loaded by hand, with the charging handle, over the same two strokes
+  if(!this.primed&&!this.rel){const t=this.cy-.1;if(t>0&&!this.pk){this.pk=1;audio?.prime(this.id,0)}if(t>b.back&&this.pk===1){this.pk=2;audio?.prime(this.id,1)}if(t>b.back+b.fwd){this.primed=true;if(this.rack===1)this.rack=.999;if(s.mag>0){s.mag--;s.chamber=true}}}
+  if(this.rel){const r0=this.rel;this.rel+=dt/b.reload;const at=q=>r0<q&&this.rel>=q;if(at(.18)){audio?.mag(0);this.drop(P,s.mag);s.mag=0}if(at(.68)){audio?.mag(1);s.mag=LOAD-s.chamber;s.spare--}if(this.rel>=1){this.rel=0;if(!s.chamber){this.primed=false;this.cy=.1;this.pk=0;this.rack=1}}}
+  if(this.rack&&this.rack<1)this.rack=max(0,this.rack-dt*5);
+  if(this.swapT>0){this.swapT-=dt;if(this.swapT<.25&&!this.swapped){this.swapped=true;this.rack=0;this.id=this.next;this.primed=this.s.chamber||!this.s.mag;this.cy=this.primed?9:.1;this.pk=0}}
+  if(this.q>0){if(can&&this.fire())this.q=0;else this.q-=dt}
+  const wantAds=(app.mouse&4)&&!this.rel&&!this.swapT>0&&can;this.ads=damp(this.ads,wantAds?1:0,13,dt);this.run=damp(this.run,this.sprint?1:0,10,dt)},
+ drop(P,n){const g=P.spent;if(spentMag.g)spentMag.g.visible=false;P.mag.getWorldPosition(g.position);P.mag.getWorldQuaternion(g.quaternion);g.children[P.mag.children.indexOf(P.foam)].count=n;spentMag.g=g;spentMag.v.set(-.05,-.5,.05);spentMag.t=0},
+ draw(dt){const you=game.you,vis=!you.out,P=vmG[this.id],b=BL[this.id],s=this.s;vmG.forEach((g,i)=>g.g.visible=vis&&i===this.id);for(const h of[hands.R,hands.L])h.g.visible=h.arm.visible=vis;if(!vis){if(spentMag.g)spentMag.g.visible=false;return}
+  armPaint.c.value=you.paint.c.value;armPaint.m.value=you.paint.m.value;vmCam.aspect=cam.aspect;vmCam.fov=mix(58,44,this.ads);vmCam.updateProjectionMatrix();
+  const dy=angDiff(this.ly,me.yaw),dp=me.pitch-this.lp;this.ly=me.yaw;this.lp=me.pitch;this.sx=damp(this.sx+clamp(dy,-.1,.1)*.5,0,9,dt);this.sy=damp(this.sy+clamp(dp,-.1,.1)*.5,0,9,dt);this.kickZ=damp(this.kickZ,0,15,dt);this.kickP=damp(this.kickP,0,11,dt);this.trig=damp(this.trig,(app.mouse&1)||pressed('Enter')?.8:0,24,dt);
+  this.sway=damp(this.sway,clamp((me.vx*cos(me.yaw)-me.vz*sin(me.yaw))/4,-1,1),7,dt);
+  const a=this.ads,r=this.run,R0=this.rel,rt=R0?ss(0,.16,R0)*(1-ss(.82,1,R0)):0,rk=min(1,this.rack*1.2),sw=this.swapT>0?sin(PI*clamp(this.swapT/.5)):0,bb=me.bob*PI,bA=me.bobA*(1-a*.85),br=sin(U.uTime.value*1.7)*.0016*(1-a*.6),L=stance.lean,hip=1-a*.8;
+  // going up the blaster lags behind, coming down it sinks into the arms, and a sidestep rolls it a little
+  const heft=clamp(stance.vy*.008,-.03,.03)*hip+.035*stance.land*hip;
+  P.g.position.set(mix(.115,0,a)+this.sx*.32+cos(bb)*.009*bA-r*.03-rt*.05-this.sway*.006*hip,mix(-.135,-SIGHT,a)+br+this.sy*-.28-abs(sin(bb))*.009*bA-r*.05-sw*.28+rt*.075-heft-.06*this.lower,mix(-.42,-.36,a)+this.kickZ*.028+r*.03-rt*.03);
+  P.g.rotation.set(this.kickP*.045*(1-a*.5)-r*.42-this.sy*.6+rt*.3-sw*.6+rk*.06,this.sx*.9+r*.62+rt*.18,-r*.28-rt*.55-rk*.22-L*.05+this.sx*.6-this.sway*.045*hip,'YXZ');
+  const c=this.cy-.1;let pull=0;if(!this.primed&&!R0&&c>0)pull=c<b.back?ss(0,b.back,c):1-ss(b.back,b.back+b.fwd,c);
+  P.bolt.position.z=pull*ARMS.travel.bolt;P.charge.position.z=this.rack===1?pull*ARMS.travel.charge:0;P.trigger.position.z=this.trig*.004;
+  // the chambered dart shows in the ejection port, and the column climbs as the bolt comes home
+  const loading=!this.primed&&!R0&&c>b.back&&s.mag>0,rise=loading?ss(b.back,b.back+b.fwd*.7,c):1;P.round.visible=s.chamber||loading;P.round.position.set(0,loading?-.012*(1-rise):0,AT.dart_feed.z-SHORT/2+pull*.02);
+  const mOut=R0>=.19&&R0<.67,show=R0>=.4&&mOut;P.mag.visible=!mOut||show;P.showDarts(show?LOAD-s.chamber:max(0,s.mag-(loading?1:0)),show?1:rise);
+  // right palm on the grip; the left one on the fore grip, or doing the reload
+  const q=R0?swapHand(R0,!s.chamber,_v):0;if(!R0){_v.copy(SUPPORT);if(this.rack)_v.lerp(HANDLE,ss(0,1,this.rack));if(this.rack===1)_v.z+=pull*ARMS.travel.charge}
+  P.mag.position.copy(MAGC);if(show)P.mag.position.add(_v).sub(MAGHOLD);P.g.updateMatrixWorld(true);
+  const hold=(h,quat,palm,at,ex,ey,ez)=>{h.g.quaternion.copy(P.g.quaternion).multiply(quat);h.g.position.copy(at).applyMatrix4(P.g.matrixWorld).sub(_v2.copy(palm).applyQuaternion(h.g.quaternion));aimBone(h.arm,h.g.position,_v2.copy(h.g.position).sub(_v3.set(ex,ey,ez)).normalize(),_a.set(0,0,-1).applyQuaternion(h.g.quaternion))};
+  hold(hands.R,QHR,PALMR,AT.grip_right_hand,.26,-.34,.02);hold(hands.L,_qh.copy(QHL).slerp(QMAG,max(q,this.rack)),PALML,_v,-.26,-.4,-.02);
+  if(spentMag.g){spentMag.t+=dt;spentMag.v.y-=AIR.g*dt;spentMag.g.position.addScaledVector(spentMag.v,dt);spentMag.g.rotation.x+=dt*2.2;spentMag.g.visible=spentMag.t<.7}}};

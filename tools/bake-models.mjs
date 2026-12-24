@@ -1,31 +1,13 @@
 // Turns the two showcase models, character.html and blaster.html, into models.js, the light copies the match in index.html draws.
 // Run it again after changing either page:  node tools/bake-models.mjs   (Node 22 or newer, Playwright's Chromium, internet for three.js)
 // The Chromium comes from Playwright's own cache (npx playwright install chromium). CHROME names another Chrome or Chromium program.
-import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
+import { launch } from './chromium.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
-
-/* Playwright keeps each Chromium build in chromium-<build>/, and the program sits at a fixed path inside it. The newest build wins. */
-const BROWSERS = process.env.PLAYWRIGHT_BROWSERS_PATH ?? {
-  darwin: join(homedir(), 'Library', 'Caches', 'ms-playwright'),
-  win32: join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'ms-playwright'),
-}[process.platform] ?? join(homedir(), '.cache', 'ms-playwright');
-const PROGRAM = {
-  darwin: [`chrome-mac-${process.arch === 'arm64' ? 'arm64' : 'x64'}/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`],
-  win32: ['chrome-win64\\chrome.exe', 'chrome-win\\chrome.exe'],
-  linux: ['chrome-linux64/chrome', 'chrome-linux/chrome'],
-}[process.platform] ?? [];
-const bundledChromium = () => {
-  const builds = existsSync(BROWSERS) ? readdirSync(BROWSERS).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => Number(b.slice(9)) - Number(a.slice(9))) : [];
-  for (const build of builds) for (const p of PROGRAM) if (existsSync(join(BROWSERS, build, p))) return join(BROWSERS, build, p);
-  throw new Error(`No Playwright Chromium under ${BROWSERS}. Run: npx playwright install chromium (or set CHROME)`);
-};
-const CHROME = process.env.CHROME ?? bundledChromium();
 
 /* Both pages keep their models inside a module, so each is served with one line added that hands them out. */
 const PAGES = {
@@ -199,15 +181,8 @@ const server = createServer((q, r) => {
   r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(html.replace(mark, () => line + mark));
 });
 await new Promise((k) => server.listen(0, '127.0.0.1', k));
-const profile = mkdtempSync(join(tmpdir(), 'bake-models-'));
-const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-const gone = new Promise((k) => chrome.once('exit', k));
+const { send, close } = await launch();
 try {
-  const address = await new Promise((ok, no) => { let text = ''; chrome.stderr.on('data', (d) => { text += d; const m = /ws:\/\/\S+/.exec(text); if (m) ok(m[0]); }); chrome.once('error', no); chrome.once('exit', () => no(new Error('Chrome closed before it was ready'))); });
-  const ws = new WebSocket(address), waiting = new Map(); let id = 0;
-  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('no connection to Chrome')); });
-  ws.onmessage = ({ data }) => { const m = JSON.parse(data), w = waiting.get(m.id); if (w) { waiting.delete(m.id); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result); } };
-  const send = (method, params = {}, sessionId) => new Promise((ok, no) => { waiting.set(++id, { ok, no }); ws.send(JSON.stringify({ id, method, params, sessionId })); });
   const bake = async (path, ready, fn) => {
     const { targetId } = await send('Target.createTarget', { url: `http://127.0.0.1:${server.address().port}${path}` }), { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     const run = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId); if (r.exceptionDetails) throw new Error(`${path}: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`); return r.result.value; };
@@ -236,5 +211,4 @@ try {
   const data = deflateRawSync(Buffer.concat(parts), { level: 9 }).toString('base64');
   writeFileSync(join(ROOT, 'models.js'), `// Made by tools/bake-models.mjs from character.html and blaster.html. Do not edit: change those pages and run the tool again.\nglobalThis.MODELS=${JSON.stringify({ pieces, figure, blaster })};\nglobalThis.MODELS.data='${data}';\n`);
   console.log('models.js', Math.round(readFileSync(join(ROOT, 'models.js')).length / 1024), 'KB');
-  await send('Browser.close').catch(() => {});
-} finally { chrome.kill(); server.close(); await gone; rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); }
+} finally { server.close(); await close(); }
