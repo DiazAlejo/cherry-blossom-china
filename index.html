@@ -238,7 +238,7 @@ const REP={wrapS:THREE.RepeatWrapping,wrapT:THREE.RepeatWrapping};
 function dtex(data,w,h,o={}){const t=new THREE.DataTexture(data,w,h);TEX.push(t);t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.anisotropy=8;Object.assign(t,o);t.needsUpdate=true;return t}
 // Packs colour (rgb) and a height map into colour + normal textures, both tileable.
 function surfTex(n,f,bump){const hgt=new Float32Array(n*n),col=new Uint8Array(n*n*4),nor=new Uint8Array(n*n*4);
-  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const r=f(x/n,y/n),k=y*n+x;hgt[k]=r[3];col[k*4]=r[0]*255;col[k*4+1]=r[1]*255;col[k*4+2]=r[2]*255;col[k*4+3]=clamp(r[3])*255}
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const r=f(x/n,y/n),k=y*n+x;hgt[k]=r[3];col[k*4]=clamp(r[0])*255;col[k*4+1]=clamp(r[1])*255;col[k*4+2]=clamp(r[2])*255;col[k*4+3]=clamp(r[3])*255}
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){const k=y*n+x,dx=(hgt[y*n+(x+1)%n]-hgt[y*n+(x+n-1)%n])*bump,dy=(hgt[((y+1)%n)*n+x]-hgt[((y+n-1)%n)*n+x])*bump,l=1/hypot(dx,dy,1);
     nor[k*4]=(-dx*l*.5+.5)*255;nor[k*4+1]=(-dy*l*.5+.5)*255;nor[k*4+2]=(l*.5+.5)*255;nor[k*4+3]=255}
   return[dtex(col,n,n,{...REP,colorSpace:THREE.SRGBColorSpace}),dtex(nor,n,n,REP),hgt]}
@@ -952,7 +952,7 @@ const BK={
     B.add('glaze',uvs(g,5,2),0,0,0,GLAZE);
     for(let i=1;i<22;i++){const t=i/23,q=c.getPointAt(t),k=fat(t),y=q.y*mix(.7,1,k);B.add('gold',new THREE.ConeGeometry(.055*k+.012,.19*k,4),q.x,y+.3*k,q.z,GOLD,0,0,.55,[1.3,1,.45]);
       if(i%2)B.add('gold',new THREE.TorusGeometry(.292*k,.012,4,16,PI),q.x,y,q.z,0xb9862c,0,PI/2,0)}
-    const tail=c.getPointAt(0);for(const[a,l]of[[1.2,.3],[1.75,.36],[2.3,.26]])B.add('gold',new THREE.ConeGeometry(.05,l,5),tail.x-sin(a)*l*.45,.26+cos(a)*l*.45+.06,tail.z,GOLD,0,0,a,[1,1,.5]);
+    const tail=c.getPointAt(0),tr=.29*fat(0);B.add('glaze',sph(tr*1.02,16,12),tail.x,tail.y*mix(.7,1,fat(0)),0,GLAZE);for(const[a,l]of[[1.2,.3],[1.75,.36],[2.3,.26]])B.add('gold',new THREE.ConeGeometry(.05,l,5),tail.x-sin(a)*l*.45,.26+cos(a)*l*.45+.06,tail.z,GOLD,0,0,a,[1,1,.5]);
     for(const x of[-.55,.45])for(const s of[-1,1]){B.bar('glaze',[x,.32,s*.22],[x+.12,.17,s*.36],.085,.06,GLAZE,8);for(const d of[-.06,0,.06])B.bar('gold',[x+.12+d,.17,s*.36],[x+.19+d*1.5,.115,s*.41],.025,.005,GOLD,5)}
     const X=1.06,Y=.52;B.add('glaze',uvs(rbox(.42,.34,.42,.15,3),2),X,Y,0,GLAZE);B.add('glaze',rbox(.34,.14,.3,.06,2),X+.29,Y-.02,0,GLAZE);
     B.add('lacq',rbox(.3,.07,.25,.02,1),X+.27,Y-.11,0,RED);B.add('glaze',rbox(.3,.08,.28,.035,2),X+.24,Y-.19,0,JADE,0,0,-.14);
@@ -1009,16 +1009,20 @@ const BK={
   hit:[{b:[0,.18,0,.28,.18,.79]},{b:[0,1.27,0,.155,.91,.72]}],solid:b=>[cBoxW(b,.28,.78)]},
  planter:{cls:'middle',h:1.2,rad:2.2,
   arms:[PI/4,-PI/4],
+  // the hedge balls along one arm, [x,y,z,radius]
+  hedge:r=>Array.from({length:19},(_,i)=>{const u=-1.8+i*.2,o=((i*7)%3-1)*.08;return[cos(r)*u+sin(r)*o,.93+(i&1)*.04,-sin(r)*u+cos(r)*o,.27-(i%3)*.02]}),
   build(B){for(const r of this.arms){const c=cos(r),s=-sin(r),at=(u,o)=>[c*u+sin(r)*o,s*u+cos(r)*o];
       B.add('stone',rbox(4.16,.14,1.08,.03,1),0,.07,0,SLATE,0,r);B.add('stone',rbox(3.96,.6,.9,.03,1),0,.44,0,STONE,0,r);B.add('stone',rbox(4.12,.08,1.06,.025,1),0,.76,0,PALE,0,r);
       B.add('tile',uvs(box(4.06,.07,1),6,1),0,.835,0,0x6fc4a2,0,r);for(const o of[-1,1]){const[a,b]=at(0,o*.5);B.add('lacq',cyl(.035,.035,4.08,10),a,.855,b,JADE,0,r,PI/2)}
       for(const e of[-1,1]){for(const o of[-1,1])for(const u of[.86,1.56]){const[x,z]=at(e*u,o*.456);panel(B,.62,.44,x,.44,z,r+(o<0?PI:0))}const[x,z]=at(e*1.99,0);panel(B,.72,.44,x,.44,z,r+e*PI/2);for(const o of[-1,1]){const[a,b]=at(e*1.97,o*.45);B.add('stone',rbox(.17,.74,.17,.03,1),a,.45,b,PALE,0,r);B.add('stone',sph(.095,12,8),a,.9,b,PALE)}}
-      for(let i=0;i<19;i++){const u=-1.8+i*.2,[x,z]=at(u,((i*7)%3-1)*.08);B.add('paint',sph(.27-(i%3)*.02,10,8),x,.93+(i&1)*.04,z,i%3?0x48692c:0x3a5826,0,i,0,[1,.82,1])}}
+      this.hedge(r).forEach(([x,y,z,q],i)=>B.add('paint',sph(q,10,8),x,y,z,i%3?0x48692c:0x3a5826,0,i,0,[1,.82,1]))}
     B.add('stone',rbox(1,.96,1,.05,1),0,.48,0,STONE,0,PI/4);for(let i=0;i<4;i++){const a=PI/4+i*PI/2;panel(B,.6,.6,sin(a)*.505,.48,cos(a)*.505,a)}B.add('gold',rbox(1.04,.06,1.04,.015,1),0,.98,0,BRONZE,0,PI/4)},
   // leaves over the hedge and blossom sprays over those; darts pass the loose cards and stick in the hedge under them
   dress(){const rand=rng(7),leaves=blank(),blooms=blank(),pink=new Col(0xff86ad);
-    for(const r of this.arms){const c=cos(r),s=-sin(r),spray=(o,n,y,dy,size,spread)=>{for(let i=0;i<n;i++){const u=-1.85+rand()*3.7,w=(rand()-.5)*spread,p=new V3(c*u+sin(r)*w,y+rand()*dy,s*u+cos(r)*w);card(o,p,size*(.8+.4*rand()),new V3(p.x,.6,p.z),.7,rand)}};
-      spray(leaves,300,.88,.26,.14,.66);spray(blooms,80,1.06,.14,.13,.55)}
+    for(const r of this.arms){const c=cos(r),s=-sin(r),balls=this.hedge(r);
+      // each ball gets leaves over its top and sides; the two end balls, bare on one more side, get extra turns
+      for(let i=0;i<300;i++){const k=i%23,[x,y,z,q]=balls[k<19?k:k&1?0:18],a=rand()*TAU,h=rand()*1.15-.15,w=sqrt(1-h*h)*q*1.04,p=new V3(x+cos(a)*w,y+h*q*.86,z+sin(a)*w);card(leaves,p,.2*(.8+.4*rand()),new V3(x,y,z),.7,rand)}
+      for(let i=0;i<80;i++){const u=-1.85+rand()*3.7,w=(rand()-.5)*.55,p=new V3(c*u+sin(r)*w,1.06+rand()*.14,s*u+cos(r)*w);card(blooms,p,.13*(.8+.4*rand()),new V3(p.x,.6,p.z),.7,rand)}}
     for(let i=0;i<blooms.c.length;i+=3){blooms.c[i]*=pink.r;blooms.c[i+1]*=pink.g;blooms.c[i+2]*=pink.b}
     return[[toGeo(leaves),leafMat],[toGeo(blooms),blossomMat]]},
   hit:[PI/4,-PI/4].flatMap(r=>[{b:[0,.43,0,2.07,.43,.53,r]},{b:[0,1,0,1.95,.18,.34,r]}]),
