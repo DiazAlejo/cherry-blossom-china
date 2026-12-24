@@ -8,13 +8,13 @@ import { decodeClient } from '../shared/protocol.ts';
 import type { RoomKind } from '../shared/config.ts';
 import { joinHub, joinMatch, signIn, socketUrl, type Player } from './client.ts';
 
-export interface Bot { client: RoomClient; room: string; arrivals: number[]; inputSends: number[]; corrections: number[]; seenAt: Map<number, { x: number; z: number; moved: number; updates: number; changed: number }>; stop(): void }
+export interface Bot { client: RoomClient; room: string; arrivals: number[]; ticks: number[]; inputSends: number[]; corrections: number[]; seenAt: Map<number, { x: number; z: number; moved: number; updates: number; changed: number }>; stop(): void }
 
 export async function startBot(base: string, kind: RoomKind, player: Player, index: number): Promise<Bot> {
   const place = kind === 'match' ? await joinMatch(base, player) : await joinHub(base, player);
   const transport = await connectWebSocket(socketUrl(base, place.ticket));
   const client = new RoomClient(transport, kind);
-  const bot: Bot = { client, room: place.room, arrivals: [], inputSends: [], corrections: [], seenAt: new Map(), stop: () => {} };
+  const bot: Bot = { client, room: place.room, arrivals: [], ticks: [], inputSends: [], corrections: [], seenAt: new Map(), stop: () => {} };
   const send = transport.send;
   transport.send = (bytes) => {
     const message = decodeClient(bytes);
@@ -23,6 +23,7 @@ export async function startBot(base: string, kind: RoomKind, player: Player, ind
   };
   client.onSnapshot = (snapshot) => {
     bot.arrivals.push(performance.now());
+    bot.ticks.push(snapshot.tick);
     if (client.predictor) bot.corrections.push(client.predictor.lastCorrection);
     for (const p of snapshot.players) {
       if (p.slot === client.slot) continue;
@@ -57,12 +58,14 @@ const round = (v: number) => Math.round(v * 1000) / 1000;
 export function summarize(bots: Bot[]) {
   const gaps = bots.flatMap((b) => b.arrivals.slice(1).map((t, i) => t - b.arrivals[i]));
   const rates = bots.map((b) => (b.arrivals.length - 1) / ((b.arrivals.at(-1)! - b.arrivals[0]) / 1000));
+  const steps = bots.map((b) => (b.ticks.at(-1)! - b.ticks[0]) / ((b.arrivals.at(-1)! - b.arrivals[0]) / 1000));
   const corrections = bots.flatMap((b) => b.corrections);
   const sends = bots.map((b) => (b.inputSends.length - 1) / ((b.arrivals.at(-1)! - b.arrivals[0]) / 1000));
   const others = bots.flatMap((b) => [...b.seenAt.values()]);
   return {
     players: bots.length,
     rooms: [...new Set(bots.map((b) => b.room))],
+    stepHz: { lowest: round(Math.min(...steps)), highest: round(Math.max(...steps)) },
     snapshotHz: { lowest: round(Math.min(...rates)), highest: round(Math.max(...rates)) },
     inputMessagesHz: { lowest: round(Math.min(...sends)), highest: round(Math.max(...sends)) },
     inputsPerMessage: [...new Set(bots.flatMap((b) => b.inputSends))],

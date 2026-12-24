@@ -63,7 +63,9 @@ describe('rooms', () => {
     const room = bots[0].room;
     assert.equal(seen.rooms.length, 1);
     assert.equal(seen.othersSeenMoving, 5);
-    assert.ok(seen.snapshotHz.lowest > 57 && seen.snapshotHz.highest < 63, JSON.stringify(seen.snapshotHz));
+    assert.ok(seen.stepHz.lowest > 57 && seen.stepHz.highest < 63, JSON.stringify(seen.stepHz));
+    // A late timer makes up several steps and sends only the newest, so a busy computer delivers slightly fewer.
+    assert.ok(seen.snapshotHz.lowest > 50 && seen.snapshotHz.highest < 63, JSON.stringify(seen.snapshotHz));
     assert.ok(seen.inputMessagesHz.lowest > 28 && seen.inputMessagesHz.highest < 32, JSON.stringify(seen.inputMessagesHz));
     assert.deepEqual(seen.inputsPerMessage, [2]);
     assert.ok(seen.othersMovedInUpdates > 0.8, `others moved in ${seen.othersMovedInUpdates} of updates`);
