@@ -21,6 +21,12 @@ for (const [name, buttons, expected] of [['walking', 0, 3.9], ['sprinting', BUTT
   });
 }
 
+test('sprinting from a crouch stands the player up, as in the game', () => {
+  const state = after(3, press({ buttons: BUTTON.sprint | BUTTON.crouch }));
+  assert.equal(state.stance, 0);
+  assert.ok(Math.abs(speed(state) - 6.1) < 0.01);
+});
+
 test('facing zero, forward goes toward negative z as the game camera does', () => {
   const state = after(1, press({}));
   assert.ok(state.z < -3 && Math.abs(state.x) < 1e-9);

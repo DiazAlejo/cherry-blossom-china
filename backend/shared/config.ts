@@ -15,7 +15,11 @@ export const SESSION_TTL_MS = 12 * 60 * 60_000;
 export const RECONNECT_MS = 20_000;
 /** How long a new match waits for players who have a place in it but never connect. */
 export const JOIN_DEADLINE_MS = 30_000;
-export const COUNTDOWN_MS = 5_000;
+export const COUNTDOWN_MS = 7_000;
+/** How long a room waits to tell the lobby again after a call to it failed. */
+export const LOBBY_RETRY_MS = 5_000;
+/** A connection may deliver this much held-up input at once, so a network freeze is not taken for a flood. */
+export const BURST_SECONDS = 5;
 /** A queued player who stops asking for this long is dropped from the queue. */
 export const QUEUE_STALE_MS = 10_000;
 

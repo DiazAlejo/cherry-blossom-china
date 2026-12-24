@@ -50,11 +50,11 @@ async function assertStops(kind: 'hub' | 'match', room: string) {
 }
 
 describe('rooms', () => {
-  async function play(kind: 'match' | 'hub', count: number): Promise<Bot[]> {
+  async function play(kind: 'match' | 'hub', count: number) {
     const players = await accounts(count);
     const bots = await Promise.all(players.map((p, i) => startBot(server.url, kind, p, i)));
     await wait(5000);
-    return bots;
+    return Object.assign(bots, { players });
   }
 
   test('six players move together in one match room at 30 Hz, and it stops when they leave', async () => {
@@ -66,7 +66,7 @@ describe('rooms', () => {
     assert.ok(seen.snapshotHz.lowest > 28 && seen.snapshotHz.highest < 32, JSON.stringify(seen.snapshotHz));
     assert.ok(seen.correctionMetres.p95 < 0.05, 'prediction agrees with the server');
     assert.deepEqual(bots.map((b) => b.client.team).sort(), [0, 0, 0, 1, 1, 1]);
-    await until(() => bots.every((b) => b.client.phase === 2), 6000, 'the countdown to finish and the match to go live');
+    await until(() => bots.every((b) => b.client.phase === 2), 9000, 'the countdown to finish and the match to go live');
     assert.ok((await status('match', room)).running);
 
     const seventh = await call<{ status: string }>(server.url, 'POST', '/api/queue', {}, (await account()).token);
@@ -86,12 +86,16 @@ describe('rooms', () => {
     assert.ok(seen.correctionMetres.p95 < 0.05);
 
     assert.notEqual((await joinHub(server.url, await account())).room, room);
+    // A second ticket for this same hub, since once it empties the lobby sends newcomers to a fresh one.
+    const spare = await joinHub(server.url, bots.players[0]);
+    assert.equal(spare.room, room);
     bots.forEach((b) => b.stop());
     await assertStops('hub', room);
 
-    const back = await startBot(server.url, 'hub', await account(), 0);
-    await until(() => back.arrivals.length > 5, 3000, 'the loop to run again');
-    back.stop();
+    const stopped = (await status('hub', room)).tick;
+    const back = await connect(spare.ticket);
+    await until(async () => (await status('hub', room)).tick > stopped, 3000, 'the same loop to run again');
+    back.transport.close();
   });
 });
 
@@ -121,6 +125,18 @@ describe('who gets in', () => {
     const { ticket } = await joinHub(server.url, await account());
     await wait(30_500);
     assert.equal(await upgradeStatus(ticketUrl(ticket)), 401);
+  });
+
+  test('input held up by a 4 second freeze and delivered at once does not disconnect the player', async () => {
+    const { ticket } = await joinHub(server.url, await account());
+    const link = await connect(ticket);
+    let closed = false;
+    void link.closed.then(() => { closed = true; });
+    await wait(500);
+    for (let seq = 1; seq <= 40; seq++) link.transport.send(encodeClient({ type: 'input', seq, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 }));
+    await wait(500);
+    assert.equal(closed, false);
+    link.transport.close();
   });
 
   test('a flood of input moves nobody faster, and a bigger flood or junk closes the connection', async () => {
@@ -168,6 +184,23 @@ describe('dropped connections', () => {
     assert.equal(again.data.status, 'queued', 'the lapsed player is free to queue for another match');
     await call(server.url, 'DELETE', '/api/queue', undefined, players[1].token);
     [back, ...bots.slice(2)].forEach((b) => b.stop());
+  });
+});
+
+describe('a short-handed match', () => {
+  test('starts for those present, even if they were briefly away when the missing place lapsed', async () => {
+    const players = await accounts(6);
+    const places = await Promise.all(players.map((p) => joinMatch(server.url, p)));
+    const formed = Date.now();
+    const present = players.slice(0, 5);
+    const early = await Promise.all(present.map((p, i) => startBot(server.url, 'match', p, i)));
+    // Away across the sixth player's 30 second deadline, and back inside their own 20 seconds.
+    await wait(formed + 20_000 - Date.now());
+    early.forEach((b) => b.stop());
+    await wait(formed + 32_000 - Date.now());
+    const back = await Promise.all(present.map((p, i) => startBot(server.url, 'match', p, i)));
+    assert.equal(back[0].room, places[0].room);
+    await until(() => back.every((b) => b.client.phase === 2), 10_000, 'the short-handed match to go live');
   });
 });
 

@@ -34,7 +34,7 @@ The wish for the match engine is to study [Speedball Legends](https://speedballl
 |---|---|---|
 | 3v3 and 5v5 | 3v3, team size is a setting | built |
 | Quick play joins the best match by ping; bots hold empty places | First come, first served; no bots | matchmaking step |
-| 7 second countdown, then everyone runs | Countdown of 5 seconds, movement not yet frozen | combat step |
+| 7 second countdown, then everyone runs | Countdown of 7 seconds, movement not yet frozen | combat step |
 | One hit and you are out until the next point | Same as the plan: no respawn in a round | combat step |
 | Hold a key 4 seconds at the enemy buzzer to win the point | Plan: a 2 to 5 second interaction at the enemy objective | combat step |
 | Shooting everyone out does not win by itself | Same in the plan | combat step |

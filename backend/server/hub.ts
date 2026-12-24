@@ -37,13 +37,20 @@ export class HubRoom extends Room {
     this.ctx.waitUntil((async () => {
       const room = await this.ctx.storage.get<string>('room');
       if (!room) return;
-      // One stub for the life of the room, so the lobby receives these in the order they were sent.
+      // Set before the call, so that one which fails is made again.
+      await this.ctx.storage.setAlarm(Date.now() + REPORT_MS);
+      // One stub while it works, so the lobby receives these in the order they were sent.
       this.lobby ??= lobbyStub(this.env);
-      // Read after the await, so an older list can never be sent after a newer one.
+      // Read after the awaits, so an older list can never be sent after a newer one.
       const members = [...this.members.keys()];
-      await this.lobby.hubMembers(room, members);
-      if (members.length) await this.ctx.storage.setAlarm(Date.now() + REPORT_MS);
-      else await this.ctx.storage.deleteAlarm();
+      try {
+        await this.lobby.hubMembers(room, members);
+      } catch {
+        // A stub that has thrown can stay broken.
+        this.lobby = null;
+        return;
+      }
+      if (!this.members.size) await this.ctx.storage.deleteAlarm();
     })());
   }
 }

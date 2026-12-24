@@ -41,7 +41,15 @@ export class LobbyRoom extends DurableObject<Env> {
     state.matches[room] = seats;
     await this.save(state);
     // The room starts its join deadline before anything else that could fail, so no match is left without one.
-    await matchStub(this.env, room).open(room, seats.map((s) => s.playerId));
+    try {
+      await matchStub(this.env, room).open(room, seats.map((s) => s.playerId));
+    } catch (error) {
+      // A room that never opened has no join deadline, so its seats would be held for good.
+      const latest = await this.load();
+      delete latest.matches[room];
+      await this.save(latest);
+      throw error;
+    }
     await this.record(room, seats, now);
     const seat = seats.find((s) => s.playerId === player.playerId);
     return seat ? this.seatTicket(room, seat) : { status: 'queued', waiting: state.queue.length, needed };

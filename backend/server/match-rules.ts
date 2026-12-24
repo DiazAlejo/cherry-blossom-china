@@ -1,4 +1,4 @@
-import { COUNTDOWN_MS, TEAM_SIZE } from '../shared/config.ts';
+import { COUNTDOWN_MS, TEAM_SIZE, TEAMS } from '../shared/config.ts';
 import type { MoveState } from '../shared/movement.ts';
 import { PHASE } from '../shared/protocol.ts';
 
@@ -26,6 +26,7 @@ export function tickMatch(match: MatchState, now: number): boolean {
 
 export function matchSpawn(team: number, slot: number): MoveState {
   const side = team === 0 ? -1 : 1;
-  const across = (slot % TEAM_SIZE) - (TEAM_SIZE - 1) / 2;
+  // Slots are unique across both teams and do not follow team order, so the slot alone keeps any two players apart.
+  const across = slot - (TEAM_SIZE * TEAMS - 1) / 2;
   return { x: side * 21.7, z: across * 1.5, vx: 0, vz: 0, yaw: (side * Math.PI) / 2, pitch: 0, stance: 0 };
 }

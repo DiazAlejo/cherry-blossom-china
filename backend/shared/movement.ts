@@ -28,8 +28,10 @@ export function step(state: MoveState, input: Input, dt: number, bounds: Bounds)
   const length = Math.hypot(f, r);
   if (length > 1) { f /= length; r /= length; }
 
-  const stance = input.buttons & BUTTON.prone ? 2 : input.buttons & BUTTON.crouch ? 1 : 0;
-  const sprinting = (input.buttons & BUTTON.sprint) !== 0 && f > 0.3 && stance !== 2;
+  const prone = (input.buttons & BUTTON.prone) !== 0;
+  const sprinting = (input.buttons & BUTTON.sprint) !== 0 && f > 0.3 && !prone;
+  // Sprinting stands a crouched player up, as in the game, so nobody runs at full speed while still low.
+  const stance = prone ? 2 : input.buttons & BUTTON.crouch && !sprinting ? 1 : 0;
   const speed = stance === 2 ? MOVE.prone : sprinting ? MOVE.sprint : stance === 1 ? MOVE.crouch : MOVE.walk;
 
   const sin = Math.sin(input.yaw);

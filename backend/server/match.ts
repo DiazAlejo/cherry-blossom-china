@@ -1,4 +1,4 @@
-import { JOIN_DEADLINE_MS, RECONNECT_MS, TEAM_SIZE, TEAMS, type RoomKind } from '../shared/config.ts';
+import { JOIN_DEADLINE_MS, LOBBY_RETRY_MS, RECONNECT_MS, TEAM_SIZE, TEAMS, type RoomKind } from '../shared/config.ts';
 import { matchSpawn, newMatch, startCountdown, tickMatch } from './match-rules.ts';
 import { Room, type Member } from './room.ts';
 import { lobbyStub } from './rooms.ts';
@@ -13,6 +13,8 @@ interface Saved {
   /** Players whose place lapsed; a ticket issued just before must not let them back. */
   gone: string[];
   closed: boolean;
+  /** Set once the lobby has named everyone with a place; until then nobody can tell who is still missing. */
+  opened: boolean;
 }
 
 export class MatchRoom extends Room {
@@ -24,7 +26,9 @@ export class MatchRoom extends Room {
     const saved = await this.load(room);
     const deadline = Date.now() + JOIN_DEADLINE_MS;
     for (const id of playerIds) if (!saved.present.includes(id)) saved.away[id] = deadline;
+    saved.opened = true;
     await this.save(saved);
+    this.startIfReady(saved);
   }
 
   protected async admit(ticket: Ticket): Promise<boolean> {
@@ -41,7 +45,7 @@ export class MatchRoom extends Room {
   protected spawn(team: number, slot: number) { return matchSpawn(team, slot); }
 
   protected connected(): void {
-    if (this.present().length === TEAM_SIZE * TEAMS) this.countdown();
+    this.ctx.waitUntil(this.load().then((saved) => this.startIfReady(saved)));
   }
 
   protected disconnected(member: Member): void {
@@ -66,40 +70,53 @@ export class MatchRoom extends Room {
   /** Lapsed places are handled here rather than in the loop, which is stopped when nobody is connected. */
   override async alarm(): Promise<void> {
     const saved = await this.load();
-    if (saved.closed) return;
-    const now = Date.now();
-    for (const id of saved.present.filter((id) => !this.members.get(id)?.socket)) {
-      saved.present = saved.present.filter((other) => other !== id);
-      saved.away[id] = now + RECONNECT_MS;
+    if (!saved.closed) {
+      const now = Date.now();
+      for (const id of saved.present.filter((id) => !this.members.get(id)?.socket)) {
+        saved.present = saved.present.filter((other) => other !== id);
+        saved.away[id] = now + RECONNECT_MS;
+      }
+      for (const id of Object.keys(saved.away).filter((id) => saved.away[id] <= now)) {
+        delete saved.away[id];
+        saved.gone.push(id);
+        const member = this.members.get(id);
+        if (member) this.forget(member);
+      }
+      saved.closed = !saved.present.length && !Object.keys(saved.away).length;
+      // Saved before calling out: a reconnect handled during those calls must not be overwritten.
+      await this.save(saved);
     }
-    const lapsed = Object.keys(saved.away).filter((id) => saved.away[id] <= now);
-    for (const id of lapsed) {
-      delete saved.away[id];
-      saved.gone.push(id);
-      const member = this.members.get(id);
-      if (member) this.forget(member);
-    }
-    saved.closed = !saved.present.length && !Object.keys(saved.away).length;
-    // Saved before calling out: a reconnect handled during those calls must not be overwritten.
-    await this.save(saved);
 
+    try {
+      await this.tellLobby(saved);
+    } catch {
+      const due = (await this.ctx.storage.getAlarm()) ?? Infinity;
+      await this.ctx.storage.setAlarm(Math.min(due, Date.now() + LOBBY_RETRY_MS));
+    }
+    // Those who did arrive are not left waiting for ones who never will.
+    this.startIfReady(await this.load());
+  }
+
+  /** Says everything the lobby should know, not only what just changed, so that a failed call can simply be repeated. */
+  private async tellLobby(saved: Saved): Promise<void> {
     const lobby = lobbyStub(this.env);
     if (saved.closed) {
       this.members.clear();
       await lobby.matchClosed(saved.room);
       return;
     }
-    for (const id of lapsed) await lobby.release(saved.room, id);
-    // Those who did arrive are not left waiting for ones who never will.
-    if (lapsed.length && this.present().length) this.countdown();
+    for (const id of saved.gone) await lobby.release(saved.room, id);
   }
 
-  private countdown(): void {
-    if (startCountdown(this.match, Date.now())) this.broadcast({ type: 'phase', ...this.phase() });
+  private startIfReady(saved: Saved): void {
+    const everyoneHere = !Object.keys(saved.away).length && saved.present.every((id) => this.members.get(id)?.socket);
+    if (saved.opened && everyoneHere && this.present().length && startCountdown(this.match, Date.now())) {
+      this.broadcast({ type: 'phase', ...this.phase() });
+    }
   }
 
   private async load(room = ''): Promise<Saved> {
-    const saved = (await this.ctx.storage.get<Saved>('match')) ?? { room, present: [], away: {}, gone: [], closed: false };
+    const saved = (await this.ctx.storage.get<Saved>('match')) ?? { room, present: [], away: {}, gone: [], closed: false, opened: false };
     saved.room ||= room;
     return saved;
   }

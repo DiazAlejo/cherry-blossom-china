@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { BOUNDS, RATES, type RoomKind } from '../shared/config.ts';
+import { BOUNDS, BURST_SECONDS, RATES, type RoomKind } from '../shared/config.ts';
 import type { MoveState } from '../shared/movement.ts';
 import type { RoomStatus } from '../shared/status.ts';
 import { decodeClient, encodeServer, type ServerMessage, type SnapshotPlayer } from '../shared/protocol.ts';
@@ -119,7 +119,7 @@ export abstract class Room extends DurableObject<Env> {
       this.members.set(ticket.playerId, member);
     }
     member.socket = socket;
-    member.allowance = rates.inputHz * 2;
+    member.allowance = rates.inputHz * BURST_SECONDS;
     member.allowanceAt = Date.now();
 
     const current = member;
@@ -158,7 +158,7 @@ export abstract class Room extends DurableObject<Env> {
     if (member.socket !== socket) return;
     const { inputHz } = RATES[this.kind];
     const now = Date.now();
-    member.allowance = Math.min(inputHz * 2, member.allowance + ((now - member.allowanceAt) / 1000) * inputHz * 1.5);
+    member.allowance = Math.min(inputHz * BURST_SECONDS, member.allowance + ((now - member.allowanceAt) / 1000) * inputHz * 1.5);
     member.allowanceAt = now;
     if (--member.allowance < 0) return this.drop(member, socket, 4008, 'too many messages');
 
