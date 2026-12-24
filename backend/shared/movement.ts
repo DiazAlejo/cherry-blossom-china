@@ -17,7 +17,7 @@ export interface MoveState { x: number; z: number; vx: number; vz: number; yaw: 
 
 export interface Bounds { x: number; z: number }
 
-const SUBSTEP = 1 / 30;
+const SUBSTEP = 1 / 60;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
 /** The one movement function: the server decides with it and the browser predicts with it. */

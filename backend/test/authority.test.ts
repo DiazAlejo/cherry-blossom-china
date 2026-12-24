@@ -26,3 +26,23 @@ test('an input already received is not applied again', () => {
   player.advance(1 / 30);
   assert.equal(player.state.z, once);
 });
+
+test('the two inputs of one message move the player over two ticks, not one', () => {
+  const player = new Authority({ ...spawn }, 60, area, 2);
+  // An idle half second first, so time is saved up as it is for any connected player.
+  for (let tick = 0; tick < 30; tick++) player.advance(1 / 60);
+  player.push(forward(1));
+  player.push(forward(2));
+  player.advance(1 / 60);
+  assert.equal(player.ackSeq, 1);
+  player.advance(1 / 60);
+  assert.equal(player.ackSeq, 2);
+});
+
+test('input held up on the way is caught up, not left as lag', () => {
+  const player = new Authority({ ...spawn }, 60, area, 2);
+  for (let tick = 0; tick < 30; tick++) player.advance(1 / 60);
+  for (let seq = 1; seq <= 6; seq++) player.push(forward(seq));
+  player.advance(1 / 60);
+  assert.equal(player.ackSeq, 4, 'all but one message is spent at once');
+});

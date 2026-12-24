@@ -1,9 +1,15 @@
 export type RoomKind = 'hub' | 'match';
 
+// inputHz is movement steps a second and sendHz the messages that carry them. Cloudflare bills incoming
+// messages, so a 60 Hz match packs two steps into each.
 export const RATES = {
-  match: { tickHz: 30, snapshotHz: 30, inputHz: 30 },
-  hub: { tickHz: 15, snapshotHz: 15, inputHz: 10 },
+  match: { tickHz: 60, snapshotHz: 60, inputHz: 60, sendHz: 30 },
+  hub: { tickHz: 15, snapshotHz: 15, inputHz: 10, sendHz: 10 },
 } as const;
+
+export const MAX_INPUTS_PER_MESSAGE = 2;
+/** How far back a match room remembers where each player was, for lag compensation. */
+export const HISTORY_SECONDS = 1;
 
 export const HUB_CAPACITY = 20;
 export const TEAM_SIZE = 3;

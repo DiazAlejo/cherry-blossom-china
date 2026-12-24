@@ -45,7 +45,7 @@ export class Interpolator {
   push(slot: number, sample: Sample): void {
     const list = this.samples.get(slot) ?? [];
     list.push(sample);
-    while (list.length > 30) list.shift();
+    while (list.length > 60) list.shift();
     this.samples.set(slot, list);
   }
 
@@ -74,6 +74,9 @@ export class RoomClient {
   team = -1;
   phase = -1;
   inputHz = 0;
+  sendHz = 0;
+  /** Predicted already, waiting to share a message. */
+  private unsent: Input[] = [];
   snapshotHz = 0;
   tickHz = 0;
   rttMs = 0;
@@ -97,7 +100,11 @@ export class RoomClient {
 
   tick(control: Control): void {
     const input = this.predictor?.predict(control);
-    if (input) this.transport.send(encodeClient({ type: 'input', ...input }));
+    if (!input) return;
+    this.unsent.push(input);
+    if (this.unsent.length < Math.round(this.inputHz / this.sendHz)) return;
+    this.transport.send(encodeClient({ type: 'input', inputs: this.unsent }));
+    this.unsent = [];
   }
 
   ping(): void { this.transport.send(encodeClient({ type: 'ping', time: Math.floor(this.now()) })); }
@@ -114,7 +121,8 @@ export class RoomClient {
   private receive(message: ServerMessage): void {
     switch (message.type) {
       case 'welcome':
-        ({ slot: this.slot, team: this.team, tickHz: this.tickHz, snapshotHz: this.snapshotHz, inputHz: this.inputHz } = message);
+        ({ slot: this.slot, team: this.team, tickHz: this.tickHz, snapshotHz: this.snapshotHz, inputHz: this.inputHz, sendHz: this.sendHz } = message);
+        this.unsent = [];
         this.predictor = new Predictor(this.kind, message.inputHz);
         this.onReady();
         break;

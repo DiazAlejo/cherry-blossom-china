@@ -9,7 +9,7 @@ One Cloudflare Worker serves the API and three kinds of Durable Object rooms. D1
 | Worker | Sign-in, tickets, routing a connection to its room | |
 | `LobbyRoom`, one per region | Match queue, and which hub a player goes to | |
 | `HubRoom` | Up to 20 players in the city | 15 Hz, 10 Hz input |
-| `MatchRoom` | 3 against 3 | 30 Hz |
+| `MatchRoom` | 3 against 3 | 60 Hz, 60 inputs a second in 30 messages |
 
 Matches run in the Durable Object alone. The rules live in `server/match-rules.ts` with no Cloudflare imports, so they can move to a Container later. Messages go over WebSockets behind the small interface in `shared/transport.ts`.
 
@@ -24,7 +24,13 @@ A dropped match player has 20 seconds to ask the queue again and return to the s
 
 ## Movement
 
-The browser sends intentions (direction, look, stance) numbered in order, never positions. The room applies them with `shared/movement.ts`, and only as fast as real time passes. The browser runs the same function at once, then replays unanswered input on top of each correction. Others are drawn about 100 ms in the past, between two snapshots.
+The browser sends intentions (direction, look, stance) numbered in order, never positions. The room applies them with `shared/movement.ts`, and only as fast as real time passes. A match message carries two inputs, which the room applies one a step unless more are waiting. The browser runs the same function at once, then replays unanswered input on top of each correction. Others are drawn about 100 ms in the past, between two snapshots.
+
+A match room keeps one second of where each player was at every step (`server/history.ts`), for judging shots against what the shooter saw. Nothing reads it yet.
+
+The messages are at protocol version 2. The game's own online mode in `index.html` still speaks version 1, so this server refuses it until the game is connected to the new messages.
+
+Cloudflare bills incoming messages, 20 to a request: six players at 30 a second is 32,400 requests an hour. Local runs hold 60 Hz; Cloudflare timing is unmeasured.
 
 ## Speedball Legends as the reference
 

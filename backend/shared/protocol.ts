@@ -1,18 +1,20 @@
+import { MAX_INPUTS_PER_MESSAGE } from './config.ts';
 import type { Input, MoveState } from './movement.ts';
 
 /** Bump whenever a layout below changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5 } as const;
 
 export type ClientMessage =
-  | ({ type: 'input' } & Input)
+  /** Oldest first, numbered consecutively: only the first number is sent. */
+  | { type: 'input'; inputs: Input[] }
   | { type: 'ping'; time: number };
 
 export interface SnapshotPlayer extends MoveState { slot: number }
 
 export type ServerMessage =
-  | { type: 'welcome'; slot: number; team: number; tickHz: number; snapshotHz: number; inputHz: number }
+  | { type: 'welcome'; slot: number; team: number; tickHz: number; snapshotHz: number; inputHz: number; sendHz: number }
   | { type: 'snapshot'; tick: number; ackSeq: number; players: SnapshotPlayer[] }
   | { type: 'joined'; slot: number; team: number; name: string }
   | { type: 'left'; slot: number }
@@ -22,6 +24,7 @@ export type ServerMessage =
 const TYPE = { input: 1, ping: 2, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15 } as const;
 const HEADER = 2;
 const PLAYER_BYTES = 22;
+const INPUT_BYTES = 7;
 const ANGLE = 32767 / Math.PI;
 
 const packAngle = (radians: number) => Math.round(Math.atan2(Math.sin(radians), Math.cos(radians)) * ANGLE);
@@ -52,21 +55,26 @@ export function encodeClient(message: ClientMessage): Uint8Array {
     view.setUint32(2, message.time >>> 0);
     return bytes;
   }
-  const [bytes, view] = frame(TYPE.input, 11);
-  view.setUint32(2, message.seq);
-  view.setInt8(6, axis(message.forward));
-  view.setInt8(7, axis(message.right));
-  view.setInt16(8, packAngle(message.yaw));
-  view.setInt16(10, packAngle(message.pitch));
-  view.setUint8(12, message.buttons);
+  const { inputs } = message;
+  const [bytes, view] = frame(TYPE.input, 5 + inputs.length * INPUT_BYTES);
+  view.setUint32(2, inputs[0].seq);
+  view.setUint8(6, inputs.length);
+  inputs.forEach((input, i) => {
+    const at = 7 + i * INPUT_BYTES;
+    view.setInt8(at, axis(input.forward));
+    view.setInt8(at + 1, axis(input.right));
+    view.setInt16(at + 2, packAngle(input.yaw));
+    view.setInt16(at + 4, packAngle(input.pitch));
+    view.setUint8(at + 6, input.buttons);
+  });
   return bytes;
 }
 
 export function encodeServer(message: ServerMessage): Uint8Array {
   switch (message.type) {
     case 'welcome': {
-      const [bytes, view] = frame(TYPE.welcome, 5);
-      bytes.set([message.slot, message.team, message.tickHz, message.snapshotHz, message.inputHz], view.byteOffset + HEADER);
+      const [bytes, view] = frame(TYPE.welcome, 6);
+      bytes.set([message.slot, message.team, message.tickHz, message.snapshotHz, message.inputHz, message.sendHz], view.byteOffset + HEADER);
       return bytes;
     }
     case 'snapshot': {
@@ -135,26 +143,33 @@ export function decodeClient(bytes: Uint8Array): ClientMessage {
     return { type: 'ping', time: view.getUint32(2) };
   }
   if (type !== TYPE.input) throw new Error('unknown message type');
-  exact(view, 11);
-  return {
-    type: 'input',
-    seq: view.getUint32(2),
-    forward: view.getInt8(6),
-    right: view.getInt8(7),
-    yaw: view.getInt16(8) / ANGLE,
-    pitch: view.getInt16(10) / ANGLE,
-    buttons: view.getUint8(12),
-  };
+  if (view.byteLength < 7) throw new Error('wrong message length');
+  const count = view.getUint8(6);
+  if (count < 1 || count > MAX_INPUTS_PER_MESSAGE) throw new Error('wrong input count');
+  exact(view, 5 + count * INPUT_BYTES);
+  const seq = view.getUint32(2);
+  const inputs = Array.from({ length: count }, (_, i) => {
+    const at = 7 + i * INPUT_BYTES;
+    return {
+      seq: seq + i,
+      forward: view.getInt8(at),
+      right: view.getInt8(at + 1),
+      yaw: view.getInt16(at + 2) / ANGLE,
+      pitch: view.getInt16(at + 4) / ANGLE,
+      buttons: view.getUint8(at + 6),
+    };
+  });
+  return { type: 'input', inputs };
 }
 
 export function decodeServer(bytes: Uint8Array): ServerMessage {
   const [type, view] = open(bytes);
   switch (type) {
     case TYPE.welcome:
-      exact(view, 5);
+      exact(view, 6);
       return {
         type: 'welcome', slot: view.getUint8(2), team: view.getUint8(3),
-        tickHz: view.getUint8(4), snapshotHz: view.getUint8(5), inputHz: view.getUint8(6),
+        tickHz: view.getUint8(4), snapshotHz: view.getUint8(5), inputHz: view.getUint8(6), sendHz: view.getUint8(7),
       };
     case TYPE.snapshot: {
       const count = view.getUint8(10);
