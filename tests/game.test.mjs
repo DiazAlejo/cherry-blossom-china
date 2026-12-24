@@ -85,3 +85,16 @@ test('says what to do when a game file is missing', async (t) => {
   await until(`document.querySelector('#err')?.hidden === false`);
   assert.equal(await text('#err'), 'The game did not load. Keep the game folder beside index.html and reload.');
 });
+
+test('stops at the message when models.js is missing', async (t) => {
+  const copy = mkdtempSync(join(tmpdir(), 'game-'));
+  t.after(() => rmSync(copy, { recursive: true, force: true }));
+  for (const p of ['index.html', 'game']) cpSync(join(ROOT, p), join(copy, p), { recursive: true });
+  errors.length = 0;
+  await open(copy);
+  await until(`document.querySelector('#err')?.hidden === false`);
+  // Long enough for the later files to have loaded and thrown, had the loader gone on to them.
+  await new Promise((r) => setTimeout(r, 2000));
+  assert.equal(await text('#err'), 'The players and blasters did not load. Keep models.js in the same folder as index.html and reload.');
+  assert.equal(errors.length, 1, errors.join('\n'));
+});
