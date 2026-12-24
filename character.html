@@ -403,7 +403,7 @@ function KERNEL(ST) {
   const around = (x, z) => { const q = 0.075 - abs(z); return abs(x) + 0.5 * (q + sqrt(q * q + 0.0001)); };
   const piping = (t, O) => len(O + 0.0005, t - 0.0070) - 0.0050;
   part('vestFront', { ...onChest, mat: 'vestMain', cell: 0.0033, box: [-0.175, 1.185, 0, 0.175, 1.49, 0.165],
-    decals: [{ at: [0.108, 1.2230, 0.12], dir: [0.55, 0, 1], up: [0, 1, 0], size: [0.046, 0.0125], art: 'mold', engrave: 1 }],
+    decals: [{ at: [0.127, 1.2230, 0.12], dir: [0.70, 0, 1], up: [0, 1, 0], size: [0.046, 0.0125], art: 'mold', engrave: 1 }],
     sdf: (x, y, z) => { const t = TV(x, y, z), O = vestF(around(x, z), y); return front(plate(t, -0.006, pillow(O, y, [1.268, 1.332]) - 0.0060 * ss(0.0175, 0.0120, abs(x)), O, 0.0060), z); } });
   part('vestBack', { ...onChest, mat: 'vestMain', cell: 0.0035, box: [-0.175, 1.185, -0.17, 0.175, 1.49, 0],
     sdf: (x, y, z) => { const t = TV(x, y, z), O = vestB(around(x, z), y); return back(plate(t, -0.006, pillow(O, y, [1.268]), O, 0.0060), z); } });
@@ -416,7 +416,7 @@ function KERNEL(ST) {
   // Name patches: number on the right breast, insignia on the left.
   const patch = (ax, y) => box2(ax - 0.0730, y - 1.3725, 0.0330, 0.0265, 0.007);
   part('vestPatches', { ...onChest, mat: 'vestPlate', cell: 0.0024, box: [-0.125, 1.335, 0.03, 0.125, 1.41, 0.165],
-    decals: [{ at: [-0.0730, 1.3725, 0.13], dir: [-0.30, 0.05, 1], up: [0, 1, 0], size: [0.0550, 0.0428], art: 'number', ink: 'black' }, { at: [0.0730, 1.3720, 0.13], dir: [0.30, 0.05, 1], up: [0, 1, 0], size: [0.0540, 0.0436], art: 'insignia', ink: 'vest' }],
+    decals: [{ at: [-0.0730, 1.3725, 0.139], dir: [-0.30, 0.05, 1], up: [0, 1, 0], size: [0.0480, 0.0373], art: 'number', ink: 'black' }, { at: [0.0730, 1.3720, 0.139], dir: [0.30, 0.05, 1], up: [0, 1, 0], size: [0.0540, 0.0436], art: 'insignia', ink: 'vest' }],
     sdf: (x, y, z) => { const P = patch(abs(x), y); return front(plate(TV(x, y, z), 0.008, 0.0168 + 0.0012 * ss(-0.0045, -0.0020, P), P, 0.0022), z); } });
   // Two straps with side-release buckles hold the front together.
   const bkY = (y) => abs(y - 1.2675) - 0.0325;
