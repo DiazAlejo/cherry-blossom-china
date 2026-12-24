@@ -6,7 +6,7 @@
 <title>NIGHTJAR 07: plastic army man in a foam-dart vest</title>
 <meta name="description" content="Procedural Three.js model of a jointed plastic soldier in a foam-dart vest: pose it, turn it, look closely.">
 <style>
-:root { --ink: #e9eaec; --dim: #9a9ea6; --faint: #6d7179; --line: rgba(255,255,255,.11); --glass: rgba(14,15,17,.74); --orange: #ff6a1f; --team: #2f6bb0; }
+:root { --ink: #e9eaec; --dim: #9a9ea6; --faint: #6d7179; --line: rgba(255,255,255,.11); --glass: rgba(14,15,17,.84); --orange: #ff6a1f; --team: #2f6bb0; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #050506; color: var(--ink); overflow: hidden; font: 500 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
@@ -71,7 +71,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   #dock { bottom: 12px; flex-wrap: wrap; justify-content: center; gap: 4px 10px; } .seg button { padding: 8px 10px; } .rule { display: none; }
   #joints { right: 12px; left: 12px; width: auto; top: auto; bottom: 108px; } #jointTabs { grid-template-columns: repeat(8, 1fr); } #jointTabs button { font-size: 11.5px; } #joints p { display: none; } #joints.open ~ #views { display: none; }
 }
-@media (max-width: 480px) { #jointTabs { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 560px) { #jointTabs { grid-template-columns: repeat(4, 1fr); } #views { top: 62px; right: 12px; transform: none; display: grid; grid-template-columns: repeat(4, 1fr); } #views button { text-align: center; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 </style>
@@ -1057,7 +1057,7 @@ const FRAG_PARS = /* glsl */`
         vec2 auv = uDRect[i].xy + clamp(duv, 0.0, 1.0) * uDRect[i].zw; vec2 gx = dFdx(duv) * uDRect[i].zw, gy = dFdy(duv) * uDRect[i].zw;
         float m = textureGrad(tAtlas, auv, gx, gy).r * inside;
         if (uDInk[i].w < 0.5) { // printed ink: sits on top, chips away at edges and scratches
-          float chip = smoothstep(0.38, 0.66, edge * 0.9 + (wr.w - 0.42) * 0.40); m *= 1.0 - clamp(chip + scr * 0.6, 0.0, 1.0);
+          float chip = smoothstep(0.62, 0.90, edge * 0.9 + (wr.w - 0.42) * 0.40); m *= 1.0 - clamp(chip + scr * 0.5, 0.0, 1.0);
           albedo = mix(albedo, uDInk[i].rgb, m * 0.94); rough = mix(rough, 0.44, m); n = mix(n, oN, m * 0.5);
         } else {                // engraved into the tool steel
           vec2 o = vec2(2.6) / vec2(2048.0);
@@ -1571,7 +1571,7 @@ function frame(now) {
   finish.uniforms.uT.value = calm ? 0 : (now * 0.001) % 7; if (jointsOpen) placePins(innerWidth, innerHeight);
   drawFrame();
   // Trade resolution for smoothness on slower graphics hardware, once per second and never back up.
-  if (frameNo > 30 && !document.hidden) { slow += dt; if (++samples === 50) { if (slow / 50 > 0.0235 && pixelScale > 0.8) { pixelScale = Math.max(0.8, pixelScale * 0.86); resize(); } slow = samples = 0; } }
+  if (frameNo > 30 && !document.hidden) { slow += dt; if (++samples === 50) { if (slow / 50 > 0.0190 && pixelScale > 0.8) { pixelScale = Math.max(0.8, pixelScale * 0.86); resize(); } slow = samples = 0; } }
 }
 async function start() {
   const bar = $('bar').firstElementChild, msg = $('bootMsg'); msg.textContent = 'Molding parts';
