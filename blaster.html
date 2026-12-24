@@ -120,7 +120,7 @@
 <section id="info" class="hidden" aria-live="polite"><h2></h2><p class="mat"></p><p class="note"></p></section>
 <div id="toast" role="status"></div>
 <div id="bar">
-  <div id="ammo" aria-live="off"><b>18</b><span>/ 18</span></div>
+  <div id="ammo" aria-live="off"><b>25</b><span>/ 25</span></div>
   <button id="fire" title="Fire (F or Space)">Fire</button>
   <button id="reload" class="cmd" title="Reload (R)">Reload</button>
   <button id="look" class="cmd" aria-pressed="false" title="Inspection mode (I)">Inspect</button>
@@ -813,8 +813,8 @@ function drawMarkings(canvas, on) {
   M.def('muzzle', 26, 4, c => text(c, 'FOAM DART EXIT', 0, 0.1, 2.0, { weight: 700, color: on('polymer').ink, track: 0.25 }), 24);
   M.def('optic', 26, 6, c => { const { ink } = on('anodised'); wordmark(c, -12, -0.2, 2.5, ink); text(c, 'HX-1', 11.8, -0.1, 3.0, { weight: 700, align: 'right', color: ink }); }, 24);
   M.def('opticBrt', 18, 5, c => { const { ink } = on('rubber'); text(c, '−', -5, 0, 4, { color: ink }); text(c, '+', 5, 0, 4, { color: ink }); }, 24);
-  M.def('magCap', 30, 6, c => { const { ink } = on('mag'); text(c, '18', -8.5, 0.1, 5, { weight: 800, color: ink }); text(c, '× 12.7 FOAM', -3, 0.1, 2.4, { align: 'left', weight: 600, color: ink }); }, 20);
-  for (const n of [18, 15, 12, 9]) M.def('rd' + n, 7, 3, c => { c.fillStyle = '#cfd2d6'; c.fillRect(-3.3, -0.16, 2.2, 0.32); text(c, String(n), 3.2, 0.05, 2.3, { align: 'right', weight: 700, color: '#cfd2d6' }); }, 24);
+  M.def('magCap', 30, 6, c => { const { ink } = on('mag'); text(c, String(ST.capacity), -8.5, 0.1, 5, { weight: 800, color: ink }); text(c, '× 12.7 FOAM', -3, 0.1, 2.4, { align: 'left', weight: 600, color: ink }); }, 20);
+  for (const n of ST.countMarks) M.def('rd' + n, 7, 3, c => { c.fillStyle = '#cfd2d6'; c.fillRect(-3.3, -0.16, 2.2, 0.32); text(c, String(n), 3.2, 0.05, 2.3, { align: 'right', weight: 700, color: '#cfd2d6' }); }, 24);
   M.def('stockPos', 34, 4, c => { const { ink } = on('anodised'); for (let k = 0; k < 5; k++) { text(c, String(k + 1), -14 + k * 7, 0.6, 2.1, { weight: 700, color: ink }); c.fillStyle = ink; c.fillRect(-14.12 + k * 7, -1.8, 0.24, 1.2); } }, 20);
   M.def('stockTag', 34, 5, c => { const { ink } = on('stock'); logoMark(c, -14, 0, 3.8, ink); text(c, 'CS-5 COMPETITION', -10.5, 0.1, 2.2, { align: 'left', weight: 600, track: 0.16, color: ink }); }, 20);
   M.def('motto', 74, 4, c => text(c, 'MEASURE  ·  BREATHE  ·  SEND', 0, 0.1, 2.9, { weight: 600, track: 0.6, color: on('guard').ink }), 18);
@@ -907,12 +907,12 @@ const ST = {
   receiverFront: 90, receiverRear: -80, receiverFloor: -17, receiverTop: 31, receiverHalf: 22.5,
   railTop: 40.4, railPitch: 10, railFront: 238, railRear: -74,
   sightX: -4, sightAxis: 63.5,
-  magX: 56, magTilt: 5, magLength: 160, magDepth: 43, magWidth: 26,
+  magX: 56, magTilt: 5, magLength: 212, magDepth: 43, magWidth: 26,
   boltRest: 34, boltTravel: 47, chargeX: 18, chargeTravel: 44,
   triggerX: 11, triggerY: -28, selectorX: -44, selectorY: -24, releaseX: 22.5, releaseY: -27,
   gripTop: -35, gripBottom: -136,
   tubeY: 1, tubeEnd: -194, stockFront: -122, butt: -262,
-  capacity: 18, dartLength: 36, dartRadius: 6.35,
+  capacity: 25, countMarks: [25, 20, 15, 10], dartLength: 36, dartRadius: 6.35,
 };
 
 /* One named, separable part. Geometry is batched per material, so a part costs
@@ -1387,7 +1387,7 @@ const magazineParts = (() => {
     const sideRun = s => [[14.5, s * w, 0.8], [13.6, s * (w - 0.9), 0.6], [7.4, s * (w - 0.9), 0.6], [6.5, s * w, 0.8]];
     const shell = fillet([[-d, -w, 4.4], ...sideRun(-1).reverse(), [d, -w, 4.4], [d, w, 4.4], ...sideRun(1), [-d, w, 4.4]]);
     const spine = (k) => fillet([[k * (d - 5), -w - 0.5, 0.5], [k * (d + 0.5), -w - 0.5, 4.8], [k * (d + 0.5), w + 0.5, 4.8], [k * (d - 5), w + 0.5, 0.5], [k * (d - 5), w - 0.6, 0.3], [k * (d - 1), w - 0.6, 3.4], [k * (d - 1), -w + 0.6, 3.4], [k * (d - 5), -w + 0.6, 0.3]]);
-    const poly = magSweep(spine(1), 6, L - 3, 30).add(magSweep(spine(-1), 6, L - 3, 30));
+    const poly = magSweep(spine(1), 6, L - 3, 40).add(magSweep(spine(-1), 6, L - 3, 40));
     /* collar, feed lips and their tabs */
     poly.add(onMagAxis(plate(rect(43.8, 26.8, 4.6), { holes: [rect(39.6, 23, 3)], z0: 6, z1: 15, bevel: 0.5, segs: 2 }), 0));
     for (const x of [-16.5, 12.5]) for (const s of [0, 1]) {
@@ -1395,18 +1395,18 @@ const magazineParts = (() => {
     }
     poly.add(onMagAxis(plate(rect(48.4, 30.4, 6), { z0: -4, z1: 5, bevel: 1.6, segs: 3 }), L));
     /* witness ribs across the front spine */
-    for (let k = 0; k < 6; k++) poly.add(onMagAxis(rbox(1.4, 17, 1.6, 0.5, 1).move(d + 0.7, 0, 0), 86 + k * 9));
+    for (let k = 0; k < 12; k++) poly.add(onMagAxis(rbox(1.4, 17, 1.6, 0.5, 1).move(d + 0.7, 0, 0), 86 + k * 9));
     const foot = onMagAxis(plate(rect(45.6, 27.6, 5), { z0: 4.6, z1: 8.6, bevel: 1.4, bevelBack: 0, segs: 3, back: false }), L);
     for (let k = -2; k <= 2; k++) foot.add(onMagAxis(rbox(2.2, 21, 1, 0.4, 1).move(k * 7, 0, 8.7), L));
     const follower = new Geo(); follower.add(rbox(37, 21.5, 7, 1.4), rod(-17, 17, 4.4, 1, 20).warp((x, y, z) => [x, z + 3.4, y - 3.6]));
     /* one turn of a rectangular magazine spring, unit pitch */
     const turn = wire(t => { const a = t * 4, k = Math.floor(a) % 4, f = a - Math.floor(a), c = [[-15, -8.6], [15, -8.6], [15, 8.6], [-15, 8.6]], p = c[k], q = c[(k + 1) % 4]; return [lerp(p[0], q[0], f), lerp(p[1], q[1], f), t]; }, 0.62, 40, 5, false);
     made = {
-      shell: magSweep(shell, 4, L, 34).buffer(), poly: poly.buffer(), foot: foot.buffer(), follower: follower.buffer(), turn: turn.buffer(), dart: dartGeometry(),
+      shell: magSweep(shell, 4, L, 45).buffer(), poly: poly.buffer(), foot: foot.buffer(), follower: follower.buffer(), turn: turn.buffer(), dart: dartGeometry(),
       marks() {
         const g = new Geo(), tu = [], rel = [], put = m => { g.add(m); tu.push(...m.tu); rel.push(...m.relief); };
         for (const side of [1, -1]) {
-          for (const n of [18, 15, 12, 9]) { const s = magDepth(n - 1), { x, y, t } = magPath(s); put(turnMark(mark('rd' + n, 0, 0, w + 0.02, { side, scale: 0.92, relief: 0 }), 'z', t / DEG).move(x - 11.6 * Math.cos(t), y - 11.6 * Math.sin(t), 0)); }
+          for (const n of ST.countMarks) { const s = magDepth(n - 1), { x, y, t } = magPath(s); put(turnMark(mark('rd' + n, 0, 0, w + 0.02, { side, scale: 0.92, relief: 0 }), 'z', t / DEG).move(x - 11.6 * Math.cos(t), y - 11.6 * Math.sin(t), 0)); }
           const { x, y, t } = magPath(L + 0.5); put(turnMark(mark('magCap', 0, 0, 15.2, { side, scale: 0.92 }), 'z', t / DEG).move(x, y, 0));
         }
         const b = g.buffer(true); b.setAttribute('tangentU', new THREE.Float32BufferAttribute(tu, 3)); b.setAttribute('relief', new THREE.Float32BufferAttribute(rel, 1)); return b;
@@ -1425,6 +1425,7 @@ function nextDepth(s, side) {
 }
 function magDepth(i) { let s = 0, side = 1; for (let k = 0; k < i; k++) { s = nextDepth(s, side); side = -side; } return s; }
 
+const COILS = 11;
 class Magazine {
   constructor(id, markMat, dart) {
     const G = magazineParts(), add = (geo, mat, name, o = {}) => { const m = new THREE.Mesh(geo, mat); m.name = name; m.castShadow = o.cast ?? true; m.receiveShadow = true; m.renderOrder = o.order ?? 0; this.group.add(m); return m; };
@@ -1444,7 +1445,7 @@ class Magazine {
     add(G.shell, M.back, 'magazine_shell_inner', { cast: false, order: 1 }); add(G.shell, M.front, 'magazine_shell_outer', { cast: false, order: 2 });
     this.marks = add(G.markGeo ??= G.marks(), markMat, 'magazine_markings', { cast: false, order: 3 });
     this.follower = add(G.follower, M.follower, 'magazine_follower');
-    this.coils = new THREE.InstancedMesh(G.turn, M.spring, 9); this.coils.name = 'magazine_spring_coils'; this.coils.frustumCulled = false; this.group.add(this.coils);
+    this.coils = new THREE.InstancedMesh(G.turn, M.spring, COILS); this.coils.name = 'magazine_spring_coils'; this.coils.frustumCulled = false; this.group.add(this.coils);
     this.darts = new THREE.InstancedMesh(dart, M.dart, ST.capacity); this.darts.name = 'magazine_darts'; this.darts.castShadow = this.darts.receiveShadow = true; this.darts.frustumCulled = false; this.group.add(this.darts);
     this.count = ST.capacity; this.gap = 0; this.layout();
   }
@@ -1462,8 +1463,8 @@ class Magazine {
     this.follower.matrixAutoUpdate = false;
     /* columns: forward, right, down the axis */
     this.follower.matrix.set(c, 0, n, p.x, n, 0, -c, p.y, 0, 1, 0, 0, 0, 0, 0, 1);
-    const from = f + 3.4, pitch = (ST.magLength - 3.5 - from) / 9, m = new THREE.Matrix4();
-    for (let k = 0; k < 9; k++) { const q = magPath(from + k * pitch), a = Math.cos(q.t), b = Math.sin(q.t); m.set(a, 0, b * pitch, q.x, b, 0, -a * pitch, q.y, 0, 1, 0, 0, 0, 0, 0, 1); this.coils.setMatrixAt(k, m); }
+    const from = f + 3.4, pitch = (ST.magLength - 3.5 - from) / COILS, m = new THREE.Matrix4();
+    for (let k = 0; k < COILS; k++) { const q = magPath(from + k * pitch), a = Math.cos(q.t), b = Math.sin(q.t); m.set(a, 0, b * pitch, q.x, b, 0, -a * pitch, q.y, 0, 1, 0, 0, 0, 0, 0, 1); this.coils.setMatrixAt(k, m); }
     this.coils.instanceMatrix.needsUpdate = true;
   }
 }
@@ -1587,7 +1588,7 @@ function buildBlaster() {
   parts.selector.group.rotation.z = -38 * DEG; /* set to FIRE */
   const mags = [new Magazine('magazine', markMat, dartGeo), new Magazine('magazine_spare', markMat, dartGeo)];
   mags.forEach(m => weapon.add(m.group)); mags[1].fade = 0;
-  parts.magazine = { id: 'magazine', name: 'Smoked magazine', material: 'Polycarbonate shell, PA12 frame', note: 'Eighteen 12.7 mm darts in two staggered columns. The bright follower shows when it is empty.', nodes: {}, get group() { return mags[0].group; } };
+  parts.magazine = { id: 'magazine', name: 'Smoked magazine', material: 'Polycarbonate shell, PA12 frame', note: 'Twenty-five 12.7 mm darts in two staggered columns. The bright follower shows when it is empty.', nodes: {}, get group() { return mags[0].group; } };
 
   const sockets = {};
   for (const [k, p] of Object.entries(SOCKETS)) { const o = new THREE.Object3D(); o.name = k; o.position.set(...p); weapon.add(o); sockets[k] = o; }
@@ -2101,16 +2102,16 @@ Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, rotateSpeed:
    and the width and height in millimetres that must stay in frame. `narrow`
    replaces fields on a phone, where length has to turn into depth to fit. */
 const VIEWS = {
-  hero:  { at: [90, -34, 0], az: 27, el: 13, fit: [590, 318], narrow: { at: [40, -34, 0], az: 32 } },
-  right: { at: [92, -44, 0], az: 0, el: 3, fit: [690, 300], narrow: { at: [30, -44, 0] } },
-  left:  { at: [92, -44, 0], az: 180, el: 3, fit: [690, 300], narrow: { at: [30, -44, 0] } },
+  hero:  { at: [90, -58, 0], az: 27, el: 13, fit: [590, 366], narrow: { at: [40, -58, 0], az: 32 } },
+  right: { at: [92, -68, 0], az: 0, el: 3, fit: [690, 348], narrow: { at: [30, -68, 0] } },
+  left:  { at: [92, -68, 0], az: 180, el: 3, fit: [690, 348], narrow: { at: [30, -68, 0] } },
 };
 const STOPS = [
   { id: 'marks', name: 'Side markings', at: [-14, -3, 24], az: -14, el: 12, fit: [112, 60], title: 'Side markings', mat: 'Engraved and filled, 0.3 mm deep', note: 'Model and maker are cut into the armour panel, then filled. The left side carries its own set, so both sides read correctly.' },
   { id: 'left', name: 'Left side and charging slot', at: [-6, 0, -26], az: 196, el: 14, fit: [140, 80], title: 'Charging slot', mat: 'Anodised handle in a moulded slot', note: 'The handle rides 44 mm to the rear and pulls the bolt with it.' },
   { id: 'warn', name: 'Warning label and serial', at: [59, -34, -19], az: 180, el: 4, fit: [78, 46], title: 'Warning label and serial', mat: 'Polyester label, pad-printed serial', note: 'Safety text, calibre and lot are legible at arm’s length on the real part and here at full zoom.' },
   { id: 'breech', name: 'Dart loading', at: [60, -1, 14], az: 8, el: 14, fit: [92, 56], title: 'Dart loading', mat: 'Steel feed cone, nickel bolt', note: 'The next dart waits in the window. Fire to watch the bolt carry it into the barrel.' },
-  { id: 'mag', name: 'Magazine', at: [66, -104, 10], az: 24, el: 4, fit: [120, 128], title: 'Smoked magazine', mat: 'Polycarbonate, 1.6 mm wall', note: 'Darts climb the two columns as they are used. Printed marks show 18 to 9 left; the window above shows the rest.' },
+  { id: 'mag', name: 'Magazine', at: [70, -130, 10], az: 24, el: 4, fit: [130, 182], title: 'Smoked magazine', mat: 'Polycarbonate, 1.6 mm wall', note: 'Darts climb the two columns as they are used. Printed marks show 25 to 10 left; the window above shows the rest.' },
   { id: 'grip', name: 'Grip texture', at: [-54, -86, 14], az: -22, el: 6, fit: [90, 96], title: 'Grip panels', mat: '60A rubber over a PA12 core', note: 'Raked studs shrink toward the panel edge, so there is no hard border under the palm.' },
   { id: 'trigger', name: 'Trigger and controls', at: [-8, -36, 18], az: 14, el: 5, fit: [110, 62], title: 'Fire controls', mat: 'Steel lever, aluminium blade', note: 'Safety selector, trigger and magazine release sit within one thumb and finger span.' },
   { id: 'sight', name: 'Holographic sight', at: [0, 60, 0], az: -46, el: 12, fit: [92, 66], title: 'HX-1 holographic sight', mat: 'Anodised hood, coated glass', note: 'Ring and dot sit at infinity. Choose Aim to line them up.' },
