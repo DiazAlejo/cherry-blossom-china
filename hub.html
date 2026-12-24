@@ -28,6 +28,8 @@
   #hint { position: fixed; left: 50%; bottom: calc(var(--pad) + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 9px 16px; text-align: center; max-width: calc(100vw - 2 * var(--pad)); }
   #place { position: fixed; left: 24px; bottom: 24px; pointer-events: none; font-size: 26px; font-weight: 700; line-height: 1.15; text-shadow: 0 1px 12px rgba(20,12,16,.9), 0 0 3px rgba(20,12,16,.7); opacity: 0; transition: opacity .35s; }
   #place.on { opacity: 1; }
+  #drill { position: fixed; left: 50%; bottom: calc(var(--pad) + env(safe-area-inset-bottom)); transform: translateX(-50%); height: 46px; padding: 0 22px; font-weight: 700; white-space: nowrap; }
+  #drill:hover { background: #3a2b30; } #drill[aria-pressed=true] { background: var(--accent); color: #1d0d05; }
   #tags { position: fixed; inset: 0; pointer-events: none; }
   #tags span { position: absolute; left: 0; top: 0; padding: 5px 11px; font-weight: 700; white-space: nowrap; }
   #cross { position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(20,12,16,.5); pointer-events: none; }
@@ -59,6 +61,7 @@
 <div id="cross" hidden></div>
 <div id="place" aria-live="polite"></div>
 <div id="hint" class="panel" hidden></div>
+<button id="drill" class="panel" aria-pressed="false" hidden>Start the moving targets</button>
 <div id="veil" role="status">Building the hub…</div>
 <script>
   function bootFailed(m) { document.getElementById('veil').textContent = m || 'Three.js could not be loaded. This page needs an internet connection the first time it opens.'; }
@@ -109,6 +112,7 @@ const RED = 0xdf4a1e, DEEP = 0xa82a14, WHITE = 0xf3eee2, CREAM = 0xf0dcae, GREEN
    ========================================================================== */
 function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 let R = rng(77); const rr = (a, b) => a + (b - a) * R(), pick = (a) => a[floor(R() * a.length)];
+const own = (seed, f) => { const keep = R; R = rng(seed); const r = f(); R = keep; return r; }; // so what is built after it stays the same
 const memo = (f) => { const m = new Map(); return (...a) => { const k = a.join(); let v = m.get(k); if (!v) m.set(k, v = f(...a)); return v; }; };
 const shape = () => ({ p: [], n: [], u: [], i: [] });
 function vert(s, p, n, u = 0, v = 0) { s.p.push(p[0], p[1], p[2]); s.n.push(n[0], n[1], n[2]); s.u.push(u, v); return s.p.length / 3 - 1; }
@@ -299,7 +303,7 @@ const panel = (w, h, c) => { const s = shape(); face(s, [[-w / 2, -h / 2, 0], [w
    kept at every corner (aLit). Only the sun is computed while you walk.
    ========================================================================== */
 const LIT_MAX = 8;
-const U = { uTime: { value: 0 }, uNoise: { value: noiseRT.texture }, uSett: { value: TEX.sett.map }, uSettN: { value: TEX.sett.normalMap }, uSkyUp: { value: new Color() }, uSkyDown: { value: new Color() } };
+const U = { uTime: { value: 0 }, uNoise: { value: noiseRT.texture }, uSett: { value: TEX.sett.map }, uSettN: { value: TEX.sett.normalMap }, uSkyUp: { value: new Color() }, uSkyDown: { value: new Color() }, uMoving: { value: 0 } };
 function lit(mat, key, { grime = 1, loose = false, vert = '', frag = '' } = {}) {
   mat.vertexColors = true; mat.userData.loose = loose;
   mat.onBeforeCompile = (s) => {
@@ -339,12 +343,13 @@ const MAT = {
   // The store. Glass only adds its reflection, so what is behind it keeps its full color.
   white: lit(std({ roughness: 0.42 }), 'paint', { grime: 0 }), gear: lit(std({ roughness: 0.42 }), 'paint', { grime: 0 }), dart: lit(std({ roughness: 0.6 }), 'paint', { grime: 0 }), white2: lit(std({ roughness: 0.42, shadowSide: THREE.DoubleSide }), 'paint', { grime: 0.15 }), steel2: lit(std({ metalness: 0.85, roughness: 0.3 }), 'paint', { grime: 0 }), goodsPlain: lit(std({ roughness: 0.5 }), 'paint', { grime: 0 }),
   goods: lit(std({ roughness: 0.4, map: goodsTex }), 'gds', { grime: 0 }), floor: lit(std({ roughness: 0.16, ...TEX.tiles }), 'map', { grime: 0.12 }), ceiling: lit(std({ roughness: 0.9, emissive: 0x4a4844 }), 'paint', { grime: 0 }), slush: lit(std({ roughness: 0.12 }), 'paint', { grime: 0 }),
-  panelLight: new THREE.MeshBasicMaterial({ vertexColors: true }), lantern: std({ vertexColors: true, roughness: 0.55 }),
+  panelLight: new THREE.MeshBasicMaterial({ vertexColors: true }), lantern: std({ vertexColors: true, roughness: 0.55 }), button: new THREE.MeshBasicMaterial(),
   glass: lit(std({ color: 0x000000, roughness: 0.03, opacity: 0.1, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }), 'glass', { grime: 0 }),
 };
 { // Lit paper and lamps: brighter than white, so the tone curve lets them glow.
   const glow = (m, key, k) => { m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>\nvColor.rgb *= vColor.rgb * ${k};`); }; m.customProgramCacheKey = () => key; m.userData.flat = true; };
-  glow(MAT.lamp, 'lamp', '2.6'); glow(MAT.panelLight, 'panelLight', '1.9'); MAT.signGlow.userData.flat = MAT.paper.userData.flat = true;
+  glow(MAT.lamp, 'lamp', '2.6'); glow(MAT.panelLight, 'panelLight', '1.9'); MAT.signGlow.userData.flat = MAT.paper.userData.flat = MAT.button.userData.flat = true;
+  MAT.button.onBeforeCompile = (s) => { s.uniforms.uMoving = U.uMoving; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uMoving;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(0.85, 0.035, 0.02), vec3(0.12, 1.9, 0.42), uMoving);'); }; MAT.button.customProgramCacheKey = () => 'button'; // red at rest, green while the targets move
   MAT.paper.onBeforeCompile = (s) => { // brightest where you look straight in, darker at the ribs
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRib;').replace('#include <project_vertex>', '#include <project_vertex>\nvRib = position.y; float facing = abs(dot(normalize(normalMatrix * normal), normalize(mvPosition.xyz))); vColor.rgb *= vColor.rgb * vec3(0.55 + 1.9 * facing * facing, 0.4 + 2.6 * facing * facing, 0.35 + 2.2 * facing * facing);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRib;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.72 + 0.28 * smoothstep(0.0, 0.3, abs(fract(vRib * 13.0) - 0.5) * 2.0);'); }; MAT.paper.customProgramCacheKey = () => 'paper';
@@ -643,11 +648,15 @@ function katana(k, [, sheath, wrap, skin, metal], part = 'worn') { // 'worn' is 
    stand at the south end, targets stand on the lawn to the north, and a roofed
    sand bank stops the darts. The plaza side has one way in.
    ========================================================================== */
-const TARGETS = []; // { kind, lane, distance, group }: each group turns about its foot, so it can fall or slide later
-const SPOTS = [ // [kind, lane, metres from the firing line]; the three post targets stand as on the sketch
-  ['post', 1, 9.5], ['post', 5, 13.5], ['post', 3, 19],
+const TARGETS = []; // { kind, lane, distance, group, run }: each group turns about its foot, so it can fall later
+// [kind, lane, metres from the firing line, run]. The first three posts stand as on the sketch. A target with a run rides
+// on rails: 'side' from lane to lane, 'depth' toward you and away, between two ends in those units, at up to `top` metres a second.
+const SPOTS = [
+  ['post', 1, 9.5, { way: 'depth', ends: [5.6, 17], top: 2.6 }], ['post', 5, 13.5, { way: 'depth', ends: [17, 6.4], top: 3.3 }], ['post', 3, 19, { way: 'side', ends: [5, 0], top: MOVE.walk }],
   ['gong', 0, 14], ['plates', 2, 14.5], ['daruma', 4, 7], ['round', 0, 24.2], ['round', 1, 24.2], ['round', 2, 24.2], ['round', 3, 24.2], ['round', 4, 24.2], ['round', 5, 24.2],
+  ['post', 2.5, 11.5, { way: 'side', ends: [1.7, 4.3], top: 2.2 }],
 ];
+const RAIL = 0.22; // half the rail gauge
 const TARGET_KIT = {
   post(k) { // domed board on a post, as drawn
     k.add('steel', cyl(0.3, 0.34, 0.05, 20), 0, 0.025, 0, 0x55595f); k.add('paint', cyl(0.045, 0.045, 1.25, 12), 0, 0.65, 0, 0xe9e4da); for (const y of [0.35, 0.75]) k.add('paint', cyl(0.047, 0.047, 0.16, 12), 0, y, 0, RED);
@@ -740,12 +749,69 @@ function buildRange() {
 }
 function dart(k, x, y, z, tilt) { k.add('paint', cyl(0.0065, 0.0065, 0.06, 8), x, y, z, ORANGE, tilt ? 0 : PI / 2, 0, tilt ? tilt - PI / 2 : 0); k.add('paint', cyl(0.0068, 0.0068, 0.014, 8), x, y + (tilt ? 0.036 : 0), z + (tilt ? 0 : 0.036), 0xffc21a, tilt ? 0 : PI / 2); }
 function crate(k, x, y, z, ry, color) { k.within(x, y, z, ry, () => { k.add('plank', box(0.62, 0.38, 0.44, 0.012), 0, 0.2, 0, 0xb07c4c); for (const s of [-1, 1]) { k.add('wood', box(0.05, 0.42, 0.47, 0.008), s * 0.29, 0.21, 0, 0x7d5333); } k.add('paint', box(0.36, 0.16, 0.452), 0, 0.21, 0, color); k.add('sign', panel(0.34, 0.14, CELL.crate), 0, 0.21, 0.228); }); }
+class ShadeKit extends Kit { put(mat, ...rest) { super.put('paint', ...rest); } } // one mesh for the whole thing, for drawing its shadow
+function trolley(k) { // rolls along x
+  k.add('steel', box(0.62, 0.05, 0.52, 0.01), 0, 0.125, 0, 0x3f444b); for (const x of [-0.2, 0.2]) for (const z of [-RAIL, RAIL]) k.add('steel', cyl(0.055, 0.055, 0.035, 14), x, 0.105, z, 0x8b9097, PI / 2); for (const s of [-1, 1]) k.add('paint', box(0.05, 0.07, 0.44, 0.01), s * 0.33, 0.125, 0, ORANGE);
+}
 function buildTargets() {
   const group = new THREE.Group(); group.name = 'targets';
-  for (const [kind, lane, distance] of SPOTS) {
-    const k = new Kit(`target.${kind}`); TARGET_KIT[kind](k); const g = k.build(), y = kind === 'round' ? 0.78 : 0.02; g.position.set(laneX(lane), y, MAP.range.line - distance); group.add(g); TARGETS.push({ kind, lane, distance, group: g });
-  }
+  SPOTS.forEach(([kind, lane, distance, run], i) => {
+    const make = (k) => { if (!run) TARGET_KIT[kind](k); else { k.within(0, 0, 0, run.way === 'side' ? 0 : PI / 2, () => trolley(k)); k.within(0, 0.15, 0, 0, () => TARGET_KIT[kind](k)); } return k.build(); };
+    const all = () => make(new Kit(`target.${kind}`)), g = i < 12 ? all() : own(i, all), y = kind === 'round' ? 0.78 : 0.02; g.position.set(laneX(lane), y, MAP.range.line - distance); group.add(g); const t = { kind, lane, distance, group: g }; TARGETS.push(t);
+    if (!run) return; g.children.forEach((m) => { m.castShadow = false; }); // the still shadow map leaves these out; stampShadows adds them
+    const side = run.way === 'side', place = side ? laneX : (d) => MAP.range.line - d, home = place(side ? lane : distance); t.run = { axis: side ? 'x' : 'z', ends: run.ends.map(place), top: run.top, home, at: home, was: home, v: 0, goal: 0, shade: own(i, () => make(new ShadeKit('shade'))).children[0] };
+  });
   return group;
+}
+
+/* The practice corner of the range: rails and buttons for the moving targets, and covers on the back line. Each cover
+   stands behind the line between two lanes, so a peek to its left opens one lane and a peek to its right the next. */
+const SWITCHES = []; // where the buttons are
+const COVERS = [[1, 'bamboo'], [3, 'pagoda'], [5, 'bamboo']], COVER_Z = MAP.range.line + 4.1; // [lane line, kind]
+const lineX = (i) => MAP.range.x0 + 0.2 + i * LANE_W;
+function pushButton(k, x, y, z, sign) { // faces +z
+  k.within(x, y, z, 0, () => {
+    k.add('paint', box(0.17, 0.17, 0.07, 0.012), 0, 0, 0.035, 0xf2b21f); k.add('steel', cyl(0.062, 0.066, 0.02, 24), 0, 0, 0.078, 0x35393f, PI / 2); k.add('button', cyl(0.043, 0.05, 0.035, 24), 0, 0, 0.1, 0xffffff, PI / 2);
+    if (sign) { k.add('paint', box(0.42, 0.115, 0.02, 0.004), 0, 0.17, 0.012, INK); k.add('signGlow', panel(0.4, 0.1, CELL.drill), 0, 0.17, 0.0235); } SWITCHES.push(new V3(0, 0, 0.1).applyMatrix4(k.at));
+  });
+}
+// The two tall covers of the game field, from BK in index.html: same sizes and colors, fewer rings on the canes and plain stone where the game has carving.
+const COVER_KIT = {
+  bamboo(k) { // a screen of canes in a stone trough, wide along x
+    const S = 0xb9b2a6, P = 0xc4bdb0; k.add('stone', box(2.02, 0.3, 0.52, 0.03, 0.5), 0, 0.15, 0, S); for (const s of [-1, 1]) { k.add('stone', box(1.8, 0.2, 0.04, 0.008), 0, 0.15, s * 0.262, P); k.add('stone', box(0.04, 0.2, 0.34, 0.008), s * 1.012, 0.15, 0, P); } k.add('stone', box(2.08, 0.07, 0.58, 0.02, 0.5), 0, 0.33, 0, 0x7d776e); k.add('lacquer', box(1.86, 1.8, 0.07, 0, 0.4), 0, 1.26, 0, 0x39561f);
+    for (const [row, z, n] of [[0, 0.07, 13], [1, -0.07, 12]]) for (let i = 0; i < n; i++) {
+      const x = (i - (n - 1) / 2) * 0.145, h = 2.3 - ((i * 5 + row * 3) % 4) * 0.06, H = h - 0.34; k.add('lacquer', cyl(0.068, 0.075, H, 10, 4), x, 0.34 + H / 2, z, (i + row) % 3 ? 0x6f9a3a : 0x88a846); k.add('wood', cyl(0.05, 0.05, 0.012, 10), x, h, z, 0xe9d9a8);
+      for (let j = 1; j < 5; j++) { const y = 0.34 + j * 0.4 + (i % 3) * 0.04; if (y < h) k.add('lacquer', ring(0.072, 0.011, 10, 4), x, y, z, 0xb9a758, PI / 2); }
+    }
+    for (const y of [0.72, 1.78]) for (const s of [-1, 1]) { k.rod('lacquer', [-0.98, y, s * 0.16], [0.98, y, s * 0.16], 0.034, 0x5d1510, 8); for (const x of [-0.92, -0.46, 0, 0.46, 0.92]) k.add('wood', ring(0.043, 0.012, 8, 4), x, y, s * 0.16, 0xcaa86a, 0, PI / 2); }
+    for (let i = 0; i < 34; i++) { const s = i & 1 ? 1 : -1; k.add('paint', ball(0.5, 6, 4), ((i * 7) % 15 - 7) * 0.128, 1.1 + ((i * 11) % 17) * 0.062, s * 0.155, i % 3 ? 0x4f7d2e : 0x76a040, s * 0.5, 0, ((i * 5) % 9 - 4) * 0.22, [0.09, 0.3, 0.035]); }
+    k.solid(0, 0, 1.04, 0.29, 0, 2.3); return 0.2;
+  },
+  pagoda(k) { // a stone lantern tower with three lit floors
+    const RED = 0x9c1f17, DRED = 0x5d1510, GOLD = 0xd9a441, SLATE = 0x7d776e; k.add('stone', box(1.66, 0.12, 1.66, 0.025, 0.5), 0, 0.06, 0, SLATE); k.add('stone', box(1.46, 0.2, 1.46, 0.02, 0.5), 0, 0.22, 0, 0xb9b2a6); k.four(() => k.add('stone', box(1.26, 0.14, 0.04, 0.008), 0, 0.22, 0.735, 0xc4bdb0)); k.add('stone', box(1.56, 0.07, 1.56, 0.02, 0.5), 0, 0.34, 0, 0xd2ccc0);
+    let y = 0.37; for (const [w, h] of [[1.3, 0.62], [1.14, 0.55], [0.98, 0.48]]) {
+      k.add('lacquer', box(w - 0.04, h, w - 0.04, 0, 0.3), 0, y + h / 2, 0, RED);
+      k.four(() => { const d = w / 2 - 0.012; k.add('lamp', box(w * 0.46, h * 0.6, 0.02), 0, y + h * 0.45, d, 0xc0803e); for (const s of [-1, 1]) k.add('lacquer', box(0.05, h * 0.66, 0.035), s * w * 0.255, y + h * 0.45, d, DRED); k.add('lacquer', cyl(0.045, 0.045, h, 10), w * 0.48, y + h / 2, w * 0.48, DRED); k.add('gold', box(w * 0.56, 0.035, 0.04), 0, y + h * 0.79, d, GOLD); });
+      k.add('paint', box(w + 0.05, 0.07, w + 0.05), 0, y + h - 0.035, 0, 0x1d5a4a);
+      const keep = k.at, S = 0.25, o = w * 1.5 / S, n = w * 0.56 / S; k.at = keep.clone().scale(new V3(S, S, S)); // the park's own roof, built four times life size and shrunk, so its ridges stay fine
+      PARK.roof({ add: (m, ...a) => k.add(m === 'tile' ? 'roof' : m, ...a), bar: (m, a, b, q, _, c) => k.rod(m, a, b, q, c, 6) }, PARK.rect(o, o), PARK.rect(n, n), (y + h - 0.02) / S, 0.62, { lift: 0.55, tint: 0x4f9a78, eave: GOLD }); k.at = keep; y += h + 0.13;
+    }
+    k.add('stone', box(0.36, 0.12, 0.36, 0.02), 0, y + 0.02, 0, SLATE); k.add('gold', lathe([[0.15, 0], [0.18, 0.04], [0.07, 0.09], [0.11, 0.15], [0.05, 0.2], [0.08, 0.25], [0.025, 0.3], [0.02, 0.42], [0, 0.43]], 16), 0, y + 0.06, 0, GOLD);
+    k.solid(0, 0, 0.8, 0.8, 0, 2.9); return 0.57;
+  },
+};
+function buildPractice() {
+  const k = new Kit('practice'), { line } = MAP.range;
+  for (const [, lane, distance, run] of SPOTS) if (run) {
+    const side = run.way === 'side', [a, b] = run.ends.map(side ? laneX : (d) => line - d), L = abs(a - b) + 0.86, mid = (a + b) / 2;
+    k.within(side ? mid : laneX(lane), 0, side ? line - distance : mid, side ? 0 : PI / 2, () => { for (const s of [-1, 1]) { k.add('steel', box(L, 0.045, 0.045, 0.006, 1), 0, 0.045, s * RAIL, 0x767c84); k.add('paint', box(0.07, 0.2, 0.56, 0.012), s * L / 2, 0.1, 0, 0xf2b21f); } for (let i = 0, n = round(L / 0.8); i <= n; i++) k.add('wood', box(0.12, 0.03, 0.66), mix(-L / 2 + 0.2, L / 2 - 0.2, i / n), 0.022, 0, DWOOD); });
+  }
+  for (let i = 1; i < LANES; i++) pushButton(k, lineX(i), 1.32, line + 0.92, true); // on the end of each lane partition
+  for (const [i, kind] of COVERS) k.within(lineX(i), 0.12, COVER_Z, 0, () => {
+    const back = COVER_KIT[kind](k); k.add('wood', box(0.56, 0.44, 0.05, 0.012), 0, 1.42, back + 0.03, DWOOD); k.add('signGlow', panel(0.48, 0.12, CELL.peek), 0, 1.55, back + 0.057); pushButton(k, 0, 1.33, back + 0.055);
+    const z = kind === 'bamboo' ? 0.8 : 1.3; k.add('paint', box(1.96, 0.02, 0.9, 0.008), 0, 0.012, z, 0x2b2d31); for (const s of [-1, 1]) k.add('paint', box(0.06, 0.004, 0.9), s * 0.9, 0.025, z, ORANGE); // a mat to stand on; past its orange ends you can be seen
+  });
+  return k;
 }
 
 /* ============================================================================
@@ -885,6 +951,8 @@ const CELL = (() => {
   C.metres = [5, 10, 15, 20].map((m) => S.cell(160, 102, (x, w, h) => { bg(x, w, h, '#f1e4c6'); text(x, `${m} m`, w / 2, 52, 68, '#9c2313', COND, 800); }));
   C.open = S.cell(180, 60, (x, w, h) => { bg(x, w, h, '#178a80'); text(x, '欢迎 OPEN', w / 2, 31, 34, '#fff', COND, 800); });
   C.screen = S.cell(128, 80, (x, w, h) => { bg(x, w, h, '#123a44'); x.fillStyle = '#4fd0c0'; x.fillRect(8, 8, 70, 10); x.fillStyle = '#cdeee8'; for (let i = 0; i < 4; i++) x.fillRect(8, 26 + i * 12, 40 + i * 9 % 22, 6); x.fillStyle = '#ff6a2b'; x.fillRect(86, 26, 34, 42); });
+  C.drill = S.cell(400, 100, (x, w, h) => { bg(x, w, h, '#20252a'); text(x, 'MOVING TARGETS', w / 2, 33, 50, '#f3cf7a', COND, 800, w - 24); text(x, '移动靶', w / 2, 76, 32, '#fff6e6', SANS, 800); });
+  C.peek = S.cell(400, 100, (x, w, h) => { bg(x, w, h, '#20252a'); text(x, '←  Q', 76, 52, 60, '#ff8a4a', COND, 800); text(x, 'E  →', w - 76, 52, 60, '#ff8a4a', COND, 800); text(x, 'PEEK', w / 2, 34, 44, '#f3cf7a', COND, 800); text(x, '探身', w / 2, 76, 30, '#fff6e6', SANS, 800); });
   signTex.needsUpdate = goodsTex.needsUpdate = true;
   return C;
 })();
@@ -1393,15 +1461,16 @@ function bakeLight(jobs) {
    ========================================================================== */
 const hub = new THREE.Group(), parts = {}; hub.name = 'hub'; scene.add(hub);
 const clock0 = performance.now(), took = {}; const timed = (name, f) => { const t = performance.now(), r = f(); took[name] = round(performance.now() - t); return r; };
-for (const [name, make] of Object.entries({ temple: () => buildTemple().build(), range: () => buildRange().build(), targets: buildTargets, storeShell: () => buildShell().build(), storeInside: () => buildInside().build(), grounds: () => buildGrounds().build(), lanterns: hangLanterns, trees: plantTrees, city: buildCity })) hub.add(parts[name] = timed(name, make));
+for (const [name, make] of Object.entries({ temple: () => buildTemple().build(), range: () => buildRange().build(), targets: buildTargets, practice: () => own(41, () => buildPractice().build()), storeShell: () => buildShell().build(), storeInside: () => buildInside().build(), grounds: () => buildGrounds().build(), lanterns: hangLanterns, trees: plantTrees, city: buildCity })) hub.add(parts[name] = timed(name, make));
 hub.updateMatrixWorld(true);
 parts.grounds.traverse((o) => { if (/paving|turf/.test(o.name)) o.renderOrder = 1; }); // last, so the floor is not shaded where something stands in front
 // What is a pixel or two each from afar is left out there: [mesh, metres, from where].
 const DETAIL = [['goods', 70, [-28, 1.6, 0]], ['gear', 70, [-28, 1.6, 0]], ['dart', 24, [-30, 1.2, -11]]].map(([n, d, p]) => [parts.storeInside.getObjectByName(`storeInside.${n}`), d, new V3(...p)]);
 const meshesOf = (...names) => names.flatMap((n) => { const l = []; parts[n].traverse((o) => { if (o.isMesh && !o.isInstancedMesh) l.push(o); }); return l; });
 timed('light', () => {
-  const T = meshesOf('temple'), G = meshesOf('range', 'targets'), S = meshesOf('storeShell'), I = meshesOf('storeInside'), Y = meshesOf('grounds');
-  bakeLight([{ meshes: T, center: new V3(0, 9, 0), radius: 17 }, { meshes: G, center: new V3(28.9, 2.5, 1.3), radius: 22 }, { meshes: S, center: new V3(-27.4, 2.5, 0), radius: 18 }, { meshes: I, center: new V3(-28, 1.6, 0), radius: 16, inside: true }, { meshes: Y, casters: [...Y, ...T, ...G, ...S], center: new V3(0, 0, -13), radius: 56 }]);
+  const T = meshesOf('temple'), G = meshesOf('range', 'targets', 'practice'), H = G.filter((m) => !TARGETS.some((t) => t.run && t.group === m.parent)), // H: without those that move, or each would leave its shade behind
+    S = meshesOf('storeShell'), I = meshesOf('storeInside'), Y = meshesOf('grounds');
+  bakeLight([{ meshes: T, center: new V3(0, 9, 0), radius: 17 }, { meshes: G, casters: H, center: new V3(28.9, 2.5, 1.3), radius: 22 }, { meshes: S, center: new V3(-27.4, 2.5, 0), radius: 18 }, { meshes: I, center: new V3(-28, 1.6, 0), radius: 16, inside: true }, { meshes: Y, casters: [...Y, ...T, ...H, ...S], center: new V3(0, 0, -13), radius: 56 }]);
 });
 { // One still shadow map for the whole hub, fitted to it as the sun sees it.
   const D = SUN.dir, box3 = new THREE.Box3(new V3(-37, 0, -50), new V3(38, 9, 23)), view = new M4().lookAt(D, new V3(), UP), inv = view.clone().invert(), b = new THREE.Box3().copy(box3).applyMatrix4(inv), c = b.getCenter(new V3()).applyMatrix4(view), s = b.getSize(new V3());
@@ -1410,9 +1479,48 @@ timed('light', () => {
 }
 
 /* ============================================================================
-   15. WALK
+   15. MOVING TARGETS
+   One button for all: the targets on rails run between their ends until it is
+   pressed again, then roll home. They advance in even steps of time, so they run
+   alike on every machine; what is drawn lies between the last two steps.
    ========================================================================== */
-const me = { x: SPAWN.x, z: SPAWN.z, y: PODIUM.y, vx: 0, vz: 0, yaw: SPAWN.yaw, pitch: 0, eye: PODIUM.y + MOVE.eye };
+const RUNNERS = TARGETS.filter((t) => t.run).map(({ group, run }) => ({ ...run, group })), TICK = 1 / 60, PUSH = 5; // PUSH: metres a second gained or lost each second
+let moving = false, rolling = false, owed = 0;
+function setMoving(on) {
+  moving = on; U.uMoving.value = on ? 1 : 0; if (on) { rolling = true; for (const r of RUNNERS) r.goal = 0; }
+  $('drill').setAttribute('aria-pressed', on); $('drill').textContent = on ? 'Stop the moving targets' : 'Start the moving targets';
+}
+function roll(r) { // one tick toward the goal, never faster than it can still brake from
+  r.was = r.at; const to = moving ? r.ends[r.goal] : r.home, d = to - r.at, want = Math.sign(d) * min(r.top, sqrt(1.6 * PUSH * abs(d))); r.v += clamp(want - r.v, -PUSH * TICK, PUSH * TICK);
+  if (d * r.v >= 0 && abs(r.v * TICK) >= abs(d)) { r.at = to; r.v = 0; if (moving) r.goal = 1 - r.goal; } else r.at += r.v * TICK;
+}
+function runTargets(dt) {
+  if (!rolling) return; for (owed += dt; owed >= TICK; owed -= TICK) RUNNERS.forEach(roll);
+  for (const r of RUNNERS) { r.group.position[r.axis] = mix(r.was, r.at, owed / TICK); r.group.updateMatrixWorld(true); }
+  if (!moving && RUNNERS.every((r) => r.at === r.home && r.was === r.home)) rolling = false;
+  stampShadows();
+}
+// The hub's shadow map is drawn once. The piece of it that moving targets can touch is kept aside without them; each time
+// they move, that piece is put back and only they are drawn over it.
+const stampShadows = (() => {
+  const shades = new THREE.Scene(), mat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.BackSide }); shades.matrixWorldAutoUpdate = false;
+  for (const r of RUNNERS) { const m = new THREE.Mesh(r.shade.geometry, mat); m.matrixAutoUpdate = false; m.matrixWorld = r.group.matrixWorld; m.frustumCulled = false; shades.add(m); }
+  let still, area, at;
+  return () => {
+    const { map, camera: eye } = sun.shadow; if (!map) return;
+    if (!still) {
+      const box = new THREE.Box2(), v = new V3(), { x0, x1, line, end } = MAP.range; for (const x of [x0, x1]) for (const y of [0, 2.4]) for (const z of [end, line]) { v.set(x, y, z).project(eye); box.expandByPoint(new THREE.Vector2((v.x * 0.5 + 0.5) * map.width, (v.y * 0.5 + 0.5) * map.height)); }
+      box.min.floor().clampScalar(0, map.width); box.max.ceil().clampScalar(0, map.width); const size = box.getSize(new THREE.Vector2()); still = new THREE.WebGLRenderTarget(size.x, size.y); still.depthTexture = new THREE.DepthTexture(size.x, size.y, map.depthTexture.type); renderer.initRenderTarget(still);
+      at = box.min; area = new THREE.Box2(new THREE.Vector2(), size); renderer.copyTextureToTexture(map.depthTexture, still.depthTexture, box);
+    } else renderer.copyTextureToTexture(still.depthTexture, map.depthTexture, area, at);
+    renderer.autoClear = false; renderer.setRenderTarget(map); renderer.render(shades, eye); renderer.setRenderTarget(null); renderer.autoClear = true;
+  };
+})();
+
+/* ============================================================================
+   16. WALK
+   ========================================================================== */
+const me = { x: SPAWN.x, z: SPAWN.z, y: PODIUM.y, vx: 0, vz: 0, yaw: SPAWN.yaw, pitch: 0, lean: 0, eye: PODIUM.y + MOVE.eye };
 function floorAt(x, z, y) { let top = 0; for (const d of decks) { const a = x - d.x, b = z - d.z; if (abs(a * d.c - b * d.s) <= d.hx && abs(a * d.s + b * d.c) <= d.hz && d.top > top && d.top <= y + MOVE.step) top = d.top; } return top; }
 function pushOut(p, y) { // moves p clear of every solid; three times, so corners settle
   const r = MOVE.radius; for (let n = 0; n < 3; n++) for (const o of solids) {
@@ -1423,40 +1531,51 @@ function pushOut(p, y) { // moves p clear of every solid; three times, so corner
     p.x = o.x + u * o.c + w * o.s; p.z = o.z - u * o.s + w * o.c;
   }
 }
-const keys = new Set(), KEY = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', ShiftLeft: 'run', ShiftRight: 'run' };
+const keys = new Set(), KEY = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', ShiftLeft: 'run', ShiftRight: 'run', KeyQ: 'leanL', KeyE: 'leanR' };
 function step(dt) {
   const f = keys.has('f') - keys.has('b'), s = keys.has('r') - keys.has('l'), l = hypot(f, s) || 1, v = keys.has('run') ? MOVE.sprint : MOVE.walk, S = sin(me.yaw), C = cos(me.yaw), k = 1 - exp(-MOVE.accel * dt);
   me.vx += ((-S * f + C * s) / l * v - me.vx) * k; me.vz += ((-C * f - S * s) / l * v - me.vz) * k;
   for (let n = ceil(hypot(me.vx, me.vz) * dt / 0.15) || 1, i = 0; i < n; i++) { const p = { x: me.x + me.vx * dt / n, z: me.z + me.vz * dt / n }; pushOut(p, me.y); me.x = p.x; me.z = p.z; me.y = floorAt(p.x, p.z, me.y); }
-  me.eye += (me.y + MOVE.eye - me.eye) * (1 - exp(-14 * dt));
+  me.eye += (me.y + MOVE.eye - me.eye) * (1 - exp(-14 * dt)); me.lean += ((keys.has('run') ? 0 : keys.has('leanR') - keys.has('leanL')) - me.lean) * (1 - exp(-10 * dt));
+}
+const inSolid = (x, y, z, r) => solids.some((o) => { if (y < o.y0 || y > o.y1) return false; const a = x - o.x, b = z - o.z; return o.r ? hypot(a, b) < o.r + r : abs(a * o.c - b * o.s) < o.hx + r && abs(a * o.s + b * o.c) < o.hz + r; });
+function lookOut() { // the camera at the player's eye, leaning as in the game: 46 cm out, 7 cm down, 9 degrees over, and never into a wall
+  const C = cos(me.yaw), S = sin(me.yaw), full = me.lean * 0.46; let L = 0; for (let i = 1; i <= 12; i++) { const l = full * i / 12; if (inSolid(me.x + C * l, me.eye, me.z - S * l, 0.12)) break; L = l; }
+  camera.position.set(me.x + C * L, me.eye - abs(me.lean) * 0.07, me.z - S * L); camera.rotation.set(me.pitch, me.yaw, -me.lean * 0.16);
 }
 const zoneAt = (x, z) => ZONES.find((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1);
 
 /* ============================================================================
-   16. VIEWS
+   17. VIEWS
    ========================================================================== */
 const orbit = new OrbitControls(camera, canvas); Object.assign(orbit, { enableDamping: true, dampingFactor: 0.08, maxPolarAngle: PI * 0.495, minDistance: 1.5, maxDistance: 320, zoomToCursor: true });
-const touch = matchMedia('(pointer: coarse)').matches, LOOK = touch ? 'Drag to look around.' : 'Click, then move the mouse to look. W A S D to walk, Shift to run, Esc to let go.', ORBIT = touch ? 'Drag to turn, pinch to zoom.' : 'Drag to turn, scroll to zoom, right-drag to move.';
+const touch = matchMedia('(pointer: coarse)').matches, LOOK = touch ? 'Drag to look around.' : 'Click, then move the mouse to look. W A S D to walk, Shift to run, Q and E to lean, Esc to let go.', ORBIT = touch ? 'Drag to turn, pinch to zoom.' : 'Drag to turn, scroll to zoom, right-drag to move.';
 const VIEWS = {
   hub: { at: [2, 5.5, -5], from: [40, 34, 56], fov: 42, label: ORBIT }, above: { at: [1, 0, -34], from: [30, 196, 164], fov: 50, label: ORBIT }, map: { at: [1, 0, -13.6], from: [1, 242, -13.5], fov: 20, label: 'North is up. The gun field is a plain stand-in.' },
-  temple: { at: [0, 11.2, 0], from: [19, 6, 36], fov: 42 }, range: { at: [28.9, 1.35, -4], from: [28.9, 2.25, 18.9], fov: 64 }, store: { at: [-24, 2.6, 0], from: [-6.5, 3.4, 12.5], fov: 50 }, inside: { at: [-31.5, 1.3, -1.7], from: [-23.0, 2.3, -2.2], fov: 78 }, walk: { fov: 70 },
+  temple: { at: [0, 11.2, 0], from: [19, 6, 36], fov: 42 }, range: { at: [28.9, 0.45, -4], from: [28.9, 2.8, 12.45], fov: 66 }, store: { at: [-24, 2.6, 0], from: [-6.5, 3.4, 12.5], fov: 50 }, inside: { at: [-31.5, 1.3, -1.7], from: [-23.0, 2.3, -2.2], fov: 78 }, walk: { fov: 70 },
 };
 const TAGS = [['Store', -28, 3, 0], ['Spawn', 0, 24, 0], ['Range', 28.9, 5, 4], ['Gun field', 0, 0, -37.7]].map(([t, ...p]) => { const e = document.createElement('span'); e.className = 'panel'; e.textContent = t; $('tags').append(e); return { e, p: new V3(...p) }; });
-let view = '', zone = '', placeTimer = 0;
-function hint(t) { $('hint').hidden = !t; $('hint').textContent = t || ''; }
+let view = '', zone = '', placeTimer = 0, said = '', aimed = false;
+function hint(t = '') { if (t === said) return; said = t; $('hint').hidden = !t; $('hint').textContent = t; }
+const locked = () => document.pointerLockElement === canvas, ray = new THREE.Raycaster(), spot = new THREE.Vector2();
+const onButton = (x, y, reach, slack) => { ray.setFromCamera(spot.set(x, y), camera); return SWITCHES.some((p) => p.distanceTo(camera.position) < reach && ray.ray.distanceToPoint(p) < slack); }; // x, y in -1..1 across the picture
 function show(name) {
   view = name; const o = VIEWS[name], walk = name === 'walk'; for (const b of document.querySelectorAll('#views button')) b.setAttribute('aria-pressed', b.dataset.view === name);
-  camera.fov = o.fov; camera.near = walk || name === 'inside' ? 0.08 : 0.5; camera.updateProjectionMatrix(); orbit.enabled = !walk; orbit.enableRotate = name !== 'map'; $('tags').hidden = name !== 'map'; $('cross').hidden = !walk; keys.clear(); zone = '';
+  camera.fov = o.fov; camera.near = walk || name === 'inside' ? 0.08 : 0.5; camera.updateProjectionMatrix(); orbit.enabled = !walk; orbit.enableRotate = name !== 'map'; $('tags').hidden = name !== 'map'; $('cross').hidden = !walk; $('drill').hidden = name !== 'range'; keys.clear(); me.lean = 0; aimed = false; zone = '';
   $('place').classList.remove('on'); if (!walk) { document.exitPointerLock?.(); camera.position.set(...o.from); orbit.target.set(...o.at); orbit.maxPolarAngle = name === 'map' ? 0.001 : PI * 0.495; if (camera.aspect < 1.4 && name !== 'inside') camera.position.sub(orbit.target).multiplyScalar(1.4 / camera.aspect).add(orbit.target); orbit.update(); }
   hint(walk ? LOOK : o.label); fit();
 }
 for (const b of document.querySelectorAll('#views button')) b.onclick = () => { b.blur(); show(b.dataset.view); if (b.dataset.view === 'walk') lock(); };
 function lock() { if (!touch) canvas.requestPointerLock?.()?.catch?.(() => {}); }
-canvas.addEventListener('click', () => { if (view === 'walk' && !document.pointerLockElement) lock(); });
-document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (view === 'walk') hint(on ? '' : LOOK); if (!on) keys.clear(); });
-let dragging = false; canvas.addEventListener('pointerdown', () => { dragging = true; }); addEventListener('pointerup', () => { dragging = false; });
+$('drill').onclick = () => { $('drill').blur(); setMoving(!moving); };
+canvas.addEventListener('click', (e) => {
+  if (view === 'walk') { if (!touch && !locked()) lock(); else if (aimed) setMoving(!moving); }
+  else if (view === 'range' && hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5 && onButton(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2, 30, 0.12)) setMoving(!moving);
+});
+document.addEventListener('pointerlockchange', () => { if (!locked()) keys.clear(); });
+let dragging = false, downAt = [0, 0]; canvas.addEventListener('pointerdown', (e) => { dragging = true; downAt = [e.clientX, e.clientY]; }); addEventListener('pointerup', () => { dragging = false; });
 addEventListener('pointermove', (e) => { if (view !== 'walk' || !(dragging || document.pointerLockElement === canvas)) return; const k = document.pointerLockElement ? 0.0022 : 0.004; me.yaw -= e.movementX * k; me.pitch = clamp(me.pitch - e.movementY * k, -1.5, 1.5); });
-addEventListener('keydown', (e) => { if (view !== 'walk' || e.metaKey || e.ctrlKey || !KEY[e.code]) return; keys.add(KEY[e.code]); e.preventDefault(); }); addEventListener('keyup', (e) => keys.delete(KEY[e.code])); addEventListener('blur', () => keys.clear());
+addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat && !e.metaKey && !e.ctrlKey && (aimed || view === 'range')) setMoving(!moving); if (view !== 'walk' || e.metaKey || e.ctrlKey || !KEY[e.code]) return; keys.add(KEY[e.code]); e.preventDefault(); }); addEventListener('keyup', (e) => keys.delete(KEY[e.code])); addEventListener('blur', () => keys.clear());
 
 // The picture starts at up to 2.2 million pixels, gives some up after 3 slow seconds and takes them back after `calm`
 // steady ones. Each loss doubles that wait, so a machine at its limit does not swing between the two. When the smallest
@@ -1475,18 +1594,18 @@ function fit() { const w = innerWidth, h = innerHeight; ratio = min(devicePixelR
 addEventListener('resize', fit);
 let last = performance.now(), frames = 0, since = 0, slow = 0, good = 0, fps = 0; const tagAt = new V3();
 function frame(now) {
-  requestAnimationFrame(frame); const dt = min((now - last) / 1000, 0.05); last = now;
-  if (view === 'walk') { step(dt); camera.position.set(me.x, me.eye, me.z); camera.rotation.set(me.pitch, me.yaw, 0); const z = zoneAt(me.x, me.z)?.name || ''; if (z !== zone) { zone = z; clearTimeout(placeTimer); $('place').classList.toggle('on', !!z); if (z) { $('place').textContent = z; placeTimer = setTimeout(() => $('place').classList.remove('on'), 3200); } } }
+  requestAnimationFrame(frame); const gone = (now - last) / 1000, dt = min(gone, 0.05); last = now;
+  if (view === 'walk') { step(dt); lookOut(); aimed = onButton(0, 0, 2.2, 0.3); hint(aimed ? `${locked() ? 'Click or press F' : 'Press F'} to ${moving ? 'stop' : 'start'} the moving targets.` : locked() ? '' : LOOK); const z = zoneAt(me.x, me.z)?.name || ''; if (z !== zone) { zone = z; clearTimeout(placeTimer); $('place').classList.toggle('on', !!z); if (z) { $('place').textContent = z; placeTimer = setTimeout(() => $('place').classList.remove('on'), 3200); } } }
   else orbit.update();
   if (view === 'map') for (const { e, p } of TAGS) { tagAt.copy(p).project(camera); e.style.transform = `translate(${(tagAt.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - tagAt.y * 0.5) * innerHeight}px) translate(-50%, -50%)`; }
-  U.uTime.value += dt; parts.lanterns.near(camera.position);
+  U.uTime.value += dt; runTargets(min(gone, 1)); parts.lanterns.near(camera.position);
   for (const [m, d, p] of DETAIL) m.visible = camera.position.distanceTo(p) < d;
   scene.fog.density = view === 'map' ? 0 : HAZE.density * (view === 'walk' ? 1 : min(1, 77 / camera.position.distanceTo(orbit.target))); // thinner as you zoom out past the Hub view
   frames++; if (!since) since = now, frames = 0; else if (now - since >= 1000) { fps = round(frames * 1000 / (now - since)); $('fps').textContent = `${fps} FPS`; pace(); frames = 0; since = now; } // before drawing: a new picture size clears the canvas
   renderer.render(scene, camera);
 }
-show('hub'); { const t = performance.now(); await renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); } timed('firstFrame', () => renderer.render(scene, camera)); $('veil').classList.add('gone'); requestAnimationFrame(frame);
-if (location.hash === '#debug') window.HUB = { THREE, U, renderer, scene, camera, orbit, hub, parts, me, keys, solids, decks, show, step, pushOut, floorAt, zoneAt, TARGETS, SPOTS, MAP, took, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
+show('hub'); { const t = performance.now(); await renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); } timed('firstFrame', () => { renderer.render(scene, camera); stampShadows(); }); $('veil').classList.add('gone'); requestAnimationFrame(frame);
+if (location.hash === '#debug') window.HUB = { THREE, U, renderer, scene, camera, orbit, hub, parts, me, keys, solids, decks, show, step, pushOut, floorAt, zoneAt, TARGETS, SPOTS, MAP, RUNNERS, SWITCHES, setMoving, runTargets, lookOut, took, get moving() { return moving; }, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
 </script>
 </body>
 </html>
