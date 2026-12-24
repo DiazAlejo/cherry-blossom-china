@@ -1206,9 +1206,9 @@ const VIEW={pos:new V3(),shadow:0,slack:0,live:false,reflEvery:0,vm:null,sat:1},
 const game={on:false,skill:1,chars:[],you:null,phase:'idle',t:0,clock:180,score:[0,0],feedN:0,
  lookScale:()=>gun.ads>.5?cam.fov/70*.9:1,
  make(){for(let t=0;t<2;t++)for(let i=0;i<SIDE;i++)this.chars.push(new Char(t,i));this.you=this.chars[0];this.chars.forEach(c=>c.show(false))},
- show(v){if(v&&!this.chars.length)this.make();this.chars.forEach(c=>c.show(v));gate.visible=dartI.visible=trailI.visible=v;gate.solid.on=v;if(v){this.saved={x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch,moved:me.moved};if(!this.on){this.newPoint(true)}else this.restore?.()}else{this.keep={x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch};Object.assign(me,this.saved,{vx:0,vz:0});for(const g of vmG)g.g.visible=false;hands.R.g.visible=hands.L.g.visible=false}},
+ show(v){if(!v)net?.close();if(v&&!this.chars.length)this.make();this.chars.forEach(c=>c.show(v));gate.visible=dartI.visible=trailI.visible=v;gate.solid.on=v;if(v){this.saved={x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch,moved:me.moved};if(!this.on){this.newPoint(true)}else this.restore?.()}else{this.keep={x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch};Object.assign(me,this.saved,{vx:0,vz:0});for(const g of vmG)g.g.visible=false;hands.R.g.visible=hands.L.g.visible=false}},
  restore(){Object.assign(me,this.keep)},
- enter(){if(!this.on){this.on=true;this.score=[0,0];this.newPoint()}hud()},
+ enter(){if(!this.on){this.on=true;this.score=[0,0];this.newPoint()}online.join();hud()},
  newPoint(demo){clearDarts();this.phase=demo?'idle':'count';this.t=5.99;this.clock=180;flag.home();
   for(const c of this.chars){const d=TEAM[c.team].dir;Object.assign(c,{x:-d*(FX-1.15),z:[0,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,prone:0,lean:0,out:false,outT:0,ready:.2,rel:0,mag:12,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:Math.random()*.2,adv:rr(9,18),leanT:0,st:'stand',react:0,duck:0,flagPath:false,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}
   const y=this.you;Object.assign(me,{x:y.x,z:y.z,y:0,vx:0,vz:0,yaw:-PI/2,pitch:0});stance.set('stand');stance.h=1.6;stance.lean=0;this.you.ghost(!demo);this.spec=null;gun.refill();$('#out').style.opacity=0;big('');this.lastN=6;hud()},
@@ -1216,31 +1216,31 @@ const game={on:false,skill:1,chars:[],you:null,phase:'idle',t:0,clock:180,score:
   if(this.you.out){if(k==='Space')this.nextSpec();return}
   if(k==='Space')gun.press();else if(k==='KeyR')gun.reload();else if(k==='KeyC')stance.crouch();else if(k==='KeyZ')stance.set(stance.st==='prone'?'crouch':'prone');else if(k==='KeyF')this.grab(this.you);else if(k==='Digit1')gun.swap(0);else if(k==='Digit2')gun.swap(1);else if(k==='Digit3')gun.swap(2)},
  alive(t){let n=0;for(const c of this.chars)if(c.team===t&&!c.out)n++;return n},
- grab(c){if(this.phase!=='live'||flag.state!=='centre'||hypot(c.x,c.z)>2.15)return false;flag.state='carried';flag.by=c;feed(`${c.name} pulled the flag`,c.team);audio?.ui(660,.18,.25);audio?.ui(990,.25,.2);return true},
- hitChar(c,d){if(c.out||this.phase!=='live')return;c.out=true;c.mode='off';c.offT=0;const by=d.by,dist=hypot(d.from.x-c.x,d.from.z-c.z);if(flag.by===c){flag.home();feed('The flag is back at centre',c.team)}
+ grab(c){if(net||this.phase!=='live'||flag.state!=='centre'||hypot(c.x,c.z)>2.15)return false;flag.state='carried';flag.by=c;feed(`${c.name} pulled the flag`,c.team);audio?.ui(660,.18,.25);audio?.ui(990,.25,.2);return true},
+ hitChar(c,d){if(net||c.out||this.phase!=='live')return;c.out=true;c.mode='off';c.offT=0;const by=d.by,dist=hypot(d.from.x-c.x,d.from.z-c.z);if(flag.by===c){flag.home();feed('The flag is back at centre',c.team)}
   feed(`${by.name} tagged ${c.name} from ${dist.toFixed(0)} m`,by.team);if(by===this.you){hitMark();audio?.ui(1320,.09,.28);audio?.ui(1760,.14,.22);this.tags=(this.tags||0)+1}
   if(c===this.you){big('You are out',`${by.name} got you from ${dist.toFixed(0)} m`);$('#out').style.opacity=1;this.downT=1.7;gun.lower=1;gun.q=0}hud()},
+ go(){this.phase='live';big('Go','');audio?.horn(.7);clearTimeout(big.t);big.t=setTimeout(()=>big(''),700)},
  win(t,why){if(this.phase!=='live')return;this.phase='won';this.t=4.2;clearTimeout(big.t);audio?.horn(1.1);if(t===null)big('No point',why);else{this.score[t]++;audio?.chord(t===0);const f=this.score[t]>=4;big(f?`${TEAM[t].name} take the match`:`Point to the ${TEAM[t].name.split(' ')[1]}`,f?`${this.score[0]} to ${this.score[1]}`:why);if(f)this.t=1e9,this.phase='over',tip('Press Enter for a new match')}hud()},
  nextSpec(){const L=this.chars.filter(c=>c.team===0&&!c.out);if(!L.length)return;this.spec=L[(L.indexOf(this.spec)+1)%L.length]},
- frame(dt){const live=app.active&&this.on;U.dummy;flagWave(U.uTime.value);if(live)this.tick(dt);for(const b of bunkers){if(abs(b.j)+abs(b.jv)>.001){b.jv+=(-b.j*260-b.jv*9)*dt;b.j+=b.jv*dt;const k=clamp(b.j,-.12,.12),u=b.nx*b.c-b.nz*b.s,v=b.nx*b.s+b.nz*b.c;b.m.rotation.set(v*k*.55,0,-u*k*.55);b.m.scale.set(1+abs(k)*.2,1-abs(k)*.35,1+abs(k)*.2);drawBunker(b)}}
+ frame(dt){const live=app.active&&this.on;U.dummy;flagWave(U.uTime.value);if(live){if(net){online.tick(dt);stepDarts(dt)}else this.tick(dt);this.hudT=(this.hudT||0)-dt;if(this.hudT<0){this.hudT=.1;hud();drawMap()}}for(const b of bunkers){if(abs(b.j)+abs(b.jv)>.001){b.jv+=(-b.j*260-b.jv*9)*dt;b.j+=b.jv*dt;const k=clamp(b.j,-.12,.12),u=b.nx*b.c-b.nz*b.s,v=b.nx*b.s+b.nz*b.c;b.m.rotation.set(v*k*.55,0,-u*k*.55);b.m.scale.set(1+abs(k)*.2,1-abs(k)*.35,1+abs(k)*.2);drawBunker(b)}}
   if(this.on)drawDarts();else{for(const c of this.chars)c.pose(dt)}
   if(flag.state==='carried'&&flag.by){const c=flag.by;flag.g.position.set(c.x+sin(c.yaw)*.25,(c.prone>.5?.6:1.55),c.z+cos(c.yaw)*.25);flag.g.rotation.y=c.yaw+PI/2}
   flag.g.updateMatrixWorld();
   if(!this.on){const a=U.uTime.value*.05;cam.position.set(sin(a)*27-6,7.5,17+cos(a)*3);cam.lookAt(2,0,-3);setFov(60);return fieldView(4,null,1)}
   this.camera(dt);return fieldView(8,!this.you.out&&this.phase!=='idle'?vmCam:null,this.you.out?.75:1)},
- tick(dt){this.t-=dt;if(this.phase==='count'){const n=floor(this.t);if(n!==this.lastN){this.lastN=n;if(n>0){big(String(n),'Off the break in');audio?.ui(520,.1,.25)}}if(this.t<=1){this.phase='live';big('Go','');audio?.horn(.7);clearTimeout(big.t);big.t=setTimeout(()=>big(''),700);for(const c of this.chars)if(c!==this.you)brain.open(c)}}
+ tick(dt){this.t-=dt;if(this.phase==='count'){const n=floor(this.t);if(n!==this.lastN){this.lastN=n;if(n>0){big(String(n),'Off the break in');audio?.ui(520,.1,.25)}}if(this.t<=1){this.go();for(const c of this.chars)if(c!==this.you)brain.open(c)}}
   else if(this.phase==='live'){this.clock-=dt;if(this.clock<=0){this.clock=0;const a=this.alive(0),b=this.alive(1);this.win(a===b?null:a>b?0:1,a===b?'Time: both sides level':'Time: more players left standing')}const f=flag.by;if(f){const d=TEAM[f.team].dir;if(d*f.x>FX-2.6&&abs(f.z)<3)this.win(f.team,`${f.name} hung the flag`)}}
   else if(this.phase==='won'&&this.t<=0)this.newPoint();
   if(!this.on)return;
   player(dt);for(const c of this.chars)if(c!==this.you){c.out?walkOff(c,dt):brain.tick(c,dt);c.pose(dt)}
   separate(this.chars,this.you);stepDarts(dt);
   // counted after every dart of the frame has landed, so two last players tagging each other is a draw
-  if(this.phase==='live'){const a=this.alive(0),b=this.alive(1);if(!a||!b)this.win(a?0:b?1:null,a||b?'Field cleared':'Both sides went out together')}
-  this.hudT=(this.hudT||0)-dt;if(this.hudT<0){this.hudT=.1;hud();drawMap()}},
+  if(this.phase==='live'){const a=this.alive(0),b=this.alive(1);if(!a||!b)this.win(a?0:b?1:null,a||b?'Field cleared':'Both sides went out together')}},
  camera(dt){const y=this.you;if(!y.out||this.downT>0){if(y.out)this.downT-=dt;const h=stance.h-(y.out?.25*ss(1.7,1.2,this.downT):0),L=stance.lean*.46;let cx=me.x+cos(me.yaw)*L,cz=me.z-sin(me.yaw)*L;for(let k=0;k<6&&bunkerHit(cx,h-.05,cz);k++){cx=mix(cx,me.x,.3);cz=mix(cz,me.z,.3)}
    const a=me.bob*PI;cam.position.set(cx+cos(me.yaw)*cos(a)*.016*me.bobA,me.y+h+abs(sin(a))*.045*me.bobA-abs(stance.lean)*.07,cz-sin(me.yaw)*cos(a)*.016*me.bobA);cam.rotation.set(clamp(me.pitch+gun.kickP*.02,-1.5,1.5),me.yaw,-stance.lean*.16+cos(a)*.003*me.bobA+(y.out?-.18*ss(1.7,1,this.downT):0));setFov(mix(74+4*gun.run,BL[gun.id].ads,ss(0,1,gun.ads)))}
   else{if(!this.spec||this.spec.out)this.nextSpec();$('#out').style.opacity=0;const s=this.spec;if(s){if(!this.wasOut){this.wasOut=true;this.you.ghost(false);if(this.phase==='live')big('')}tip(`Watching ${s.name}. Click for the next teammate.`);const k=2.7,tx=s.x+sin(s.yaw)*k+cos(s.yaw)*.6,tz=s.z+cos(s.yaw)*k-sin(s.yaw)*.6;_v3.set(clamp(tx,-NX+.3,NX-.3),s.prone>.5?1.35:2.05,clamp(tz,-NZ+.3,NZ-.3));this.specPos=(this.specPos??_v3.clone()).lerp(_v3,1-exp(-6*dt));cam.position.copy(this.specPos);cam.rotation.set(-.13,cam.rotation.y+angDiff(cam.rotation.y,s.yaw)*(1-exp(-5*dt)),0);setFov(66)}if(app.mouse&1){app.mouse&=~1;this.nextSpec()}}
-  if(!y.out){if(this.wasOut)this.wasOut=false;this.specPos=null;if(this.phase!=='over')tip(this.phase==='live'&&flag.state==='centre'&&hypot(me.x,me.z)<2.15?'F  take the flag':flag.by===y?'Carry it to the Herons start station':'')}
+  if(!y.out){if(this.wasOut)this.wasOut=false;this.specPos=null;if(this.phase!=='over')tip(this.phase==='live'&&!net&&flag.state==='centre'&&hypot(me.x,me.z)<2.15?'F  take the flag':flag.by===y?'Carry it to the Herons start station':'')}
   gun.draw(dt)}};
 const setFov=f=>{if(abs(cam.fov-f)>.01){cam.fov=f;cam.updateProjectionMatrix()}};
 function separate(L,you){for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.out||b.out)continue;const dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz);if(d<.6&&d>.001){const k=(.6-d)/d*.5;if(a!==you){a.x-=dx*k;a.z-=dz*k}if(b!==you){b.x+=dx*k;b.z+=dz*k}}}}
@@ -1280,11 +1280,11 @@ const brain={
   c.vx=damp(c.vx,mx*sp,9,dt);c.vz=damp(c.vz,mz*sp,9,dt);step2(c,dt);c.yaw+=clamp(angDiff(c.yaw,wy)*min(1,dt*11),-9*dt,9*dt);c.pitch=damp(c.pitch,wp,9,dt);c.crouch=damp(c.crouch,cr,8,dt);c.prone=damp(c.prone,pr,7,dt);c.lean=damp(c.lean,ln,8,dt);c.ready=damp(c.ready,rd,9,dt)}};
 
 /* ================= the player on the field ================= */
-const stance={st:'stand',h:1.6,lean:0,slide:0,set(s){this.st=s},crouch(){if(this.st==='stand'){const v=hypot(me.vx,me.vz);if(v>5){this.slide=.75;const k=7.4/v;me.vx*=k;me.vz*=k;audio?.foot('grass',2.2)}this.st='crouch'}else this.st='stand'}};
-function player(dt){const y=game.you;if(y.out){walkOff(y,dt);y.pose(dt);return}const can=game.phase==='live'||game.phase==='won',[wx,wz,f]=wishDir();const shift=pressed('ShiftLeft')||pressed('ShiftRight'),sprint=shift&&f>.3&&stance.st!=='prone'&&!gun.rel&&!(app.mouse&4);if(sprint&&stance.st==='crouch'&&stance.slide<=0&&hypot(wx,wz)>.1)stance.set('stand');
+const stance={st:'stand',h:1.6,lean:0,slide:0,set(s){this.st=s},crouch(){if(this.st==='stand'){const v=hypot(me.vx,me.vz);if(v>5&&!net){this.slide=.75;const k=7.4/v;me.vx*=k;me.vz*=k;audio?.foot('grass',2.2)}this.st='crouch'}else this.st='stand'}};
+function player(dt){const y=game.you;if(y.out){walkOff(y,dt);y.pose(dt);return}const can=game.phase==='live'||game.phase==='won',[wx,wz,f,r]=wishDir();const shift=pressed('ShiftLeft')||pressed('ShiftRight'),sprint=shift&&f>.3&&stance.st!=='prone'&&!gun.rel&&!(app.mouse&4);if(sprint&&stance.st==='crouch'&&stance.slide<=0&&hypot(wx,wz)>.1)stance.set('stand');
   const sp=stance.st==='stand'?(sprint?6.1:gun.ads>.5?2.2:3.9):stance.st==='crouch'?2.1:1.05;gun.sprint=sprint&&hypot(me.vx,me.vz)>4;
   if(!can){me.vx=damp(me.vx,0,12,dt);me.vz=damp(me.vz,0,12,dt)}else if(stance.slide>0){stance.slide-=dt;const k=exp(-1.9*dt);me.vx*=k;me.vz*=k}else{me.vx=damp(me.vx,wx*sp,9,dt);me.vz=damp(me.vz,wz*sp,9,dt)}
-  const ox=me.x,oz=me.z;const fy=moveBody(me,dt,.32);me.y=fy;me.x=clamp(me.x,-NX+.5,NX-.5);me.z=clamp(me.z,-NZ+.5,NZ-.5);const v=hypot(me.x-ox,me.z-oz)/max(dt,1e-3);me.bobA=damp(me.bobA,stance.slide>0?0:min(v/4,1.3),8,dt);me.bob+=min(v,7)*dt*1.05;const st=floor(me.bob);if(st!==me.step&&v>.7){me.step=st;audio?.foot('grass',stance.st==='stand'?min(1.2,v/4):.35)}
+  const ox=me.x,oz=me.z;if(net)online.move(dt,f,r,sprint,can);else{me.y=moveBody(me,dt,.32);me.x=clamp(me.x,-NX+.5,NX-.5);me.z=clamp(me.z,-NZ+.5,NZ-.5)}const v=hypot(me.x-ox,me.z-oz)/max(dt,1e-3);me.bobA=damp(me.bobA,stance.slide>0?0:min(v/4,1.3),8,dt);me.bob+=min(v,7)*dt*1.05;const st=floor(me.bob);if(st!==me.step&&v>.7){me.step=st;audio?.foot('grass',stance.st==='stand'?min(1.2,v/4):.35)}
   stance.h=damp(stance.h,stance.st==='stand'?1.6:stance.st==='crouch'?(stance.slide>0?.8:1.04):.42,10,dt);stance.lean=damp(stance.lean,(pressed('KeyE')-pressed('KeyQ'))*(sprint?0:1),10,dt);
   Object.assign(y,{x:me.x,z:me.z,y:me.y,vx:me.vx,vz:me.vz,yaw:me.yaw,pitch:me.pitch,lean:stance.lean,crouch:damp(y.crouch,stance.st==='stand'?0:1,10,dt),prone:damp(y.prone,stance.st==='prone'?1:0,9,dt),ready:1-gun.run});y.pose(dt);gun.tick(dt,can)}
 /* first-person hands: jointed gloves and a jersey sleeve */
@@ -1310,7 +1310,7 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
  fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+.1||this.rel||this.swapT>0||this.run>.5)return;if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
   const mz=vmG[this.id].g.localToWorld(new V3(0,vmG[this.id].S.ty,-b.muzzle));mz.applyMatrix4(cam.matrixWorld);const eye=cam.position,L=mz.clone().sub(eye),D=L.length();L.divideScalar(D);for(let k=.1;k<D;k+=.05){_v3.copy(eye).addScaledVector(L,k);if(bunkerHit(_v3.x,_v3.y,_v3.z)){mz.copy(eye).addScaledVector(L,k-.08);break}}
   const dir=cam.getWorldDirection(new V3()),aim=eye.clone().addScaledVector(dir,b.zero).sub(mz).normalize(),sp=mix(.011,.003,this.ads)*(1+hypot(me.vx,me.vz)*.25)*(this.id===2?.6:1);aim.y+=this.lift(b)*hypot(aim.x,aim.z);aim.x+=gauss()*sp;aim.y+=gauss()*sp;aim.z+=gauss()*sp;aim.normalize();
-  const v=b.v*(1+gauss()*.025);fireDart(mz,aim,v,0,game.you,b.stab);this.chrono=v*FPS;s.chamber=false;this.cy=0;this.primed=false;this.pk=0;this.trig=1;this.kickZ=1;this.kickP=1;game.you.kick=1;audio?.fire(this.id);return true},
+  const v=b.v*(1+gauss()*.025);fireDart(mz,aim,v,game.you.team,game.you,b.stab);this.chrono=v*FPS;s.chamber=false;this.cy=0;this.primed=false;this.pk=0;this.trig=1;this.kickZ=1;this.kickP=1;game.you.kick=1;audio?.fire(this.id);return true},
  tick(dt,can){const b=BL[this.id],s=this.s,P=vmG[this.id];this.cy+=dt;
   // after the shot: haul the pump, slide or bolt back (spring compresses), then shove it home (next dart chambers)
   if(!this.primed&&!this.rel){const t=this.cy-.1;if(t>0&&!this.pk){this.pk=1;audio?.prime(this.id,0)}if(t>b.back&&this.pk===1){this.pk=2;audio?.prime(this.id,1)}if(t>b.back+b.fwd){this.primed=true;if(s.mag>0){s.mag--;s.chamber=true}}}
@@ -1343,6 +1343,160 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
   if(spentMag.g){spentMag.t+=dt;spentMag.v.y-=5.5*dt;spentMag.g.position.addScaledVector(spentMag.v,dt);spentMag.g.rotation.x+=dt*2.2;spentMag.g.visible=spentMag.t<.7}}};
 const _q2=new Q4();
 
+/* ================= online match ================= */
+/* Off unless the address names a room: #room=wss://… with its ticket. The server owns every place and the phase, and nothing decorative is sent.
+   Version 1 of its protocol has no message for a shot, so online darts are drawn on this screen only and tag nobody */
+function makeNet({ now = () => performance.now(), onRoster = () => {}, onPhase = () => {}, onClose = () => {} } = {}) {
+  const SLOTS = 6, TEAM = 3, HIST = 32, ANGLE = 32767 / Math.PI, TAU = Math.PI * 2, EX = 22.36, EZ = 17.79, BAD = 'malformed message';
+  // The server closes a socket that delivers too much at once, so a stalled line may never hold many messages.
+  const RING = 64, MAX_UNSEEN = 48, clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  const axis = v => clamp(Math.round(v), -127, 127), pack = a => Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * ANGLE);
+  const inBuf = Uint8Array.of(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), inView = new DataView(inBuf.buffer);
+  const pingBuf = Uint8Array.of(1, 2, 0, 0, 0, 0), pingView = new DataView(pingBuf.buffer), text = new TextDecoder();
+  const ring = new Int16Array(RING * 5);            // forward, right, yaw, pitch, buttons
+  const hist = new Float64Array(SLOTS * HIST * 6);  // time, x, z, yaw, pitch, stance
+  const count = new Uint32Array(SLOTS), roster = Array.from({ length: SLOTS }, (_, slot) => ({ slot, team: -1, name: '', here: false }));
+  const self = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0 }, draw = { x: 0, z: 0 };
+  const stats = { sent: 0, sentBytes: 0, got: 0, gotBytes: 0, rtt: 0, correction: 0 };
+  const c = { acc: 0, px: 0, pz: 0, ox: 0, oz: 0, clock: 0, pingAt: 0, delay: 0, dt: 0, h: 0, blend: 0, f: 0, r: 0, len: 0 };
+  let link = null, me = -1, phase = -1, synced = false, seq = 0, acked = 0, lastTick = 0, tickHz = 0, parts = 1;
+
+  const quit = t => { try { t?.close(); } catch { /* already gone */ } };
+  const shut = (code, why) => { const t = link; if (t) { link = null; me = -1; synced = false; quit(t); onClose(code, why); } };
+  const post = b => { try { link.send(b); stats.sent++; stats.sentBytes += b.length; } catch { shut(1006, 'send failed'); } };
+
+  // Must stay arithmetic for arithmetic the server's shared/movement.ts step, or predictions drift.
+  const step = i => {
+    let f = ring[i] / 127, r = ring[i + 1] / 127;
+    // Math.hypot allocates and the direction rarely changes; a plain square root would round differently.
+    if (f !== c.f || r !== c.r) { c.f = f; c.r = r; c.len = Math.hypot(f, r); }
+    if (c.len > 1) f /= c.len, r /= c.len;
+    const b = ring[i + 4], run = b & 1 && f > 0.3, stance = b & 4 ? 2 : b & 2 && !run ? 1 : 0, yaw = ring[i + 2] / ANGLE, sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const speed = stance === 2 ? 1.05 : run ? 6.1 : stance ? 2.1 : 3.9;
+    const tx = (-sin * f + cos * r) * speed, tz = (-cos * f - sin * r) * speed;
+    for (let n = 0; n < parts; n++) {
+      self.vx += (tx - self.vx) * c.blend; self.vz += (tz - self.vz) * c.blend;
+      self.x = clamp(self.x + self.vx * c.h, -EX, EX); self.z = clamp(self.z + self.vz * c.h, -EZ, EZ);
+    }
+    self.yaw = yaw; self.pitch = ring[i + 3] / ANGLE; self.stance = stance;
+  };
+  // The server moves a player only when an input arrives, so at rest both sides can simply stop.
+  const input = ctl => {
+    const i = (seq + 1) % RING * 5, j = seq % RING * 5;
+    ring[i] = axis(ctl.forward); ring[i + 1] = axis(ctl.right); ring[i + 2] = pack(ctl.yaw); ring[i + 3] = pack(ctl.pitch);
+    ring[i + 4] = ctl.buttons & 255; c.px = self.x; c.pz = self.z;
+    const same = seq && ring[i + 2] === ring[j + 2] && ring[i + 3] === ring[j + 3] && ring[i + 4] === ring[j + 4];
+    if (same && !ring[i] && !ring[i + 1] && self.vx * self.vx + self.vz * self.vz < 1e-4) return false;
+    inView.setUint32(2, ++seq); inView.setInt8(6, ring[i]); inView.setInt8(7, ring[i + 1]);
+    inView.setInt16(8, ring[i + 2]); inView.setInt16(10, ring[i + 3]); inView.setUint8(12, ring[i + 4]);
+    step(i); post(inBuf); return true;
+  };
+  const snapshot = v => {
+    const tick = v.getUint32(2), ack = v.getUint32(6), time = tick / tickHz, offset = time - now() / 1000;
+    if (ack > seq) return shut(4002, BAD);
+    if (tick <= lastTick) return;
+    lastTick = tick; c.clock = Math.abs(offset - c.clock) > 0.5 ? offset : c.clock + (offset - c.clock) * 0.1;
+    for (let at = 11; at < v.byteLength; at += 22) {
+      const slot = v.getUint8(at);
+      if (slot >= SLOTS || !roster[slot].here) continue;
+      const x = v.getFloat32(at + 1), z = v.getFloat32(at + 5), vx = v.getFloat32(at + 9), vz = v.getFloat32(at + 13);
+      const yaw = v.getInt16(at + 17) / ANGLE, pitch = v.getInt16(at + 19) / ANGLE, stance = v.getUint8(at + 21);
+      if (!Number.isFinite(x + z + vx + vz)) return shut(4002, BAD);
+      if (slot !== me) {
+        const i = (slot * HIST + count[slot]++ % HIST) * 6;
+        hist[i] = time; hist[i + 1] = x; hist[i + 2] = z; hist[i + 3] = yaw; hist[i + 4] = pitch; hist[i + 5] = stance; continue;
+      }
+      const wasX = self.x, wasZ = self.z; acked = Math.max(acked, ack);
+      self.x = x; self.z = z; self.vx = vx; self.vz = vz; self.yaw = yaw; self.pitch = pitch; self.stance = stance;
+      for (let s = acked + 1; s <= seq; s++) step(s % RING * 5);
+      const dx = wasX - self.x, dz = wasZ - self.z, d = stats.correction = synced ? Math.sqrt(dx * dx + dz * dz) : 0;
+      if (!synced || d > 1) { c.px = self.x; c.pz = self.z; c.ox = c.oz = 0; synced = true; }
+      else { c.px -= dx; c.pz -= dz; c.ox += dx; c.oz += dz; }
+    }
+  };
+  const receive = data => {
+    const v = ArrayBuffer.isView(data) ? new DataView(data.buffer, data.byteOffset, data.byteLength) : data instanceof ArrayBuffer ? new DataView(data) : null;
+    const n = v ? v.byteLength : 0, type = n > 1 ? v.getUint8(1) : 0, a = n > 2 ? v.getUint8(2) : 0, team = n > 3 ? v.getUint8(3) : 0, p = roster[a];
+    stats.got++; stats.gotBytes += n;
+    if (n > 1 && v.getUint8(0) !== 1) return shut(4002, 'wrong protocol version');
+    if ((me < 0) !== (type === 10)) return shut(4002, BAD);  // one welcome, always first
+    if (type === 10 && n === 7) {
+      const snapHz = v.getUint8(5), hz = v.getUint8(6); tickHz = v.getUint8(4);
+      if (!p || team > 1 || !tickHz || !snapHz || !hz) return shut(4002, 'not a match for six');
+      me = a; p.team = team; p.here = true; c.dt = 1 / hz; c.delay = Math.max(0.1, 2 / snapHz);
+      parts = Math.max(1, Math.ceil(c.dt / (1 / 30) - 1e-6)); c.h = c.dt / parts; c.blend = 1 - Math.exp(-9 * c.h); onRoster(roster);
+    } else if (type === 11 && n > 10 && n === 11 + 22 * v.getUint8(10)) snapshot(v);
+    else if (type === 12 && n > 4 && n === 5 + v.getUint8(4)) {
+      if (!p || team > 1 || roster.filter(o => o.here && o !== p && o.team === team).length >= TEAM) return;
+      p.team = team; p.here = true; p.name = text.decode(new Uint8Array(v.buffer, v.byteOffset + 5, n - 5)); onRoster(roster);
+    } else if (type === 13 && n === 3) { if (p?.here && a !== me) { p.here = false; count[a] = 0; onRoster(roster); } }
+    else if (type === 14 && n === 7) onPhase(phase = a, v.getUint32(3));
+    else if (type === 15 && n === 6) stats.rtt = (now() >>> 0) - v.getUint32(2) >>> 0;
+    else shut(4002, BAD);
+  };
+  /** `transport.send` must use the bytes before it returns, because the buffer is written again. */
+  const attach = transport => {
+    const old = link;
+    link = transport; me = phase = -1; synced = false; seq = acked = lastTick = c.acc = 0; c.clock = Infinity; c.pingAt = -Infinity;
+    count.fill(0); for (const p of roster) { p.team = -1; p.name = ''; p.here = false; }
+    quit(old);
+    transport.onMessage = data => { if (link === transport) receive(data); };
+    transport.onClose = (code, why = '') => { if (link === transport) shut(code, why); };
+  };
+  return {
+    self, draw, roster, stats, attach, get slot() { return me; }, get phase() { return phase; }, get ready() { return synced; },
+    /** One ticket opens one socket: after onClose, ask for a new ticket and connect again. */
+    connect(url) {
+      let ws; try { ws = new WebSocket(url); } catch { return onClose(1006, 'bad address'); }
+      const t = { send: b => ws.send(b), close: () => ws.close(1000) };
+      ws.binaryType = 'arraybuffer'; attach(t); ws.onmessage = e => t.onMessage(e.data); ws.onclose = e => t.onClose(e.code, e.reason);
+    },
+    close() { shut(1000, 'left'); },
+    frame(dt, control) {
+      if (me < 0) return;
+      const t = now();
+      if (t - c.pingAt >= 2000) { c.pingAt = t; pingView.setUint32(2, t); post(pingBuf); }
+      if (!synced) return; if (!(dt > 0)) dt = 0;
+      // The server saves up at most a quarter second for a late player, so a longer stall is not made up.
+      c.acc = Math.min(c.acc + dt, c.dt * 6);
+      while (synced && c.acc > c.dt - 1e-9) {
+        // Waiting with one full step saved lets the first input after a rest leave at once.
+        if (seq - acked >= MAX_UNSEEN || !input(control)) { c.acc = c.dt; break; }
+        c.acc -= c.dt;
+      }
+      const fade = Math.exp(-30 * dt), k = c.acc / c.dt; c.ox *= fade; c.oz *= fade;
+      draw.x = c.px + (self.x - c.px) * k + c.ox; draw.z = c.pz + (self.z - c.pz) * k + c.oz;
+    },
+    remote(slot, out) {
+      const n = me < 0 || slot === me ? 0 : count[slot] | 0; if (!n) return false;
+      const t = now() / 1000 + c.clock - c.delay, base = slot * HIST;
+      let a = n - 1, b = a; while (a > 0 && a > n - HIST && hist[(base + a % HIST) * 6] > t) b = a--;
+      const i = (base + a % HIST) * 6, j = (base + b % HIST) * 6, span = hist[j] - hist[i];
+      const dx = hist[j + 1] - hist[i + 1], dz = hist[j + 2] - hist[i + 2], dy = hist[j + 3] - hist[i + 3];
+      // Nobody can run 3 m between two snapshots, so that is a move to a new place and is not swept through walls.
+      const k = span > 0 && dx * dx + dz * dz < 9 ? clamp((t - hist[i]) / span, 0, 1) : 0;
+      out.x = hist[i + 1] + dx * k; out.z = hist[i + 2] + dz * k; out.yaw = hist[i + 3] + (dy - TAU * Math.round(dy / TAU)) * k;
+      out.pitch = hist[i + 4] + (hist[j + 4] - hist[i + 4]) * k; out.stance = hist[(k < 0.5 ? i : j) + 5]; return true;
+    },
+  };
+}
+let net=null;
+const online={seats:Array(6).fill(null),used:'',at:{x:0,z:0,yaw:0,pitch:0,stance:0},say:{forward:0,right:0,yaw:0,pitch:0,buttons:0},
+ // a ticket opens one connection, so a lost one is not dialled again
+ join(){const room=/[#&]room=(wss?:[^&]+)/.exec(location.hash)?.[1];if(!room||room===this.used)return;this.used=room;for(const c of game.chars)if(c!==game.you){c.out=true;c.show(false)}big('','Joining the match');net=makeNet({onRoster:L=>this.seat(L),onPhase:(p,ms)=>this.phase(p,ms),onClose:()=>this.leave()});net.connect(room)},
+ leave(){if(!net)return;net=null;this.seats.fill(null);game.you=game.chars[0];hands.R.arm.material=null;for(const c of game.chars)c.show(true);game.newPoint();feed('The online match closed. Playing offline',0)},
+ seat(L){for(const p of L){const S=this.seats,was=S[p.slot];if(was&&was.team===p.team&&p.here)continue;if(was){was.out=true;was.show(false);S[p.slot]=null}if(!p.here)continue;
+   const c=game.chars.find(c=>c.team===p.team&&!S.includes(c));if(!c)continue;S[p.slot]=c;const mine=p.slot===net.slot;
+   if(mine&&c!==game.you){game.you.out=true;game.you.show(false);game.you.ghost(false);game.you=c;hands.R.arm.material=null}
+   c.out=false;c.crouch=c.prone=c.lean=0;c.ghost(mine);c.show(true);if(mine)me.yaw=-TEAM[c.team].dir*PI/2}},
+ phase(p,ms){game.t=ms/1000;game.lastN=-1;clearTimeout(big.t);if(p===2)game.go();else{game.phase='count';big('',p?'':'Waiting for players')}},
+ // your own step: the prediction moves you, the server corrects it. Aiming slows you by asking for less, which the server grants
+ move(dt,f,r,sprint,can){const c=this.say,k=can?gun.ads>.5&&!sprint&&stance.st==='stand'?127*2.2/3.9:127:0;c.forward=f*k;c.right=r*k;c.yaw=me.yaw;c.pitch=me.pitch;c.buttons=(sprint?1:0)|(stance.st==='crouch'?2:stance.st==='prone'?4:0);net.frame(dt,c);
+  if(net?.ready){me.x=net.draw.x;me.z=net.draw.z;me.vx=net.self.vx;me.vz=net.self.vz}},
+ tick(dt){if(net.slot<0)return;if(net.phase===1){game.t-=dt;const n=Math.ceil(game.t);if(n>0&&n!==game.lastN){game.lastN=n;big(String(n),'Off the break in');audio?.ui(520,.1,.25)}}
+  player(dt);const o=this.at;for(let i=0;i<6&&net;i++){const c=this.seats[i];if(!c||i===net.slot||!net.remote(i,o))continue;const dx=o.x-c.x,dz=o.z-c.z,k=dx*dx+dz*dz<1?1/max(dt,1e-3):0;
+   c.vx=damp(c.vx,dx*k,14,dt);c.vz=damp(c.vz,dz*k,14,dt);c.x=o.x;c.z=o.z;c.yaw=o.yaw;c.pitch=o.pitch;c.crouch=damp(c.crouch,o.stance?1:0,10,dt);c.prone=damp(c.prone,o.stance===2?1:0,9,dt);c.ready=damp(c.ready,hypot(c.vx,c.vz)>4.5?0:1,8,dt);c.pose(dt)}}};
+
 /* ================= match display ================= */
 function big(a,b=''){const e=$('#big');e.children[0].textContent=a;e.children[1].textContent=b}
 function tip(t){const e=$('#tip');if(e.textContent!==t)e.textContent=t}
@@ -1360,7 +1514,7 @@ function hud(){if(!game.on)return;const m=max(0,Math.ceil(game.clock));put('#sco
 const mapC=$('#map'),mapX=mapC.getContext('2d'),mapBase=(()=>{const[c,x]=cv(mapC.width,mapC.height),k=c.width/(FX*2+3),X=v=>(v+FX+1.5)*k,Z=v=>(v+FZ+1.2)*k;x.strokeStyle='rgba(255,246,242,.55)';x.lineWidth=2;x.strokeRect(X(-FX),Z(-FZ),FX*2*k,FZ*2*k);x.fillStyle='rgba(255,246,242,.5)';
   for(const b of bunkers){x.save();x.translate(X(b.x),Z(b.z));x.rotate(-b.r);x.beginPath();if(b.type==='can'||b.type==='tower')x.arc(0,0,(b.type==='can'?.6:.72)*k,0,TAU);else if(b.type==='tri'){x.moveTo(-.5*k,-.95*k);x.lineTo(.5*k,-.95*k);x.lineTo(.5*k,.95*k);x.lineTo(-.5*k,.95*k)}else if(b.type==='snake')x.rect(-1.35*k,-.42*k,2.7*k,.84*k);else if(b.type==='wall')x.rect(-.25*k,-1.45*k,.5*k,2.9*k);else{x.rotate(PI/4);x.rect(-2*k,-.5*k,4*k,k);x.rect(-.5*k,-2*k,k,4*k)}x.fill();x.restore()}return c})();
 function drawMap(){const c=mapC,x=mapX,k=c.width/(FX*2+3),X=v=>(v+FX+1.5)*k,Z=v=>(v+FZ+1.2)*k;x.clearRect(0,0,c.width,c.height);x.drawImage(mapBase,0,0);
-  for(const e of game.chars){if(e.out)continue;const spotted=e.team===0||game.chars.some(o=>o.team===0&&o!==game.you&&!o.out&&o.seen===e);if(!spotted)continue;x.save();x.translate(X(e.x),Z(e.z));x.rotate(-e.yaw);x.fillStyle=e===game.you?'#fff':TEAM[e.team].c;x.beginPath();x.moveTo(0,-13);x.lineTo(9,9);x.lineTo(-9,9);x.fill();x.restore()}
+  for(const e of game.chars){if(e.out)continue;const spotted=e.team===game.you.team||game.chars.some(o=>o.team===game.you.team&&o!==game.you&&!o.out&&o.seen===e);if(!spotted)continue;x.save();x.translate(X(e.x),Z(e.z));x.rotate(-e.yaw);x.fillStyle=e===game.you?'#fff':TEAM[e.team].c;x.beginPath();x.moveTo(0,-13);x.lineTo(9,9);x.lineTo(-9,9);x.fill();x.restore()}
   if(flag.state==='centre'||flag.by){x.fillStyle='#ff6fb0';x.beginPath();x.arc(X(flag.g.position.x),Z(flag.g.position.z),7,0,TAU);x.fill()}}
 /* ================= input, walking, loop ================= */
 const app={mode:'walk',active:false,locked:false,drag:false,free:false,keys:{},mouse:0,ready:false};
@@ -1393,7 +1547,7 @@ addEventListener('mouseup',e=>{app.mouse&=~(1<<e.button);if(app.drag&&e.button==
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('mousemove',e=>{if(!app.active||!(app.locked||app.drag))return;const s=(app.locked?.0021:.0042)*(app.mode==='game'?game.lookScale():1);me.yaw-=clamp(e.movementX,-300,300)*s;me.pitch=clamp(me.pitch-clamp(e.movementY,-300,300)*s,-1.5,1.5)});
 let touch=null;canvas.addEventListener('touchstart',e=>{touch=e.touches[0]},{passive:true});canvas.addEventListener('touchmove',e=>{const t=e.touches[0];if(touch&&app.active){me.yaw-=(t.clientX-touch.clientX)*.005;me.pitch=clamp(me.pitch-(t.clientY-touch.clientY)*.005,-1.5,1.5)}touch=t},{passive:true});
-function wishDir(){let f=(pressed('KeyW')||pressed('ArrowUp'))-(pressed('KeyS')||pressed('ArrowDown')),r=(pressed('KeyD')||pressed('ArrowRight'))-(pressed('KeyA')||pressed('ArrowLeft'));const l=hypot(f,r)||1;f/=l;r/=l;return[-sin(me.yaw)*f+cos(me.yaw)*r,-cos(me.yaw)*f-sin(me.yaw)*r,f]}
+function wishDir(){let f=(pressed('KeyW')||pressed('ArrowUp'))-(pressed('KeyS')||pressed('ArrowDown')),r=(pressed('KeyD')||pressed('ArrowRight'))-(pressed('KeyA')||pressed('ArrowLeft'));const l=hypot(f,r)||1;f/=l;r/=l;return[-sin(me.yaw)*f+cos(me.yaw)*r,-cos(me.yaw)*f-sin(me.yaw)*r,f,r]}
 function canStand(x,z,y){const[f,k]=floorAt(x,z,y);if(!inBounds(x,z))return false;return k?true:f>WY+.22&&f-y<.62}
 function moveBody(b,dt,rad=.34){const n=max(1,Math.ceil(hypot(b.vx,b.vz)*dt/.12));for(let i=0;i<n;i++){const p={x:b.x+b.vx*dt/n,z:b.z+b.vz*dt/n};pushOut(p,rad,b.y);if(canStand(p.x,p.z,b.y)){b.x=p.x;b.z=p.z}else{const a={x:p.x,z:b.z},c={x:b.x,z:p.z};pushOut(a,rad,b.y);pushOut(c,rad,b.y);if(canStand(a.x,a.z,b.y)){b.x=a.x;b.z=a.z}else if(canStand(c.x,c.z,b.y)){b.x=c.x;b.z=c.z}else break}}
   const[f,k]=floorAt(b.x,b.z,b.y);b.kind=k??(pathAt(b.x,b.z)>.5?'stone':'grass');return f}
@@ -1437,7 +1591,7 @@ await new Promise(r=>setTimeout(r,30));
 // build the players and compile both modes' shaders now, so the first switch does not freeze
 {const m=[me.x,me.y,me.z,me.yaw,me.pitch];app.mode='game';game.show(true);step(.016);renderer.setRenderTarget(post.main);renderer.compile(vmScene,vmCam);game.show(false);app.mode='walk';[me.x,me.y,me.z,me.yaw,me.pitch]=m;step(.016);lodAt.set(1e9,0,0)}
 app.ready=true;$('#enter').disabled=$('#play').disabled=false;$('#enter').textContent='Enter Park';
-if(DEBUG)window.OTB={app,me,cam,game,scene,renderer,U,mood,setMood,setMode,start,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,drawDarts,clearDarts,dartI,WALLS,vmG,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,flag,me}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,get resScale(){return resScale},set resScale(v){resScale=v;resize()},hold(v){hold=v}};
+if(DEBUG)window.OTB={get net(){return net},online,app,me,cam,game,scene,renderer,U,mood,setMood,setMode,start,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,drawDarts,clearDarts,dartI,WALLS,vmG,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,flag,me}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,get resScale(){return resScale},set resScale(v){resScale=v;resize()},hold(v){hold=v}};
 requestAnimationFrame(t=>{last=t;frame(t)});
 </script>
 </body>
