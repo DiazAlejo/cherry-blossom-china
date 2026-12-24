@@ -11,6 +11,7 @@ const REPORT_MS = 30_000;
 export class HubRoom extends Room {
   protected readonly kind: RoomKind = 'hub';
   private lobby: ReturnType<typeof lobbyStub> | null = null;
+  private reports = 0;
 
   protected async admit(ticket: Ticket): Promise<boolean> {
     if (!this.members.has(ticket.playerId) && this.members.size >= HUB_CAPACITY) return false;
@@ -34,6 +35,8 @@ export class HubRoom extends Room {
   override async alarm(): Promise<void> { this.report(); }
 
   private report(): void {
+    // Every change of members starts a report, so only the newest one may say there is nothing left to retry.
+    const report = ++this.reports;
     this.ctx.waitUntil((async () => {
       const room = await this.ctx.storage.get<string>('room');
       if (!room) return;
@@ -50,7 +53,7 @@ export class HubRoom extends Room {
         this.lobby = null;
         return;
       }
-      if (!this.members.size) await this.ctx.storage.deleteAlarm();
+      if (report === this.reports && !members.length) await this.ctx.storage.deleteAlarm();
     })());
   }
 }

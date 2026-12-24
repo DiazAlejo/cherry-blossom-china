@@ -1,5 +1,5 @@
 // Intent: the approved plan has a lapsed or abandoned place freed for its player and the lobby know who is in each
-// hub. One failed call between rooms must not undo that for good (found in the change's review).
+// hub. One failed call between rooms must not undo that for good.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lobbyNamespace, roomContext } from './workers-stand-in.ts';
@@ -27,7 +27,7 @@ test('closing an abandoned match is told to the lobby again after a failed call'
   assert.equal(room.alarm(), null);
 });
 
-test('an occupied or emptied hub reports again, through a new stub, after a failed call', async () => {
+test('an emptied hub reports again, through a new stub, after a failed call', async () => {
   const room = roomContext();
   const lobby = lobbyNamespace(['hubMembers']);
   const hub = new HubRoom(room.ctx, { LOBBY: lobby.namespace });
@@ -40,6 +40,31 @@ test('an occupied or emptied hub reports again, through a new stub, after a fail
   assert.equal(lobby.calls.length, 2);
   assert.equal(lobby.stubs(), 2);
   assert.equal(room.alarm(), null, 'an empty hub stops once the lobby has heard');
+});
+
+test('a hub whose last player leaves while a report is in flight still retries if the newer report fails', async () => {
+  const room = roomContext();
+  // Calls are answered by hand, so the older one can succeed after the newer one has started.
+  const calls: { members: string[]; answer: () => void; fail: () => void }[] = [];
+  const hubMembers = (_room: string, members: string[]) => new Promise<void>((answer, reject) => {
+    calls.push({ members, answer: () => answer(), fail: () => reject(new Error('lobby unreachable')) });
+  });
+  const hub = new HubRoom(room.ctx, { LOBBY: { idFromName: (name: string) => name, get: () => ({ hubMembers }) } });
+  await room.ctx.storage.put('room', 'hub-us-east-1');
+  const called = async (count: number) => { while (calls.length < count) await new Promise((r) => setImmediate(r)); };
+  const member = { playerId: 'p1', slot: 0, socket: null };
+
+  hub.members.set(member.playerId, member);
+  hub.connected();
+  await called(1);
+  hub.disconnected(member);
+  await called(2);
+  calls[0].answer();
+  calls[1].fail();
+  await room.settled();
+
+  assert.deepEqual(calls.map((c) => c.members), [['p1'], []]);
+  assert.ok(room.alarm(), 'the departure is still to be told');
 });
 
 test('players whose match room never opened are not left holding places in it', async () => {
