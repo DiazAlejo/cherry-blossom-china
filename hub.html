@@ -1552,17 +1552,17 @@ const orbit = new OrbitControls(camera, canvas); Object.assign(orbit, { enableDa
 const touch = matchMedia('(pointer: coarse)').matches, LOOK = touch ? 'Drag to look around.' : 'Click, then move the mouse to look. W A S D to walk, Shift to run, Q and E to lean, Esc to let go.', ORBIT = touch ? 'Drag to turn, pinch to zoom.' : 'Drag to turn, scroll to zoom, right-drag to move.';
 const VIEWS = {
   hub: { at: [2, 5.5, -5], from: [40, 34, 56], fov: 42, label: ORBIT }, above: { at: [1, 0, -34], from: [30, 196, 164], fov: 50, label: ORBIT }, map: { at: [1, 0, -13.6], from: [1, 242, -13.5], fov: 20, label: 'North is up. The gun field is a plain stand-in.' },
-  temple: { at: [0, 11.2, 0], from: [19, 6, 36], fov: 42 }, range: { at: [28.9, 0.45, -4], from: [28.9, 2.8, 12.45], fov: 66 }, store: { at: [-24, 2.6, 0], from: [-6.5, 3.4, 12.5], fov: 50 }, inside: { at: [-31.5, 1.3, -1.7], from: [-23.0, 2.3, -2.2], fov: 78 }, walk: { fov: 70 },
+  temple: { at: [0, 11.2, 0], from: [19, 6, 36], fov: 42, close: true }, range: { at: [28.9, 0.45, -4], from: [28.9, 2.8, 12.45], fov: 66, close: true }, store: { at: [-24, 2.6, 0], from: [-6.5, 3.4, 12.5], fov: 50, close: true }, inside: { at: [-31.5, 1.3, -1.7], from: [-23.0, 2.3, -2.2], fov: 78, close: true }, walk: { fov: 70 },
 };
 const TAGS = [['Store', -28, 3, 0], ['Spawn', 0, 24, 0], ['Range', 28.9, 5, 4], ['Gun field', 0, 0, -37.7]].map(([t, ...p]) => { const e = document.createElement('span'); e.className = 'panel'; e.textContent = t; $('tags').append(e); return { e, p: new V3(...p) }; });
 let view = '', zone = '', placeTimer = 0, said = '', aimed = false;
 function hint(t = '') { if (t === said) return; said = t; $('hint').hidden = !t; $('hint').textContent = t; }
 const locked = () => document.pointerLockElement === canvas, ray = new THREE.Raycaster(), spot = new THREE.Vector2();
 const onButton = (x, y, reach, slack) => { ray.setFromCamera(spot.set(x, y), camera); return SWITCHES.some((p) => p.distanceTo(camera.position) < reach && ray.ray.distanceToPoint(p) < slack); }; // x, y in -1..1 across the picture
-function show(name) {
-  view = name; const o = VIEWS[name], walk = name === 'walk'; for (const b of document.querySelectorAll('#views button')) b.setAttribute('aria-pressed', b.dataset.view === name);
-  camera.fov = o.fov; camera.near = walk || name === 'inside' ? 0.08 : 0.5; camera.updateProjectionMatrix(); orbit.enabled = !walk; orbit.enableRotate = name !== 'map'; $('tags').hidden = name !== 'map'; $('cross').hidden = !walk; $('drill').hidden = name !== 'range'; keys.clear(); me.lean = 0; aimed = false; zone = '';
-  $('place').classList.remove('on'); if (!walk) { document.exitPointerLock?.(); camera.position.set(...o.from); orbit.target.set(...o.at); orbit.maxPolarAngle = name === 'map' ? 0.001 : PI * 0.495; if (camera.aspect < 1.4 && name !== 'inside') camera.position.sub(orbit.target).multiplyScalar(1.4 / camera.aspect).add(orbit.target); orbit.update(); }
+function show(name) { // a narrow window steps back to fit the view in, or widens it where something stands behind the camera
+  view = name; const o = VIEWS[name], walk = name === 'walk', narrow = max(1, 1.4 / camera.aspect); for (const b of document.querySelectorAll('#views button')) b.setAttribute('aria-pressed', b.dataset.view === name);
+  camera.fov = o.close ? min(84, 2 * Math.atan(Math.tan(o.fov * PI / 360) * narrow) * 180 / PI) : o.fov; camera.near = walk || name === 'inside' ? 0.08 : 0.5; camera.updateProjectionMatrix(); orbit.enabled = !walk; orbit.enableRotate = name !== 'map'; $('tags').hidden = name !== 'map'; $('cross').hidden = !walk; $('drill').hidden = name !== 'range'; keys.clear(); me.lean = 0; aimed = false; zone = '';
+  $('place').classList.remove('on'); if (!walk) { document.exitPointerLock?.(); camera.position.set(...o.from); orbit.target.set(...o.at); orbit.maxPolarAngle = name === 'map' ? 0.001 : PI * 0.495; if (!o.close) camera.position.sub(orbit.target).multiplyScalar(narrow).add(orbit.target); orbit.update(); }
   hint(walk ? LOOK : o.label); fit();
 }
 for (const b of document.querySelectorAll('#views button')) b.onclick = () => { b.blur(); show(b.dataset.view); if (b.dataset.view === 'walk') lock(); };
