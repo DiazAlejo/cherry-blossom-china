@@ -299,7 +299,7 @@ const panel = (w, h, c) => { const s = shape(); face(s, [[-w / 2, -h / 2, 0], [w
    kept at every corner (aLit). Only the sun is computed while you walk.
    ========================================================================== */
 const LIT_MAX = 8;
-const U = { uNoise: { value: noiseRT.texture }, uSett: { value: TEX.sett.map }, uSettN: { value: TEX.sett.normalMap }, uSkyUp: { value: new Color() }, uSkyDown: { value: new Color() } };
+const U = { uTime: { value: 0 }, uNoise: { value: noiseRT.texture }, uSett: { value: TEX.sett.map }, uSettN: { value: TEX.sett.normalMap }, uSkyUp: { value: new Color() }, uSkyDown: { value: new Color() } };
 function lit(mat, key, { grime = 1, loose = false, vert = '', frag = '' } = {}) {
   mat.vertexColors = true; mat.userData.loose = loose;
   mat.onBeforeCompile = (s) => {
@@ -339,7 +339,7 @@ const MAT = {
   // The store. Glass only adds its reflection, so what is behind it keeps its full color.
   white: lit(std({ roughness: 0.42 }), 'paint', { grime: 0 }), gear: lit(std({ roughness: 0.42 }), 'paint', { grime: 0 }), dart: lit(std({ roughness: 0.6 }), 'paint', { grime: 0 }), white2: lit(std({ roughness: 0.42, shadowSide: THREE.DoubleSide }), 'paint', { grime: 0.15 }), steel2: lit(std({ metalness: 0.85, roughness: 0.3 }), 'paint', { grime: 0 }), goodsPlain: lit(std({ roughness: 0.5 }), 'paint', { grime: 0 }),
   goods: lit(std({ roughness: 0.4, map: goodsTex }), 'gds', { grime: 0 }), floor: lit(std({ roughness: 0.16, ...TEX.tiles }), 'map', { grime: 0.12 }), ceiling: lit(std({ roughness: 0.9, emissive: 0x4a4844 }), 'paint', { grime: 0 }), slush: lit(std({ roughness: 0.12 }), 'paint', { grime: 0 }),
-  panelLight: new THREE.MeshBasicMaterial({ vertexColors: true }),
+  panelLight: new THREE.MeshBasicMaterial({ vertexColors: true }), lantern: std({ vertexColors: true, roughness: 0.55 }),
   glass: lit(std({ color: 0x000000, roughness: 0.03, opacity: 0.1, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }), 'glass', { grime: 0 }),
 };
 { // Lit paper and lamps: brighter than white, so the tone curve lets them glow.
@@ -348,6 +348,16 @@ const MAT = {
   MAT.paper.onBeforeCompile = (s) => { // brightest where you look straight in, darker at the ribs
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRib;').replace('#include <project_vertex>', '#include <project_vertex>\nvRib = position.y; float facing = abs(dot(normalize(normalMatrix * normal), normalize(mvPosition.xyz))); vColor.rgb *= vColor.rgb * vec3(0.55 + 1.9 * facing * facing, 0.4 + 2.6 * facing * facing, 0.35 + 2.2 * facing * facing);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRib;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.72 + 0.28 * smoothstep(0.0, 0.3, abs(fract(vRib * 13.0) - 0.5) * 2.0);'); }; MAT.paper.customProgramCacheKey = () => 'paper';
+}
+{ // The game's lantern shader: paper glows (u = 1), caps and tassel do not, and each lantern swings from its rope in its own time.
+  // The paper takes only a third of the sun: this page's sun is stronger, and the full share bleached the game's red to orange.
+  const m = MAT.lantern; m.customProgramCacheKey = () => 'lantern';
+  m.onBeforeCompile = (s) => { s.uniforms.uTime = U.uTime;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; varying float vL;').replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= vColor.rgb;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+  vL = step(0.5, uv.x) * (1.0 + 0.33 * sin((instanceMatrix * vec4(position, 1.0)).y * 1.3));
+  { const vec3 wind = WIND; float p = instanceMatrix[3][0] * 1.7 + instanceMatrix[3][2] * 2.3, k = 0.05 + 0.055 * length(wind), ax = sin(uTime * 1.5 + p) * k + wind.x * 0.035, az = cos(uTime * 1.23 + p * 1.4) * k + wind.z * 0.035; transformed += vec3(-position.y * ax, position.y * -0.5 * (ax * ax + az * az), -position.y * az); }`.replace('WIND', 'vec3(0.6, 0.0, -0.4)'));
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vL;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vL > 0.5 ? 0.35 : 1.0;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vL * vColor.rgb * vec3(1.6, 1.0, 0.7);'); };
 }
 { // The plaza floor: flagstones on the two crossing paths and the spawn circle, small setts elsewhere, joined by dark kerbs.
   const m = MAT.paving, base = m.onBeforeCompile;
@@ -528,7 +538,7 @@ function buildTemple() {
           const x0 = s * (q + r + 0.06), x1 = s * (b - r - 0.06), w = abs(x1 - x0), n = round(w / 0.11); k.add('paint', box(w, h * 0.44, 0.05), (x0 + x1) / 2, y + h * 0.46, b - 0.01, 0x17382d); for (let i = 0; i <= n; i++) k.add('paint', box(0.05, h * 0.44, 0.05), mix(x0, x1, i / n), y + h * 0.46, b + 0.035, 0x3a8468); for (const Y of [0.23, 0.69]) k.add('lacquer', box(w + 0.1, 0.07, 0.1), (x0 + x1) / 2, y + h * Y, b + 0.02, RED); }
       });
     }
-    const e = eaves(k, T, top + 0.1), N = TIERS[f + 1];
+    const e = eaves(k, T, top + 0.1), N = TIERS[f + 1]; T.edge = e.y;
     if (N) { hipRoof(k, T.eave, N.rail - 0.45, e.y, 2.2, e.lift); y = e.y + 2.2 + 0.4; }
     else { hipRoof(k, T.eave, 0.5, e.y, 4.35, e.lift); spire(k, e.y + 4.3); }
   });
@@ -1031,6 +1041,30 @@ function bed(k, x, z, w, d, trees) { // raised planting bed with a stone kerb
 function netting(k, x0, z0, x1, z1, h) { const L = hypot(x1 - x0, z1 - z0); k.within((x0 + x1) / 2, 0, (z0 + z1) / 2, atan2(-(z1 - z0), x1 - x0), () => {
   k.solid(0, 0, L / 2, 0.15, 0, 6); const n = max(1, round(L / 4.4)); for (let i = 0; i <= n; i++) k.add('paint', cyl(0.05, 0.06, h, 10), mix(-L / 2, L / 2, i / n), h / 2, 0, 0x3a4a44); k.rod('paint', [-L / 2, h - 0.03, 0], [L / 2, h - 0.03, 0], 0.03, 0x3a4a44, 6);
   k.add('paint', box(L, 0.5, 0.08, 0, 1), 0, 0.27, 0, 0x2c6a52); const s = shape(); face(s, [[-L / 2, 0.5, 0], [L / 2, 0.5, 0], [L / 2, h, 0], [-L / 2, h, 0]], [0, 0, 1], [[0, 0], [L, 0], [L, h - 0.5], [0, h - 0.5]]); k.add('net', s, 0, 0, 0, 0x1d2622); }); }
+/* Lantern strings, from the middle roof of the temple out to posts round the plaza. On the store's side the posts stand
+   on its sign. The rope hangs as it does over the game's lantern street. */
+const STRINGS = () => {
+  const ends = [], { eave, edge } = TIERS[1], r0 = eave - 0.05;
+  for (const s of [-1, 1]) { for (const x of [3.3, 9.9, 16.5, 21.4]) ends.push([s * x, MAP.south - 0.7]); for (const x of [5.9, 11.6, 17.2, 21.4]) ends.push([s * x, MAP.north + 0.6]); } for (const z of [-13, -7.8, -2.6, 2.6, 7.8, 13]) ends.push([-22.25, z]); for (const z of [-12.6, -7.7, -2.8, 2.1, 7]) ends.push([22.25, z]);
+  return ends.map(([x, z]) => {
+    const q = r0 / max(abs(x), abs(z)), a = [x * q, edge - 0.1 + 0.55 * (min(abs(x), abs(z)) * q / eave) ** 4, z * q], at = [x, 5.2, z], long = hypot(...sub(at, a));
+    return { at, long, foot: x > -22, rope: (t) => [mix(a[0], x, t), mix(a[1], at[1], t) - sin(PI * t) * long * 0.07, mix(a[2], z, t)] };
+  });
+};
+function hangLanterns() { // the game's paper lantern, a detailed one near you and a plain one farther off
+  const group = new THREE.Group(), keep = R, hung = []; R = rng(74); for (const { rope, long } of STRINGS()) for (let i = 0, n = round(long / 1.9); i < n; i++) hung.push({ p: new V3(...rope((i + 0.5) / n)), s: rr(0.8, 1.05) }); R = keep;
+  const at = hung.map(({ p, s }, i) => new M4().compose(p, new Q4().setFromAxisAngle(UP, i), new V3(s, s, s)));
+  const make = (rings, seg) => {
+    const k = new Kit('lantern'), c = max(6, seg * 0.66 | 0), tag = (s, v) => ({ ...s, u: s.u.map((_, i) => (i % 2 ? 0 : v)) }), body = lathe(Array.from({ length: rings + 1 }, (_, i) => [0.13 + 0.225 * max(cos((i / rings - 0.5) * PI), 0) ** 0.8, -0.76 + i / rings * 0.56]), seg);
+    if (seg > 12) for (let i = 0; i < body.p.length; i += 3) { const w = 1 - 0.035 * abs(cos(atan2(body.p[i + 2], body.p[i]) * 12)); body.p[i] *= w; body.p[i + 2] *= w; }
+    k.add('lantern', tag(body, 1), 0, 0, 0, 0xe0241a); const add = (g, y, color) => k.add('lantern', tag(g, 0), 0, y, 0, color);
+    add(cyl(0.14, 0.14, 0.05, c), -0.2, 0xd9a441); add(cyl(0.14, 0.14, 0.05, c), -0.77, 0xd9a441); add(cyl(0.02, 0.045, 0.34, c >> 1), -1, 0xc9382c); if (seg > 12) { add(cyl(0.008, 0.008, 0.2, 4), -0.1, 0x2a1a18); add(ball(0.032, 8, 6), -0.82, 0xd9a441); }
+    const mesh = new THREE.InstancedMesh(k.build().children[0].geometry, MAT.lantern, at.length); mesh.castShadow = true; mesh.frustumCulled = false; group.add(mesh); return mesh;
+  };
+  const sizes = [make(14, 24), make(5, 9)], seen = new V3(1e9, 0, 0);
+  group.near = (eye) => { if (eye.distanceToSquared(seen) < 1) return; seen.copy(eye); const n = [0, 0]; hung.forEach(({ p }, i) => { const j = p.distanceToSquared(eye) < 256 ? 0 : 1; sizes[j].setMatrixAt(n[j]++, at[i]); }); sizes.forEach((m, j) => { m.count = n[j]; m.instanceMatrix.needsUpdate = true; }); };
+  group.near(new V3()); return group;
+}
 function buildGrounds() {
   const k = new Kit('grounds'), M = MAP, { half: LH, z1: LZ } = M.lane, F = M.field;
   const pave = (x0, z0, x1, z1, step) => k.add('paving', sheet(shape(), ceil((x1 - x0) / step), ceil((z1 - z0) / step), (a, b) => [mix(x0, x1, a), 0, mix(z0, z1, b)], (a, b, p) => [p[0], p[2]], [0, 1, 0]), 0, 0, 0, 0xffffff);
@@ -1053,6 +1087,10 @@ function buildGrounds() {
   bed(k, -28.0, 17.6, 10.4, 4.5, [[-3, 0.8, 'cherry', 0.78], [3.1, 0.6, 'cherry', 0.74]]);
   for (const x of [-14.6, 14.6]) { bench(k, x, -8.7, 0); bench(k, x, 10.5, 0); } bench(k, 18.6, 17.8, 0); bench(k, -18.6, 17.8, 0);
   for (const s of [-1, 1]) { for (const z of [-10.8, -14.8, 11.6, 16.4]) stoneLantern(k, s * 3.95, z, 1.05); for (const z of [-3.95, 3.95]) stoneLantern(k, s * 12.4, z, 1.05); for (const z of [-22, -26]) stoneLantern(k, s * 3.2, z, 0.9); }
+  for (const { at: [x, y, z], foot, rope } of STRINGS()) {
+    const low = foot ? 0 : FRONT.ceil + 1.05; if (foot) { k.add('stone', cyl(0.16, 0.22, 0.35, 8), x, 0.1, z, STONE2); k.post(x, z, 0.12, 5); } k.add('paint', cyl(0.05, 0.07, y - low + 0.1, 8), x, (y + low + 0.1) / 2, z, 0x5d1510);
+    for (let i = 0; i < 12; i++) k.rod('lamp', rope(i / 12), rope((i + 1) / 12), 0.014, 0x1a1214, 3);
+  }
   // Stand-in field: turf, lines, nets.
   k.add('turf', sheet(shape(), 60, 32, (a, b) => [mix(F.x0, F.x1, a), 0, mix(F.z0, F.z1, b)], (a, b, p) => [p[0], p[2]], [0, 1, 0]), 0, 0, 0, 0x6f9148);
   const line = (x, z, w, d) => k.add('paint', box(w, 0.012, d, 0, 1.5), x, 0.008, z, WHITE), fz = (F.z0 + F.z1) / 2, fw = F.x1 - F.x0 - 3, fd = F.z1 - F.z0 - 3;
@@ -1355,7 +1393,7 @@ function bakeLight(jobs) {
    ========================================================================== */
 const hub = new THREE.Group(), parts = {}; hub.name = 'hub'; scene.add(hub);
 const clock0 = performance.now(), took = {}; const timed = (name, f) => { const t = performance.now(), r = f(); took[name] = round(performance.now() - t); return r; };
-for (const [name, make] of Object.entries({ temple: () => buildTemple().build(), range: () => buildRange().build(), targets: buildTargets, storeShell: () => buildShell().build(), storeInside: () => buildInside().build(), grounds: () => buildGrounds().build(), trees: plantTrees, city: buildCity })) hub.add(parts[name] = timed(name, make));
+for (const [name, make] of Object.entries({ temple: () => buildTemple().build(), range: () => buildRange().build(), targets: buildTargets, storeShell: () => buildShell().build(), storeInside: () => buildInside().build(), grounds: () => buildGrounds().build(), lanterns: hangLanterns, trees: plantTrees, city: buildCity })) hub.add(parts[name] = timed(name, make));
 hub.updateMatrixWorld(true);
 parts.grounds.traverse((o) => { if (/paving|turf/.test(o.name)) o.renderOrder = 1; }); // last, so the floor is not shaded where something stands in front
 // What is a pixel or two each from afar is left out there: [mesh, metres, from where].
@@ -1441,13 +1479,14 @@ function frame(now) {
   if (view === 'walk') { step(dt); camera.position.set(me.x, me.eye, me.z); camera.rotation.set(me.pitch, me.yaw, 0); const z = zoneAt(me.x, me.z)?.name || ''; if (z !== zone) { zone = z; clearTimeout(placeTimer); $('place').classList.toggle('on', !!z); if (z) { $('place').textContent = z; placeTimer = setTimeout(() => $('place').classList.remove('on'), 3200); } } }
   else orbit.update();
   if (view === 'map') for (const { e, p } of TAGS) { tagAt.copy(p).project(camera); e.style.transform = `translate(${(tagAt.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - tagAt.y * 0.5) * innerHeight}px) translate(-50%, -50%)`; }
+  U.uTime.value += dt; parts.lanterns.near(camera.position);
   for (const [m, d, p] of DETAIL) m.visible = camera.position.distanceTo(p) < d;
   scene.fog.density = view === 'map' ? 0 : HAZE.density * (view === 'walk' ? 1 : min(1, 77 / camera.position.distanceTo(orbit.target))); // thinner as you zoom out past the Hub view
   frames++; if (!since) since = now, frames = 0; else if (now - since >= 1000) { fps = round(frames * 1000 / (now - since)); $('fps').textContent = `${fps} FPS`; pace(); frames = 0; since = now; } // before drawing: a new picture size clears the canvas
   renderer.render(scene, camera);
 }
 show('hub'); { const t = performance.now(); await renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); } timed('firstFrame', () => renderer.render(scene, camera)); $('veil').classList.add('gone'); requestAnimationFrame(frame);
-if (location.hash === '#debug') window.HUB = { THREE, renderer, scene, camera, orbit, hub, parts, me, keys, solids, decks, show, step, pushOut, floorAt, zoneAt, TARGETS, SPOTS, MAP, took, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
+if (location.hash === '#debug') window.HUB = { THREE, U, renderer, scene, camera, orbit, hub, parts, me, keys, solids, decks, show, step, pushOut, floorAt, zoneAt, TARGETS, SPOTS, MAP, took, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
 </script>
 </body>
 </html>
