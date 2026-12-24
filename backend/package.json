@@ -1,0 +1,23 @@
+{
+  "name": "cherry-blossom-backend",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.ts",
+    "dev": "npm run build:page && wrangler d1 migrations apply DB --local && wrangler dev",
+    "build:page": "esbuild tools/page/page.ts --bundle --format=esm --outfile=tools/page/public/page.js --log-level=warning",
+    "sim": "node tools/sim.ts",
+    "typecheck": "wrangler types --include-env=false && tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+    "test": "node --test test/*.test.ts",
+    "check": "npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.177.0"
+  }
+}

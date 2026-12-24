@@ -1,0 +1,221 @@
+// Intent: the backend's "done when": run locally, 6 players move together in a match room at 30 Hz and 20 in a
+// hub room at 15 Hz, a bad or expired ticket is refused and an empty room stops its loop. Guest limits come from
+// the sign-in decision (guests get only the browser game), reconnecting and restarts from the approved plan.
+import assert from 'node:assert/strict';
+import { after, afterEach, before, describe, test } from 'node:test';
+import { encodeClient } from '../shared/protocol.ts';
+import { connectWebSocket } from '../shared/transport.ts';
+import { call, joinHub, joinMatch, signIn, socketUrl, type Player } from '../tools/client.ts';
+import { startBot as connectBot, summarize, type Bot } from '../tools/sim.ts';
+import type { RoomStatus } from '../shared/status.ts';
+import { startServer, upgradeStatus } from './server.ts';
+
+let server: Awaited<ReturnType<typeof startServer>>;
+before(async () => { server = await startServer(); });
+after(async () => { await server.stop(); });
+
+// Stopped even when a test fails, or its sockets and timers would keep the run alive.
+const running: Bot[] = [];
+afterEach(() => { running.splice(0).forEach((bot) => bot.stop()); });
+const startBot = async (...args: Parameters<typeof connectBot>) => {
+  const bot = await connectBot(...args);
+  running.push(bot);
+  return bot;
+};
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let named = 0;
+const account = () => signIn(server.url, `player-${++named}`, server.key);
+const accounts = (n: number) => Promise.all(Array.from({ length: n }, account));
+const ticketUrl = (ticket: string) => `${server.url}/ws?ticket=${encodeURIComponent(ticket)}`;
+const status = async (kind: 'hub' | 'match', room: string) =>
+  (await (await fetch(`${server.url}/api/dev/rooms/${kind}/${room}`, { headers: { 'X-Dev-Key': server.key } })).json()) as RoomStatus;
+
+async function until(check: () => boolean | Promise<boolean>, ms: number, what: string) {
+  for (const deadline = Date.now() + ms; Date.now() < deadline; await wait(100)) if (await check()) return;
+  assert.fail(`timed out waiting for ${what}`);
+}
+
+async function connect(ticket: string) {
+  const transport = await connectWebSocket(socketUrl(server.url, ticket));
+  const closed = new Promise<number>((resolve) => { transport.onClose = resolve; });
+  return { transport, closed };
+}
+
+async function assertStops(kind: 'hub' | 'match', room: string) {
+  await until(async () => !(await status(kind, room)).running, 3000, 'the loop to stop');
+  const first = (await status(kind, room)).tick;
+  await wait(500);
+  assert.equal((await status(kind, room)).tick, first);
+}
+
+describe('rooms', () => {
+  async function play(kind: 'match' | 'hub', count: number) {
+    const players = await accounts(count);
+    const bots = await Promise.all(players.map((p, i) => startBot(server.url, kind, p, i)));
+    await wait(5000);
+    return Object.assign(bots, { players });
+  }
+
+  test('six players move together in one match room at 30 Hz, and it stops when they leave', async () => {
+    const bots = await play('match', 6);
+    const seen = summarize(bots);
+    const room = bots[0].room;
+    assert.equal(seen.rooms.length, 1);
+    assert.equal(seen.othersSeenMoving, 5);
+    assert.ok(seen.snapshotHz.lowest > 28 && seen.snapshotHz.highest < 32, JSON.stringify(seen.snapshotHz));
+    assert.ok(seen.correctionMetres.p95 < 0.05, 'prediction agrees with the server');
+    assert.deepEqual(bots.map((b) => b.client.team).sort(), [0, 0, 0, 1, 1, 1]);
+    await until(() => bots.every((b) => b.client.phase === 2), 9000, 'the countdown to finish and the match to go live');
+    assert.ok((await status('match', room)).running);
+
+    const seventh = await call<{ status: string }>(server.url, 'POST', '/api/queue', {}, (await account()).token);
+    assert.equal(seventh.data.status, 'queued');
+
+    bots.forEach((b) => b.stop());
+    await assertStops('match', room);
+  });
+
+  test('twenty players move together in one hub at 15 Hz, a 21st goes elsewhere, and it stops when they leave', async () => {
+    const bots = await play('hub', 20);
+    const seen = summarize(bots);
+    const room = bots[0].room;
+    assert.equal(seen.rooms.length, 1);
+    assert.equal(seen.othersSeenMoving, 19);
+    assert.ok(seen.snapshotHz.lowest > 14 && seen.snapshotHz.highest < 16, JSON.stringify(seen.snapshotHz));
+    assert.ok(seen.correctionMetres.p95 < 0.05);
+
+    assert.notEqual((await joinHub(server.url, await account())).room, room);
+    // A second ticket for this same hub, since once it empties the lobby sends newcomers to a fresh one.
+    const spare = await joinHub(server.url, bots.players[0]);
+    assert.equal(spare.room, room);
+    bots.forEach((b) => b.stop());
+    await assertStops('hub', room);
+
+    const stopped = (await status('hub', room)).tick;
+    const back = await connect(spare.ticket);
+    await until(async () => (await status('hub', room)).tick > stopped, 3000, 'the same loop to run again');
+    back.transport.close();
+  });
+});
+
+describe('who gets in', () => {
+  test('a guest has no hub or match queue, and the stand-in sign-in needs its key', async () => {
+    const guest = (await call<Player>(server.url, 'POST', '/api/guest', { name: 'visitor' })).data;
+    assert.deepEqual(guest.features, ['walk', 'bots']);
+    assert.equal((await call(server.url, 'POST', '/api/hub/join', {}, guest.token)).status, 403);
+    assert.equal((await call(server.url, 'POST', '/api/queue', {}, guest.token)).status, 403);
+    assert.equal((await call(server.url, 'POST', '/api/hub/join', {})).status, 401);
+    assert.equal((await call(server.url, 'POST', '/api/dev/sign-in', { name: 'mallory', key: 'wrong' })).status, 401);
+    assert.equal((await fetch(`${server.url}/api/dev/rooms/hub/hub-us-east-1`)).status, 404);
+  });
+
+  test('only a genuine, unused ticket opens a connection', async () => {
+    const player = await account();
+    const { ticket, room } = await joinHub(server.url, player);
+    assert.equal(await upgradeStatus(ticketUrl('rubbish')), 401);
+    assert.equal(await upgradeStatus(ticketUrl(`${ticket.slice(0, -2)}${ticket.endsWith('AA') ? 'BB' : 'AA'}`)), 401);
+    assert.equal(await upgradeStatus(ticketUrl(player.token)), 401);
+    assert.equal((await status('hub', room)).players.length, 0);
+    assert.equal(await upgradeStatus(ticketUrl(ticket)), 101);
+    assert.equal(await upgradeStatus(ticketUrl(ticket)), 401);
+  });
+
+  test('a ticket older than 30 seconds is refused', async () => {
+    const { ticket } = await joinHub(server.url, await account());
+    await wait(30_500);
+    assert.equal(await upgradeStatus(ticketUrl(ticket)), 401);
+  });
+
+  test('input held up by a 4 second freeze and delivered at once does not disconnect the player', async () => {
+    const { ticket } = await joinHub(server.url, await account());
+    const link = await connect(ticket);
+    let closed = false;
+    void link.closed.then(() => { closed = true; });
+    await wait(500);
+    for (let seq = 1; seq <= 40; seq++) link.transport.send(encodeClient({ type: 'input', seq, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 }));
+    await wait(500);
+    assert.equal(closed, false);
+    link.transport.close();
+  });
+
+  test('a flood of input moves nobody faster, and a bigger flood or junk closes the connection', async () => {
+    const { ticket, room } = await joinHub(server.url, await account());
+    const link = await connect(ticket);
+    await wait(500);
+    const mine = async () => (await status('hub', room)).players;
+    const before = (await mine()).at(-1)!;
+    // Two seconds' worth of hub input (10 a second) sent in one burst.
+    for (let seq = 1; seq <= 20; seq++) link.transport.send(encodeClient({ type: 'input', seq, forward: 127, right: 0, yaw: 0, pitch: 0, buttons: 0 }));
+    await wait(500);
+    const moved = before.z - (await mine()).at(-1)!.z;
+    assert.ok(moved > 0 && moved < 2, `moved ${moved} m, unthrottled would be about 7`);
+    for (let seq = 21; seq <= 200; seq++) link.transport.send(encodeClient({ type: 'input', seq, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 }));
+    assert.equal(await link.closed, 4008);
+
+    const junk = await connect((await joinHub(server.url, await account())).ticket);
+    junk.transport.send(Uint8Array.from([1, 250, 0]));
+    assert.equal(await junk.closed, 4002);
+  });
+});
+
+describe('dropped connections', () => {
+  test('a match player can return within 20 seconds to the same place, and not after', async () => {
+    const players = await accounts(6);
+    const bots = await Promise.all(players.map((p, i) => startBot(server.url, 'match', p, i)));
+    await wait(1500);
+    const [quick, slow] = bots;
+    const { slot } = quick.client;
+    const left = quick.client.predictor!.state!;
+    quick.stop();
+    slow.stop();
+    await wait(500);
+    const back = await startBot(server.url, 'match', players[0], 0);
+    await until(() => back.arrivals.length > 0, 3000, 'a snapshot after returning');
+    assert.equal(back.room, quick.room);
+    assert.equal(back.client.slot, slot);
+    assert.ok(Math.hypot(back.client.latest.get(slot)!.x - left.x, back.client.latest.get(slot)!.z - left.z) < 3, 'not sent back to spawn');
+
+    const held = await joinMatch(server.url, players[1]);
+    await wait(21_000);
+    assert.equal(await upgradeStatus(ticketUrl((await joinMatch(server.url, players[2])).ticket)), 101, 'others keep their places');
+    assert.equal(await upgradeStatus(ticketUrl(held.ticket)), 403);
+    const again = await call<{ status: string }>(server.url, 'POST', '/api/queue', {}, players[1].token);
+    assert.equal(again.data.status, 'queued', 'the lapsed player is free to queue for another match');
+    await call(server.url, 'DELETE', '/api/queue', undefined, players[1].token);
+    [back, ...bots.slice(2)].forEach((b) => b.stop());
+  });
+});
+
+describe('a short-handed match', () => {
+  test('starts for those present, even if they were briefly away when the missing place lapsed', async () => {
+    const players = await accounts(6);
+    const places = await Promise.all(players.map((p) => joinMatch(server.url, p)));
+    const formed = Date.now();
+    const present = players.slice(0, 5);
+    const early = await Promise.all(present.map((p, i) => startBot(server.url, 'match', p, i)));
+    // Away across the sixth player's 30 second deadline, and back inside their own 20 seconds.
+    await wait(formed + 20_000 - Date.now());
+    early.forEach((b) => b.stop());
+    await wait(formed + 32_000 - Date.now());
+    const back = await Promise.all(present.map((p, i) => startBot(server.url, 'match', p, i)));
+    assert.equal(back[0].room, places[0].room);
+    await until(() => back.every((b) => b.client.phase === 2), 10_000, 'the short-handed match to go live');
+  });
+});
+
+describe('restarts', () => {
+  test('a match nobody returns to after the server restarts is closed and frees its players', async () => {
+    const players = await accounts(6);
+    const bots = await Promise.all(players.map((p, i) => startBot(server.url, 'match', p, i)));
+    await wait(1000);
+    const room = bots[0].room;
+    await server.restart();
+    bots.forEach((b) => b.stop());
+    assert.equal((await joinMatch(server.url, players[0])).room, room, 'the place survives the restart');
+    await until(async () => {
+      const answer = await call<{ status: string }>(server.url, 'POST', '/api/queue', {}, players[0].token);
+      return answer.data.status === 'queued';
+    }, 60_000, 'the abandoned match to close');
+  });
+});

@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cherry-blossom-backend",
+  "main": "server/index.ts",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "assets": { "directory": "tools/page/public" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "LOBBY", "class_name": "LobbyRoom" },
+      { "name": "HUB", "class_name": "HubRoom" },
+      { "name": "MATCH", "class_name": "MatchRoom" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LobbyRoom", "HubRoom", "MatchRoom"] }],
+  // The id is a placeholder that only local runs accept: create the database before any deploy.
+  "d1_databases": [{ "binding": "DB", "database_name": "cherry-blossom", "database_id": "local", "migrations_dir": "migrations" }]
+}
