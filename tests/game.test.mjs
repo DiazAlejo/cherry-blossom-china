@@ -116,6 +116,45 @@ test('builds the field picked on the title screen, at its size, and keeps the pi
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: the map choice works by keyboard like the other title rows. Each load rebuilds the park, so arrowing across loads once.
+test('arrows move across the fields and load only the one they stop on', async () => {
+  await fresh();
+  await value('window.firstLoad = true');
+  await press('ArrowDown');
+  await press('ArrowDown');
+  assert.equal(await focused(), 'Tournament');
+  for (let i = 0; i < 3; i++) await press('ArrowRight');
+  assert.deepEqual(await value('[window.firstLoad, MAP.id, document.activeElement.textContent]'), [true, 'tournament', 'PSP Dallas']);
+  await until(`${ready} && MAP.id === 'dallas'`);
+  assert.equal(await focused(), 'PSP Dallas');
+  await value('localStorage.clear()');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: a match room's address fixes the field, and the keyboard must still reach every row that can change.
+test('passes over the field row when the address names a room', async () => {
+  const ticket = Buffer.from(JSON.stringify({ map: 'shipment' })).toString('base64url');
+  await open(undefined, `#debug&room=ws://127.0.0.1:9/ws?ticket=${ticket}.x`);
+  await until(ready);
+  assert.equal(await value('MAP.id'), 'shipment');
+  await press('ArrowDown');
+  await press('ArrowDown');
+  assert.equal(await value('document.activeElement.closest(".choice").id'), 'vest');
+  await press('ArrowUp');
+  assert.equal(await value('document.activeElement.closest(".choice").id'), 'skill');
+});
+
+// Intent: the game still opens in a browser that keeps nothing, as its settings already allow.
+test('reaches the title screen when the browser refuses storage', async (t) => {
+  await send('Page.enable');
+  const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { get() { throw new DOMException('denied', 'SecurityError'); } });` });
+  t.after(() => send('Page.removeScriptToEvaluateOnNewDocument', { identifier }));
+  await open();
+  await until(ready);
+  assert.equal(await screen(), 'title');
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: the park's lanterns and the darts went missing with a new Three.js, because their shaders no longer compiled and no test noticed.
 test('compiles every shader of the park and of a match', async () => {
   await open();

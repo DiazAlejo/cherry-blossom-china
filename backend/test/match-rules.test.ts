@@ -12,7 +12,9 @@ test('six players spawn on six different spots, each on their own side, however 
     for (const map of MAPS) {
       const spots = teams.map((team, slot) => matchSpawn(team, slot, map));
       assert.equal(new Set(spots.map((s) => `${s.x},${s.z}`)).size, 6);
-      spots.forEach((spot, i) => assert.equal(Math.sign(spot.x), teams[i] === 0 ? -1 : 1));
+      // 1.15 m in from the end of the 120 ft tournament field, or of the 150 ft others
+      const end = map.id === 'tournament' ? 17.14 : 21.71;
+      spots.forEach((spot, i) => assert.equal(spot.x, teams[i] === 0 ? -end : end, map.id));
     }
   }
 });

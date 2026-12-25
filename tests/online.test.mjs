@@ -205,6 +205,26 @@ test('matches take the fields in turn, and each window builds the one its room p
     const [named, drawn, fx, fz] = fields[0];
     assert.equal(drawn, named);
     assert.deepEqual([fx, fz], named === 'tournament' ? [18.29, 14.63] : [22.86, 18.29], named);
+    // In front of the two bamboo walls behind the start, back into them, then sideways to the edge of the field.
+    // Online spawns stand wider apart than those walls.
+    await Promise.all(windows.map(async (w) => {
+      // right is south for the team that faces east, and north for the other
+      const code = await w.value(`(OTB.me.z > 0) === (OTB.me.x < 0) ? 'KeyA' : 'KeyD'`);
+      await key(w, 'keydown', code);
+      await w.until('Math.abs(OTB.me.z) < 1');
+      await key(w, 'keyup', code);
+    }));
+    await hold('KeyS', 1500);
+    const backed = await Promise.all(windows.map((w) => w.value('Math.abs(OTB.me.x)')));
+    await hold('KeyD', 7000);
+    await wait(1000);
+    for (const [k, w] of windows.entries()) {
+      const [z, correction] = await w.value('[Math.abs(OTB.me.z), OTB.net.predictor.largestCorrection]');
+      const [wall, edge] = named === 'tournament' ? [17.33, 16.33] : [21.9, 19.99];
+      assert.ok(Math.abs(backed[k] - wall) < 0.05, `${named}: ${w.name} backed to ${backed[k]}, the wall stops at ${wall}`);
+      assert.ok(Math.abs(z - edge) < 0.05, `${named}: ${w.name} walked sideways to ${z}, the field ends at ${edge}`);
+      assert.ok(correction < 0.1, `${named}: ${w.name} was corrected by ${correction} m`);
+    }
     built.push(named);
     for (const w of windows) assert.deepEqual(w.errors, [], named);
     bots.forEach((b) => b.stop());
