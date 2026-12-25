@@ -34,7 +34,7 @@ function dartForces(d,h){ // one step of flight: quadratic drag against the movi
   if(d.live&&s>3){d.a+=d.sp*h;const l=hypot(rx,rz)||1,ux=-rz/l,uz=rx/l,vx=-ry*rx/(s*l),vy=l/s,vz=-ry*rz/(s*l),L=d.c*s*s*min(1,d.t*5),ca=cos(d.a),sa=sin(d.a);ax+=L*(ux*ca+vx*sa);ay+=L*vy*sa;az+=L*(uz*ca+vz*sa)}
   d.v.x+=ax*h;d.v.y+=ay*h;d.v.z+=az*h}
 function bunkerHit(x,y,z){if(y>2.8)return null;for(const b of bunkers){const dx=x-b.x,dz=z-b.z;if(dx*dx+dz*dz>b.rad*b.rad*1.1||y>b.h+.05)continue;const n=b.inside(dx*b.c-dz*b.s,y,dx*b.s+dz*b.c);if(n)return[b,n[0]*b.c+n[2]*b.s,n[1],-n[0]*b.s+n[2]*b.c]}return null}
-// What the hip dot covers: first cover, body or ground along the look, else a far point on that line
+// What the hip dot covers: first cover, an opponent's body or ground along the look, else a far point on that line
 function firstLook(eye,dir,far=80){let best=far;const n=Math.ceil(far/.08);for(let i=1;i<=n;i++){const t=i/n*far,x=eye.x+dir.x*t,y=eye.y+dir.y*t,z=eye.z+dir.z*t;if(y<groundY(x,z)||bunkerHit(x,y,z)){best=t;break}}
   if(game.on){const end=_v3.set(eye.x+dir.x*best,eye.y+dir.y*best,eye.z+dir.z*best);for(const c of game.chars){if(c.out||c.team===game.you.team)continue;for(const s of c.hit){const R=s[2]+DART.r;if(segSeg(eye,end,s[0],s[1])>=R)continue;const t=segS[0]*best;if(t>.05&&t<best){best=t;end.set(eye.x+dir.x*best,eye.y+dir.y*best,eye.z+dir.z*best)}}}}
   return eye.clone().addScaledVector(dir,best)}
