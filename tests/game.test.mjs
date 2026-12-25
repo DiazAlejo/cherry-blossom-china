@@ -561,3 +561,20 @@ test('muffles a footstep that cover blocks', async () => {
   assert.ok(muffled.open.length && muffled.open.every((hz) => hz === 0), `in the open: ${muffled.open}`);
   assert.deepEqual(page.errors, []);
 });
+
+// Intent: bots finish points on the tournament field without getting stuck. A spot sealed off by pieces gets a path
+// straight through one of them, and a walker pushes against it for good.
+test('a walker gets from every cover spot to every other along the path found for it', async () => {
+  await open();
+  await until(ready);
+  const stuck = await value(`COVER.flatMap((spots) => spots.flatMap((a) => spots.filter((b) => {
+    const path = findPath(a, b), c = { x: a.x, z: a.z };
+    for (let i = 0; i < 1800 && path.length; i++) {
+      const dx = path[0].x - c.x, dz = path[0].z - c.z, l = Math.hypot(dx, dz);
+      if (l < .28) { path.shift(); continue; }
+      c.vx = dx / l * 5.3; c.vz = dz / l * 5.3; step2(c, 1 / 60);
+    }
+    return a !== b && path.length > 0;
+  }).map((b) => [a.x, a.z, b.x, b.z].map((n) => n.toFixed(1)).join())))`);
+  assert.deepEqual(stuck.slice(0, 5), [], `a walker never arrives for ${stuck.length} pairs of spots`);
+});

@@ -54,8 +54,8 @@ test('the cover is the game page’s', () => {
   assert.deepEqual(KINDS, kinds);
 
   const placed: unknown[] = [];
-  run({ ...math, FX: 22.86, TEAM: [{}, {}], bunker: (type: string, x: number, z: number, r: number) => placed.push({ type, x, z, r }) },
-    between("bunker('planter'", 'for(const K of kinds'));
+  run({ ...math, FX: 18.29, bunker: (type: string, x: number, z: number, r: number) => placed.push({ type, x, z, r }) },
+    between('const HALF=', 'for(const K of kinds'));
   assert.deepEqual(COVER, placed);
 });
 

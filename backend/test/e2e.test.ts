@@ -146,10 +146,10 @@ describe('darts', () => {
     await until(() => soldiers.every((s) => s.client.predictor?.state), 3000, 'every player to be placed');
     const shooter = soldiers.find((s) => s.client.team === 0)!;
     const target = soldiers.find((s) => s.client.team === 1)!;
-    // Both run to the open lane at z = 3, going round the bamboo that stands on that line.
-    shooter.goal = [-15, 0]; shooter.path = [[-6, 3]];
-    target.goal = [15, 0]; target.path = [[3, 3]];
-    const arrived = (s: typeof shooter) => !s.path.length && Math.hypot(s.client.predictor!.state!.x - s.goal![0], s.client.predictor!.state!.z - s.goal![1]) < 0.3;
+    // Both run to the open lane between the dragon-side logs and the middle cover.
+    shooter.goal = [-6, -5.75];
+    target.goal = [3, -5.75];
+    const arrived = (s: typeof shooter) => Math.hypot(s.client.predictor!.state!.x - s.goal![0], s.client.predictor!.state!.z - s.goal![1]) < 0.3;
     await until(() => arrived(shooter) && arrived(target) && shooter.client.phase === PHASE.live, 15_000, 'both to be in place in a live match');
     await wait(500);
     const aim = () => {

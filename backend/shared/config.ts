@@ -41,6 +41,6 @@ export const MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9
 
 /** Half extents of each walkable area. The match one is half a metre inside the game's nets; the hub one is a placeholder. */
 export const BOUNDS = {
-  match: { x: 24.56, z: 19.99 },
+  match: { x: 19.99, z: 16.33 },
   hub: { x: 40, z: 40 },
 } as const;

@@ -13,9 +13,9 @@ const load = async (file: string) => import(`../server/${file}.ts`);
 const { MatchRoom } = await load('match');
 
 type Spot = [x: number, z: number];
-// An open lane across the field, and a line past the pagoda that stands at (9, -0.7).
-const SHOOTER: Spot = [-8, 3], TARGET: Spot = [0, 3], ASIDE: Spot = [0, 4.2];
-const BY_PAGODA: Spot = [3, -0.7], IN_VIEW: Spot = [10.5, 3], BEHIND_PAGODA: Spot = [10.5, -0.7];
+// An open lane across the field, and a line past the tansu chest that stands at (14.6, 0).
+const SHOOTER: Spot = [-8, -5.75], TARGET: Spot = [0, -5.75], ASIDE: Spot = [0, -4.55];
+const BY_TANSU: Spot = [7, 0], IN_VIEW: Spot = [16, 2.5], BEHIND_TANSU: Spot = [16, 0];
 
 function setUp(t: TestContext, teams = [0, 1], live = true) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
@@ -132,8 +132,8 @@ test('a view older than the history, after a long freeze, is judged on the newes
 });
 
 test('a hit is refused when the target has since got behind cover', (t) => {
-  for (const [then, expected] of [[BEHIND_PAGODA, 0], [IN_VIEW, 1]] as const) {
-    const { shooter, target, run, hits } = duel(t, BY_PAGODA, IN_VIEW);
+  for (const [then, expected] of [[BEHIND_TANSU, 0], [IN_VIEW, 1]] as const) {
+    const { shooter, target, run, hits } = duel(t, BY_TANSU, IN_VIEW);
     shooter.shoot(IN_VIEW, 9);
     run(9);
     target.stand(then);
@@ -144,18 +144,18 @@ test('a hit is refused when the target has since got behind cover', (t) => {
 });
 
 test('a hit is refused when the way to the present position only clips a corner of cover', (t) => {
-  // At z 0.43 the bent path crosses the pagoda's edge for less than the gap between two points of the flight.
-  const { shooter, target, run, hits } = duel(t, BY_PAGODA, IN_VIEW);
+  // At z 0.925 the bent path crosses the chest's corner for less than the gap between two points of the flight.
+  const { shooter, target, run, hits } = duel(t, BY_TANSU, IN_VIEW);
   shooter.shoot(IN_VIEW, 9);
   run(9);
-  target.stand([10.5, 0.43]);
+  target.stand([16, 0.925]);
   run(30);
   assert.deepEqual(hits(), []);
 });
 
 test('a target behind cover all along is not tagged', (t) => {
-  const { shooter, run, hits } = duel(t, BY_PAGODA, BEHIND_PAGODA);
-  shooter.shoot(BEHIND_PAGODA);
+  const { shooter, run, hits } = duel(t, BY_TANSU, BEHIND_TANSU);
+  shooter.shoot(BEHIND_TANSU);
   run(60);
   assert.deepEqual(hits(), []);
 });

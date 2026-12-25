@@ -39,7 +39,7 @@ const SUBSTEPS = 4;
 /** How finely a flight is tested, so that nothing thinner than a screen is skipped. */
 const SAMPLE = 0.025;
 const DART_SECONDS = 3;
-export const FIELD = { x: 25.06, z: 20.49 };
+export const FIELD = { x: 20.49, z: 16.83 };
 // Held-up messages arrive together, so a dart may follow the last one a little early.
 const EARLY_SECONDS = 0.1;
 
