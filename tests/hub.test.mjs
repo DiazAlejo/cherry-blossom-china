@@ -1,4 +1,4 @@
-// Intent: the hub behaves the same now that it takes its houses, covers and lanterns from the game's files, and still opens straight from disk.
+// Intent: the hub behaves the same now that it takes its houses, lanterns and blaster from the game's files, and still opens straight from disk.
 // Run: node --test tests/hub.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,25 +8,75 @@ let page;
 before(async () => { page = await openPage('hub.html'); });
 after(() => page.close());
 
-test('stops a walker at the back of each practice cover', async () => {
+// Intent: the three practice covers behind the counter are gone, with their buttons.
+test('lets a walker cross the range to the counter', async () => {
   await page.open();
   await page.until('!!window.HUB');
-  // From 2 m behind the cover's button, straight at it for three seconds. The test advances the walk itself, not the computer's speed.
+  // Straight at each partition from the back of the hall for three seconds, two of them through where a cover stood. The test advances the walk itself, not the computer's speed.
   const stops = await page.value(`(() => {
     window.requestAnimationFrame = () => 0; HUB.show('walk');
     const { me, keys, step, SWITCHES } = HUB;
-    return SWITCHES.slice(-3).map(({ x, z }) => {
-      Object.assign(me, { x, z: z + 2, y: 0.12, vx: 0, vz: 0, yaw: 0 });
+    return SWITCHES.map(({ x }) => {
+      Object.assign(me, { x, z: 16, y: 0.12, vx: 0, vz: 0, yaw: 0 });
       keys.add('f'); for (let i = 0; i < 180; i++) step(1 / 60); keys.clear();
       return Number(me.z.toFixed(3));
     });
   })()`);
-  // The covers stand at z 13.1. Half the bamboo is 0.29 m deep and half the pagoda 0.8 m, and a walker is 0.34 m from middle to side.
-  assert.deepEqual(stops, [13.73, 14.24, 13.73]);
+  // A partition between two lanes ends at z 9.92, and a walker is 0.34 m from middle to side. One button is left on each of the five.
+  assert.deepEqual(stops, [10.26, 10.26, 10.26, 10.26, 10.26]);
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: the hub unpacks models.js with its own code. When bending hands changed how a body is packed, the store lost its soldier, vests and blasters.
+// Intent: a player can pull the blaster only inside the shooting area.
+test('lets the blaster out only inside the shooting area', async () => {
+  await page.open();
+  await page.until('!!window.HUB');
+  const seen = await page.value(`(() => {
+    window.requestAnimationFrame = () => 0; HUB.show('walk');
+    const { me, gun, shoot, darts } = HUB, press = (code) => dispatchEvent(new KeyboardEvent('keydown', { code })), play = (seconds) => { for (let i = 0; i < seconds * 60; i++) shoot(1 / 60); };
+    const tryAt = (x, z) => { Object.assign(me, { x, z }); press('KeyG'); play(1); press('Enter'); play(0.5); const r = { held: HUB.held, fired: darts.filter((d) => d.id).length }; for (const d of darts) d.id = d.st = 0; return r; };
+    const out = { temple: tryAt(0, 1), door: tryAt(22.5, 14.7), lawn: tryAt(29, 0), hall: tryAt(29, 14.7) };
+    Object.assign(me, { x: 22.5, z: 14.7 }); press('Enter'); play(1); out.left = { held: HUB.held, fired: darts.filter((d) => d.id).length };
+    return out;
+  })()`);
+  const no = { held: false, fired: 0 };
+  assert.deepEqual(seen, { temple: no, door: no, lawn: no, hall: { held: true, fired: 1 }, left: no });
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the targets on the range react to darts, and are ready again for the next shot.
+test('makes each kind of target react to a dart and then recover', async () => {
+  await page.open();
+  await page.until('!!window.HUB');
+  const seen = await page.value(`(() => {
+    window.requestAnimationFrame = () => 0;
+    const { TARGETS, THREE, fireDart, runTargets, shoot } = HUB, play = (seconds) => { for (let i = 0; i < seconds * 60; i++) { runTargets(1 / 60); shoot(1 / 60); } };
+    // From 2 m in front, at the middle of one piece: [kind, which piece, its place from the target's foot].
+    return [['post', 0, 0, 1.75], ['gong', 0, 0, 1.3], ['plates', 1, -0.405, 1.1], ['daruma', 2, 0.195, 1.15], ['round', 0, 0, 0.42]].map(([kind, n, x, y]) => {
+      const { group, parts } = TARGETS.find((t) => t.kind === kind), at = group.position;
+      fireDart(new THREE.Vector3(at.x + x, at.y + (kind === 'post' ? 0.15 : 0) + y, at.z + 2), new THREE.Vector3(0, 0, -1), 39.6, 0, HUB);
+      let most = 0; for (let i = 0; i < 60; i++) { play(1 / 60); most = Math.max(most, Math.abs(parts[n].a)); }
+      const down = parts.flatMap((p, i) => p.down ? [i] : []); play(12);
+      return [kind, down, most > 0.01, parts.every((p) => !p.down && p.a === 0 && p.at.equals(p.home))];
+    });
+  })()`);
+  // [kind, pieces lying down a second later, whether the piece hit moved, whether all is back in place 12 seconds on]
+  assert.deepEqual(seen, [['post', [0], true, true], ['gong', [], true, true], ['plates', [1], true, true], ['daruma', [2], true, true], ['round', [], true, true]]);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: darts can be seen. Their shader stopped compiling when Three.js gave vertex colors a fourth channel, which throws no error.
+test('draws the darts', async () => {
+  await page.open();
+  await page.until(`document.querySelector('#veil').classList.contains('gone')`);
+  await page.value(`HUB.fireDart(new HUB.THREE.Vector3(29, 1.6, 8), new HUB.THREE.Vector3(0, 0, -1), 39.6, 0, HUB); 0`);
+  const drawn = `HUB.renderer.info.programs.filter((p) => p.cacheKey.includes('game dartw'))`;
+  await page.until(`${drawn}.length > 0`);
+  assert.deepEqual(await page.value(`${drawn}.map((p) => p.diagnostics?.runnable ?? true)`), [true]);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the store keeps its soldier, vests and blasters. It lost them once, when bending hands changed how models.js packs a body and the hub still unpacked it the old way.
 test('draws every model whole', async () => {
   await page.open();
   await page.until(`document.querySelector('#veil').classList.contains('gone')`);
@@ -43,7 +93,7 @@ test('draws every model whole', async () => {
 });
 
 test('says what to do when a game file is missing', async (t) => {
-  await page.open(copyWithout(t, 'hub.html', 'game/world/covers.js'));
+  await page.open(copyWithout(t, 'hub.html', 'game/world/lanterns.js'));
   await page.until(`document.querySelector('#veil')?.textContent.startsWith('The buildings')`);
   assert.equal(await page.value(`document.querySelector('#veil').textContent`), 'The buildings did not load. Keep the game folder beside hub.html and reload.');
 });

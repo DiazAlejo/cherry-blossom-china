@@ -8,7 +8,7 @@ const FOAM=TEAM.map(t=>new Col(t.hex).multiplyScalar(2.5)); // the team's own co
 const dartGeo=(()=>{const o={p:[],n:[],u:[],c:[],i:[]},N=10,sec=(hex,foam,P)=>{const b=o.p.length/3,k=new Col(hex);P.forEach(([r,z,nr,nz],j)=>{const l=hypot(nr,nz);for(let i=0;i<=N;i++){const a=i/N*TAU,c=cos(a),s=sin(a),q=b+(j-1)*(N+1)+i;o.p.push(c*r,s*r,z);o.n.push(c*nr/l,s*nr/l,nz/l);o.u.push(foam,0);o.c.push(k.r,k.g,k.b);if(j&&i<N){if(P[j-1][0])o.i.push(q,q+1,q+N+1);if(r)o.i.push(q+1,q+N+2,q+N+1)}}})};
   sec(0xa79f92,0,[[0,.0022,0,-1],[.007,0,-.3,-1]]);sec(0xece5d8,0,[[.007,0,1,-.3],[.0067,.0011,.8,.6],[.0043,.0028,.55,.83],[.0026,.005,.9,.4],[.0023,.008,1,0]]);
   sec(0xffffff,1,[[.0021,.0078,.1,-1],[.0046,.0084,.5,-.85],[.006,.0106,.87,-.5],[.0064,.014,1,0],[.0064,.07,1,0],[.0059,.0713,.75,.66],[.0047,.072,.15,1],[.0027,.072,0,1]]);sec(0x15110f,0,[[.0027,.072,-1,.4],[0,.067,0,1]]);return toGeo(o)})();
-const foamTint=s=>{s.vertexShader=s.vertexShader.replace('#include <color_vertex>','vColor=color;\n#ifdef USE_INSTANCING_COLOR\nvColor*=mix(vec3(1.),instanceColor,step(.5,uv.x));\n#endif')};
+const foamTint=s=>{s.vertexShader=s.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\nvColor.rgb=color;\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb*=mix(vec3(1.),instanceColor,step(.5,uv.x));\n#endif')};
 const dartMat=Std({vertexColors:true,roughness:.85},'dart',foamTint); // magazines and breech, true size
 // In flight or stuck, a dart is drawn at 1.35 times its size or more, never under 3 pixels wide. aT tilts the cup flat to the surface while the body leans.
 const uDp={value:.5},DSC='float dS=clamp(uDp*-(modelViewMatrix*instanceMatrix[3]).z/projectionMatrix[1][1],1.35,6.);';
@@ -19,7 +19,7 @@ for(const m of[dartI,trailI]){m.frustumCulled=false;m.setColorAt(0,FOAM[0]);m.co
 // one standing update range per buffer, stretched over the slots written since the last upload; addUpdateRange would allocate every frame
 const slots=(a,n)=>{const r={start:0,count:0};let lo=DMAX,hi=-1;a.updateRanges=[r];a.clearUpdateRanges=()=>{};a.onUpload(()=>{lo=DMAX;hi=-1});a.setUsage(THREE.DynamicDrawUsage);return i=>{lo=min(lo,i);hi=max(hi,i);r.start=lo*n;r.count=(hi-lo+1)*n;a.needsUpdate=true}};
 const sentM=slots(dartI.instanceMatrix,16),sentC=slots(dartI.instanceColor,3),sentT=slots(dartI.geometry.attributes.aT,2),sentTM=slots(trailI.instanceMatrix,16),sentTC=slots(trailI.instanceColor,3);
-// st: 0 spare, 1 in flight, 2 stuck to the world, 3 to a bunker, 4 to a player. A stuck dart's matrix m is in the space of o (the world if null)
+// st: 0 spare, 1 in flight, 2 stuck to the world, 3 to a bunker, 4 to a player or to a bunker that `moves`, as the hub's targets do. A stuck dart's matrix m is in the space of o (the world if null)
 const darts=Array.from({length:DMAX},(_,i)=>({i,id:0,st:0,live:false,team:0,by:null,p:new V3(),v:new V3(),from:new V3(),q:new Q4(),v0:0,t:0,c:0,a:0,sp:0,wob:0,dk:0,wz:false,m:new M4(),o:null,who:null,skip:null,put:false}));
 let dHead=0,dTop=0,dSeq=0;
 function dropDart(d){d.st=0;d.live=false;d.o=d.who=d.skip=null;dartI.instanceMatrix.array.fill(0,d.i*16,d.i*16+15);sentM(d.i)}
@@ -62,10 +62,10 @@ function stick(d,st,o){ // from _at, _n and _f: lean halfway back to the way it 
   let n=0,old=d;for(let i=0;i<dTop;i++){const q=darts[i];if(q.st>1&&q.by===d.by){n++;if(q.id<old.id)old=q}}if(n>DKEEP)dropDart(old)}
 const KNOCK={dragon:'stone',planter:'stone',jar:'porcelain',drum:'drum',crates:'wood',screen:'wood',bamboo:'wood',pagoda:'wood'};
 function stickBunker(d,b,na){const g=b.kind.geo,M=b.m.matrixWorld,k=min(.35,_o.distanceTo(d.from));let close=false;hitI=-1;near[0]=k+.6;aim(0,M,_w.copy(_o).addScaledVector(_f,-k),_f);scan(g,0);
-  _l.set(na[0]*b.c+na[2]*b.s,na[1],-na[0]*b.s+na[2]*b.c);const vn=max(0,-d.v.dot(_l));if(vn>2)audio?.thup(KNOCK[b.type],d.p,min(1,vn/14));
+  _l.set(na[0]*b.c+na[2]*b.s,na[1],-na[0]*b.s+na[2]*b.c);const vn=max(0,-d.v.dot(_l));if(vn>2)audio?.thup(b.knock??KNOCK[b.type],d.p,min(1,vn/14));
   if(hitI<0){near[0]=.9;_at.copy(_o).addScaledVector(_l,.3);aim(0,M,_at,_n.copy(_l).negate());scan(g,0)}if(hitI<0){near[0]=9;aim(0,M,_o,_f);scan(g,0,close=true)}
   _a.copy(_f);face(close);_f.copy(_a).applyQuaternion(_q.copy(b.m.quaternion).conjugate());if(b.type==='screen'&&_at.x*b.x*b.c<0&&abs(_at.y-1.04)<.525&&abs(_at.z)<1.05)_at.x=Math.sign(_at.x)*.037; // the start station board hangs in front of the mesh
-  d.who=b;stick(d,3,b.m)}
+  d.who=b;stick(d,b.moves?4:3,b.m);b.struck?.(d)}
 function scanBody(c,o,f,close){for(let i=0;i<BONES;i++)aim(i,_m.multiplyMatrices(c.bones[i].matrixWorld,INV[i]),o,f);aim(BONES,c.gun.matrixWorld,o,f);scan(bodyGeo,0,close);scan(farGun,BONES,close)}
 function stickPlayer(d,c,s){const k=min(.35,_o.distanceTo(d.from));_at.copy(_o).addScaledVector(_f,1.2);segSeg(_o,_at,s[0],s[1]);_a.copy(_o).addScaledVector(_f,1.2*segS[0]);
   hitI=-1;near[0]=k+1;scanBody(c,_o.addScaledVector(_f,-k),_f,false);const close=hitI<0;if(close){near[0]=9;scanBody(c,_a,_f,true)} // the capsules are a little fatter than the body, so a graze sticks to the closest face
@@ -78,11 +78,12 @@ trees.forEach((L,v)=>{for(const t of L){const o=cells.get(floor(t.x/8)*4096+floo
 // the skirt and the sponsor signs stand this far in front of the netting
 const netOff=(onX,p)=>p.y<.44?.025:abs(p.y-1.02)<.4375&&(onX?abs(p.z+Math.sign(p.x)*9)<2.8:p.z<0&&abs(abs(p.x)-12)<2.8)?.06:0;
 function insideAt(b,t){const x=_pp.x+_sg.x*t-b.x,y=_pp.y+_sg.y*t,z=_pp.z+_sg.z*t-b.z;return y>b.h+.05||x*x+z*z>b.rad*b.rad*1.1?null:b.inside(x*b.c-z*b.s,y,x*b.s+z*b.c)}
+// A `deep` one is a region with things in it, such as a roof, so the dart looks again at every step and stops only at what this step reaches
 function outside(d,len){ // trunks and buildings beyond the net: the collision shape only says where to look, the dart needs the real mesh
   const p=d.p,L=cells.get(floor(p.x/8)*4096+floor(p.z/8));if(L)for(let i=0;i<L.length;i++){const o=L[i],x=p.x-o.x,z=p.z-o.z;if(!o.on||o===d.skip||p.y<o.y0||p.y>o.y1||(o.r!==undefined?x*x+z*z>o.r*o.r:abs(x*o.c-z*o.s)>o.hx||abs(x*o.s+z*o.c)>o.hz))continue;
-    d.skip=o;hitI=-1;near[0]=1.2;_o.copy(_pp).addScaledVector(_f,-.3);if(o.bark){hitM=o.m;aim(0,hitM,_o,_f);scan(o.bark,0)}
+    if(!o.deep)d.skip=o;hitI=-1;near[0]=1.2;_o.copy(_pp).addScaledVector(_f,-.3);if(o.bark){hitM=o.m;aim(0,hitM,_o,_f);scan(o.bark,0)}
     else{for(let j=0;j<WALLS.length;j++){const w=WALLS[j],s=w.geometry.boundingSphere,q=near[0];if(_w.copy(s.center).applyMatrix4(w.matrixWorld).distanceTo(_o)>s.radius+1.2)continue;aim(0,w.matrixWorld,_o,_f);scan(w.geometry,0);if(near[0]<q)hitM=w.matrixWorld}if(hitI>=0)aim(0,hitM,_o,_f)}
-    if(hitI>=0)return max(0,near[0]-.3)/len}
+    if(hitI>=0&&(!o.deep||near[0]-.3<=len))return max(0,near[0]-.3)/len}
   return 9}
 function flyDart(d,h){d.t+=h;_pp.copy(d.p);dartForces(d,h);d.p.addScaledVector(d.v,h);_sg.copy(d.p).sub(_pp);const p=d.p,len=_sg.length(),field=abs(_pp.x)<NX&&abs(_pp.z)<NZ;_f.copy(_sg).divideScalar(len);
   let T=9,K=0,X=null,Y=null,nx=0; // earliest contact as a fraction of this substep, and what it is
