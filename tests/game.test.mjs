@@ -6,12 +6,7 @@ import { createServer } from 'node:http';
 import { copyWithout, openPage } from './page.mjs';
 
 let page;
-const ciViewport = process.env.CI === 'true' ? { width: 800, height: 600, deviceScaleFactor: 1 } : undefined;
-const restoreCiViewport = async () => {
-  if (!ciViewport) return;
-  await send('Emulation.setDeviceMetricsOverride', { ...ciViewport, mobile: false });
-};
-before(async () => { page = await openPage('index.html', { viewport: ciViewport }); });
+before(async () => { page = await openPage('index.html'); });
 beforeEach(() => { page.errors.length = 0; });
 after(() => page.close());
 
@@ -244,7 +239,6 @@ test('keeps menu and match text at 18 px or more, and stills the screens under r
   await play(6.5);
   assert.deepEqual(await small(), []);
   await send('Emulation.clearDeviceMetricsOverride');
-  await restoreCiViewport();
   assert.deepEqual(page.errors, []);
 });
 
