@@ -20,7 +20,10 @@ function growTree(seed,o){const save=R;R=rng(seed);const hi=blank(),lo=blank(),f
   const a=blank(),b=blank(),d=blank();for(let i=0;i<o.cards;i++){const t=tips[floor(R()*tips.length)].clone().add(new V3(rr(-1,1),rr(-.8,.8),rr(-1,1)).multiplyScalar(o.fuzz));t.y=max(t.y,1.9+R()*.5);card(a,t,o.size*rr(.75,1.25),ctr,ext)}
   for(let i=0;i<o.cards*.24;i++){const t=tips[floor(R()*tips.length)].clone().add(new V3(rr(-1,1),rr(-.8,.8),rr(-1,1)).multiplyScalar(o.fuzz));t.y=max(t.y,2.1+R()*.5);card(b,t,o.size*rr(1.5,2.1),ctr,ext)}
   for(let i=0;i<o.cards*.1;i++){const t=tips[floor(R()*tips.length)].clone().add(new V3(rr(-1,1),rr(-.8,.8),rr(-1,1)).multiplyScalar(o.fuzz));t.y=max(t.y,2.3+R()*.5);card(d,t,o.size*rr(2.3,3.1),ctr,ext)}
-  R=save;return{hiT:toGeo(hi),loT:toGeo(lo),faT:toGeo(fa),hiL:toGeo(a),loL:toGeo(b),faL:toGeo(d),rad:o.rad}}
+  // the denser far crowns Medium and High draw; grown last, from the tree's own numbers, so the others keep their shape
+  const b2=blank(),d2=blank();for(let i=0;i<o.cards*.42;i++){const t=tips[floor(R()*tips.length)].clone().add(new V3(rr(-1,1),rr(-.8,.8),rr(-1,1)).multiplyScalar(o.fuzz));t.y=max(t.y,2.1+R()*.5);card(b2,t,o.size*rr(1.15,1.65),ctr,ext)}
+  for(let i=0;i<o.cards*.2;i++){const t=tips[floor(R()*tips.length)].clone().add(new V3(rr(-1,1),rr(-.8,.8),rr(-1,1)).multiplyScalar(o.fuzz));t.y=max(t.y,2.3+R()*.5);card(d2,t,o.size*rr(1.65,2.3),ctr,ext)}
+  R=save;return{loL2:toGeo(b2),faL2:toGeo(d2),hiT:toGeo(hi),loT:toGeo(lo),faT:toGeo(fa),hiL:toGeo(a),loL:toGeo(b),faL:toGeo(d),rad:o.rad}}
 const barkMat=Std({color:0x59443c,roughness:.95},'bark',s=>{s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uNoise;')
   .replace('#include <map_fragment>','float bk=texture2D(uNoise,vec2(vFogW.x+vFogW.z,vFogW.y*3.4)*.55).a,b2=texture2D(uNoise,vec2(vFogW.x-vFogW.z,vFogW.y)*.9).r;diffuseColor.rgb*=.45+.9*bk;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.23,.14),smoothstep(.55,.75,b2)*.5);')});
 const SWAY=`{float ph=dot(vec2(instanceMatrix[3][0],instanceMatrix[3][2]),vec2(.13,.17));vec3 sw=vec3(sin(uTime*1.1+ph+position.y*.4),sin(uTime*1.9+position.x*1.3+ph)*.35,cos(uTime*.9+ph+position.x*.6));
@@ -54,13 +57,13 @@ const taken=[];const roomy=(x,z,d)=>{for(const t of taken)if((t[0]-x)**2+(t[1]-z
 }
 const shrubs=[],instMesh=(geo,mat,n)=>{const m=new THREE.InstancedMesh(geo,mat,max(1,n));m.frustumCulled=false;m.count=0;return m};
 const forest=VAR.map((g,i)=>{const L=trees[i],F=farTrees[i],mk=(geo,mat,n,col)=>{const m=instMesh(geo,mat,n);if(col)m.setColorAt(0,PINKS[0]);scene.add(m);return m},n=L.length;
-  const o={L,F,hT:mk(g.hiT,barkMat,n),hL:mk(g.hiL,g.m,n,1),lT:mk(g.loT,barkMat,n),lL:mk(g.loL,g.m,n,1),fT:mk(g.faT,barkMat,F.length),fL:mk(g.faL,g.m,F.length,1),
+  const o={g,L,F,hT:mk(g.hiT,barkMat,n),hL:mk(g.hiL,g.m,n,1),lT:mk(g.loT,barkMat,n),lL:mk(g.loL,g.m,n,1),fT:mk(g.faT,barkMat,F.length),fL:mk(g.faL,g.m,F.length,1),
     // drawn into the shadow map only, so they stay out of the scene
     s:[instMesh(g.hiT,barkMat,n),instMesh(g.hiL,g.m,n),instMesh(g.loT,barkMat,n),instMesh(g.loL,g.m,n)]};
   for(const m of[o.hT,o.hL,o.lT,o.lL])m.receiveShadow=true;for(const m of o.s)m.castShadow=true;return o});
 const sent=(m,n)=>{m.count=n;m.instanceMatrix.clearUpdateRanges();if(n){m.instanceMatrix.addUpdateRange(0,n*16);m.instanceMatrix.needsUpdate=true}if(m.instanceColor&&n){m.instanceColor.clearUpdateRanges();m.instanceColor.addUpdateRange(0,n*3);m.instanceColor.needsUpdate=true}};
 const lodAt=new V3(1e9,0,0),lodDir=new V3(),_ld=new V3();let lodFov=0;const lodHooks=[],LODPAD=.14;
-function updateLOD(p,near=34){const moved=lodAt.distanceToSquared(p)>4;cam.getWorldDirection(_ld);if(!moved&&_ld.dot(lodDir)>cos(LODPAD-.02)&&lodFov===cam.fov*cam.aspect)return;
+function updateLOD(p,near=GFX.near){const moved=lodAt.distanceToSquared(p)>4;cam.getWorldDirection(_ld);if(!moved&&_ld.dot(lodDir)>cos(LODPAD-.02)&&lodFov===cam.fov*cam.aspect)return;
   lodDir.copy(_ld);lodFov=cam.fov*cam.aspect;
   // nearest crowns first: the depth test then rejects most of the leaves behind them
   if(moved){lodAt.copy(p);for(const h of lodHooks)h(p);for(const f of forest)for(const L of[f.L,f.F]){for(const t of L)t.d=(t.x-p.x)**2+(t.z-p.z)**2;L.sort((s,t)=>s.d-t.d)}}
@@ -92,24 +95,25 @@ const rockMat=Std({color:0x8d8780,roughness:.9},'rock',s=>{s.fragmentShader=s.fr
   const I=new THREE.InstancedMesh(rockGeo,rockMat,L.length);L.forEach(([x,z,s],i)=>{I.setMatrixAt(i,new M4().compose(new V3(x,groundY(x,z)+.12*s,z),new Q4().setFromEuler(new Euler(rr(-.3,.3),R()*TAU,rr(-.3,.3))),new V3(s*rr(.8,1.3),s,s)));cCirc(x,z,s*.85,-9,groundY(x,z)+s)});I.castShadow=I.receiveShadow=true;scene.add(I)}
 // grass and ground petals follow the viewer in square cells. A whole cell wraps to the far side at once, so cells out of view or past the fade are never drawn
 const MOVE='vec2 mo=modelMatrix[3].xz;';
-function wrapCells(count,n,size,geos,mat,far,field=1e9){const per=Math.ceil(count/(n*n)),A=n*size,L=[],gr=new THREE.Group();gr.matrixAutoUpdate=false;for(let j=0;j<n;j++)for(let i=0;i<n;i++){const a=new Float32Array(per*4);for(let k=0;k<per;k++){a[k*4]=(Math.random()-.5)*size;a[k*4+1]=(Math.random()-.5)*size;a[k*4+2]=Math.random();a[k*4+3]=Math.random()}
-    const at=new THREE.InstancedBufferAttribute(a,4),ms=geos.map(geo=>{const g=new THREE.InstancedBufferGeometry();g.index=geo.index;for(const k in geo.attributes)g.setAttribute(k,geo.attributes[k]);g.setAttribute('aI',at);g.instanceCount=per;const m=new THREE.Mesh(g,mat);m.frustumCulled=false;m.receiveShadow=true;m.matrixAutoUpdate=false;m.visible=false;gr.add(m);return m});
+function wrapCells(count,n,size,geos,mat,far,field=1e9){const per=Math.ceil(count/(n*n)),A=n*size,L=[],gr=new THREE.Group();gr.matrixAutoUpdate=false;gr.all=[];gr.far=far;gr.share=f=>{for(const g of gr.all)g.instanceCount=Math.round(per*f)};for(let j=0;j<n;j++)for(let i=0;i<n;i++){const a=new Float32Array(per*4);for(let k=0;k<per;k++){a[k*4]=(Math.random()-.5)*size;a[k*4+1]=(Math.random()-.5)*size;a[k*4+2]=Math.random();a[k*4+3]=Math.random()}
+    const at=new THREE.InstancedBufferAttribute(a,4),ms=geos.map(geo=>{const g=new THREE.InstancedBufferGeometry();g.index=geo.index;for(const k in geo.attributes)g.setAttribute(k,geo.attributes[k]);g.setAttribute('aI',at);g.instanceCount=per;gr.all.push(g);const m=new THREE.Mesh(g,mat);m.frustumCulled=false;m.receiveShadow=true;m.matrixAutoUpdate=false;m.visible=false;gr.add(m);return m});
     L.push({cx:(i+.5)*size,cz:(j+.5)*size,x:1e9,z:1e9,ms})}
   scene.add(gr);const sp=new THREE.Sphere(),half=size/2;
-  gr.follow=(p,fr)=>{for(const c of L){const x=c.cx+floor((p.x-c.cx)/A+.5)*A,z=c.cz+floor((p.z-c.cz)/A+.5)*A;if(x!==c.x||z!==c.z){c.x=x;c.z=z;c.y=groundY(x,z);for(const m of c.ms){m.matrix.setPosition(x,0,z);m.matrixWorld.copy(m.matrix)}}
+  gr.follow=(p,fr)=>{const far=gr.far;for(const c of L){const x=c.cx+floor((p.x-c.cx)/A+.5)*A,z=c.cz+floor((p.z-c.cz)/A+.5)*A;if(x!==c.x||z!==c.z){c.x=x;c.z=z;c.y=groundY(x,z);for(const m of c.ms){m.matrix.setPosition(x,0,z);m.matrixWorld.copy(m.matrix)}}
     const dx=max(abs(p.x-x)-half,0),dz=max(abs(p.z-z)-half,0),d=dx*dx+dz*dz,turf=abs(x)<FX-half&&abs(z)<FZ-half;sp.center.set(x,c.y,z);sp.radius=size*.71+1.2;const on=d<(turf?min(far,field):far)**2&&fr.intersectsSphere(sp),lod=d>49&&c.ms.length>1?1:0;for(let i=0;i<c.ms.length;i++)c.ms[i].visible=on&&i===lod}};
   return gr}
 const grassGeo=(()=>{const o=blank();for(let b=0;b<7;b++){const a=R()*TAU,d=R()*.12,x=cos(a)*d,z=sin(a)*d,w=.011+R()*.007,h=.6+R()*.55,l=rr(-.3,.3),lz=rr(-.3,.3),t=R()*PI,k=o.p.length/3,sh=rr(.8,1.15);
   for(const[i,f]of[[-1,0],[1,0],[-1,.5],[1,.5],[0,1]]){const q=w*(1-f*.55);o.p.push(x+cos(t)*i*q+l*f*f*h,f*h,z+sin(t)*i*q+lz*f*f*h);o.n.push(0,1,0);o.u.push(0,f);const c=(.42+.75*f)*sh;o.c.push(c,c,c)}o.i.push(k,k+1,k+2,k+1,k+3,k+2,k+2,k+3,k+4)}return toGeo(o)})();
 // past seven metres a tuft is five plain triangles, a little wider so the lawn keeps its cover
 const grassFar=(()=>{const s=grassGeo.attributes,o=blank();for(let b=0;b<5;b++)for(const[v,w]of[[0,1.5],[1,1.5],[4,1]]){const k=b*5+v,m=b*5+(v<2?1-v:v),x=s.position.getX(k),z=s.position.getZ(k),cx=(x+s.position.getX(m))/2,cz=(z+s.position.getZ(m))/2;o.p.push(cx+(x-cx)*w,s.position.getY(k),cz+(z-cz)*w);o.n.push(0,1,0);o.u.push(0,0);const c=s.color.getX(k);o.c.push(c,c,c);o.i.push(o.i.length)}return toGeo(o)})();
-const grassMat=Lam({color:0x6f8c3d,side:THREE.DoubleSide,vertexColors:true},'grass',s=>{s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aI;uniform vec3 uCam;varying float vT;'+INFO)
-  .replace('#include <begin_vertex>',`${MOVE}vec2 bp=aI.xy+mo;vec4 nf=info(bp);float ds=distance(bp,uCam.xz);float gs=step(aI.z*.8,nf.y)*nf.y*.2*(.7+.6*aI.w)*smoothstep(18.,12.,ds);
+const grassMat=Lam({color:0x6f8c3d,side:THREE.DoubleSide,vertexColors:true},'grass',s=>{s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aI;uniform vec3 uCam;uniform float uGF;varying float vT;'+INFO)
+  .replace('#include <begin_vertex>',`${MOVE}vec2 bp=aI.xy+mo;vec4 nf=info(bp);float ds=distance(bp,uCam.xz);float gs=step(aI.z*.8,nf.y)*nf.y*.2*(.7+.6*aI.w)*smoothstep(uGF,uGF*.66,ds);
   if(abs(bp.x)<${(FX+.4).toFixed(2)}&&abs(bp.y)<${(FZ+.4).toFixed(2)})gs=.05*(.7+.6*aI.w)*smoothstep(13.,8.,ds);
   float ga=aI.w*6.28;vec3 transformed=vec3(position.x*cos(ga)-position.z*sin(ga),position.y,position.x*sin(ga)+position.z*cos(ga));float wv=texture2D(uNoise,bp*.02-uWind.xz*uTime*.02).r;
   transformed.xz+=uWind.xz*position.y*position.y*(wv*.35-.05)+vec2(sin(uTime*3.+aI.z*20.),0.)*.03*position.y;transformed=transformed*vec3(1.,gs,1.)*vec3(gs>0.?1.:0.);transformed.xz*=.7+gs;transformed+=vec3(aI.x,nf.x-.015,aI.y);vT=aI.w;`);
   s.fragmentShader=s.fragmentShader.replace('#include <common>',AMBU+'varying float vT;').replace('#include <opaque_fragment>',AMB+'#include <opaque_fragment>').replace('#include <map_fragment>','diffuseColor.rgb*=mix(vec3(.85,1.,.7),vec3(1.25,1.12,.8),vT);').replace('#include <normal_fragment_begin>','vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')});
-const grass=wrapCells(23000,6,7.2,[grassGeo,grassFar],grassMat,18,13);
+// GRASS_MOST times the lawn's 639 tufts a cell, over cells enough to reach the farthest level's grass
+const GRASS_MOST=1.9,grass=wrapCells(Math.ceil(23000/36*GRASS_MOST)*144,12,7.2,[grassGeo,grassFar],grassMat,18,13);
 /* petals: one mesh on the ground, one in the air */
 const mkPetal=(w,h)=>{const g=new THREE.PlaneGeometry(1,1,w,h),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i);p.setXYZ(i,x*(y>0?.8:y<0?.45:1.05),y,(x*x+y*y)*.5)}g.computeVertexNormals();return g},petalGeo=mkPetal(1,2);
 const PETCOL='diffuseColor.rgb*=mix(vec3(1.,.86,.9),vec3(1.,.58,.71),vT);';
@@ -127,5 +131,5 @@ const fpMat=Lam({color:0xffffff,side:THREE.DoubleSide},'fpet',s=>{s.vertexShader
   b+=floor((uCam+vec3(0.,3.,0.)-b)/A+.5)*A;float t1=uTime*(1.4+aI.w*2.)+ph,t2=uTime*(1.+aI.z*2.)+ph*2.;vec3 q=position*.046*(.75+.6*aI.z);q=vec3(q.x*cos(t1)-q.z*sin(t1),q.y,q.x*sin(t1)+q.z*cos(t1));q=vec3(q.x,q.y*cos(t2)-q.z*sin(t2),q.y*sin(t2)+q.z*cos(t2));
   float dc=distance(b,uCam);q*=smoothstep(.35,1.1,dc)*smoothstep(17.,12.5,dc)*(1.+dc*.035);vec3 transformed=b+q;vT=aI.w;`);
   s.fragmentShader=s.fragmentShader.replace('#include <common>',AMBU+'varying float vT;uniform vec3 uSunCol;').replace('#include <map_fragment>',PETCOL).replace('#include <opaque_fragment>',AMB+'outgoingLight+=diffuseColor.rgb*uSunCol*.1;\n#include <opaque_fragment>')});
-const PETALS=1200;
+const PETALS=2400;
 const fPet=(()=>{const g=new THREE.InstancedBufferGeometry();g.index=petalGeo.index;for(const k in petalGeo.attributes)g.setAttribute(k,petalGeo.attributes[k]);const a=new Float32Array(PETALS*4);for(let i=0;i<a.length;i++)a[i]=Math.random();g.setAttribute('aI',new THREE.InstancedBufferAttribute(a,4));const m=new THREE.Mesh(g,fpMat);m.frustumCulled=false;scene.add(m);return m})();

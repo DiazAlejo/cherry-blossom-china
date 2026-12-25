@@ -41,7 +41,7 @@ function gridGeo(nx,nz,f,wind=1){const P=new Float32Array((nx+1)*(nz+1)*3),I=[];
 const splatT=ctex(spC,{colorSpace:THREE.NoColorSpace,flipY:false,anisotropy:4});
 const groundMat=Std({color:0xffffff,roughness:.95},'ground',s=>{Object.assign(s.uniforms,{tS:{value:splatT},tSt:{value:stoneTex},tSn:{value:stoneNor},tG:{value:grassTex},tGn:{value:grassNor}});
   s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-  uniform sampler2D tS,tSt,tSn,tG,tGn,uNoise;vec3 gN;float gR;`)
+  uniform sampler2D tS,tSt,tSn,tG,tGn,uNoise;uniform float uGF;vec3 gN;float gR;`)
   .replace('#include <map_fragment>',`vec2 w=vFogW.xz;float n1=texture2D(uNoise,w*.013).r,n2=texture2D(uNoise,w*.11).g,n3=texture2D(uNoise,w*.6).a;
   float camD=distance(vFogW,cameraPosition);
   float inside=step(abs(w.x-${GX+GS/2}.),${GS/2-2}.)*step(abs(w.y),${GS/2-2}.);
@@ -50,6 +50,8 @@ const groundMat=Std({color:0xffffff,roughness:.95},'ground',s=>{Object.assign(s.
   vec3 gc=mix(g1.rgb,g2.rgb,.45)*(1.35+1.1*n1);gc=mix(gc,vec3(.26,.155,.085)*(.6+n2),smoothstep(.56,.75,n2)*.5);
   gc=mix(gc,vec3(.075,.12,.045)*(.7+n1),smoothstep(90.,260.,camD)*.8);
   gc=mix(gc,vec3(.42,.2,.25)*(.6+.8*n2),smoothstep(.5,.72,n1+.25*(n2-.5))*smoothstep(120.,300.,camD)*smoothstep(120.,30.,vFogW.y)*.55);
+  // past the grass the ground takes its colour, so the lawn does not end in brown earth
+  float lawn=smoothstep(uGF*.45,uGF*.95,camD)*(1.-smoothstep(20.,60.,vFogW.y));gc=mix(gc,vec3(.165,.27,.05)*(.55+.55*n1+g1.g)*(.8+.4*n2),lawn*.8);
   vec3 sc=st.rgb*(.72+.6*n1)*vec3(1.05,.99,.93);
   float wet=smoothstep(${(WY+.75).toFixed(2)},${(WY+.05).toFixed(2)},vFogW.y);gc=mix(gc,vec3(.25,.2,.14)*(.6+.7*n2),wet);
   float slope=smoothstep(.82,.6,normalize(vNw).y);gc=mix(gc,vec3(.2,.19,.18)*(.5+n2+.5*n1),slope*smoothstep(8.,60.,vFogW.y));
