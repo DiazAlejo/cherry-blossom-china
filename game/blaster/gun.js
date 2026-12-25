@@ -26,15 +26,15 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
   if(this.swapT>0){this.swapT-=dt;if(this.swapT<.25&&!this.swapped){this.swapped=true;this.rack=0;this.id=this.next;this.primed=this.s.chamber||!this.s.mag;this.cy=this.primed?9:.1;this.pk=0}}
   if(this.q>0){if(can&&this.fire())this.q=0;else this.q-=dt}
   const wantAds=(app.mouse&4)&&!this.rel&&this.swapT<=0&&can;this.ads=damp(this.ads,wantAds?1:0,13,dt);this.run=damp(this.run,this.sprint?1:0,10,dt)},
- // climbing, the blaster is on your back and your hands are where the body's are, seen from its eyes.
- // Forearms are stretched and come from below the screen: from the body's own elbows their cut ends show
+ // climbing, the blaster is on your back and your hands are the body's own, seen from its eyes: same place, turn and fingers.
+ // The hands sit high in this view, so the forearms are stretched up from below it; bent from a shoulder, their cut ends show
  onLadder(you){for(const g of vmG)g.g.visible=false;if(spentMag.g)spentMag.g.visible=false;armPaint.c.value=you.paint.c.value;armPaint.m.value=you.paint.m.value;
   vmCam.aspect=cam.aspect;vmCam.fov=cam.fov;vmCam.updateProjectionMatrix();cam.updateMatrixWorld(true);const toView=_m.copy(cam.matrixWorld).invert();
-  for(const[h,hand,side]of[[hands.R,8,.3],[hands.L,5,-.3]]){h.g.visible=h.arm.visible=true;h.arm.scale.y=2.6;h.g.position.copy(you.J[hand]).applyMatrix4(toView);
-   h.g.quaternion.copy(cam.quaternion).invert().multiply(you.root.quaternion).multiply(you.bones[hand].quaternion);
-   aimBone(h.arm,h.g.position,_v2.copy(h.g.position).sub(_v3.set(side,h.g.position.y-.45,h.g.position.z+.12)).normalize(),_a.set(0,0,-1).applyQuaternion(h.g.quaternion))}},
+  for(const[k,i,side]of[['R',8,.3],['L',5,-.3]]){const h=hands[k];h.g.visible=h.arm.visible=true;h.wrist.position.copy(you.J[i]).applyMatrix4(toView);
+   h.wrist.quaternion.copy(cam.quaternion).invert().multiply(you.root.quaternion).multiply(you.bones[i].quaternion);h.joints.forEach((j,n)=>j.quaternion.copy(you.fingers[k][n].quaternion));
+   const at=h.wrist.position;aimBone(foreArm,at,_v2.copy(at).sub(_v3.set(side,at.y-.45,at.z+.12)).normalize(),_a.set(0,0,-1).applyQuaternion(h.wrist.quaternion));h.arm.position.copy(at);rollArm(h.arm.quaternion,foreArm.quaternion,h.wrist.quaternion);h.arm.scale.y=2.6}},
  drop(P,n){const g=P.spent;if(spentMag.g)spentMag.g.visible=false;P.mag.getWorldPosition(g.position);P.mag.getWorldQuaternion(g.quaternion);const f=g.children[P.mag.children.indexOf(P.foam)];f.count=n;f.instanceColor.copy(P.foam.instanceColor).needsUpdate=true;spentMag.g=g;spentMag.v.set(-.25,-.7,.05);spentMag.t=0},
- draw(dt){const you=game.you,vis=!you.out&&!game.filmed,P=vmG[this.id],b=BL[this.id],s=this.s;if(vis&&you.climb!=null)return this.onLadder(you);vmG.forEach((g,i)=>g.g.visible=vis&&i===this.id);for(const h of[hands.R,hands.L])h.g.visible=h.arm.visible=vis;if(!vis){if(spentMag.g)spentMag.g.visible=false;return}
+ draw(dt){const you=game.you,vis=!you.out&&!game.filmed,P=vmG[this.id],b=BL[this.id],s=this.s;if(vis&&you.climb!=null)return this.onLadder(you);vmG.forEach((g,i)=>g.g.visible=vis&&i===this.id);for(const h of[hands.R,hands.L]){h.g.visible=h.arm.visible=vis;h.arm.scale.y=1}if(!vis){if(spentMag.g)spentMag.g.visible=false;return}
   armPaint.c.value=you.paint.c.value;armPaint.m.value=you.paint.m.value;vmCam.aspect=cam.aspect;vmCam.fov=mix(58,44,this.ads);vmCam.updateProjectionMatrix();
   const dy=angDiff(this.ly,me.yaw),dp=me.pitch-this.lp;this.ly=me.yaw;this.lp=me.pitch;this.sx=damp(this.sx+clamp(dy,-.1,.1)*.5,0,9,dt);this.sy=damp(this.sy+clamp(dp,-.1,.1)*.5,0,9,dt);this.kickZ=damp(this.kickZ,0,15,dt);this.kickP=damp(this.kickP,0,11,dt);this.trig=damp(this.trig,(app.mouse&1)||pressed('Enter')?.8:0,24,dt);
   this.sway=damp(this.sway,clamp((me.vx*cos(me.yaw)-me.vz*sin(me.yaw))/4,-1,1),7,dt);

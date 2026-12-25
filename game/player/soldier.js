@@ -32,10 +32,12 @@ const HOLD={blade:-0.669,follow:0.6,prot:0.065,proneTl:0.9,pronePocket:0.19,nod:
   pocket:new V3(0.1,0.172,-0.15),carry:new V3(0.05,-0.023,-0.3),low:[-0.45,0.6,-0.2],run:[0.463,0.6,0.356],poleR:[0.844,-1,0.406],poleL:[-0.205,-1,-0.446]};
 const EYE=new V3(0,.15,-.1),ARM=[.285,.252],LEG=[.43,.388],QPOUCH=handQ([.8,-.3,-.35],[0,1,0]),QUP=handQ([.05,1,0],[1,0,.15]);  // the left hand off the blaster: at the pouch, and raised, palm forward, by a player who is out
 const FOOT=.117;  // the ankle's height over the sole
+// The shoulder sits on the chest, bone 1, which is posed first. Elbow out toward K.pole, hand turned by q. A wrist out of reach is moved back to the end of the arm
+function setArm(c,sd,shoulder,wrist,q){const B=c.bones,b=sd<0?3:6;c.shoulders[sd].position.copy(shoulder);c.shoulders[sd].quaternion.copy(B[1].quaternion);ik(B[b],B[b+1],shoulder,wrist,ARM[0],ARM[1],K.pole,-1);B[b+2].position.copy(wrist);B[b+2].quaternion.copy(q);for(const i of[0,1]){const o=c.sleeves[sd][i];o.position.copy(B[b+1].position);rollArm(o.quaternion,B[b+1].quaternion,q,!i)}}
 // The hand sits exactly in its grip, `at` and `turn` in blaster space, and the arm is solved to its wrist. fw 0..1 takes it off the blaster to `free`
-function reach(B,b,sd,c,at,turn,up,pr,fw,free){const left=sd<0;K.a.set(sd*.196-(left?0:.01*up),.148,.008-(left?HOLD.prot*up:0)).applyQuaternion(B[1].quaternion).add(K.cp);c.shoulders[sd].position.copy(K.a);c.shoulders[sd].quaternion.copy(B[1].quaternion);K.qH.copy(K.qG).multiply(turn);K.b.copy(at).applyQuaternion(K.qG).add(K.g);
+function reach(B,b,sd,c,at,turn,up,pr,fw,free){const left=sd<0;K.a.set(sd*.196-(left?0:.01*up),.148,.008-(left?HOLD.prot*up:0)).applyQuaternion(B[1].quaternion).add(K.cp);K.qH.copy(K.qG).multiply(turn);K.b.copy(at).applyQuaternion(K.qG).add(K.g);
   if(fw>0){K.qH.slerp(c.outT>.01?QUP:QPOUCH,fw);K.b.lerp(free,fw)}
-  const P=HOLD[left?'poleL':'poleR'];K.pole.set(sd*(mix(P[0],mix(1.1,.25,up),pr)+.9*fw*(1-c.outT)),P[1],mix(P[2],0,pr));ik(B[b],B[b+1],K.a,K.b,ARM[0],ARM[1],K.pole,-1);B[b+2].position.copy(K.b);B[b+2].quaternion.copy(K.qH);for(const i of[0,1]){const o=c.sleeves[sd][i];o.position.copy(B[b+1].position);rollArm(o.quaternion,B[b+1].quaternion,K.qH,!i)}}
+  const P=HOLD[left?'poleL':'poleR'];K.pole.set(sd*(mix(P[0],mix(1.1,.25,up),pr)+.9*fw*(1-c.outT)),P[1],mix(P[2],0,pr));setArm(c,sd,K.a,K.b,K.qH)}
 function poseChar(c,dt){const B=c.bones,sy=sin(c.yaw),cy=cos(c.yaw),lf=-(c.vx*sy+c.vz*cy),lr=c.vx*cy-c.vz*sy,sp=hypot(lf,lr);c.spd=damp(c.spd,sp,10,dt);
   const s=c.spd,sl=c.slide,air=c.air,cr=c.crouch*(1-air),pr=c.prone,w=min(1,s/.7)*(1-sl)*(1-air),kn=c.kneel*cr*(1-pr)*(1-w),D=(.85+.33*s)*(1-.35*cr)*(1-.5*pr);c.ph+=TAU*s*dt/D*(1-air);const mx=sp>.1?lr/sp:0,mz=sp>.1?-lf/sp:-1;
   const run=ss(2.2,5.5,s)*(1-cr)*(1-pr),bob=abs(sin(c.ph))*.045*w*(1-pr),py=mix(mix(mix(.945-.05*w-.03*run,mix(.53,.55,kn),cr),.34,sl),.155,pr)+bob-.14*c.land*(1-cr)*(1-pr);

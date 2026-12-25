@@ -157,3 +157,31 @@ test('a teammate who is climbing when the countdown ends is the one the cut scen
   assert.equal((await state()).phase, 'scene');
   assert.deepEqual(await value('OTB.game.chars.map((c) => c.climb != null)'), [false, true, false, false, false, false]);
 });
+
+// Intent: the user's ask that the hands grip the ladder and the bell rope with the finger joints that grip the blaster.
+// Each line is a point of what is held and the way it runs, in the climber's own space: x to the side, y up, -z ahead.
+const HELD = {
+  rail: { L: [[-0.294, 1.24, -0.58], [0.08, 1, -0.32]], R: [[0.294, 1.24, -0.58], [-0.08, 1, -0.32]] },
+  'top rung': { L: [[0, 1.5, -0.65], [1, 0, 0]], R: [[0, 1.5, -0.65], [1, 0, 0]] },
+  rope: { L: [[0, 2.7, -0.53], [0, 1, 0]], R: [[0, 2.7, -0.53], [0, 1, 0]] },
+};
+// how far the middle joint of each of the four fingers is from that line
+const fingersFrom = (side, [point, along]) => value(`[1, 4, 7, 10].map((i) => {
+  const you = OTB.game.you, v = you.root.worldToLocal(you.fingers.${side}[i].getWorldPosition(new OTB.THREE.Vector3()));
+  const axis = new OTB.THREE.Vector3(${along}).normalize(), off = v.sub(new OTB.THREE.Vector3(${point}));
+  return off.addScaledVector(axis, -off.dot(axis)).length();
+})`);
+
+test('the fingers of both hands close round the rail, the top rung and then the bell rope', async () => {
+  await goToTheirLadder();
+  await hold('keydown');
+  let at = 0;
+  for (const [what, time] of [['rail', 0.6], ['top rung', 1.9], ['rope', 3.85]]) {
+    await play(time - at);
+    at = time;
+    for (const side of ['L', 'R']) {
+      const far = await fingersFrom(side, HELD[what][side]);
+      assert.ok(far.every((d) => d < 0.09), `${side} hand off the ${what}: ${far.map((d) => d.toFixed(2))}`);
+    }
+  }
+});

@@ -1,6 +1,9 @@
 'use strict';
 /* ================= the climb: ladder-match moves, the ladder's wobble and the bell's swing ================= */
-const climbRope=new V3(),climbAir=new V3();
+const climbAt=new V3(),climbHand=new V3();  // a wrist handed to setArm must not be one of K, which the arm solve writes over
+// How each hand holds on. palm: where the middle of what it grips sits in hand space. bar: round the ladder's wood. cord: the tighter fist on the bell's rope
+const CLIMB_GRIP=Object.fromEntries([['L',1],['R',-1]].map(([k,s])=>{const fist=(a,b,c)=>shape(k,[a,b,c],[a,b,c],[a,b,c],[a,b,c],[20,30,25,22,-30]);
+  return[k,{palm:new V3(.042*s,-.088,0),bar:fist(48,66,44),cord:fist(72,88,58),rail:handQ([0,0,-1],[.08*s,1,0]),rung:handQ([0,0,-1],[s,0,0]),pump:handQ([0,1,0],[0,0,-1])}]}));
 // where in the moves t is: rung and part of a step, the reach, three pulls, then the fist pump
 function climbBeat(t){const k=min(2,floor(t/STEP)),f=clamp(t/STEP-k),after=t-CLIMB,lead=k%2?1:-1;
   return{k,f,lead,reach:ss(STEP*3,CLIMB,t),pull:after>0&&after<1.2?abs(sin(after/.4*PI)):0,cheer:ss(1.3,1.7,after),
@@ -17,14 +20,17 @@ function poseClimb(c){const B=c.bones,t=c.climb,{k,f,lead,reach,pull,cheer,wobbl
   K.hp.set(0,.202,0).applyQuaternion(K.qS).add(K.cp);B[2].position.copy(K.hp);B[2].quaternion.setFromEuler(rE.set(mix(.05,.45,reach)-.15*cheer,look*1.3,0,'YXZ'));
   for(const sd of[-1,1]){const b=sd<0?9:12;K.a.set(sd*.096,-.04,0).applyQuaternion(K.qP).add(K.pp);K.pole.set(sd*.35,0,-1);ik(B[b],B[b+1],K.a,K.b.copy(foot[sd]),LEG[0],LEG[1],K.pole,1);
     B[b+2].position.copy(K.b);B[b+2].quaternion.setFromEuler(rE.set(0,-sd*.12,0,'YXZ'));const cap=B[sd>0?17:16];cap.position.copy(B[b+1].position);cap.quaternion.copy(B[b].quaternion).slerp(B[b+1].quaternion,.5)}
-  // hands on the side rails; the right one leaves for the rope, pulls, then pumps the air
-  const rail=(sd,v)=>{const y=clamp(rise+1.12+(sd===lead?.14:-.04)*sin(f*PI)*(1-reach),.95,1.5);return v.set(sd*(.36-.08*y/1.5),y,-.18-.48*y/1.5)};
-  const arm=(b,sd,target)=>{K.a.set(sd*.196,.148,.008).applyQuaternion(K.qS).add(K.cp);K.pole.set(sd,-.6,.5);ik(B[b],B[b+1],K.a,target,ARM[0],ARM[1],K.pole,-1);B[b+2].position.copy(target);B[b+2].quaternion.copy(B[b+1].quaternion)};
-  climbRope.set(.08,2.75-.22*pull,-.5);const right=rail(1,K.d.set(0,0,0)).clone().lerp(climbRope,reach);if(cheer>0)right.lerp(climbAir.set(.42,py+.93+.12*abs(sin(t*9)),pz+.05),cheer);
-  arm(6,1,right);arm(3,-1,rail(-1,new V3()));
+  // hands: the side rails, then over the top rung, then the bell's rope; the right one pumps the air after the pulls
+  const up=ss(.3,.5,rise),ring=ss(.75,1,rise);
+  for(const sd of[-1,1]){const k=sd<0?'L':'R',G=CLIMB_GRIP[k],y=clamp(rise+1.1,.95,1.45),at=climbHand.set(sd*(.36-.08*y/1.5),y,-.18-.48*y/1.5),q=K.qH.copy(G.rail);
+    at.lerp(climbAt.set(sd*.17,1.52,-.63),up);q.slerp(G.rung,up);bend(c.fingers[k],G.bar,G.cord,ring);
+    at.lerp(climbAt.set(0,(sd<0?2.7:2.8)-.22*pull,sd<0?-.52:-.55),ring);q.slerp(G.rail,ring);
+    if(sd>0&&cheer>0){at.lerp(climbAt.set(.42,py+.95+.12*abs(sin(t*9)),pz+.02),cheer);q.slerp(G.pump,cheer)}
+    at.sub(climbAt.copy(G.palm).applyQuaternion(q));
+    K.a.set(sd*.196,.148,.008).applyQuaternion(K.qS).add(K.cp);K.pole.set(sd,-.6,.5);setArm(c,sd,K.a,at,q)}
   // the blaster hangs across the back
   K.qG.setFromEuler(rE.set(PI/2,0,.6,'ZXY'));K.g.set(.02,0,.24).applyQuaternion(K.qS).add(K.cp);
-  for(const o of[c.gun,c.fullGun]){o.position.copy(K.g);o.quaternion.copy(K.qG)}c.magazine.visible=false;c.kick=0;
+  for(const o of[c.gun,c.fullGun]){o.position.copy(K.g);o.quaternion.copy(K.qG)}c.magazine.quaternion.copy(K.qG);c.magazine.position.copy(MAGC).applyQuaternion(K.qG).add(K.g);c.kick=0;
   settle(c)}
 // the ladder rocks under its climber and the bell swings on their pulls
 function moveBells(chars){for(const b of BELLS){const c=climberOf(chars,b.team),m=c?climbBeat(c.climb):null,w=m?m.wobble*.25:0,s=m?m.swing*.38:0;

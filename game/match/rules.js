@@ -15,7 +15,7 @@ const game={on:false,skill:1,chars:[],you:null,phase:'idle',t:0,clock:180,score:
  alive(t){let n=0;for(const c of this.chars)if(c.team===t&&!c.out)n++;return n},
  // the server does not judge a climb yet, so online there is none
  climb(c){if(net||this.phase!=='live'||!canClimb(this.chars,c))return false;const f=ladderFoot(c.team);Object.assign(c,{climb:0,x:f.x,z:f.z,yaw:f.yaw,y:0,vx:0,vz:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,path:null});
-  if(c===this.you){stance.reset();Object.assign(me,{x:f.x,z:f.z,vx:0,vz:0,yaw:f.yaw,pitch:-.15});gun.q=0;this.eye=null}feed(`${c===this.you?'You are':c.name+' is'} climbing the ${TEAM[1-c.team].name.split(' ')[1]} bell`,c.team);audio?.ui(660,.18,.2);return true},
+  if(c===this.you){stance.reset();Object.assign(me,{x:f.x,z:f.z,vx:0,vz:0,yaw:f.yaw,pitch:-.62});gun.q=0;this.eye=null}feed(`${c===this.you?'You are':c.name+' is'} climbing the ${TEAM[1-c.team].name.split(' ')[1]} bell`,c.team);audio?.ui(660,.18,.2);return true},
  // off the ladder: from the height they reached, they fall
  drop(c){const h=c.climb==null?c.y:climbRise(c.climb);c.climb=null;c.vy=0;if(c===this.you){stance.hop=h;stance.vy=0;stance.air=h>0}c.y=h},
  climbs(dt){for(const c of this.chars){if(c.climb==null){if(c!==this.you&&c.y>0){c.vy-=AIR.g*dt;c.y=max(0,c.y+c.vy*dt)}continue}
