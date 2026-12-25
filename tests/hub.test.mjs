@@ -65,6 +65,17 @@ test('makes each kind of target react to a dart and then recover', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: darts can be seen. Their shader stopped compiling when Three.js gave vertex colors a fourth channel, which throws no error.
+test('draws the darts', async () => {
+  await page.open();
+  await page.until(`document.querySelector('#veil').classList.contains('gone')`);
+  await page.value(`HUB.fireDart(new HUB.THREE.Vector3(29, 1.6, 8), new HUB.THREE.Vector3(0, 0, -1), 39.6, 0, HUB); 0`);
+  const drawn = `HUB.renderer.info.programs.filter((p) => p.cacheKey.includes('game dartw'))`;
+  await page.until(`${drawn}.length > 0`);
+  assert.deepEqual(await page.value(`${drawn}.map((p) => p.diagnostics?.runnable ?? true)`), [true]);
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: the store keeps its soldier, vests and blasters. It lost them once, when bending hands changed how models.js packs a body and the hub still unpacked it the old way.
 test('draws every model whole', async () => {
   await page.open();
