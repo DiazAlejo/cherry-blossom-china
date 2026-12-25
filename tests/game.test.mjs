@@ -66,6 +66,23 @@ test('walks the park, then plays a match from the one title screen', async () =>
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: "a beeter start menue": the title, pause, result and settings screens show the soldier whole. A cover piece once stood between them and the camera.
+test('keeps cover out from between the menu camera and the soldier', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await play(0.1);
+  // the camera drifts 0.16 m to each side; the soldier is about 0.9 m wide with the blaster and 1.75 m tall
+  const hidden = await value(`(() => {
+    const at = [];
+    for (const drift of [-0.16, 0, 0.16]) for (const side of [-0.45, 0, 0.45]) for (let y = 0.05; y <= 1.75; y += 0.17) {
+      const from = OTB.cam.position.clone().setX(EYEPOINT.x + drift), to = OTB.hero.root.position.clone().add({ x: side, y, z: 0 });
+      if (!segClear(from, to, 0.05)) at.push([drift, side, +y.toFixed(2)]);
+    }
+    return at;
+  })()`);
+  assert.deepEqual(hidden, []);
+});
+
 // Intent: the park's lanterns and the darts went missing with a new Three.js, because their shaders no longer compiled and no test noticed.
 test('compiles every shader of the park and of a match', async () => {
   await open();

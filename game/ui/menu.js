@@ -2,8 +2,8 @@
 /* ================= title, pause, result and settings screens ================= */
 function wake(){audio??=makeAudio();audio.ctx.resume()}  // a browser starts sound only from a click or a key
 const HINTS={title:[['↑↓','Select'],['Enter','Confirm']],pause:[['↑↓','Select'],['Enter','Confirm'],['Esc','Resume']],result:[['↑↓','Select'],['Enter','Confirm']],settings:[['↑↓','Select'],['← →','Change'],['R','Restore defaults'],['Esc','Back']]};
-// where the soldier stands and where the camera looks from, on the field
-const HERO={x:6,z:9,yaw:PI+.35},EYEPOINT=new V3(5.2,1.45,12.6),AIM=new V3(5,1.12,9);
+// where the soldier stands and where the camera looks from, on open ground: no cover may stand between the two
+const HERO={x:4.25,z:5.5,yaw:PI+.35},EYEPOINT=new V3(3.45,1.45,9.1),AIM=new V3(3.25,1.12,5.5);
 const menu={hero:null,from:'title',since:0,
  get root(){return app.screen&&$('#'+app.screen)},
  show(name){const was=app.screen;app.screen=name;app.active=false;app.keys={};app.mouse=0;gun.q=0;this.since=performance.now();if(!was)this.stage(true);
