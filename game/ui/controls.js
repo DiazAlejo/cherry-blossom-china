@@ -14,7 +14,8 @@ function listenSay(t){const h=$('#help');h.textContent=t;h.hidden=!t}
 function drawBinds(){const box=$('#bindlist');if(!box.childElementCount)box.innerHTML=BIND_ORDER.map(a=>`<div class="set bind" data-row data-help="${BIND_LABEL[a]}. Choose a key, a mouse button, or the wheel."><span>${BIND_LABEL[a]}</span><span class="bindkeys">${[0,1].map(i=>`<button type="button" data-bind="${a}" data-slot="${i}"></button>`).join('')}</span></div>`).join('');
   for(const a of BIND_ORDER)for(const i of[0,1]){const b=box.querySelector(`[data-bind="${a}"][data-slot="${i}"]`);b.textContent=menu.listen&&menu.listen.action===a&&menu.listen.slot===i?'Press a key':bindName(binds[a][i])}
   const clash=bindClash(),warn=$('#bindwarn');warn.hidden=!clash.length;warn.textContent=clash.length?`${clash.map(bindName).join(', ')} ${clash.length>1?'are':'is'} used twice.`:'';
-  const mute=$('[data-s=mute]').closest('.set');mute.dataset.help=`Silences the game. ${bindLabel('mute')} does the same at any time.`}
+  const mute=$('[data-s=mute]').closest('.set');mute.dataset.help=`Silences the game. ${bindLabel('mute')} does the same at any time.`;
+  const fire=fireHint(),note=$('#firenote');note.textContent=`The mouse looks, or drag if the pointer stays free. Crouch while sprinting to slide.${fire?` ${fire} fires if the pointer stays free.`:''}`}
 function applySettings(){audio?.mix();$('#fps').hidden=!settings.frameRate;
   for(const e of $$('#settings [data-s]')){const k=e.dataset.s,v=settings[k],out=e.nextElementSibling;if(e.type==='checkbox'){e.checked=v;out.textContent=v?'On':'Off'}else{e.value=v;e.style.setProperty('--p',(v-e.min)/(e.max-e.min));out.textContent=SHOW[k]?.(v)??Math.round(v*100)+'%'}}
   for(const b of $$('#graphics button'))b.setAttribute('aria-pressed',b.dataset.v===settings.graphics);$('#graphics [data-v=auto]').textContent='Auto: '+named(quality.auto);
@@ -32,7 +33,8 @@ for(const[k,v]of Object.entries(FIG.vests)){const b=document.createElement('butt
 $$('#graphics button').forEach(b=>b.onclick=()=>{settings.graphics=b.dataset.v;quality.choose();applySettings()});
 $$('#speed button').forEach(b=>b.onclick=()=>{settings.speed=b.dataset.v;quality.reset();applySettings()});
 $('#defaults').onclick=restoreDefaults;
-let skipBindClick=false;  // a mouse bind on the listening button must not start listening again on the click that follows
+let skipBindClick=false;  // a left-button bind on the listening button must not start listening again on the click that follows
+let skipBindMenu=false;  // a right-button bind ends listening before contextmenu arrives, so the flag, not menu.listen, cancels the browser menu
 addEventListener('click',e=>{if(!skipBindClick)return;skipBindClick=false;if(e.target.closest?.('[data-bind]')){e.preventDefault();e.stopPropagation()}},true);
 $('#bindlist').addEventListener('click',e=>{const b=e.target.closest('[data-bind]');if(!b)return;menu.listen={action:b.dataset.bind,slot:+b.dataset.slot};b.textContent='Press a key';listenSay(LISTEN)});
 applySettings();
@@ -44,10 +46,10 @@ addEventListener('keydown',e=>{if(menu.listen){e.preventDefault();if(e.repeat)re
 addEventListener('keyup',e=>{app.keys[e.code]=false});
 addEventListener('blur',()=>{app.keys={};app.mouse=0;app.wheel=null;gun.q=0});
 const mouseCode=e=>'Mouse'+e.button;
-addEventListener('mousedown',e=>{if(e.button>2)e.preventDefault();if(!menu.listen){if(app.screen&&e.button)press(mouseCode(e));return}const b=e.target.closest?.('[data-bind]'),on=b&&b.dataset.bind===menu.listen.action&&+b.dataset.slot===menu.listen.slot;if(e.button===0&&!on){menu.listen=null;listenSay('');drawBinds();menu.help(e.target.closest?.('.set'));return}e.preventDefault();skipBindClick=true;takeBind(mouseCode(e))},true);
+addEventListener('mousedown',e=>{if(e.button>2)e.preventDefault();if(!menu.listen){if(app.screen&&e.button)press(mouseCode(e));return}const b=e.target.closest?.('[data-bind]'),on=b&&b.dataset.bind===menu.listen.action&&+b.dataset.slot===menu.listen.slot;if(e.button===0&&!on){menu.listen=null;listenSay('');drawBinds();menu.help(e.target.closest?.('.set'));return}e.preventDefault();if(e.button===0)skipBindClick=true;if(e.button===2)skipBindMenu=true;takeBind(mouseCode(e))},true);
 canvas.addEventListener('mousedown',e=>{if(menu.listen)return;if(!app.active)return;if(app.locked){app.mouse|=1<<e.button;press(mouseCode(e))}else{app.drag=true;if(e.button===0)app.click=performance.now();else{app.mouse|=1<<e.button;press(mouseCode(e))}}});
 addEventListener('mouseup',e=>{if(e.button>2)e.preventDefault();app.mouse&=~(1<<e.button);if(app.drag&&e.button===0&&performance.now()-app.click<180&&app.active&&e.target===canvas)lockPointer();app.drag=false});
-canvas.addEventListener('contextmenu',e=>e.preventDefault());
-addEventListener('wheel',e=>{const code=wheelCode(e);if(menu.listen){e.preventDefault();if(code)takeBind(code);return}if(app.screen){if(code)press(code);return}if(!app.active)return;e.preventDefault();if(!code)return;app.wheel=code;clearTimeout(app.wheelT);app.wheelT=setTimeout(()=>{if(app.wheel===code)app.wheel=null},80);if(app.mode==='game')press(code)},{passive:false});
+addEventListener('contextmenu',e=>{if(skipBindMenu||e.target===canvas){e.preventDefault();skipBindMenu=false}});
+addEventListener('wheel',e=>{const code=wheelCode(e);if(menu.listen){e.preventDefault();if(code)takeBind(code);return}if(app.screen){if(code)press(code);return}if(!app.active)return;e.preventDefault();if(!code)return;app.wheel=code;clearTimeout(app.wheelT);app.wheelT=setTimeout(()=>{if(app.wheel===code)app.wheel=null},80);press(code)},{passive:false});
 addEventListener('mousemove',e=>{if(!app.active||!(app.locked||app.drag))return;const s=(app.locked?.0021:.0042)*settings.look*(app.mode==='game'?game.lookScale():1);me.yaw-=clamp(e.movementX,-300,300)*s;me.pitch=clamp(me.pitch-clamp(e.movementY,-300,300)*s*(settings.invert?-1:1),-1.5,1.5)});
 let touch=null;canvas.addEventListener('touchstart',e=>{touch=e.touches[0]},{passive:true});canvas.addEventListener('touchmove',e=>{const t=e.touches[0];if(touch&&app.active){me.yaw-=(t.clientX-touch.clientX)*.005;me.pitch=clamp(me.pitch-(t.clientY-touch.clientY)*.005,-1.5,1.5)}touch=t},{passive:true});
