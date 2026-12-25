@@ -1,5 +1,6 @@
 // Intent: the walking match's ask that two browser windows walk in one local match at 0, 80 and 120 ms added ping,
-// with no visible jumps at 80 ms without loss, and that a ticket opens one connection only.
+// with no visible jumps at 80 ms without loss, and that a ticket opens one connection only. Also the movement part's
+// ask that the online page can jump, slide, crouch, kneel, crawl and lean, including on frames shorter than one 60 Hz step.
 // Run: node --test tests/online.test.mjs, after `npm ci` in backend/. Needs Playwright's Chromium and the internet.
 // RECORD=<folder> also writes the measured numbers there, and each window's frames while 80 ms is walked.
 import { test, before, after } from 'node:test';
@@ -206,6 +207,81 @@ test('a line with jitter and held-up packets stays connected and says how long i
     assert.ok(numbers.connected, `${w.name} lost the match`);
     assert.ok(numbers.withoutFreshDataS > 0.1, `${w.name} went ${numbers.withoutFreshDataS} s without fresh data`);
   }
+});
+
+// Intent: the approved plan's movement part asks that online jump, slide, kneel and lean match the game, and the review found those keys lost on the real page.
+test('the online page jumps, slides, crouches, kneels, crawls and leans, including on short frames', async (t) => {
+  const { bots } = await match('debug');
+  t.after(() => {
+    bots.forEach((b) => b.stop());
+    return Promise.all(windows.map((w) => w.value('OTB.hold(false)')));
+  });
+  for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
+  const [left, right] = windows;
+  const slot = await left.value('OTB.net.slot');
+  await Promise.all(windows.map((w) => w.value('OTB.hold(true)')));
+  const step = (w, dt) => w.value(`OTB.step(${dt}, false)`);
+  const play = async (seconds, dt = 1 / 120) => {
+    for (let i = 0; i < Math.round(seconds / dt); i++) await Promise.all(windows.map((w) => step(w, dt)));
+  };
+  const tap = async (code) => {
+    await key(left, 'keydown', code);
+    await play(0.05);
+    await key(left, 'keyup', code);
+    await play(0.1);
+  };
+  const mine = () => left.value(`({ stance: OTB.net.predictor.state.stance, hop: OTB.net.predictor.state.hop, slide: OTB.net.predictor.state.slide, lean: OTB.net.predictor.state.lean, drawn: OTB.stance.st })`);
+  const theirs = () => right.value(`OTB.net.remote(${slot})`);
+
+  // A press on frames shorter than one 60 Hz step must still reach the next input.
+  await step(left, 1 / 240);
+  await key(left, 'keydown', 'KeyC');
+  for (let i = 0; i < 8; i++) await step(left, 1 / 240);
+  await key(left, 'keyup', 'KeyC');
+  await play(0.2);
+  assert.equal((await mine()).stance, 1, 'crouch on a short frame');
+  await tap('KeyC');
+  assert.equal((await mine()).stance, 0, 'stand after crouch');
+
+  await tap('KeyX');
+  assert.equal((await mine()).stance, 3, 'kneel');
+  await tap('KeyX');
+  await tap('KeyZ');
+  assert.equal((await mine()).stance, 2, 'prone');
+  await tap('Space');
+  assert.equal((await mine()).stance, 1, 'Space from prone stands to a crouch');
+  await tap('KeyC');
+
+  await tap('Space');
+  await play(0.15);
+  const jumped = await mine();
+  assert.ok(jumped.hop > 0.2, `jump hop ${jumped.hop}`);
+  await play(0.7);
+  assert.equal((await mine()).hop, 0, 'landed');
+
+  await key(left, 'keydown', 'KeyW');
+  await key(left, 'keydown', 'ShiftLeft');
+  await play(0.8);
+  await tap('KeyC');
+  const slid = await mine();
+  assert.ok(slid.slide > 0.3, `slide ${slid.slide}`);
+  assert.equal(slid.stance, 1);
+  await key(left, 'keyup', 'ShiftLeft');
+  await key(left, 'keyup', 'KeyW');
+  await play(1);
+
+  await key(left, 'keydown', 'KeyE');
+  await play(0.4);
+  const leaned = await mine();
+  assert.ok(leaned.lean > 0.5, `lean ${leaned.lean}`);
+  await play(0.3);
+  const remote = await theirs();
+  assert.ok(remote.lean > 0.4, `other window lean ${remote.lean}`);
+  await key(left, 'keyup', 'KeyE');
+  await play(0.4);
+  assert.ok(Math.abs((await mine()).lean) < 0.1, 'lean ended');
+  assert.deepEqual(left.errors, []);
+  assert.deepEqual(right.errors, []);
 });
 
 test('a lost connection goes back to offline play and its ticket is not used again', async (t) => {

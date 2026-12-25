@@ -30,7 +30,7 @@ var NetShared = (() => {
   // shared/config.ts
   var MIN_VIEW_DELAY = 4 / 60;
   var SESSION_TTL_MS = 12 * 60 * 6e4;
-  var MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22 };
+  var MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22, jump: 3.1, slide: 0.75, slideSpeed: 7.4, slideDrag: 1.9, air: 0.08, lean: 10 };
   var BOUNDS = {
     match: { x: 24.56, z: 19.99 },
     hub: { x: 40, z: 40 }
@@ -88,15 +88,7 @@ var NetShared = (() => {
   var pieces = COVER.map((p) => ({ ...p, ...KINDS[p.type], c: cos(p.r), s: sin(p.r) }));
 
   // shared/solids.ts
-  var { PI: PI2, abs: abs2, atan2: atan22, cos: cos2, hypot: hypot2, sin: sin2 } = Math;
-  var mix2 = (a, b, t) => a + (b - a) * t;
-  var DL2 = 11.5;
-  var dragonZ2 = (x) => 0.45 * cos2(x * PI2 / 5.75);
-  var dragonFat2 = (x) => x < -9.5 ? mix2(0.5, 1, (x + DL2) / (DL2 - 9.5)) : 1;
-  var dragonRun2 = Array.from({ length: 23 }, (_, i) => {
-    const x0 = -DL2 + i, x1 = x0 + 1, z0 = dragonZ2(x0), z1 = dragonZ2(x1), x = x0 + 0.5;
-    return { x, z: (z0 + z1) / 2, half: hypot2(1, z1 - z0) / 2, turn: atan22(z0 - z1, 1), k: dragonFat2(x) };
-  });
+  var { PI: PI2, abs: abs2, cos: cos2, hypot: hypot2, sin: sin2 } = Math;
   var box = (x, z, hx, hz, turn = 0) => ({ x, z, hx, hz, c: cos2(turn), s: sin2(turn) });
   var circ = (x, z, r) => ({ x, z, r });
   var local = (place, lx, lz, hx, hz, turn = 0) => {
@@ -107,8 +99,8 @@ var NetShared = (() => {
     const { type, x, z, r } = place;
     if (type === "dragon") {
       return [
-        ...dragonRun2.map((q) => local(place, q.x, q.z, q.half, 0.47 * q.k, q.turn)),
-        local(place, DL2 + 0.7, dragonZ2(DL2), 1.05, 0.52)
+        ...dragonRun.map((q) => local(place, q.x, q.z, q.half, 0.47 * q.k, q.turn)),
+        local(place, DL + 0.7, dragonZ(DL), 1.05, 0.52)
       ];
     }
     if (type === "crates") return [local(place, 0, 0, 0.62, 0.62)];
@@ -120,34 +112,7 @@ var NetShared = (() => {
     if (type === "screen") return [local(place, 0, 0, 0.2, 1.45)];
     return [];
   };
-  var FX = 22.86;
-  var FZ = 18.29;
-  var NX = FX + 2.2;
-  var NZ = FZ + 2.2;
-  var GW = 2.2;
-  var fieldSolids = () => {
-    const solids = [
-      box(0, -NZ, NX, 0.1),
-      box(-NX, 0, 0.1, NZ),
-      box(NX, 0, 0.1, NZ),
-      box(-(NX + GW) / 2, NZ, (NX - GW) / 2, 0.1),
-      box((NX + GW) / 2, NZ, (NX - GW) / 2, 0.1)
-    ];
-    const posts = [];
-    for (let i = 0; i <= 8; i++) {
-      const u = -NX + i * NX / 4;
-      posts.push([u, -NZ]);
-      if (i !== 4) posts.push([u, NZ]);
-    }
-    for (let i = 1; i < 6; i++) {
-      const v = -NZ + i * NZ / 3;
-      posts.push([-NX, v], [NX, v]);
-    }
-    posts.push([-GW, NZ], [GW, NZ]);
-    for (const [x, z] of posts) solids.push(circ(x, z, 0.12));
-    return solids;
-  };
-  var WALK = [...COVER.flatMap(pieceSolids), ...fieldSolids()];
+  var WALK = COVER.flatMap(pieceSolids);
   function pushOut(p, rad) {
     let hit = false;
     for (let it = 0; it < 2; it++) {
@@ -201,7 +166,6 @@ var NetShared = (() => {
     held: 0
   });
   var SUBSTEP = 1 / 60;
-  var JUMP = 3.1;
   var GRAVITY = 9.81;
   var RADIUS = 0.32;
   var clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
@@ -261,7 +225,7 @@ var NetShared = (() => {
       else if (hop <= 0 && vy <= 0) {
         stance = 0;
         slide = 0;
-        vy = JUMP;
+        vy = MOVE.jump;
       }
     }
     const air = hop > 0 || vy > 0;
@@ -278,8 +242,8 @@ var NetShared = (() => {
     if (rose(input.buttons, held, BUTTON.crouch) && hop <= 0 && vy <= 0 && stance === 0) {
       const run = Math.hypot(vx, vz);
       if (run > 5) {
-        slide = 0.75;
-        const k = 7.4 / run;
+        slide = MOVE.slide;
+        const k = MOVE.slideSpeed / run;
         vx *= k;
         vz *= k;
       }
@@ -296,11 +260,11 @@ var NetShared = (() => {
     for (let i = 0; i < parts; i++) {
       if (slide > 0) {
         slide -= h;
-        const k = Math.exp(-1.9 * h);
+        const k = Math.exp(-MOVE.slideDrag * h);
         vx *= k;
         vz *= k;
       } else {
-        const pace = hop > 0 || vy > 0 ? MOVE.pace * 0.08 : MOVE.pace;
+        const pace = hop > 0 || vy > 0 ? MOVE.pace * MOVE.air : MOVE.pace;
         const blend = 1 - Math.exp(-pace * h);
         vx += (wx * speed - vx) * blend;
         vz += (wz * speed - vz) * blend;
@@ -316,7 +280,7 @@ var NetShared = (() => {
       z = clamp(z, -bounds.z, bounds.z);
     }
     const leanWanted = ((pressed(input.buttons, BUTTON.leanRight) ? 1 : 0) - (pressed(input.buttons, BUTTON.leanLeft) ? 1 : 0)) * (sprinting ? 0 : 1);
-    lean += (leanWanted - lean) * (1 - Math.exp(-10 * dt));
+    lean += (leanWanted - lean) * (1 - Math.exp(-MOVE.lean * dt));
     return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop, vy, slide: Math.max(0, slide), lean, held: input.buttons });
   }
   function step(state, input, dt, bounds, out = emptyMove(), kind = "match") {
@@ -327,7 +291,7 @@ var NetShared = (() => {
   var TAU = 2 * Math.PI;
 
   // shared/darts.ts
-  var { PI: PI3, atan2: atan23, cos: cos3, hypot: hypot3, sin: sin3, tan } = Math;
+  var { PI: PI3, atan2: atan22, cos: cos3, hypot: hypot3, sin: sin3, tan } = Math;
   var TAU2 = 2 * PI3;
   var DART = { m: 102e-5, r: 64e-4, cd: 0.67, g: 0.35 * 9.81 };
   var DRAG = 0.5 * 1.225 * DART.cd * PI3 * DART.r ** 2 / DART.m;
@@ -352,7 +316,7 @@ var NetShared = (() => {
       if (Math.abs(y) < 0.02) break;
       a = Math.max(-1.3, Math.min(0.8, a - y / Math.max(r, 1) * 0.85));
     }
-    return atan23(sin3(a), cos3(a));
+    return atan22(sin3(a), cos3(a));
   }
   var LIFT = BLASTERS.map((b) => tan(solve(b.zero, b.v)));
 
@@ -505,8 +469,8 @@ var NetShared = (() => {
     acked = 0;
     ring = Array.from({ length: RING }, () => ({ seq: 0, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 }));
     /** Where the player was before the newest input, and what is left of past corrections: only for drawing. */
-    before = { x: 0, z: 0 };
-    offset = { x: 0, z: 0 };
+    before = { x: 0, z: 0, hop: 0 };
+    offset = { x: 0, z: 0, hop: 0 };
     dt;
     kind;
     constructor(kind, inputHz) {
@@ -525,6 +489,7 @@ var NetShared = (() => {
       quantizeInput({ ...control, seq: this.seq + 1 }, input);
       this.before.x = state.x;
       this.before.z = state.z;
+      this.before.hop = state.hop;
       if (this.seq && !input.forward && !input.right && input.yaw === last.yaw && input.pitch === last.pitch && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4 && state.hop === 0 && state.vy === 0 && state.slide === 0 && Math.abs(state.lean) < 1e-3) return null;
       this.seq++;
       step(state, input, this.dt, BOUNDS[this.kind], state, this.kind);
@@ -534,7 +499,7 @@ var NetShared = (() => {
       this.acked = Math.max(this.acked, ackSeq);
       const first = !this.state;
       const state = this.state ??= emptyMove();
-      const wasX = state.x, wasZ = state.z;
+      const wasX = state.x, wasZ = state.z, wasHop = state.hop;
       state.x = authoritative.x;
       state.z = authoritative.z;
       state.vx = authoritative.vx;
@@ -548,18 +513,21 @@ var NetShared = (() => {
       state.lean = authoritative.lean;
       state.held = authoritative.held;
       for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, BOUNDS[this.kind], state, this.kind);
-      const dx = wasX - state.x, dz = wasZ - state.z;
+      const dx = wasX - state.x, dz = wasZ - state.z, dh = wasHop - state.hop;
       this.lastCorrection = first ? 0 : Math.hypot(dx, dz);
       this.largestCorrection = Math.max(this.largestCorrection, this.lastCorrection);
       if (first || this.lastCorrection > SNAP) {
         this.before.x = state.x;
         this.before.z = state.z;
-        this.offset.x = this.offset.z = 0;
+        this.before.hop = state.hop;
+        this.offset.x = this.offset.z = this.offset.hop = 0;
       } else {
         this.before.x -= dx;
         this.before.z -= dz;
+        this.before.hop -= dh;
         this.offset.x += dx;
         this.offset.z += dz;
+        this.offset.hop += dh;
       }
     }
     /**
@@ -571,8 +539,10 @@ var NetShared = (() => {
       const fade = Math.exp(-30 * dt);
       this.offset.x *= fade;
       this.offset.z *= fade;
+      this.offset.hop *= fade;
       out.x = this.before.x + (this.state.x - this.before.x) * part + this.offset.x;
       out.z = this.before.z + (this.state.z - this.before.z) * part + this.offset.z;
+      out.hop = this.before.hop + (this.state.hop - this.before.hop) * part + this.offset.hop;
     }
   };
   var HELD = 32;
@@ -637,7 +607,7 @@ var NetShared = (() => {
     closed = false;
     predictor = null;
     /** Where `frame` says to draw the local player. */
-    draw = { x: 0, z: 0 };
+    draw = { x: 0, z: 0, hop: 0 };
     latest = /* @__PURE__ */ new Map();
     roster = /* @__PURE__ */ new Map();
     /** Slots the server has tagged out. */

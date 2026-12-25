@@ -81,13 +81,15 @@ function connected() {
 
 test('a small correction is eased into what is drawn, and a long one is shown at once', () => {
   const player = new Predictor('match', 60);
-  const out = { x: 0, z: 0 };
+  const out = { x: 0, z: 0, hop: 0 };
   player.reconcile(rest, 0);
-  player.reconcile({ ...rest, x: 0.5 }, 0);
+  player.reconcile({ ...rest, x: 0.5, hop: 0.4 }, 0);
   player.drawn(1, 0, out);
   assert.equal(out.x, 0, 'nothing moves on the frame the correction arrives');
+  assert.equal(out.hop, 0, 'height is eased with the same correction');
   player.drawn(1, 0.05, out);
   assert.ok(out.x > 0.3 && out.x < 0.5, `eased to ${out.x}`);
+  assert.ok(out.hop > 0.2 && out.hop < 0.4, `height eased to ${out.hop}`);
   player.reconcile({ ...rest, x: 9 }, 0);
   player.drawn(1, 0, out);
   assert.equal(out.x, 9);

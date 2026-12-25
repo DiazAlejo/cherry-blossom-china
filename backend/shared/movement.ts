@@ -26,7 +26,6 @@ export const emptyMove = (): MoveState => ({
 });
 
 const SUBSTEP = 1 / 60;
-const JUMP = 3.1;
 const GRAVITY = 9.81;
 const RADIUS = 0.32;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
@@ -81,7 +80,7 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
     else if (hop <= 0 && vy <= 0) {
       stance = 0;
       slide = 0;
-      vy = JUMP;
+      vy = MOVE.jump;
     }
   }
 
@@ -97,8 +96,8 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
   if (rose(input.buttons, held, BUTTON.crouch) && hop <= 0 && vy <= 0 && stance === 0) {
     const run = Math.hypot(vx, vz);
     if (run > 5) {
-      slide = 0.75;
-      const k = 7.4 / run;
+      slide = MOVE.slide;
+      const k = MOVE.slideSpeed / run;
       vx *= k;
       vz *= k;
     }
@@ -117,11 +116,11 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
   for (let i = 0; i < parts; i++) {
     if (slide > 0) {
       slide -= h;
-      const k = Math.exp(-1.9 * h);
+      const k = Math.exp(-MOVE.slideDrag * h);
       vx *= k;
       vz *= k;
     } else {
-      const pace = hop > 0 || vy > 0 ? MOVE.pace * 0.08 : MOVE.pace;
+      const pace = hop > 0 || vy > 0 ? MOVE.pace * MOVE.air : MOVE.pace;
       const blend = 1 - Math.exp(-pace * h);
       vx += (wx * speed - vx) * blend;
       vz += (wz * speed - vz) * blend;
@@ -138,7 +137,7 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
   }
 
   const leanWanted = ((pressed(input.buttons, BUTTON.leanRight) ? 1 : 0) - (pressed(input.buttons, BUTTON.leanLeft) ? 1 : 0)) * (sprinting ? 0 : 1);
-  lean += (leanWanted - lean) * (1 - Math.exp(-10 * dt));
+  lean += (leanWanted - lean) * (1 - Math.exp(-MOVE.lean * dt));
 
   return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop, vy, slide: Math.max(0, slide), lean, held: input.buttons });
 }

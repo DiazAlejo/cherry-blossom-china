@@ -59,34 +59,45 @@ test('the cover is the game page’s', () => {
   assert.deepEqual(COVER, placed);
 });
 
-test('the match walk uses the game page’s pace, jump and field clamp', () => {
+test('the match walk uses the game page’s pace, jump, slide, air, lean and field clamp', () => {
   const [, pace] = /const PACE=([\d.]+)/.exec(readFileSync(new URL('../../game/player/state.js', import.meta.url), 'utf8'))!;
   const [, jump] = /const JUMP=([\d.]+)/.exec(page)!;
+  const [, slide] = /this\.slide=([\d.]+)/.exec(page)!;
+  const [, slideSpeed] = /const k=([\d.]+)\/v/.exec(page)!;
+  const [, slideDrag] = /exp\(-([\d.]+)\*dt\)/.exec(page)!;
+  const [, air] = /stance\.air\?PACE\*([\d.]+)/.exec(page)!;
+  const [, lean] = /pressed\('KeyE'\)-pressed\('KeyQ'\).*?,([\d.]+),dt\)/.exec(page)!;
   assert.equal(MOVE.pace, Number(pace));
-  assert.equal(jump, '3.1');
+  assert.equal(MOVE.jump, Number(jump));
+  assert.equal(MOVE.slide, Number(slide));
+  assert.equal(MOVE.slideSpeed, Number(slideSpeed));
+  assert.equal(MOVE.slideDrag, Number(slideDrag));
+  assert.equal(MOVE.air, Number(air));
+  assert.equal(MOVE.lean, Number(lean));
   const [, fx, fz] = /FX=([\d.]+), FZ=([\d.]+)/.exec(page)!;
   const nx = Number(fx) + 2.2, nz = Number(fz) + 2.2;
   assert.deepEqual([BOUNDS.match.x, BOUNDS.match.z], [Number((nx - 0.5).toFixed(2)), Number((nz - 0.5).toFixed(2))]);
 });
 
-test('the walk solids are the game page’s cover footprints and field nets', () => {
+test('the walk solids are the game page’s cover footprints at each placement', () => {
   const shared = between('const DL=', 'const BK={');
   const pieces = between('const BK={', 'const cCircW');
-  const solids: { hx?: number; hz?: number; r?: number; turn: number }[] = [];
-  const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({hx,hz,turn});const cBoxW=(b,hx,hz,turn=0)=>({hx,hz,turn});const cCircW=(b,r)=>({r,turn:0});const BK={${pieces.slice('const BK={'.length)};return BK`);
+  const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({x,z,hx,hz,c:cos(turn),s:sin(turn)});const cBoxW=(b,hx,hz,turn=0)=>({x:b.x,z:b.z,hx,hz,c:cos(b.r+turn),s:sin(b.r+turn)});const cCircW=(b,r)=>({x:b.x,z:b.z,r});const BK={${pieces.slice('const BK={'.length)};return BK`);
+  const solids: { x: number; z: number; hx?: number; hz?: number; r?: number; c?: number; s?: number }[] = [];
   for (const place of COVER) {
-    const piece = kinds[place.type];
-    for (const solid of piece.solid({ x: 0, z: 0, r: 0 })) solids.push(solid);
+    for (const solid of kinds[place.type].solid(place)) solids.push(solid);
   }
-  assert.equal(WALK.filter((s) => 'hx' in s && s.hx !== 0.1 && s.hz !== 0.1).length, solids.filter((s) => s.hx !== undefined).length);
-  for (const solid of solids) {
-    if (solid.r !== undefined) assert.ok(WALK.some((s) => 'r' in s && s.r === solid.r), `missing circle ${solid.r}`);
-    else assert.ok(WALK.some((s) => 'hx' in s && s.hx === solid.hx && s.hz === solid.hz), `missing box ${solid.hx} by ${solid.hz}`);
+  assert.equal(WALK.length, solids.length);
+  for (const [i, solid] of solids.entries()) {
+    const ours = WALK[i];
+    assert.ok(Math.abs(ours.x - solid.x) < 1e-9 && Math.abs(ours.z - solid.z) < 1e-9, `piece ${i} at ${ours.x}, ${ours.z} is not ${solid.x}, ${solid.z}`);
+    if (solid.r !== undefined) {
+      assert.ok('r' in ours && ours.r === solid.r, `piece ${i} is not circle ${solid.r}`);
+    } else {
+      assert.ok('hx' in ours && ours.hx === solid.hx && ours.hz === solid.hz, `piece ${i} is not box ${solid.hx} by ${solid.hz}`);
+      assert.ok(Math.abs(ours.c - solid.c!) < 1e-9 && Math.abs(ours.s - solid.s!) < 1e-9, `piece ${i} turn ${ours.c}, ${ours.s} is not ${solid.c}, ${solid.s}`);
+    }
   }
-  const [, fx, fz] = /FX=([\d.]+), FZ=([\d.]+)/.exec(page)!;
-  const nx = Number(fx) + 2.2, nz = Number(fz) + 2.2;
-  assert.ok(WALK.some((s) => 'hx' in s && s.x === 0 && s.z === -nz && s.hx === nx && s.hz === 0.1), 'the north net');
-  assert.ok(WALK.some((s) => 'r' in s && s.r === 0.12), 'a field post');
 });
 
 test('the field’s limits and a dart’s flight are the game page’s', () => {

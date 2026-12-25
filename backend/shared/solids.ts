@@ -1,18 +1,9 @@
-// Walk solids for the match field, mirrored from the game page's `BK.solid` footprints and the field nets and posts.
+// Walk solids for the match field, mirrored from the game page's `BK.solid` footprints.
 // test/mirror.test.ts compares the two, so change both together. Metres, x east, z south.
 
-import { COVER } from './cover.ts';
+import { COVER, DL, dragonRun, dragonZ } from './cover.ts';
 
-const { PI, abs, atan2, cos, hypot, sin } = Math;
-const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-
-const DL = 11.5;
-const dragonZ = (x: number) => 0.45 * cos((x * PI) / 5.75);
-const dragonFat = (x: number) => (x < -9.5 ? mix(0.5, 1, (x + DL) / (DL - 9.5)) : 1);
-const dragonRun = Array.from({ length: 23 }, (_, i) => {
-  const x0 = -DL + i, x1 = x0 + 1, z0 = dragonZ(x0), z1 = dragonZ(x1), x = x0 + 0.5;
-  return { x, z: (z0 + z1) / 2, half: hypot(1, z1 - z0) / 2, turn: atan2(z0 - z1, 1), k: dragonFat(x) };
-});
+const { PI, abs, cos, hypot, sin } = Math;
 
 /** Circle `r`, or a turned box `hx` by `hz`. */
 export type WalkSolid = { x: number; z: number; r: number } | { x: number; z: number; hx: number; hz: number; c: number; s: number };
@@ -44,29 +35,7 @@ const pieceSolids = (place: (typeof COVER)[number]): WalkSolid[] => {
   return [];
 };
 
-const FX = 22.86, FZ = 18.29, NX = FX + 2.2, NZ = FZ + 2.2, GW = 2.2;
-
-const fieldSolids = (): WalkSolid[] => {
-  const solids: WalkSolid[] = [
-    box(0, -NZ, NX, 0.1), box(-NX, 0, 0.1, NZ), box(NX, 0, 0.1, NZ),
-    box(-(NX + GW) / 2, NZ, (NX - GW) / 2, 0.1), box((NX + GW) / 2, NZ, (NX - GW) / 2, 0.1),
-  ];
-  const posts: [number, number][] = [];
-  for (let i = 0; i <= 8; i++) {
-    const u = -NX + (i * NX) / 4;
-    posts.push([u, -NZ]);
-    if (i !== 4) posts.push([u, NZ]);
-  }
-  for (let i = 1; i < 6; i++) {
-    const v = -NZ + (i * NZ) / 3;
-    posts.push([-NX, v], [NX, v]);
-  }
-  posts.push([-GW, NZ], [GW, NZ]);
-  for (const [x, z] of posts) solids.push(circ(x, z, 0.12));
-  return solids;
-};
-
-export const WALK: WalkSolid[] = [...COVER.flatMap(pieceSolids), ...fieldSolids()];
+export const WALK: WalkSolid[] = COVER.flatMap(pieceSolids);
 
 /** Pushes `p` out of every walk solid it overlaps, twice, as the game page does. */
 export function pushOut(p: { x: number; z: number }, rad: number): boolean {

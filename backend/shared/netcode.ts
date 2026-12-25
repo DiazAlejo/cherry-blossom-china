@@ -21,8 +21,8 @@ export class Predictor {
   private acked = 0;
   private ring: Input[] = Array.from({ length: RING }, () => ({ seq: 0, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 }));
   /** Where the player was before the newest input, and what is left of past corrections: only for drawing. */
-  private before = { x: 0, z: 0 };
-  private offset = { x: 0, z: 0 };
+  private before = { x: 0, z: 0, hop: 0 };
+  private offset = { x: 0, z: 0, hop: 0 };
   private dt: number;
   private kind: RoomKind;
 
@@ -43,6 +43,7 @@ export class Predictor {
     quantizeInput({ ...control, seq: this.seq + 1 }, input);
     this.before.x = state.x;
     this.before.z = state.z;
+    this.before.hop = state.hop;
     if (this.seq && !input.forward && !input.right && input.yaw === last.yaw && input.pitch === last.pitch
       && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4
       && state.hop === 0 && state.vy === 0 && state.slide === 0 && Math.abs(state.lean) < 1e-3) return null;
@@ -55,21 +56,21 @@ export class Predictor {
     this.acked = Math.max(this.acked, ackSeq);
     const first = !this.state;
     const state = (this.state ??= emptyMove());
-    const wasX = state.x, wasZ = state.z;
+    const wasX = state.x, wasZ = state.z, wasHop = state.hop;
     state.x = authoritative.x; state.z = authoritative.z; state.vx = authoritative.vx; state.vz = authoritative.vz;
     state.yaw = authoritative.yaw; state.pitch = authoritative.pitch; state.stance = authoritative.stance;
     state.hop = authoritative.hop; state.vy = authoritative.vy; state.slide = authoritative.slide;
     state.lean = authoritative.lean; state.held = authoritative.held;
     for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, BOUNDS[this.kind], state, this.kind);
-    const dx = wasX - state.x, dz = wasZ - state.z;
+    const dx = wasX - state.x, dz = wasZ - state.z, dh = wasHop - state.hop;
     this.lastCorrection = first ? 0 : Math.hypot(dx, dz);
     this.largestCorrection = Math.max(this.largestCorrection, this.lastCorrection);
     if (first || this.lastCorrection > SNAP) {
-      this.before.x = state.x; this.before.z = state.z;
-      this.offset.x = this.offset.z = 0;
+      this.before.x = state.x; this.before.z = state.z; this.before.hop = state.hop;
+      this.offset.x = this.offset.z = this.offset.hop = 0;
     } else {
-      this.before.x -= dx; this.before.z -= dz;
-      this.offset.x += dx; this.offset.z += dz;
+      this.before.x -= dx; this.before.z -= dz; this.before.hop -= dh;
+      this.offset.x += dx; this.offset.z += dz; this.offset.hop += dh;
     }
   }
 
@@ -77,13 +78,15 @@ export class Predictor {
    * Where to draw the player: `part` of the way from the step before to the newest one, with what is left of
    * any correction fading over `dt` seconds.
    */
-  drawn(part: number, dt: number, out: { x: number; z: number }): void {
+  drawn(part: number, dt: number, out: { x: number; z: number; hop: number }): void {
     if (!this.state) return;
     const fade = Math.exp(-30 * dt);
     this.offset.x *= fade;
     this.offset.z *= fade;
+    this.offset.hop *= fade;
     out.x = this.before.x + (this.state.x - this.before.x) * part + this.offset.x;
     out.z = this.before.z + (this.state.z - this.before.z) * part + this.offset.z;
+    out.hop = this.before.hop + (this.state.hop - this.before.hop) * part + this.offset.hop;
   }
 }
 
@@ -160,7 +163,7 @@ export class RoomClient {
   closed = false;
   predictor: Predictor | null = null;
   /** Where `frame` says to draw the local player. */
-  readonly draw = { x: 0, z: 0 };
+  readonly draw = { x: 0, z: 0, hop: 0 };
   latest = new Map<number, SnapshotPlayer>();
   roster = new Map<number, RosterEntry>();
   /** Slots the server has tagged out. */

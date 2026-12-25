@@ -119,7 +119,7 @@ describe('darts', () => {
     const { ticket } = await joinMatch(server.url, player);
     const { transport } = await connect(ticket);
     const client = new RoomClient(transport, 'match');
-    const me = { client, goal: null as [number, number] | null, hits: [] as number[][], shots: [] as number[] };
+    const me = { client, goal: null as [number, number] | null, path: [] as [number, number][], hits: [] as number[][], shots: [] as number[] };
     client.onHit = (hit) => me.hits.push([hit.by, hit.slot]);
     client.onFired = (shot) => me.shots.push(shot.slot);
     let last = performance.now();
@@ -131,6 +131,7 @@ describe('darts', () => {
       for (; owed >= 1; owed--) {
         const at = client.predictor?.state;
         if (!at) continue;
+        if (me.goal && me.path.length && Math.hypot(me.goal[0] - at.x, me.goal[1] - at.z) < 0.3) me.goal = me.path.shift()!;
         const [dx, dz] = me.goal ? [me.goal[0] - at.x, me.goal[1] - at.z] : [0, 0];
         const away = Math.hypot(dx, dz);
         client.tick({ forward: away > 0.2 ? Math.min(127, 40 * away) : 0, right: 0, yaw: away > 0.2 ? Math.atan2(-dx, -dz) : 0, pitch: 0, buttons: away > 3 ? 1 : 0 });
@@ -145,10 +146,10 @@ describe('darts', () => {
     await until(() => soldiers.every((s) => s.client.predictor?.state), 3000, 'every player to be placed');
     const shooter = soldiers.find((s) => s.client.team === 0)!;
     const target = soldiers.find((s) => s.client.team === 1)!;
-    // Both run to the open lane between the planter and the crates.
-    shooter.goal = [-6, 3];
-    target.goal = [3, 3];
-    const arrived = (s: typeof shooter) => Math.hypot(s.client.predictor!.state!.x - s.goal![0], s.client.predictor!.state!.z - s.goal![1]) < 0.3;
+    // Both run to the open lane at z = 3, going round the bamboo that stands on that line.
+    shooter.goal = [-15, 0]; shooter.path = [[-6, 3]];
+    target.goal = [15, 0]; target.path = [[3, 3]];
+    const arrived = (s: typeof shooter) => !s.path.length && Math.hypot(s.client.predictor!.state!.x - s.goal![0], s.client.predictor!.state!.z - s.goal![1]) < 0.3;
     await until(() => arrived(shooter) && arrived(target) && shooter.client.phase === PHASE.live, 15_000, 'both to be in place in a live match');
     await wait(500);
     const aim = () => {

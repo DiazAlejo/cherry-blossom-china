@@ -3,7 +3,7 @@
 // PACE 22, jump, slide, kneel, lean, and cover. The hub keeps the earlier two-dimensional walk.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BOUNDS } from '../shared/config.ts';
+import { BOUNDS, MOVE } from '../shared/config.ts';
 import { BUTTON, emptyMove, step, type Input, type MoveState } from '../shared/movement.ts';
 import { pushOut } from '../shared/solids.ts';
 
@@ -59,12 +59,14 @@ test('match acceleration uses the game pace of 22', () => {
 test('a jump rises about half a metre, as the game does', () => {
   let state = still;
   state = step(state, press({ forward: 0, buttons: BUTTON.jump }), 1 / 60, field, undefined, 'match');
+  assert.ok(Math.abs(state.vy - (MOVE.jump - 9.81 / 60)) < 1e-9, `take-off vy ${state.vy}`);
   let peak = 0;
   for (let i = 0; i < 40; i++) {
     state = step(state, press({ forward: 0 }), 1 / 60, field, undefined, 'match');
     peak = Math.max(peak, state.hop);
   }
-  assert.ok(peak > 0.45 && peak < 0.55, `peak hop ${peak}`);
+  const want = MOVE.jump * MOVE.jump / (2 * 9.81);
+  assert.ok(Math.abs(peak - want) < 0.03, `peak hop ${peak} is not about ${want}`);
   assert.equal(state.hop, 0);
 });
 
