@@ -26,6 +26,22 @@ test('stops a walker at the back of each practice cover', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: the hub unpacks models.js with its own code. When bending hands changed how a body is packed, the store lost its soldier, vests and blasters.
+test('draws every model whole', async () => {
+  await page.open();
+  await page.until(`document.querySelector('#veil').classList.contains('gone')`);
+  const torn = await page.value(`(() => {
+    const out = {};
+    HUB.scene.traverse(({ name, geometry: g }) => {
+      if (!g?.index) return;
+      const points = g.attributes.position, stray = g.index.array.filter((i) => i >= points.count).length, lost = Array.from(points.array).filter((x) => !Number.isFinite(x)).length;
+      if (stray || lost) out[name] = { stray, lost };
+    });
+    return out; })()`);
+  assert.deepEqual(torn, {});
+  assert.deepEqual(page.errors, []);
+});
+
 test('says what to do when a game file is missing', async (t) => {
   await page.open(copyWithout(t, 'hub.html', 'game/world/covers.js'));
   await page.until(`document.querySelector('#veil')?.textContent.startsWith('The buildings')`);

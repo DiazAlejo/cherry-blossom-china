@@ -3,7 +3,7 @@
 const AIR={rho:1.225,g:9.81},DART={m:.00102,r:.0064,len:.072,cd:.67,g:.35*9.81}; // darts fall at 35% of true gravity: under all of it one drops 2.9 m on its way to a target 20 m off, now 1 m
 DART.k=.5*AIR.rho*DART.cd*PI*DART.r**2/DART.m; // per metre
 const FPS=3.28084,DMAX=200,DKEEP=40,DKS=1/240,LEAN=.68; // LEAN is the sine of the flattest angle a stuck dart may make with its surface, 42.8 degrees
-const FOAM=TEAM.map(t=>new Col(t.dart));
+const FOAM=TEAM.map(t=>new Col(t.hex).multiplyScalar(2.5)); // the team's own colour, lifted: at 1 the low sun and the tone curve turn orange foam red and sink teal into the grass
 // Origin at the centre of the cup's rim, body behind it on +Z. uv.x is 1 on foam, so the team colour skips the rubber and the hollow.
 const dartGeo=(()=>{const o={p:[],n:[],u:[],c:[],i:[]},N=10,sec=(hex,foam,P)=>{const b=o.p.length/3,k=new Col(hex);P.forEach(([r,z,nr,nz],j)=>{const l=hypot(nr,nz);for(let i=0;i<=N;i++){const a=i/N*TAU,c=cos(a),s=sin(a),q=b+(j-1)*(N+1)+i;o.p.push(c*r,s*r,z);o.n.push(c*nr/l,s*nr/l,nz/l);o.u.push(foam,0);o.c.push(k.r,k.g,k.b);if(j&&i<N){if(P[j-1][0])o.i.push(q,q+1,q+N+1);if(r)o.i.push(q+1,q+N+2,q+N+1)}}})};
   sec(0xa79f92,0,[[0,.0022,0,-1],[.007,0,-.3,-1]]);sec(0xece5d8,0,[[.007,0,1,-.3],[.0067,.0011,.8,.6],[.0043,.0028,.55,.83],[.0026,.005,.9,.4],[.0023,.008,1,0]]);
@@ -13,7 +13,7 @@ const dartMat=Std({vertexColors:true,roughness:.85},'dart',foamTint); // magazin
 // In flight or stuck, a dart is drawn at 1.35 times its size or more, never under 3 pixels wide. aT tilts the cup flat to the surface while the body leans.
 const uDp={value:.5},DSC='float dS=clamp(uDp*-(modelViewMatrix*instanceMatrix[3]).z/projectionMatrix[1][1],1.35,6.);';
 const dartI=new THREE.InstancedMesh(dartGeo.clone(),Std({vertexColors:true,roughness:.85},'dartw',s=>{foamTint(s);s.uniforms.uDp=uDp;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 aT;uniform float uDp;').replace('#include <beginnormal_vertex>',DSC+'float dL=min(dS,3.2);vec3 objectNormal=vec3(normal.xy/dS,normal.z/dL);').replace('#include <begin_vertex>','vec3 transformed=vec3(position.xy*dS,position.z*dL);transformed.z+=dot(aT,transformed.xy)*(1.-smoothstep(0.,.0075,position.z));')}),DMAX);
-const trailI=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,.35,1,6,1,true).rotateX(-PI/2).translate(0,0,.5),Bas({transparent:true,opacity:.3,depthWrite:false},'trail',s=>{s.uniforms.uDp=uDp;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uDp;').replace('#include <begin_vertex>',DSC+'vec3 transformed=vec3(position.xy*dS,position.z);')}),DMAX);
+const trailI=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,.35,1,6,1,true).rotateX(-PI/2).translate(0,0,.5),Bas({transparent:true,opacity:.55,depthWrite:false},'trail',s=>{s.uniforms.uDp=uDp;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uDp;').replace('#include <begin_vertex>',DSC+'vec3 transformed=vec3(position.xy*dS,position.z);')}),DMAX);
 dartI.geometry.setAttribute('aT',new THREE.InstancedBufferAttribute(new Float32Array(DMAX*2),2));
 for(const m of[dartI,trailI]){m.frustumCulled=false;m.setColorAt(0,FOAM[0]);m.count=0;scene.add(m)}trailI.renderOrder=7;
 // one standing update range per buffer, stretched over the slots written since the last upload; addUpdateRange would allocate every frame
@@ -42,8 +42,8 @@ function segSeg(p,q,a,b){ // closest distance between segments pq and ab
   const ux=q.x-p.x,uy=q.y-p.y,uz=q.z-p.z,vx=b.x-a.x,vy=b.y-a.y,vz=b.z-a.z,wx=p.x-a.x,wy=p.y-a.y,wz=p.z-a.z,A=ux*ux+uy*uy+uz*uz,B=ux*vx+uy*vy+uz*vz,C=vx*vx+vy*vy+vz*vz,D=ux*wx+uy*wy+uz*wz,E=vx*wx+vy*wy+vz*wz,den=A*C-B*B;let s=den>1e-9?clamp((B*E-C*D)/den):0,t=C>1e-9?clamp((B*s+E)/C):0;s=A>1e-9?clamp((B*t-D)/A):0;segS[0]=s;
   return hypot(wx+ux*s-vx*t,wy+uy*s-vy*t,wz+uz*s-vz*t)}
 
-/* where a dart meets the visible mesh. Slot k of RAY holds a ray in one mesh's space: 0 to 17 are a player's bones, 18 the blaster */
-const WORLD=new M4(),RAY=new Float64Array(19*6),near=new Float64Array(1),tri=new THREE.Triangle(),_pp=new V3(),_sg=new V3(),_f=new V3(),_o=new V3(),_at=new V3(),_w=new V3(),_im=new M4();let hitG=null,hitI=-1,hitK=0;
+/* where a dart meets the visible mesh. Slot k of RAY holds a ray in one mesh's space: 0 to 47 are a player's bones, the finger joints last, 48 the blaster */
+const WORLD=new M4(),BONES=48,RAY=new Float64Array((BONES+1)*6),near=new Float64Array(1),tri=new THREE.Triangle(),_pp=new V3(),_sg=new V3(),_f=new V3(),_o=new V3(),_at=new V3(),_w=new V3(),_im=new M4();let hitG=null,hitI=-1,hitK=0;
 function aim(k,m,o,f){_im.copy(m).invert();const r=k*6;_w.copy(o).applyMatrix4(_im);RAY[r]=_w.x;RAY[r+1]=_w.y;RAY[r+2]=_w.z;_l.copy(o).add(f).applyMatrix4(_im).sub(_w);RAY[r+3]=_l.x;RAY[r+4]=_l.y;RAY[r+5]=_l.z}
 function scan(g,k,close=false){ // first front face along the ray, or the face closest to its origin. Skinned triangles use the ray of the bone that owns them
   const P=g.attributes.position.array,I=g.index.array,s=g.attributes.skinIndex?.array;let best=near[0];
@@ -66,10 +66,10 @@ function stickBunker(d,b,na){const g=b.kind.geo,M=b.m.matrixWorld,k=min(.35,_o.d
   if(hitI<0){near[0]=.9;_at.copy(_o).addScaledVector(_l,.3);aim(0,M,_at,_n.copy(_l).negate());scan(g,0)}if(hitI<0){near[0]=9;aim(0,M,_o,_f);scan(g,0,close=true)}
   _a.copy(_f);face(close);_f.copy(_a).applyQuaternion(_q.copy(b.m.quaternion).conjugate());if(b.type==='screen'&&_at.x*b.x*b.c<0&&abs(_at.y-1.04)<.525&&abs(_at.z)<1.05)_at.x=Math.sign(_at.x)*.037; // the start station board hangs in front of the mesh
   d.who=b;stick(d,3,b.m)}
-function scanBody(c,o,f,close){for(let i=0;i<BN;i++)aim(i,_m.multiplyMatrices(c.bones[i].matrixWorld,INV[i]),o,f);aim(BN,c.gun.matrixWorld,o,f);scan(bodyGeo,0,close);scan(farGun,BN,close)}
+function scanBody(c,o,f,close){for(let i=0;i<BONES;i++)aim(i,_m.multiplyMatrices(c.bones[i].matrixWorld,INV[i]),o,f);aim(BONES,c.gun.matrixWorld,o,f);scan(bodyGeo,0,close);scan(farGun,BONES,close)}
 function stickPlayer(d,c,s){const k=min(.35,_o.distanceTo(d.from));_at.copy(_o).addScaledVector(_f,1.2);segSeg(_o,_at,s[0],s[1]);_a.copy(_o).addScaledVector(_f,1.2*segS[0]);
   hitI=-1;near[0]=k+1;scanBody(c,_o.addScaledVector(_f,-k),_f,false);const close=hitI<0;if(close){near[0]=9;scanBody(c,_a,_f,true)} // the capsules are a little fatter than the body, so a graze sticks to the closest face
-  face(close);d.who=c;stick(d,4,hitK<BN?c.bones[hitK]:c.gun);if(hitK<BN)d.m.premultiply(INV[hitK])}
+  face(close);d.who=c;stick(d,4,hitK<BONES?c.bones[hitK]:c.gun);if(hitK<BONES)d.m.premultiply(INV[hitK])}
 
 /* what a dart can hit. Who hits what is decided on the simple shapes only; the meshes above just place the dart */
 const TURF=[25.3,50.6*1648/4096],groundAt=(x,z)=>abs(x)<TURF[0]&&abs(z)<TURF[1]?max(.016,groundY(x,z)):groundY(x,z);

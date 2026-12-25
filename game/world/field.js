@@ -1,6 +1,6 @@
 'use strict';
 /* ================= Off the Break: field ================= */
-const TEAM=[{name:'Lantern Foxes',c:'#ff5a1f',hex:0xff5a1f,dart:0xff4a12,dir:1},{name:'Stone Herons',c:'#16a5b8',hex:0x16a5b8,dart:0x1f6dff,dir:-1}];
+const TEAM=[{name:'Lantern Foxes',c:'#ff5a1f',hex:0xff5a1f,dir:1},{name:'Stone Herons',c:'#16a5b8',hex:0x16a5b8,dir:-1}];
 const fieldFrom=scene.children.length,NX=FX+2.2,NZ=FZ+2.2,NH=6.4,COND='"Avenir Next Condensed","DIN Condensed","Bahnschrift","Arial Narrow",Arial,sans-serif';
 { // turf with painted lines
   const W=2048,Q=1648,wx=50.6,wz=wx*Q/W,k=W/wx,[c,x]=cv(W,Q),X=v=>(v+wx/2)*k,Z=v=>(v+wz/2)*k;x.fillStyle='#7fae58';x.fillRect(0,0,W,Q);

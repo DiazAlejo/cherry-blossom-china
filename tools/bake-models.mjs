@@ -11,7 +11,7 @@ const ROOT = join(import.meta.dirname, '..');
 
 /* Both pages keep their models inside a module, so each is served with one line added that hands them out. */
 const PAGES = {
-  '/character.html': ['window.FIGURE = {', 'window.BAKE = { THREE, meshes, bones, figure, setJoint, RECIPE, TEAMS, BODY, teamPaint, VESTS, VEST_PARTS, INK, contrast, BIND };\n'],
+  '/character.html': ['window.FIGURE = {', 'window.BAKE = { THREE, meshes, bones, figure, setJoint, spreadHands, HAND_BONES, RECIPE, TEAMS, BODY, teamPaint, VESTS, VEST_PARTS, INK, contrast, BIND };\n'],
   '/blaster.html': ['window.BLASTER = {', 'window.BAKE = { THREE, blaster, magPath, magDepth, columnOffset };\n'],
 };
 
@@ -21,9 +21,10 @@ const IN_PAGE = async () => {
   await S.ready; S.useExperimentalFeatures = true; // simplifyWithAttributes sits behind this switch in 0.22
   const { THREE } = window.BAKE;
   // One piece per call: every source mesh is simplified alone to `error` metres, then packed into one buffer set.
-  // A source is { mesh, matrix, slot, bone, uv(p, n) }; its matrix lands it in the piece's own space, in metres.
-  window.pack = (sources, { error, angle = 0.6, drop = 0, crease = 0 }) => {
-    const P = [], N = [], X = [], U = [], I = [];
+  // A source is { mesh, matrix, slot, bone, uv(p, n), bared, shade }; its matrix lands it in the piece's own space, in metres. What lies sealed inside the body is left out unless the source is `bared`, and shade is the darkest it may be, 0 to 1. bone is one number, or for a mesh with a skin the list its own bones become.
+  // With `skin`, a point also keeps the three bones that pull on it after its first, and how hard, in 255 parts
+  window.pack = (sources, { error, angle = 0.6, drop = 0, crease = 0, skin = false }) => {
+    const P = [], N = [], X = [], U = [], I = [], B = [], W = [];
     // Machined parts split their points at every edge, which stops the simplifier. Join them, simplify by shape alone, then split again where faces turn by more than `crease`
     const hardEdged = (pos, idx, e, slot, bone) => {
       const at = new Map(), W = [], ids = new Uint32Array(pos.length / 3), n = new THREE.Vector3();
@@ -41,8 +42,8 @@ const IN_PAGE = async () => {
       }
     };
     const n3 = new THREE.Matrix3(), v = new THREE.Vector3(), n = new THREE.Vector3();
-    for (const { mesh, matrix, slot, bone = 0, uv, scale = 1 } of sources) {
-      const g = mesh.geometry, p = g.attributes.position, q = g.attributes.normal, s = g.attributes.aSurf, count = p.count;
+    for (const { mesh, matrix, slot, bone = 0, uv, scale = 1, bared, shade = 0 } of sources) {
+      const g = mesh.geometry, p = g.attributes.position, q = g.attributes.normal, s = g.attributes.aSurf, pull = g.attributes.skinIndex && [g.attributes.skinIndex.array, g.attributes.skinWeight.array], count = p.count;
       const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3); n3.getNormalMatrix(matrix);
       for (let i = 0; i < count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(matrix).toArray(pos, i * 3); n.fromBufferAttribute(q, i).applyMatrix3(n3).normalize().toArray(nor, i * 3); }
       let idx = g.index ? new Uint32Array(g.index.array) : Uint32Array.from({ length: count }, (_, i) => i);
@@ -54,7 +55,7 @@ const IN_PAGE = async () => {
       const face = new Float32Array(count * 3), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), tris = [];
       for (let i = 0; i < idx.length; i += 3) {
         a.fromArray(pos, idx[i] * 3); b.fromArray(pos, idx[i + 1] * 3); c.fromArray(pos, idx[i + 2] * 3);
-        if (drop && s && [0, 1, 2].every((k) => s.getZ(idx[i + k]) * 255 < drop)) continue; // sealed inside the body
+        if (drop && !bared && s && [0, 1, 2].every((k) => s.getZ(idx[i + k]) * 255 < drop)) continue; // sealed inside the body
         b.sub(a); c.sub(a); b.cross(c); if (b.lengthSq() < 1e-18) continue; tris.push(i);
         for (let k = 0; k < 3; k++) { const o = idx[i + k] * 3; face[o] += b.x; face[o + 1] += b.y; face[o + 2] += b.z; }
       }
@@ -65,7 +66,8 @@ const IN_PAGE = async () => {
         P.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
         // The fine normal belongs to detail that is gone; the light mesh's own normal steadies it
         n.fromArray(face, i * 3).normalize(); v.fromArray(nor, i * 3); if (n.dot(v) > 0.2) v.lerp(n, 0.45).normalize(); N.push(v.x, v.y, v.z);
-        X.push(slot, bone, s ? s.getX(i) * 255 : 0, s ? s.getZ(i) * 255 : 255);
+        X.push(slot, pull ? bone[pull[0][i * 4]] : bone, s ? s.getX(i) * 255 : 0, s ? Math.max(s.getZ(i), shade) * 255 : 255);
+        if (skin) for (const c of [1, 2, 3]) { const w = pull ? pull[1][i * 4 + c] : 0; W.push(w); B.push(w ? bone[pull[0][i * 4 + c]] : 0); }
         const t = uv ? uv(v.fromArray(pos, i * 3), n.fromArray(nor, i * 3)) : null; U.push(t ? t[0] : -9, t ? t[1] : -9);
         return k;
       };
@@ -75,28 +77,35 @@ const IN_PAGE = async () => {
     const chunks = [], add = (t) => { chunks.push(new Uint8Array(t.buffer)); };
     add(Uint16Array.from(P, (x, i) => Math.round((x - lo.getComponent(i % 3)) / (size.getComponent(i % 3) || 1) * 65535)));
     add(Int8Array.from(N, (x) => Math.round(x * 127))); add(Uint8Array.from(X, Math.round));
+    if (skin) { add(Uint8Array.from(B)); add(Uint8Array.from(W)); }
     if (any) add(Int16Array.from(U, (x) => Math.round(Math.max(-8, Math.min(8, x)) * 4000)));
     // Neighbouring triangles share corners, so steps between indices are small and pack well
     let last = 0; add(Int32Array.from(I, (x) => { const d = x - last; last = x; return d; }));
     let text = ''; for (const c of chunks) for (let i = 0; i < c.length; i += 8192) text += String.fromCharCode(...c.subarray(i, i + 8192));
-    return { nv: P.length / 3, ni: I.length, lo: lo.toArray(), size: size.toArray(), uv: any, bytes: btoa(text) };
+    return { nv: P.length / 3, ni: I.length, lo: lo.toArray(), size: size.toArray(), uv: any, skin, bytes: btoa(text) };
   };
 };
 
 const CHARACTER = () => {
-  const { THREE, meshes, bones, figure, setJoint, RECIPE, TEAMS, BODY, teamPaint, VESTS, VEST_PARTS, INK, contrast, BIND } = window.BAKE, { renderer } = window.FIGURE;
+  const { THREE, meshes, bones, figure, setJoint, spreadHands, HAND_BONES, RECIPE, TEAMS, BODY, teamPaint, VESTS, VEST_PARTS, INK, contrast, BIND } = window.BAKE, { renderer } = window.FIGURE;
   renderer.setAnimationLoop(null);
-  // Straight limbs, hands closed round a grip. The right index finger stays out for the trigger.
-  for (const [name, b] of Object.entries(bones)) {
-    const f = /^(index|middle|ring|pinky|thumb)(\d)([LR])$/.exec(name); if (!f) { setJoint(name); continue; }
-    const [, finger, joint, side] = f, c = side === 'R' ? (finger === 'index' ? 0.34 : 0.80) : 0.74;
-    if (finger === 'thumb') setJoint(name, [14, 20, 10][joint] * c, 0, [-26, -34, -46][joint] * c); else setJoint(name, 0, 0, -[78, 92, 58][joint] * c);
-  }
+  // Straight limbs, and hands as they lie in the mold. The match turns every finger joint itself, from this pose.
+  for (const name of Object.keys(bones)) setJoint(name);
+  spreadHands();
   bones.pelvis.position.set(...BIND.pelvis[1]); figure.updateMatrixWorld(true);
   // The page's figure faces +Z; players in the match face -Z
   const back = new THREE.Matrix4().makeRotationY(Math.PI).multiply(figure.matrixWorld.clone().invert());
   const BONE = { pelvis: 0, chest: 1, neck: 2, head: 2, upperArm: 3, foreArm: 4, hand: 5, thigh: 9, shin: 10, foot: 11, waist: 15, kneeCap: 16 };
-  const boneOf = (name, side) => { const k = BONE[name] ?? 5; return side === 'R' ? k + (k === 16 ? 1 : 3) : k; };
+  // After the 18 body bones come the finger joints, 15 a hand: five fingers of three joints, knuckle first, left hand before right
+  const FINGERS = ['index', 'middle', 'ring', 'pinky', 'thumb'], jointOf = (name) => { const m = /^([a-z]+)([012])$/.exec(name); return m ? FINGERS.indexOf(m[1]) * 3 + +m[2] : -1; };
+  const boneOf = (name, side) => { const j = jointOf(name); if (j >= 0) return 18 + (side === 'R' ? 15 : 0) + j; const k = BONE[name]; return side === 'R' ? k + (k === 16 ? 1 : 3) : k; };
+  // Last, two more a forearm, left first: the sleeve turned half as far as the hand, and all the way. Its elbow end stays on the forearm's own bone, so the opening keeps facing the crook of the elbow
+  const sleeveOf = (side) => { const first = side === 'R' ? 50 : 48; return [boneOf('foreArm', side), first, first + 1]; };
+  for (const { mesh, def } of meshes) if (def.name === 'sleeveFore') {
+    const { position: p } = mesh.geometry.attributes, I = new Uint8Array(p.count * 4), W = new Uint8Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) { const t = Math.min(1, Math.max(0, (-p.getY(i) - 0.04) / 0.14)) * 2, k = Math.min(1, Math.floor(t)), w = Math.round((t - k) * 255), heavy = w > 127 ? 1 : 0; I.set([k + heavy, k + 1 - heavy], i * 4); W.set([heavy ? w : 255 - w, heavy ? 255 - w : w], i * 4); }
+    mesh.geometry.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); mesh.geometry.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4));
+  }
   const slots = Object.keys(RECIPE);
   // The chest and back plates each print the player's number
   const printer = (d, at) => {
@@ -106,7 +115,7 @@ const CHARACTER = () => {
   };
   const source = ({ mesh, def, side }) => {
     const print = (def.decals ?? []).find((d) => d.ink && d.art === 'number');
-    return { name: def.name, joint: def.bone, mesh, matrix: back.clone().multiply(mesh.matrixWorld), slot: slots.indexOf(def.mat), bone: boneOf(def.bone, side), uv: print && printer(print, def.at) };
+    return { name: def.name, joint: def.bone, side, mesh, matrix: back.clone().multiply(mesh.matrixWorld), slot: slots.indexOf(def.mat), bone: def.skin ? HAND_BONES.map((n) => n === 'foreArm' ? sleeveOf(side)[2] : boneOf(n, side)) : def.bone === 'foreArm' ? sleeveOf(side) : boneOf(def.bone, side), uv: print && printer(print, def.at) };
   };
   const all = meshes.filter((m) => !m.mesh.name.endsWith('_screws')).map(source);
   const rgb = (c) => c.toArray().map((x) => +x.toFixed(4)), inkOn = (plate) => (contrast(INK.black, plate) > contrast(INK.white, plate) ? INK.black : INK.white);
@@ -117,13 +126,24 @@ const CHARACTER = () => {
   out.vests = Object.fromEntries(Object.entries(VESTS).map(([k, v]) => [k, { hex: v, colors: v.map((h) => rgb(new THREE.Color(h))), ink: rgb(inkOn(new THREE.Color(v[3]))) }]));
   const at = (n) => { const v = new THREE.Vector3().setFromMatrixPosition(back.clone().multiply(bones[n].matrixWorld)); return v.toArray().map((x) => +x.toFixed(4)); };
   out.bind = Object.fromEntries(['pelvis', 'waist', 'chest', 'neck', 'head', 'upperArmL', 'foreArmL', 'handL', 'thighL', 'shinL', 'footL', 'upperArmR', 'foreArmR', 'handR', 'thighR', 'shinR', 'footR'].map((n) => [n, at(n)]));
-  const fine = (s) => ({ ...s, scale: /hand|thumb|index|middle|ring|pinky/.test(s.joint) ? 0.6 : 1 });
+  // Where each finger joint sits from the wrist and how it is turned in the baked pose, then the knuckles' own set in degrees
+  const turn = new THREE.Quaternion().setFromRotationMatrix(back), spot = new THREE.Vector3(), quat = new THREE.Quaternion(), five = (v) => v.toArray().map((x) => +x.toFixed(5));
+  out.fingers = Object.fromEntries(['L', 'R'].map((k) => [k, FINGERS.flatMap((f) => [0, 1, 2].map((j) => {
+    const b = bones[f + j + k]; b.getWorldQuaternion(quat).premultiply(turn).multiply(turn.clone().invert());
+    return { at: five(spot.setFromMatrixPosition(back.clone().multiply(b.matrixWorld)).sub(new THREE.Vector3(...out.bind['hand' + k]))), turn: five(quat) };
+  }))]));
+  out.knuckles = FINGERS.map((f) => bones[f + '0L'].userData.rest);
+  // Hiding and shade are worked out with straight limbs. A bent one uncovers the ball of its joint, and a raised arm the hole it turns in
+  for (const s of all) { const ball = /Ball$|^ankleJoint$/.test(s.name); s.bared = ball || s.name === 'shirtChest'; s.shade = ball ? 0.6 : 0; }
+  const fine = (s) => ({ ...s, scale: s.joint === 'hand' ? 0.4 : 1 });
   const E = window.ERR;
-  out.pieces.body = window.pack(all.map(fine), { error: E.body, drop: 6 });
-  out.pieces.bodyFar = window.pack(all.map(fine), { error: E.bodyFar, drop: 10 });
-  for (const [k, b] of [['L', 4], ['R', 7]]) {
+  out.pieces.body = window.pack(all.map(fine), { error: E.body, drop: 6, skin: true });
+  out.pieces.bodyFar = window.pack(all.map(fine), { error: E.bodyFar, drop: 10, skin: true });
+  for (const k of ['L', 'R']) {
     const wrist = new THREE.Vector3(...out.bind['hand' + k]), move = new THREE.Matrix4().makeTranslation(-wrist.x, -wrist.y, -wrist.z);
-    for (const [name, bone] of [['fore', b], ['hand', b + 1]]) out.pieces[name + k] = window.pack(all.filter((s) => s.bone === bone).map((s) => ({ ...s, bone: 0, matrix: move.clone().multiply(s.matrix) })), { error: name === 'hand' ? E.hand : E.fore });
+    const part = (joint, bone, options) => window.pack(all.filter((s) => s.side === k && s.joint === joint).map((s) => ({ ...s, bone, matrix: move.clone().multiply(s.matrix) })), options);
+    out.pieces['fore' + k] = part('foreArm', [0, 0, 0], { error: E.fore });
+    out.pieces['hand' + k] = part('hand', HAND_BONES.map((_, i) => i), { error: E.hand, skin: true }); // the hand, its 15 finger joints, the forearm
   }
   return out;
 };
@@ -191,7 +211,7 @@ try {
     const out = await run(`(${fn})()`); await send('Target.closeTarget', { targetId }); return out;
   };
   // Largest distance, in metres, a light surface may sit from the real one
-  const ERR = { body: 0.0016, bodyFar: 0.006, hand: 0.0005, fore: 0.0008, gun: 0.0003, gunFar: 0.003 }, WAYS = ['lantern', 'carbon', 'midnight'];
+  const ERR = { body: 0.0016, bodyFar: 0.006, hand: 0.00015, fore: 0.00025, gun: 0.0003, gunFar: 0.003 }, WAYS = ['lantern', 'carbon', 'midnight'];
   const PACK_MARKS = String((list) => {
     const { THREE } = window.BAKE, P = [], U = [], I = [], v = new THREE.Vector3();
     for (const { m, matrix } of list) { const g = m.geometry, p = g.attributes.position, u = g.attributes.uv, o = P.length / 3; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(matrix); P.push(v.x, v.y, v.z); U.push(u.getX(i), u.getY(i)); } for (let i = 0; i < (g.index?.count ?? p.count); i++) I.push(o + (g.index ? g.index.getX(i) : i)); }
