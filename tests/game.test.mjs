@@ -7,6 +7,10 @@ import { copyWithout, openPage } from './page.mjs';
 
 let page;
 const ciViewport = process.env.CI === 'true' ? { width: 800, height: 600, deviceScaleFactor: 1 } : undefined;
+const restoreCiViewport = async () => {
+  if (!ciViewport) return;
+  await send('Emulation.setDeviceMetricsOverride', { ...ciViewport, mobile: false });
+};
 before(async () => { page = await openPage('index.html', { viewport: ciViewport }); });
 beforeEach(() => { page.errors.length = 0; });
 after(() => page.close());
@@ -28,17 +32,9 @@ const screen = () => value('OTB.app.screen');
 const shown = (selector) => value(`document.querySelector('${selector}').checkVisibility()`);
 const focused = () => value('document.activeElement.textContent.trim()');
 const fresh = async () => {
+  await value('localStorage.clear()').catch(() => {});
   await open();
   await until(ready);
-  await value(`(() => {
-    localStorage.clear();
-    for (const k in DEFAULTS) settings[k] = DEFAULTS[k];
-    quality.choose(settings.graphics);
-    if (game.on) game.end();
-    menu.mode('walk');
-    menu.ready();
-    menu.hero.wear(settings.vest);
-  })()`);
 };
 
 // Intent: "a beeter start menue for all the game park and nerf game": one title screen leads to both.
@@ -248,6 +244,7 @@ test('keeps menu and match text at 18 px or more, and stills the screens under r
   await play(6.5);
   assert.deepEqual(await small(), []);
   await send('Emulation.clearDeviceMetricsOverride');
+  await restoreCiViewport();
   assert.deepEqual(page.errors, []);
 });
 
