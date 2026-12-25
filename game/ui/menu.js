@@ -18,7 +18,7 @@ const menu={hero:null,from:'title',since:0,
   cam.position.set(EYEPOINT.x+sin(t*.11)*.16,EYEPOINT.y+sin(t*.07)*.04,EYEPOINT.z);cam.rotation.set(0,0,0);cam.lookAt(AIM);
   // a narrow window turns the camera back onto the soldier, who otherwise stands off the right edge
   const a=cam.aspect;if(a<1.5)cam.rotateY(-(1.5-a)*.3);setFov(40);return fieldView(4,null,1)},
- ready(){$('#enter').disabled=$('#play').disabled=false;$('#play').textContent='Play match';this.show('title')},
+ ready(){$('#enter').disabled=$('#hub').disabled=$('#play').disabled=false;$('#play').textContent='Play match';this.show('title')},
  mode(m){if(m===app.mode)return;  // leaving a match puts the walker back where they stood, so only a real change may run it
   app.mode=m;quality.reset();game.show(m==='game')},
  resume(){this.hide();app.active=true;app.free=false;$('#hud').hidden=app.mode!=='game';$('#pausebtn').hidden=false;canvas.focus();lockPointer()},
@@ -45,7 +45,7 @@ const menu={hero:null,from:'title',since:0,
   else if(k==='KeyM')toggleMute();
   else if(k==='KeyO'){if(app.screen==='settings')this.back();else this.settings('sound')}
   else if(k==='KeyR'&&app.screen==='settings')restoreDefaults()}};
-$('#play').onclick=()=>menu.play();$('#enter').onclick=()=>menu.walk();$('#again').onclick=()=>menu.play();$('#resume').onclick=()=>menu.resume();$('#back').onclick=()=>menu.back();$('#pausebtn').onclick=()=>menu.pause();
+$('#play').onclick=()=>menu.play();$('#enter').onclick=()=>menu.walk();$('#hub').onclick=()=>{location.href='hub.html#walk'};$('#again').onclick=()=>menu.play();$('#resume').onclick=()=>menu.resume();$('#back').onclick=()=>menu.back();$('#pausebtn').onclick=()=>menu.pause();
 for(const b of $$('#menu .quit'))b.onclick=()=>menu.quit();
 for(const b of $$('#menu [data-open]'))b.onclick=()=>menu.settings(b.dataset.open);
 for(const b of $$('#settings [data-tab]'))b.onclick=()=>menu.tab(b.dataset.tab);

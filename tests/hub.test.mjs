@@ -97,3 +97,20 @@ test('says what to do when a game file is missing', async (t) => {
   await page.until(`document.querySelector('#veil')?.textContent.startsWith('The buildings')`);
   assert.equal(await page.value(`document.querySelector('#veil').textContent`), 'The buildings did not load. Keep the game folder beside hub.html and reload.');
 });
+
+// Intent: players go from the game into the hub and back, and arrive at the temple.
+test('takes a player from the title screen to the temple and back', async (t) => {
+  const game = await openPage('index.html');
+  t.after(() => game.close());
+  const ready = `location.pathname.endsWith('/index.html') && document.querySelector('#play')?.disabled === false`;
+  await game.open(undefined, '');
+  await game.until(ready);
+  await game.value(`document.querySelector('#hub').click()`);
+  await game.until(`location.pathname.endsWith('/hub.html') && document.querySelector('#veil')?.classList.contains('gone')`);
+  await game.until(`document.querySelector('#place').textContent !== ''`);
+  assert.deepEqual(await game.value(`[document.querySelector('#views [aria-pressed=true]').textContent, document.querySelector('#place').textContent]`), ['Walk', 'Spawn temple']);
+  await game.value(`document.querySelector('#views a').click()`);
+  await game.until(ready);
+  assert.equal(await game.value(`document.querySelector('#title').checkVisibility()`), true);
+  assert.deepEqual(game.errors, []);
+});
