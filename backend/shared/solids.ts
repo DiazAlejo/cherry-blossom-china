@@ -25,13 +25,22 @@ const pieceSolids = (place: (typeof COVER)[number]): WalkSolid[] => {
       local(place, DL + 0.7, dragonZ(DL), 1.05, 0.52),
     ];
   }
-  if (type === 'crates') return [local(place, 0, 0, 0.62, 0.62)];
-  if (type === 'jar') return [circ(x, z, 0.78)];
-  if (type === 'drum') return [local(place, 0, 0, 0.6, 0.67)];
-  if (type === 'pagoda') return [local(place, 0, 0, 0.8, 0.8)];
-  if (type === 'bamboo') return [local(place, 0, 0, 0.29, 1.04)];
-  if (type === 'planter') return [local(place, 0, 0, 2.07, 0.53, PI / 4), local(place, 0, 0, 2.07, 0.53, -PI / 4)];
-  if (type === 'screen') return [local(place, 0, 0, 0.2, 1.45)];
+  const one = (hx: number, hz: number) => [local(place, 0, 0, hx, hz)];
+  // a mountain blocks a walker as three slabs that narrow toward its peak
+  const mountain = (hx: number, hz: number) => [-1, 0, 1].map((k) => local(place, 0, (k * hz * 2) / 3, (hx * (2 - k)) / 3, hz / 3));
+  if (type === 'tansu') return one(0.73, 0.535);
+  if (type === 'cart') return one(1.52, 0.76);
+  if (type === 'keep') return one(0.72, 0.72);
+  if (type === 'casks') return [circ(x, z, 0.6)];
+  if (type === 'barrel') return [circ(x, z, 0.46)];
+  if (type === 'fuji') return mountain(1.045, 0.915);
+  if (type === 'fujiS') return mountain(0.84, 0.73);
+  if (type === 'shrine') return [...one(1.15, 0.82), ...one(1.385, 0.79)];
+  if (type === 'taiko') return one(1.13, 0.48);
+  if (type === 'byobu') return one(1.03, 0.2);
+  if (type === 'log') return one(1.56, 0.27);
+  if (type === 'bamboo') return one(0.29, 1.04);
+  if (type === 'planter') return [local(place, 0, 0, 1.83, 0.6), local(place, 0, 0, 1.83, 0.6, PI / 2)];
   return [];
 };
 

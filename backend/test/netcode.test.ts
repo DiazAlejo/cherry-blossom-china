@@ -14,9 +14,10 @@ const forward = { forward: 127, right: 0, yaw: 0, pitch: 0, buttons: 0 };
 
 test('input moves the local player before the server answers', () => {
   const player = new Predictor('match', 30);
-  player.reconcile(rest, 0);
+  // a cart stands on the middle of the field, so the player starts on the open ground beside it
+  player.reconcile({ ...rest, z: 2 }, 0);
   player.predict(forward);
-  assert.ok(player.state!.z < 0);
+  assert.ok(player.state!.z < 2);
 });
 
 test('a correction replays only the input the server has not seen', () => {

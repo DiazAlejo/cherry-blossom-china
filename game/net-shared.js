@@ -74,7 +74,7 @@ var NetShared = (() => {
     taiko: { h: 1.2, rad: 1.25, hit: [{ d: [0.48, 0.55, 0.72] }, { d: [0.43, 1.07, 0.72] }, { b: [0, 0.17, 0, 1.13, 0.17, 0.48] }] },
     byobu: { h: 1.1, rad: 1.1, hit: screenLeaf.map(([x, r]) => ({ b: [x, 0.55, 0, 0.32, 0.55, 0.03, r] })) },
     log: { h: 0.75, rad: 1.6, hit: [{ d: [0.275, 1.56, 0.48] }, { b: [0, 0.12, 0, 1.4, 0.12, 0.15] }] },
-    bamboo: { h: 2.3, rad: 1.15, hit: [{ b: [0, 0.18, 0, 0.29, 0.18, 1.04] }, { b: [0, 1.27, 0, 0.155, 0.91, 0.93] }] },
+    bamboo: { h: 2.3, rad: 1.15, hit: [{ b: [0, 0.18, 0, 0.29, 0.18, 1.04] }, { b: [0, 1.27, 0, 0.155, 0.91, 1.04] }] },
     planter: { h: 1.1, rad: 1.95, hit: [0, PI / 2].flatMap((r) => [{ b: [0, 0.38, 0, 1.83, 0.38, 0.6, r] }, { b: [0, 0.91, 0, 1.71, 0.19, 0.39, r] }]) }
   };
   var at = (type, x, z, r = 0) => ({ type, x, z, r });
@@ -99,7 +99,7 @@ var NetShared = (() => {
     ["log", 5.94, -6.25, 2.167],
     ["log", 2.6, -8.53, 2.518],
     ["taiko", 4.56, -7.3, 0],
-    ["planter", 5.12, -11.7, PI / 4]
+    ["planter", 5.12, -12.2, PI / 4]
   ];
   var COVER = [
     at("barrel", 0, 7.73),
@@ -130,13 +130,21 @@ var NetShared = (() => {
         local(place, DL + 0.7, dragonZ(DL), 1.05, 0.52)
       ];
     }
-    if (type === "crates") return [local(place, 0, 0, 0.62, 0.62)];
-    if (type === "jar") return [circ(x, z, 0.78)];
-    if (type === "drum") return [local(place, 0, 0, 0.6, 0.67)];
-    if (type === "pagoda") return [local(place, 0, 0, 0.8, 0.8)];
-    if (type === "bamboo") return [local(place, 0, 0, 0.29, 1.04)];
-    if (type === "planter") return [local(place, 0, 0, 2.07, 0.53, PI2 / 4), local(place, 0, 0, 2.07, 0.53, -PI2 / 4)];
-    if (type === "screen") return [local(place, 0, 0, 0.2, 1.45)];
+    const one = (hx, hz) => [local(place, 0, 0, hx, hz)];
+    const mountain = (hx, hz) => [-1, 0, 1].map((k) => local(place, 0, k * hz * 2 / 3, hx * (2 - k) / 3, hz / 3));
+    if (type === "tansu") return one(0.73, 0.535);
+    if (type === "cart") return one(1.52, 0.76);
+    if (type === "keep") return one(0.72, 0.72);
+    if (type === "casks") return [circ(x, z, 0.6)];
+    if (type === "barrel") return [circ(x, z, 0.46)];
+    if (type === "fuji") return mountain(1.045, 0.915);
+    if (type === "fujiS") return mountain(0.84, 0.73);
+    if (type === "shrine") return [...one(1.15, 0.82), ...one(1.385, 0.79)];
+    if (type === "taiko") return one(1.13, 0.48);
+    if (type === "byobu") return one(1.03, 0.2);
+    if (type === "log") return one(1.56, 0.27);
+    if (type === "bamboo") return one(0.29, 1.04);
+    if (type === "planter") return [local(place, 0, 0, 1.83, 0.6), local(place, 0, 0, 1.83, 0.6, PI2 / 2)];
     return [];
   };
   var WALK = COVER.flatMap(pieceSolids);

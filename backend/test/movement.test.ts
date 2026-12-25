@@ -91,25 +91,24 @@ test('lean follows the lean keys and drops while sprinting', () => {
 });
 
 test('a match player is pushed out of the planter and cannot stand inside it', () => {
-  let state = { ...emptyMove(), x: 0, z: 4 };
-  for (let i = 0; i < 90; i++) state = step(state, press({ yaw: 0 }), 1 / 30, field, undefined, 'match');
-  const here = { x: state.x, z: state.z };
-  assert.equal(pushOut(here, 0.32), false);
-  assert.ok(state.z > 1 && state.z < 3.5, `still at ${state.x}, ${state.z}`);
-  const origin = { x: 0, z: 0 };
-  assert.equal(pushOut(origin, 0.32), true);
+  let state = { ...emptyMove(), x: 5.12, z: -15 };
+  for (let i = 0; i < 90; i++) state = step(state, press({ yaw: Math.PI }), 1 / 30, field, undefined, 'match');
+  // walking into the notch between two arms, which stops a walker more than a metre short of the middle
+  assert.ok(state.z > -15 && Math.hypot(state.x - 5.12, state.z + 12.2) > 1, `still at ${state.x}, ${state.z}`);
+  const middle = { x: 5.12, z: -12.2 };
+  assert.equal(pushOut(middle, 0.32), true);
 });
 
-test('a match player cannot walk through a crate, the dragon, or past the field net', () => {
-  let crate = { ...emptyMove(), x: 5.5, z: 8 };
-  for (let i = 0; i < 90; i++) crate = step(crate, press({ yaw: 0 }), 1 / 30, field, undefined, 'match');
-  assert.ok(crate.z > 5.5, `walked into the crate at z ${crate.z}`);
-  let dragon = { ...emptyMove(), x: 0, z: -8 };
+test('a match player cannot walk through a chest, the dragon, or past the field net', () => {
+  let chest = { ...emptyMove(), x: 14.6, z: 3 };
+  for (let i = 0; i < 90; i++) chest = step(chest, press({ yaw: 0 }), 1 / 30, field, undefined, 'match');
+  assert.ok(chest.z > 0.9, `walked into the chest at z ${chest.z}`);
+  let dragon = { ...emptyMove(), x: -1, z: -8 };
   for (let i = 0; i < 90; i++) dragon = step(dragon, press({ yaw: 0 }), 1 / 30, field, undefined, 'match');
-  assert.ok(dragon.z > -12, `walked into the dragon at z ${dragon.z}`);
-  let net = { ...emptyMove(), x: -20, z: -18 };
+  assert.ok(dragon.z > -9, `walked into the dragon at z ${dragon.z}`);
+  let net = { ...emptyMove(), x: -18.5, z: -14 };
   for (let i = 0; i < 90; i++) net = step(net, press({ yaw: 0 }), 1 / 30, field, undefined, 'match');
-  assert.ok(net.z > -BOUNDS.match.z - 0.01 && net.z < -18, `left the field at z ${net.z}`);
+  assert.equal(net.z, -BOUNDS.match.z);
 });
 
 test('hub walking still uses the hub bounds and does not jump, slide or meet match cover', () => {
