@@ -143,7 +143,6 @@ const addFingerGaps = () => {
     third(c, k, what = 'blaster') { c.root.updateMatrixWorld(true); return measure(third[k], c.skel, what === 'magazine' ? c.magazine : c.gun, what); },
   };
 };
-const SEAM = 60; // pixels in nine pictures of a pose: slivers where two parts meet, thinner than a pixel
 const TOUCHING = 4; // millimetres: the grips are fitted to within 3
 
 // Intent: players said the hands holding the blaster looked horrible, so every finger rests on it in both views.
@@ -195,19 +194,24 @@ test('shows no hole in the body in any pose', async () => {
     body.bind(c.skel, new M4()); body.frustumCulled = body.matrixAutoUpdate = false; only.add(body);
     renderer.autoClear = true; renderer.setRenderTarget(target); renderer.setClearColor(0, 1);
     for (const [name, how] of Object.entries(${JSON.stringify(POSES)})) {
-      posed(c, how); body.matrix.copy(c.full.matrixWorld); body.updateMatrixWorld(true); out[name] = { body: 0, inside: 0 };
+      posed(c, how); body.matrix.copy(c.full.matrixWorld); body.updateMatrixWorld(true); out[name] = { body: 0, holes: 0 };
       const mid = new THREE.Box3().setFromPoints(c.bones.slice(0, 18).map((b) => new V3().setFromMatrixPosition(b.matrixWorld))).getCenter(new V3());
       for (const [turn, tilt] of [[0, 5], [45, 10], [90, 5], [135, 15], [180, 10], [225, 15], [270, 5], [315, 10], [60, 50]]) {
         const a = turn * PI / 180, e = tilt * PI / 180; eye.position.set(mid.x + sin(a) * cos(e) * 3.2, mid.y + sin(e) * 3.2, mid.z + cos(a) * cos(e) * 3.2); eye.lookAt(mid); eye.updateMatrixWorld(true);
         renderer.render(only, eye); renderer.readRenderTargetPixels(target, 0, 0, W, H, px);
-        for (let i = 0; i < px.length; i += 4) { if (px[i] > 127) out[name].inside++; else if (px[i + 1] > 127) out[name].body++; }
+        // A hole is a point with the inside of the body all around it: 3 pixels, about 2 cm, across. Where two parts meet, a sliver is thinner.
+        const inside = (x, y) => px[(y * W + x) * 4] > 127;
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+          if (px[(y * W + x) * 4 + 1] > 127) out[name].body++;
+          else if ([-1, 0, 1].every((j) => [-1, 0, 1].every((i) => inside(x + i, y + j)))) out[name].holes++;
+        }
       }
     }
     renderer.setRenderTarget(null); return out; })()`);
   assert.equal(Object.keys(seen).length, Object.keys(POSES).length);
-  for (const [name, { body, inside }] of Object.entries(seen)) {
+  for (const [name, { body, holes }] of Object.entries(seen)) {
     assert.ok(body > 20000, `${name}: only ${body} pixels of the body were drawn`);
-    assert.ok(inside <= SEAM, `${name}: ${inside} pixels show the inside of the body`);
+    assert.equal(holes, 0, `${name}: the inside of the body shows`);
   }
   assert.deepEqual(page.errors, []);
 });

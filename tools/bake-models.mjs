@@ -125,10 +125,11 @@ const CHARACTER = () => {
     g.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4, true));
   };
   const SHOULDER = 52; // and last the two shoulders, which slide with the arm but turn with the chest
-  // The head leans to the sights, a shoulder slides forward in a hold and the chest turns on the waist. So the neck's foot stays in the collar, and shirt and vest go along with the shoulder at the armhole and with the waist at their lower edge. The straps on the flank stay, or their buckles would skew
+  // The head leans to the sights, a shoulder slides forward in a hold and the chest turns on the waist. So the neck's foot stays in the collar, and shirt and vest go along with the shoulder at the armhole and with the waist at their lower edge, and the shirt's tail stays in the belt. The straps on the flank stay, or their buckles would skew
   const ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, socket = BIND.upperArm[1], chestY = BIND.chest[1][1];
   for (const { mesh: { geometry: g }, def } of meshes) {
     if (def.name === 'neck') follow(g, (x, y) => [1, ease(0.085, -0.01, y)]);
+    if (def.name === 'core') follow(g, (x, y) => [1, ease(1.095, 1.055, y + BIND.waist[1][1])]);
     if (def.bone === 'chest') follow(g, (x, y, z) => { y += chestY; return y < 1.295 ? [3, ease(1.295, 1.205, y)] : [x < 0 ? 2 : 1, /^flank/.test(def.name) ? 0 : ease(0.13, 0.075, Math.hypot(Math.abs(x) - socket[0], y - socket[1], z - socket[2]))]; });
   }
   for (const { mesh, def } of meshes) if (def.name === 'sleeveFore') {
@@ -145,7 +146,7 @@ const CHARACTER = () => {
   };
   const source = ({ mesh, def, side }) => {
     const print = (def.decals ?? []).find((d) => d.ink && d.art === 'number');
-    return { name: def.name, joint: def.bone, side, mesh, matrix: back.clone().multiply(mesh.matrixWorld), slot: slots.indexOf(def.mat), bone: def.skin ? HAND_BONES.map((n) => n === 'foreArm' ? sleeveOf(side)[2] : boneOf(n, side)) : def.bone === 'foreArm' ? sleeveOf(side) : def.bone === 'chest' ? [BONE.chest, SHOULDER, SHOULDER + 1, BONE.waist] : def.name === 'neck' ? [BONE.neck, BONE.chest] : boneOf(def.bone, side), uv: print && printer(print, def.at) };
+    return { name: def.name, joint: def.bone, side, mesh, matrix: back.clone().multiply(mesh.matrixWorld), slot: slots.indexOf(def.mat), bone: def.skin ? HAND_BONES.map((n) => n === 'foreArm' ? sleeveOf(side)[2] : boneOf(n, side)) : def.bone === 'foreArm' ? sleeveOf(side) : def.bone === 'chest' ? [BONE.chest, SHOULDER, SHOULDER + 1, BONE.waist] : def.name === 'neck' ? [BONE.neck, BONE.chest] : def.name === 'core' ? [BONE.waist, BONE.pelvis] : boneOf(def.bone, side), uv: print && printer(print, def.at) };
   };
   const all = meshes.filter((m) => !m.mesh.name.endsWith('_screws')).map(source);
   const rgb = (c) => c.toArray().map((x) => +x.toFixed(4)), inkOn = (plate) => (contrast(INK.black, plate) > contrast(INK.white, plate) ? INK.black : INK.white);
