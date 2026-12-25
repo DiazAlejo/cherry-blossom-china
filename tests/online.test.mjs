@@ -125,43 +125,65 @@ function steps(rows, at) {
   return { longest: round(longest), beyondSprint: round(excess) };
 }
 
+// The server saves at most a quarter second for a late player and drops what does not fit, by design. A walk in which
+// a window waited longer than that for a snapshot says nothing about the line, so it is thrown away whatever it showed.
+const STALL_MS = 250, WALKS = 3;
+
+/** One match walked in both windows, and what each window measured. */
+async function walk(t, lag) {
+  const { bots } = await match(`debug&lag=${lag}`);
+  t.after(() => bots.forEach((b) => b.stop()));
+  for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
+  const slots = await Promise.all(windows.map((w) => w.value('OTB.net.slot')));
+  const from = await Promise.all(windows.map((w) => w.value('[OTB.me.x, OTB.me.z]')));
+  const stops = RECORD && lag === 80 ? await Promise.all(windows.map((w) => w.film(join(RECORD, w.name)))) : [];
+  for (const [i, w] of windows.entries()) await sample(w, slots[1 - i]);
+  await hold('KeyW', 2500);
+  await hold('KeyD', 900);
+  await hold('KeyA', 1800);
+  await hold('KeyW', 1200);
+  await wait(2000);
+  await Promise.all(stops.map((stop) => stop()));
+
+  const own = await Promise.all(windows.map((w) => w.value('[OTB.me.x, OTB.me.z]')));
+  const seen = await Promise.all(windows.map((w) => w.value('seen')));
+  const longestFrame = seen.map((rows) => Math.round(Math.max(...rows.slice(1).map((row, k) => row[0] - rows[k][0]))));
+  const measured = await Promise.all(windows.map(async (w, i) => {
+    const rows = seen[i];
+    const numbers = await w.value(`({ pingMs: OTB.net.rttMs, largestCorrectionM: OTB.net.predictor.largestCorrection,
+      withoutFreshDataS: OTB.net.staleMs / 1000, longestSnapshotGapMs: Math.round(snapshotGapMs), readout: document.querySelector('#netstat').textContent })`);
+    const theirs = await w.value(`(c => [c.x, c.z])(OTB.online.seats[${slots[1 - i]}])`);
+    const frames = rows.slice(1).map((row, k) => row[0] - rows[k][0]).sort((a, b) => a - b);
+    return { addedPingMs: lag, window: w.name, ...numbers, ownSteps: steps(rows, 0), otherSteps: steps(rows, 3),
+      frames: rows.length, medianFrameMs: round(frames[frames.length >> 1]), longestFrameMs: longestFrame[i],
+      walkedM: round(Math.hypot(own[i][0] - from[i][0], own[i][1] - from[i][1])),
+      otherDrawnOffByM: round(Math.hypot(theirs[0] - own[1 - i][0], theirs[1] - own[1 - i][1])) };
+  }));
+  bots.forEach((b) => b.stop());
+  return measured;
+}
+
 for (const lag of [0, 80, 120]) {
   test(`two windows walk in one match at ${lag} ms added ping`, async (t) => {
-    const { bots } = await match(`debug&lag=${lag}`);
-    t.after(() => bots.forEach((b) => b.stop()));
-    for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
-    const slots = await Promise.all(windows.map((w) => w.value('OTB.net.slot')));
-    const from = await Promise.all(windows.map((w) => w.value('[OTB.me.x, OTB.me.z]')));
-    const stops = RECORD && lag === 80 ? await Promise.all(windows.map((w) => w.film(join(RECORD, w.name)))) : [];
-    for (const [i, w] of windows.entries()) await sample(w, slots[1 - i]);
-    await hold('KeyW', 2500);
-    await hold('KeyD', 900);
-    await hold('KeyA', 1800);
-    await hold('KeyW', 1200);
-    await wait(2000);
-    await Promise.all(stops.map((stop) => stop()));
+    let measured, stalled;
+    for (let attempt = 1; attempt <= WALKS; attempt++) {
+      measured = await walk(t, lag);
+      stalled = measured.some((r) => r.longestSnapshotGapMs > STALL_MS);
+      for (const result of measured) {
+        results.push({ ...result, stalled });
+        t.diagnostic(JSON.stringify({ ...result, stalled }));
+      }
+      if (!stalled) break;
+    }
+    assert.ok(!stalled, `snapshots stopped for more than ${STALL_MS} ms in all ${WALKS} walks`);
 
-    const own = await Promise.all(windows.map((w) => w.value('[OTB.me.x, OTB.me.z]')));
-    const seen = await Promise.all(windows.map((w) => w.value('seen')));
-    const longestFrame = seen.map((rows) => Math.round(Math.max(...rows.slice(1).map((row, k) => row[0] - rows[k][0]))));
     for (const [i, w] of windows.entries()) {
-      const rows = seen[i];
-      const numbers = await w.value(`({ pingMs: OTB.net.rttMs, largestCorrectionM: OTB.net.predictor.largestCorrection,
-        withoutFreshDataS: OTB.net.staleMs / 1000, longestSnapshotGapMs: Math.round(snapshotGapMs), readout: document.querySelector('#netstat').textContent })`);
-      const theirs = await w.value(`(c => [c.x, c.z])(OTB.online.seats[${slots[1 - i]}])`);
-      const frames = rows.slice(1).map((row, k) => row[0] - rows[k][0]).sort((a, b) => a - b);
-      const result = { addedPingMs: lag, window: w.name, ...numbers, ownSteps: steps(rows, 0), otherSteps: steps(rows, 3),
-        frames: rows.length, medianFrameMs: round(frames[frames.length >> 1]), longestFrameMs: longestFrame[i],
-        walkedM: round(Math.hypot(own[i][0] - from[i][0], own[i][1] - from[i][1])),
-        otherDrawnOffByM: round(Math.hypot(theirs[0] - own[1 - i][0], theirs[1] - own[1 - i][1])) };
-      results.push(result);
-      t.diagnostic(JSON.stringify(result));
-
-      assert.ok(result.walkedM > 5, `${w.name} walked ${result.walkedM} m`);
-      assert.ok(result.otherDrawnOffByM < 0.05, `${w.name} draws the other ${result.otherDrawnOffByM} m from where they stand`);
-      assert.ok(result.pingMs >= lag && result.pingMs < lag + 80, `ping ${result.pingMs}`);
+      const result = measured[i];
       // A window that stops drawing sends nothing meanwhile, so the other one sees its player wait and then hop.
-      const gap = `longest wait for a snapshot ${result.longestSnapshotGapMs} ms, longest frame ${longestFrame[i]} ms here and ${longestFrame[1 - i]} ms in the other window`;
+      const gap = `longest wait for a snapshot ${result.longestSnapshotGapMs} ms, longest frame ${result.longestFrameMs} ms here and ${measured[1 - i].longestFrameMs} ms in the other window`;
+      assert.ok(result.walkedM > 5, `${w.name} walked ${result.walkedM} m, ${gap}`);
+      assert.ok(result.otherDrawnOffByM < 0.05, `${w.name} draws the other ${result.otherDrawnOffByM} m from where they stand, ${gap}`);
+      assert.ok(result.pingMs >= lag && result.pingMs < lag + 80, `ping ${result.pingMs}, ${gap}`);
       assert.ok(result.largestCorrectionM < 0.1, `corrected by ${result.largestCorrectionM} m, ${gap}`);
       // A quarter metre more than sprinting is a visible jump.
       assert.ok(result.ownSteps.beyondSprint < 0.25, `own jump of ${result.ownSteps.beyondSprint} m, ${gap}`);
