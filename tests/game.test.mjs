@@ -145,7 +145,8 @@ test('resumes a paused match, ends it on quit, and starts a new one from the res
 
   await play(6);
   await value('OTB.game.score = [3, 2]; OTB.game.chars.filter((c) => c.team === 1).forEach((c) => (c.out = true))');
-  await play(3);
+  // a cleared field scores only at the bell, after the countdown and its cut scene
+  await play(27);
   assert.equal(await screen(), 'result');
   assert.equal(await text('#verdict'), 'Victory');
   assert.deepEqual(await value("[...document.querySelectorAll('#result .final b')].map((b) => b.textContent)"), ['4', '2']);

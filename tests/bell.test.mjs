@@ -143,7 +143,8 @@ test('winning the match by your own ring ends on the result screen', async () =>
 test('winning the match by the cut scene ends on the result screen', async () => {
   await value('OTB.game.score[0] = 3');
   await tag(1);
-  await play(29);
+  // the cut scene rings at about 24 s; only the short wait after a match point opens the screen by 27 s
+  await play(27);
   assert.deepEqual(await resultScreen(), ['over', 'result', 'Victory']);
 });
 
