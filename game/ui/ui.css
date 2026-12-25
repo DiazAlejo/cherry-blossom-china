@@ -83,3 +83,4 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #tip{position:absolute;left:50%;top:61%;transform:translateX(-50%);font-size:20px;font-weight:700;text-shadow:0 1px 8px rgba(20,12,16,.9);white-space:nowrap}
 @media(max-width:900px){#menu .zh{display:none}#score{top:58px}#score .t{min-width:0;font-size:14px;padding:5px 8px}#score .t span.nm{display:none}#map{width:150px;height:121px}#toggle{left:14px;transform:none}}
 @media(max-width:560px){#toggle button{padding:8px 10px;font-size:13px}#panel{top:62px}#settings{top:110px;max-height:calc(100vh - 124px)}#score{top:auto;bottom:220px}}
+#netstat{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);padding:4px 10px;font-size:12px;white-space:nowrap;z-index:5}

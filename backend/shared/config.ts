@@ -8,6 +8,8 @@ export const RATES = {
 } as const;
 
 export const MAX_INPUTS_PER_MESSAGE = 2;
+/** The least time others are drawn in the past, in seconds: four updates of a match. */
+export const MIN_VIEW_DELAY = 4 / 60;
 /** How far back a match room remembers where each player was, for lag compensation. */
 export const HISTORY_SECONDS = 1;
 /** The most a shot's targets are rewound to what its shooter saw: beyond this, cover would protect too late. */

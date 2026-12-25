@@ -1,0 +1,607 @@
+'use strict';
+// Generated from backend/shared by `npm run build:game` in backend/. Do not edit.
+var NetShared = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+  // shared/game-entry.ts
+  var game_entry_exports = {};
+  __export(game_entry_exports, {
+    RoomClient: () => RoomClient,
+    faultyTransport: () => faultyTransport,
+    webSocketTransport: () => webSocketTransport
+  });
+
+  // shared/config.ts
+  var MIN_VIEW_DELAY = 4 / 60;
+  var SESSION_TTL_MS = 12 * 60 * 6e4;
+  var MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9 };
+  var BOUNDS = {
+    match: { x: 22.36, z: 17.79 },
+    hub: { x: 40, z: 40 }
+  };
+
+  // shared/movement.ts
+  var BUTTON = { sprint: 1, crouch: 2, prone: 4 };
+  var SUBSTEP = 1 / 60;
+  var clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+  function step(state, input, dt, bounds, out = {}) {
+    let f = input.forward / 127;
+    let r = input.right / 127;
+    const length = Math.hypot(f, r);
+    if (length > 1) {
+      f /= length;
+      r /= length;
+    }
+    const prone = (input.buttons & BUTTON.prone) !== 0;
+    const sprinting = (input.buttons & BUTTON.sprint) !== 0 && f > 0.3 && !prone;
+    const stance = prone ? 2 : input.buttons & BUTTON.crouch && !sprinting ? 1 : 0;
+    const speed = stance === 2 ? MOVE.prone : sprinting ? MOVE.sprint : stance === 1 ? MOVE.crouch : MOVE.walk;
+    const sin2 = Math.sin(input.yaw);
+    const cos2 = Math.cos(input.yaw);
+    const targetX = (-sin2 * f + cos2 * r) * speed;
+    const targetZ = (-cos2 * f - sin2 * r) * speed;
+    let { x, z, vx, vz } = state;
+    const parts = Math.max(1, Math.ceil(dt / SUBSTEP - 1e-6));
+    const h = dt / parts;
+    const blend = 1 - Math.exp(-MOVE.accel * h);
+    for (let i = 0; i < parts; i++) {
+      vx += (targetX - vx) * blend;
+      vz += (targetZ - vz) * blend;
+      x = clamp(x + vx * h, -bounds.x, bounds.x);
+      z = clamp(z + vz * h, -bounds.z, bounds.z);
+    }
+    out.x = x;
+    out.z = z;
+    out.vx = vx;
+    out.vz = vz;
+    out.yaw = input.yaw;
+    out.pitch = input.pitch;
+    out.stance = stance;
+    return out;
+  }
+
+  // shared/rng.ts
+  var TAU = 2 * Math.PI;
+
+  // shared/darts.ts
+  var { PI, atan2, cos, hypot, sin, tan } = Math;
+  var TAU2 = 2 * PI;
+  var DART = { m: 102e-5, r: 64e-4, cd: 0.67, g: 0.35 * 9.81 };
+  var DRAG = 0.5 * 1.225 * DART.cd * PI * DART.r ** 2 / DART.m;
+  var BLASTERS = [
+    { v: 39.6, back: 0.15, fwd: 0.15, zero: 12, stab: 1, reload: 1.75, mags: 5 },
+    { v: 29, back: 0.1, fwd: 0.09, zero: 9, stab: 1.15, reload: 1.15, mags: 4 },
+    { v: 50.3, back: 0.26, fwd: 0.24, zero: 18, stab: 0.55, reload: 2.05, mags: 4 }
+  ];
+  function solve(r, v0) {
+    let a = 0;
+    for (let it = 0; it < 7; it++) {
+      let x = 0, y = 0, t = 0, vx = v0 * cos(a), vy = v0 * sin(a);
+      const h = 0.012;
+      while (x < r && t < 2.6) {
+        const s = hypot(vx, vy);
+        vx -= DRAG * s * vx * h;
+        vy -= (DRAG * s * vy + DART.g) * h;
+        x += vx * h;
+        y += vy * h;
+        t += h;
+      }
+      if (Math.abs(y) < 0.02) break;
+      a = Math.max(-1.3, Math.min(0.8, a - y / Math.max(r, 1) * 0.85));
+    }
+    return atan2(sin(a), cos(a));
+  }
+  var LIFT = BLASTERS.map((b) => tan(solve(b.zero, b.v)));
+
+  // shared/protocol.ts
+  var PROTOCOL_VERSION = 4;
+  var TYPE = { input: 1, ping: 2, shot: 3, reload: 4, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 };
+  var HEADER = 2;
+  var PLAYER_BYTES = 22;
+  var INPUT_BYTES = 7;
+  var ANGLE = 32767 / Math.PI;
+  var packAngle = (radians) => Math.round(Math.atan2(Math.sin(radians), Math.cos(radians)) * ANGLE);
+  var axis = (v) => Math.max(-127, Math.min(127, Math.round(v)));
+  function quantizeInput(input, out = {}) {
+    out.seq = input.seq;
+    out.forward = axis(input.forward);
+    out.right = axis(input.right);
+    out.yaw = packAngle(input.yaw) / ANGLE;
+    out.pitch = packAngle(input.pitch) / ANGLE;
+    out.buttons = input.buttons & 255;
+    return out;
+  }
+  function frame(type, bodyBytes) {
+    const bytes = new Uint8Array(HEADER + bodyBytes);
+    const view = new DataView(bytes.buffer);
+    view.setUint8(0, PROTOCOL_VERSION);
+    view.setUint8(1, type);
+    return [bytes, view];
+  }
+  function encodeClient(message) {
+    if (message.type === "ping") {
+      const [bytes2, view2] = frame(TYPE.ping, 4);
+      view2.setUint32(2, message.time >>> 0);
+      return bytes2;
+    }
+    if (message.type === "reload") return frame(TYPE.reload, 0)[0];
+    if (message.type === "shot") {
+      const [bytes2, view2] = frame(TYPE.shot, 14);
+      view2.setUint8(2, message.blaster);
+      view2.setInt16(3, packAngle(message.yaw));
+      view2.setInt16(5, packAngle(message.pitch));
+      view2.setFloat64(7, message.viewTick);
+      view2.setUint8(15, Math.round(Math.min(1, Math.max(0, message.ads ?? 0)) * 255));
+      return bytes2;
+    }
+    const { inputs } = message;
+    const [bytes, view] = frame(TYPE.input, 5 + inputs.length * INPUT_BYTES);
+    view.setUint32(2, inputs[0].seq);
+    view.setUint8(6, inputs.length);
+    inputs.forEach((input, i) => {
+      const at = 7 + i * INPUT_BYTES;
+      view.setInt8(at, axis(input.forward));
+      view.setInt8(at + 1, axis(input.right));
+      view.setInt16(at + 2, packAngle(input.yaw));
+      view.setInt16(at + 4, packAngle(input.pitch));
+      view.setUint8(at + 6, input.buttons);
+    });
+    return bytes;
+  }
+  function open(bytes) {
+    if (bytes.length < HEADER) throw new Error("message too short");
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (view.getUint8(0) !== PROTOCOL_VERSION) throw new Error("protocol version mismatch");
+    return [view.getUint8(1), view];
+  }
+  var exact = (view, bodyBytes) => {
+    if (view.byteLength !== HEADER + bodyBytes) throw new Error("wrong message length");
+  };
+  function decodeServer(bytes) {
+    const [type, view] = open(bytes);
+    switch (type) {
+      case TYPE.welcome:
+        exact(view, 6);
+        return {
+          type: "welcome",
+          slot: view.getUint8(2),
+          team: view.getUint8(3),
+          tickHz: view.getUint8(4),
+          snapshotHz: view.getUint8(5),
+          inputHz: view.getUint8(6),
+          sendHz: view.getUint8(7)
+        };
+      case TYPE.snapshot: {
+        const count = view.getUint8(10);
+        exact(view, 9 + count * PLAYER_BYTES);
+        const players = [];
+        for (let i = 0, at = 11; i < count; i++, at += PLAYER_BYTES) {
+          players.push({
+            slot: view.getUint8(at),
+            x: view.getFloat32(at + 1),
+            z: view.getFloat32(at + 5),
+            vx: view.getFloat32(at + 9),
+            vz: view.getFloat32(at + 13),
+            yaw: view.getInt16(at + 17) / ANGLE,
+            pitch: view.getInt16(at + 19) / ANGLE,
+            stance: view.getUint8(at + 21)
+          });
+        }
+        return { type: "snapshot", tick: view.getUint32(2), ackSeq: view.getUint32(6), players };
+      }
+      case TYPE.joined:
+        return {
+          type: "joined",
+          slot: view.getUint8(2),
+          team: view.getUint8(3),
+          name: new TextDecoder().decode(bytes.subarray(5, 5 + view.getUint8(4)))
+        };
+      case TYPE.left:
+        exact(view, 1);
+        return { type: "left", slot: view.getUint8(2) };
+      case TYPE.phase:
+        exact(view, 5);
+        return { type: "phase", phase: view.getUint8(2), remainingMs: view.getUint32(3) };
+      case TYPE.pong:
+        exact(view, 4);
+        return { type: "pong", time: view.getUint32(2) };
+      case TYPE.fired:
+        exact(view, 18);
+        return {
+          type: "fired",
+          slot: view.getUint8(2),
+          blaster: view.getUint8(3),
+          x: view.getFloat32(4),
+          y: view.getFloat32(8),
+          z: view.getFloat32(12),
+          yaw: view.getInt16(16) / ANGLE,
+          pitch: view.getInt16(18) / ANGLE
+        };
+      case TYPE.hit:
+        exact(view, 14);
+        return { type: "hit", by: view.getUint8(2), slot: view.getUint8(3), x: view.getFloat32(4), y: view.getFloat32(8), z: view.getFloat32(12) };
+      default:
+        throw new Error("unknown message type");
+    }
+  }
+
+  // shared/netcode.ts
+  var RING = 64;
+  var MAX_UNSEEN = 48;
+  var SNAP = 1;
+  var Predictor = class {
+    state = null;
+    lastCorrection = 0;
+    largestCorrection = 0;
+    seq = 0;
+    acked = 0;
+    ring = Array.from({ length: RING }, () => ({ seq: 0, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 }));
+    /** Where the player was before the newest input, and what is left of past corrections: only for drawing. */
+    before = { x: 0, z: 0 };
+    offset = { x: 0, z: 0 };
+    dt;
+    kind;
+    constructor(kind, inputHz) {
+      this.kind = kind;
+      this.dt = 1 / inputHz;
+    }
+    /**
+     * Null when there is nothing to tell the server: no answer yet, too many inputs unanswered, or a player at rest
+     * asking for the same as last time. The server moves a player only when an input arrives, so both sides can stop.
+     */
+    predict(control) {
+      const state = this.state;
+      if (!state || this.seq - this.acked >= MAX_UNSEEN) return null;
+      const last = this.ring[this.seq % RING];
+      const input = this.ring[(this.seq + 1) % RING];
+      quantizeInput({ ...control, seq: this.seq + 1 }, input);
+      this.before.x = state.x;
+      this.before.z = state.z;
+      if (this.seq && !input.forward && !input.right && input.yaw === last.yaw && input.pitch === last.pitch && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4) return null;
+      this.seq++;
+      step(state, input, this.dt, BOUNDS[this.kind], state);
+      return input;
+    }
+    reconcile(authoritative, ackSeq) {
+      this.acked = Math.max(this.acked, ackSeq);
+      const first = !this.state;
+      const state = this.state ??= { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0 };
+      const wasX = state.x, wasZ = state.z;
+      state.x = authoritative.x;
+      state.z = authoritative.z;
+      state.vx = authoritative.vx;
+      state.vz = authoritative.vz;
+      state.yaw = authoritative.yaw;
+      state.pitch = authoritative.pitch;
+      state.stance = authoritative.stance;
+      for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, BOUNDS[this.kind], state);
+      const dx = wasX - state.x, dz = wasZ - state.z;
+      this.lastCorrection = first ? 0 : Math.hypot(dx, dz);
+      this.largestCorrection = Math.max(this.largestCorrection, this.lastCorrection);
+      if (first || this.lastCorrection > SNAP) {
+        this.before.x = state.x;
+        this.before.z = state.z;
+        this.offset.x = this.offset.z = 0;
+      } else {
+        this.before.x -= dx;
+        this.before.z -= dz;
+        this.offset.x += dx;
+        this.offset.z += dz;
+      }
+    }
+    /**
+     * Where to draw the player: `part` of the way from the step before to the newest one, with what is left of
+     * any correction fading over `dt` seconds.
+     */
+    drawn(part, dt, out) {
+      if (!this.state) return;
+      const fade = Math.exp(-30 * dt);
+      this.offset.x *= fade;
+      this.offset.z *= fade;
+      out.x = this.before.x + (this.state.x - this.before.x) * part + this.offset.x;
+      out.z = this.before.z + (this.state.z - this.before.z) * part + this.offset.z;
+    }
+  };
+  var HELD = 32;
+  var JUMPED = 3;
+  var emptyPose = () => ({ x: 0, z: 0, yaw: 0, pitch: 0, stance: 0 });
+  var Interpolator = class {
+    players = /* @__PURE__ */ new Map();
+    push(slot, sample) {
+      let player = this.players.get(slot);
+      if (!player) {
+        player = { ring: Array.from({ length: HELD }, () => ({ time: 0, ...emptyPose() })), count: 0 };
+        this.players.set(slot, player);
+      }
+      const kept = player.ring[player.count++ % HELD];
+      kept.time = sample.time;
+      kept.x = sample.x;
+      kept.z = sample.z;
+      kept.yaw = sample.yaw;
+      kept.pitch = sample.pitch;
+      kept.stance = sample.stance;
+    }
+    remove(slot) {
+      this.players.delete(slot);
+    }
+    /** Fills and returns `out`, or null when nothing has arrived for this player. */
+    sample(slot, time, out = emptyPose()) {
+      const player = this.players.get(slot);
+      if (!player) return null;
+      const { ring, count } = player;
+      let a = count - 1, b = a;
+      while (a > 0 && a > count - HELD && ring[a % HELD].time > time) b = a--;
+      const from = ring[a % HELD], to = ring[b % HELD];
+      const span = to.time - from.time;
+      const dx = to.x - from.x, dz = to.z - from.z;
+      const t = span > 0 && dx * dx + dz * dz < JUMPED * JUMPED ? Math.min(1, Math.max(0, (time - from.time) / span)) : 1;
+      const turn = Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw));
+      out.x = from.x + dx * t;
+      out.z = from.z + dz * t;
+      out.yaw = from.yaw + turn * t;
+      out.pitch = from.pitch + (to.pitch - from.pitch) * t;
+      out.stance = (t < 0.5 ? from : to).stance;
+      return out;
+    }
+  };
+  var RoomClient = class {
+    slot = -1;
+    team = -1;
+    phase = -1;
+    inputHz = 0;
+    sendHz = 0;
+    snapshotHz = 0;
+    tickHz = 0;
+    rttMs = 0;
+    /** Milliseconds of `frame` for which others had nothing newer to be drawn towards. */
+    staleMs = 0;
+    closed = false;
+    predictor = null;
+    /** Where `frame` says to draw the local player. */
+    draw = { x: 0, z: 0 };
+    latest = /* @__PURE__ */ new Map();
+    roster = /* @__PURE__ */ new Map();
+    /** Slots the server has tagged out. */
+    out = /* @__PURE__ */ new Set();
+    onFired = () => {
+    };
+    onHit = () => {
+    };
+    interpolator = new Interpolator();
+    onReady = () => {
+    };
+    onRoster = () => {
+    };
+    onPhase = () => {
+    };
+    onSnapshot = () => {
+    };
+    /** Called once, however the connection ended. */
+    onClose = () => {
+    };
+    /** Predicted already, waiting to share a message. */
+    unsent = [];
+    lastTick = 0;
+    waiting = 0;
+    pingAt = -Infinity;
+    clockOffset = null;
+    transport;
+    kind;
+    now;
+    constructor(transport, kind, now = () => performance.now()) {
+      this.transport = transport;
+      this.kind = kind;
+      this.now = now;
+      transport.onMessage = (bytes) => this.receive(bytes);
+      transport.onClose = (code) => this.ended(code);
+    }
+    /** Predicts one input and sends it once its message is full. False when there was nothing to predict. */
+    tick(control) {
+      if (this.closed) return false;
+      const input = this.predictor?.predict(control);
+      if (input) this.unsent.push(input);
+      if (this.unsent.length && (!input || this.unsent.length >= Math.round(this.inputHz / this.sendHz))) {
+        this.transport.send(encodeClient({ type: "input", inputs: this.unsent }));
+        this.unsent.length = 0;
+      }
+      return !!input;
+    }
+    /** `dt` seconds of play: sends the inputs due, pings, and moves `draw`. */
+    frame(dt, control) {
+      if (this.closed || this.slot < 0) return;
+      const now = this.now();
+      if (now - this.pingAt >= 2e3) {
+        this.pingAt = now;
+        this.ping();
+      }
+      const predictor = this.predictor;
+      if (!predictor?.state) return;
+      if (!(dt > 0)) dt = 0;
+      const view = this.viewTime();
+      if (view !== null && view > this.lastTick / this.tickHz) this.staleMs += dt * 1e3;
+      const length = 1 / this.inputHz;
+      this.waiting = Math.min(this.waiting + dt, 0.25);
+      while (this.waiting > length - 1e-9) {
+        if (!this.tick(control)) {
+          this.waiting = length;
+          break;
+        }
+        this.waiting -= length;
+      }
+      predictor.drawn(this.waiting / length, dt, this.draw);
+    }
+    ping() {
+      this.transport.send(encodeClient({ type: "ping", time: Math.floor(this.now()) }));
+    }
+    close() {
+      if (this.closed) return;
+      this.transport.close();
+      this.ended(1e3);
+    }
+    /** Asks for one dart, naming the step at which the others are being drawn so the server can judge it from there. */
+    fire(blaster, yaw, pitch, ads = 0) {
+      const time = this.viewTime();
+      if (time === null) return;
+      this.transport.send(encodeClient({ type: "shot", blaster, yaw, pitch, viewTick: time * this.tickHz, ads }));
+    }
+    reload() {
+      this.transport.send(encodeClient({ type: "reload" }));
+    }
+    remote(slot, out) {
+      const time = this.viewTime();
+      return time === null || slot === this.slot ? null : this.interpolator.sample(slot, time, out);
+    }
+    viewTime() {
+      if (this.clockOffset === null) return null;
+      const delay = Math.max(MIN_VIEW_DELAY, 2 / this.snapshotHz);
+      return this.now() / 1e3 + this.clockOffset - delay;
+    }
+    ended(code) {
+      if (this.closed) return;
+      this.closed = true;
+      this.onClose(code);
+    }
+    /** A server that says something this cannot read is left, not guessed at. */
+    refuse() {
+      this.transport.close();
+      this.ended(4002);
+    }
+    receive(bytes) {
+      if (this.closed) return;
+      let message;
+      try {
+        message = decodeServer(bytes);
+      } catch {
+        return this.refuse();
+      }
+      if (this.slot < 0 !== (message.type === "welcome")) return this.refuse();
+      switch (message.type) {
+        case "welcome":
+          if (!message.tickHz || !message.snapshotHz || !message.inputHz || !message.sendHz) return this.refuse();
+          ({ slot: this.slot, team: this.team, tickHz: this.tickHz, snapshotHz: this.snapshotHz, inputHz: this.inputHz, sendHz: this.sendHz } = message);
+          this.roster.set(message.slot, { team: message.team, name: "" });
+          this.predictor = new Predictor(this.kind, message.inputHz);
+          this.onReady();
+          if (!this.closed) this.onRoster();
+          break;
+        case "joined":
+          this.roster.set(message.slot, { team: message.team, name: message.name });
+          this.onRoster();
+          break;
+        case "left":
+          if (message.slot === this.slot) break;
+          this.roster.delete(message.slot);
+          this.latest.delete(message.slot);
+          this.out.delete(message.slot);
+          this.interpolator.remove(message.slot);
+          this.onRoster();
+          break;
+        case "phase":
+          this.phase = message.phase;
+          this.onPhase(message.phase, message.remainingMs);
+          break;
+        case "fired":
+          this.onFired(message);
+          break;
+        case "hit":
+          this.out.add(message.slot);
+          this.onHit(message);
+          break;
+        case "pong":
+          this.rttMs = Math.floor(this.now()) - message.time;
+          break;
+        case "snapshot": {
+          if (message.ackSeq > this.predictor.seq || !message.players.every((p) => Number.isFinite(p.x + p.z + p.vx + p.vz))) return this.refuse();
+          if (message.tick <= this.lastTick) break;
+          this.lastTick = message.tick;
+          const time = message.tick / this.tickHz;
+          const offset = time - this.now() / 1e3;
+          this.clockOffset = this.clockOffset === null || Math.abs(offset - this.clockOffset) > 0.5 ? offset : this.clockOffset + (offset - this.clockOffset) * 0.1;
+          for (const player of message.players) {
+            this.latest.set(player.slot, player);
+            if (player.slot === this.slot) this.predictor.reconcile(player, message.ackSeq);
+            else this.interpolator.push(player.slot, { time, x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch, stance: player.stance });
+          }
+          this.onSnapshot(message);
+          break;
+        }
+      }
+    }
+  };
+
+  // shared/transport.ts
+  function webSocketTransport(url, onOpen = () => {
+  }) {
+    const socket = new WebSocket(url);
+    socket.binaryType = "arraybuffer";
+    const transport = {
+      send: (bytes) => {
+        if (socket.readyState === 1) socket.send(bytes);
+      },
+      close: () => socket.close(1e3),
+      onMessage: () => {
+      },
+      onClose: () => {
+      }
+    };
+    socket.addEventListener("open", onOpen);
+    socket.addEventListener("message", (event) => transport.onMessage(typeof event.data === "string" ? new Uint8Array() : new Uint8Array(event.data)));
+    socket.addEventListener("close", (event) => transport.onClose(event.code));
+    return transport;
+  }
+  function faultyTransport(inner, { lagMs = 0, jitterMs = 0, holdMs = 0, holdEveryMs = 5e3 }) {
+    const started = performance.now();
+    let closed = false;
+    function line() {
+      const queue = [];
+      let last = 0;
+      return (deliver) => {
+        const now = performance.now();
+        let at = Math.max(last, now + lagMs / 2 + Math.random() * jitterMs);
+        const into = (at - started) % holdEveryMs;
+        if (at - started >= holdEveryMs && into < holdMs) at += holdMs - into;
+        last = at;
+        queue.push(deliver);
+        setTimeout(() => {
+          const next = queue.shift();
+          if (!closed) next();
+        }, at - now);
+      };
+    }
+    const up = line(), down = line();
+    const transport = {
+      send: (bytes) => up(() => inner.send(bytes)),
+      close: () => {
+        closed = true;
+        inner.close();
+      },
+      onMessage: () => {
+      },
+      onClose: () => {
+      }
+    };
+    inner.onMessage = (bytes) => down(() => transport.onMessage(bytes));
+    inner.onClose = (code) => {
+      closed = true;
+      transport.onClose(code);
+    };
+    return transport;
+  }
+  return __toCommonJS(game_entry_exports);
+})();

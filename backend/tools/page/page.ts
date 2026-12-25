@@ -47,7 +47,7 @@ form.addEventListener('submit', async (event) => {
     const transport = await connectWebSocket(socketUrl(location.origin, place.ticket));
     client = new RoomClient(transport, kind);
     const current = client;
-    transport.onClose = (code) => { if (client === current) { disconnect(); status.textContent = `Disconnected (${code})`; } };
+    current.onClose = (code) => { if (client === current) { disconnect(); status.textContent = `Disconnected (${code})`; } };
     current.onReady = () => {
       status.textContent = `In ${place.room}`;
       const started = performance.now();

@@ -1,6 +1,6 @@
 # Multiplayer backend
 
-The server side of the game: one Cloudflare Worker with three kinds of rooms, run locally. It is not connected to the game yet and nothing here is deployed. The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
+The server side of the game: one Cloudflare Worker with three kinds of rooms, run locally. The game can walk in a local match; nothing here is deployed. The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Run it
 
@@ -22,6 +22,16 @@ Simulated players, against the running server:
 ```sh
 npm run sim -- --match 6 --hub 20 --seconds 30
 ```
+
+## Walk in a match from the game
+
+The game's online mode is off unless its address names a room: `index.html#room=<ws address with a ticket>`. A ticket comes from the match queue, which needs six players, and works once. `tests/online.test.mjs` does all of this with two browser windows: `node --test tests/online.test.mjs` from the repository root, after `npm ci` here.
+
+A page opened from disk names `null` as its origin, so a local server needs `ALLOWED_ORIGINS=null` in `.dev.vars`. Never set that on a deployed server: any sandboxed page can claim it.
+
+Add `#debug&lag=80&jitter=10&hold=200` before `&room=` to add that many milliseconds of round trip, of uneven arrival and of a stop every five seconds, and to show ping, correction size and time without fresh data.
+
+After changing `shared/`, run `npm run build:game` and commit `game/net-shared.js`.
 
 ## Check it
 

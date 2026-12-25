@@ -39,14 +39,14 @@ const packAngle = (radians: number) => Math.round(Math.atan2(Math.sin(radians), 
 const axis = (v: number) => Math.max(-127, Math.min(127, Math.round(v)));
 
 /** The input exactly as the server will read it, so a prediction starts from the same numbers. */
-export function quantizeInput(input: Input): Input {
-  return {
-    ...input,
-    forward: axis(input.forward),
-    right: axis(input.right),
-    yaw: packAngle(input.yaw) / ANGLE,
-    pitch: packAngle(input.pitch) / ANGLE,
-  };
+export function quantizeInput(input: Input, out = {} as Input): Input {
+  out.seq = input.seq;
+  out.forward = axis(input.forward);
+  out.right = axis(input.right);
+  out.yaw = packAngle(input.yaw) / ANGLE;
+  out.pitch = packAngle(input.pitch) / ANGLE;
+  out.buttons = input.buttons & 255;
+  return out;
 }
 
 function frame(type: number, bodyBytes: number): [Uint8Array, DataView] {

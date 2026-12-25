@@ -24,7 +24,9 @@ A dropped match player has 20 seconds to ask the queue again and return to the s
 
 ## Movement
 
-The browser sends intentions (direction, look, stance) numbered in order, never positions. The room applies them with `shared/movement.ts`, and only as fast as real time passes. A match message carries two inputs, which the room applies one a step unless more are waiting. The browser runs the same function at once, then replays unanswered input on top of each correction. Others are drawn about 100 ms in the past, between two snapshots.
+The browser sends intentions (direction, look, stance) numbered in order, never positions. The room applies them with `shared/movement.ts`, and only as fast as real time passes. A match message carries two inputs, which the room applies one a step unless more are waiting. The browser runs the same function at once, then replays unanswered input on top of each correction. Others are drawn in the past, between two snapshots: about 67 ms in a match and 133 ms in the hub. A correction under a metre is eased in.
+
+The game page is not built, so it loads this netcode as `game/net-shared.js`, made from `shared/` by `npm run build:game` and committed. `npm run check` fails while it is out of date.
 
 ## Darts
 
@@ -36,7 +38,7 @@ The browser asks for a dart: which blaster, which way, whether sights are up, an
 
 Not decided here yet: wind, hits on walkers in the hub, and the bodies of jumping, sliding or leaning players. Players can still walk through cover until the server's movement matches the game.
 
-The messages are at protocol version 4. The game's own online mode in `game/online.js` still speaks version 1, so this server refuses it until the game is connected to the new messages.
+The messages are at protocol version 4. The game's online mode (`game/online.js`) walks in a match on them; it does not yet send shots or show the server's hits.
 
 Cloudflare bills incoming messages, 20 to a request: six players at 30 a second is 32,400 requests an hour. Local runs hold 60 Hz; Cloudflare timing is unmeasured.
 
@@ -78,7 +80,7 @@ A point time limit answers the plan's open case where all six players are out an
 
 ## Not built yet
 
-Rounds and objectives; the hub's areas, shooting range and store; results; bots; ranked, parties and private matches; a real sign-in provider; any change to the game, which does not yet send shots or show the server's hits.
+Rounds and objectives; the hub's areas, shooting range and store; results; bots; ranked, parties and private matches; a real sign-in provider; sending shots and showing the server's hits in the game.
 
 The hub's models and layout are in `../hub.html`: the spawn temple, the shooting range and the store, with a ring of trees and a ring of city around them that nobody can enter. Nothing here uses them yet, and `BOUNDS.hub` in `shared/config.ts` is still a placeholder.
 

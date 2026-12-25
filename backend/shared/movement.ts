@@ -20,8 +20,11 @@ export interface Bounds { x: number; z: number }
 const SUBSTEP = 1 / 60;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
-/** The one movement function: the server decides with it and the browser predicts with it. */
-export function step(state: MoveState, input: Input, dt: number, bounds: Bounds): MoveState {
+/**
+ * The one movement function: the server decides with it and the browser predicts with it. `out` lets a prediction
+ * reuse one object, and may be `state` itself; the server must not pass it, because its history keeps each state.
+ */
+export function step(state: MoveState, input: Input, dt: number, bounds: Bounds, out = {} as MoveState): MoveState {
   let f = input.forward / 127;
   let r = input.right / 127;
   // A client may send any pair of bytes, so length is capped here rather than trusted.
@@ -50,5 +53,7 @@ export function step(state: MoveState, input: Input, dt: number, bounds: Bounds)
     x = clamp(x + vx * h, -bounds.x, bounds.x);
     z = clamp(z + vz * h, -bounds.z, bounds.z);
   }
-  return { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance };
+  out.x = x; out.z = z; out.vx = vx; out.vz = vz;
+  out.yaw = input.yaw; out.pitch = input.pitch; out.stance = stance;
+  return out;
 }
