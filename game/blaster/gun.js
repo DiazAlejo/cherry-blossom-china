@@ -22,8 +22,8 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
  fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+.1||this.rel||this.swapT>0||this.run>.5)return;if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
   // a step can fire before the frame draws, and the muzzle is stored in camera space
   cam.updateMatrixWorld(true);const mz=vmG[this.id].g.localToWorld(AT.muzzle.clone());mz.applyMatrix4(cam.matrixWorld);const eye=cam.position,dir=cam.getWorldDirection(new V3()),look=firstLook(eye,dir);
-  // a shot the dot can see leaves from the look line when the muzzle is behind cover
-  if((bunkerHit(mz.x,mz.y,mz.z)||!segClear(mz,look))&&segClear(eye,look))mz.copy(eye);
+  // a thin screen can sit between the eye and a muzzle that has already poked out the far side
+  if(bunkerHit(mz.x,mz.y,mz.z)||!segClear(eye,mz)||!segClear(mz,look))mz.copy(eye);
   const aim=(this.ads>.5?eye.clone().addScaledVector(dir,b.zero):look.clone()).sub(mz).normalize(),sp=this.spread();aim.y+=this.lift(b)*hypot(aim.x,aim.z);aim.x+=gauss()*sp;aim.y+=gauss()*sp;aim.z+=gauss()*sp;aim.normalize();
   const v=b.v*(1+gauss()*.025);fireDart(mz,aim,v,game.you.team,game.you,b.stab);s.chamber=false;this.cy=0;this.primed=false;this.pk=0;this.trig=1;this.kickZ=1;this.kickP=1;game.you.kick=1;audio?.fire(this.id);return true},
  tick(dt,can){const b=BL[this.id],s=this.s,P=vmG[this.id];this.cy+=dt;

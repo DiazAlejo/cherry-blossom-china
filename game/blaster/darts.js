@@ -1,6 +1,6 @@
 'use strict';
 /* ================= foam darts: drag, drop and curve, and they stay where they stick ================= */
-const AIR={rho:1.225,g:9.81},DART={m:.00102,r:.0064,len:.072,cd:.67,g:.35*9.81}; // darts fall at 35% of true gravity: under all of it one drops 2.9 m on its way to a target 20 m off, now 1 m
+const AIR={rho:1.225,g:9.81},DART={m:.00102,r:.0064,len:.072,cd:.67,g:.35*9.81}; // darts fall at 35% of true gravity: under all of it a Lantern dart drops 1.1 m on its way to a target 20 m off, now 0.39 m
 DART.k=.5*AIR.rho*DART.cd*PI*DART.r**2/DART.m; // per metre
 const FPS=3.28084,DMAX=200,DKEEP=40,DKS=1/240,LEAN=.68; // LEAN is the sine of the flattest angle a stuck dart may make with its surface, 42.8 degrees
 const FOAM=TEAM.map(t=>new Col(t.hex).multiplyScalar(2.5)); // the team's own colour, lifted: at 1 the low sun and the tone curve turn orange foam red and sink teal into the grass
@@ -36,7 +36,7 @@ function dartForces(d,h){ // one step of flight: quadratic drag against the movi
 function bunkerHit(x,y,z){if(y>2.8)return null;for(const b of bunkers){const dx=x-b.x,dz=z-b.z;if(dx*dx+dz*dz>b.rad*b.rad*1.1||y>b.h+.05)continue;const n=b.inside(dx*b.c-dz*b.s,y,dx*b.s+dz*b.c);if(n)return[b,n[0]*b.c+n[2]*b.s,n[1],-n[0]*b.s+n[2]*b.c]}return null}
 // What the hip dot covers: first cover, body or ground along the look, else a far point on that line
 function firstLook(eye,dir,far=80){let best=far;const n=Math.ceil(far/.08);for(let i=1;i<=n;i++){const t=i/n*far,x=eye.x+dir.x*t,y=eye.y+dir.y*t,z=eye.z+dir.z*t;if(y<groundY(x,z)||bunkerHit(x,y,z)){best=t;break}}
-  if(game.on){const end=_v3.set(eye.x+dir.x*best,eye.y+dir.y*best,eye.z+dir.z*best);for(const c of game.chars){if(c.out||c===game.you)continue;for(const s of c.hit){const R=s[2]+DART.r;if(segSeg(eye,end,s[0],s[1])>=R)continue;const t=segS[0]*best;if(t>.05&&t<best){best=t;end.set(eye.x+dir.x*best,eye.y+dir.y*best,eye.z+dir.z*best)}}}}
+  if(game.on){const end=_v3.set(eye.x+dir.x*best,eye.y+dir.y*best,eye.z+dir.z*best);for(const c of game.chars){if(c.out||c.team===game.you.team)continue;for(const s of c.hit){const R=s[2]+DART.r;if(segSeg(eye,end,s[0],s[1])>=R)continue;const t=segS[0]*best;if(t>.05&&t<best){best=t;end.set(eye.x+dir.x*best,eye.y+dir.y*best,eye.z+dir.z*best)}}}}
   return eye.clone().addScaledVector(dir,best)}
 const inWay=[];
 function segClear(a,b,step=.1){const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,l=hypot(dx,dy,dz),n=Math.ceil(l/step),list=inWay;list.length=0;for(const k of bunkers){const t=clamp(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz+1e-6)),ex=a.x+dx*t-k.x,ez=a.z+dz*t-k.z;if(ex*ex+ez*ez<k.rad*k.rad*1.1)list.push(k)}if(!list.length)return true;

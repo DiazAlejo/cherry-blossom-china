@@ -920,16 +920,34 @@ test('reads the approved hip and scoped spread', async () => {
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: hip darts converge on what the dot covers, and a shot the dot can see leaves the look line when the muzzle is behind cover.
+// Intent: hip darts converge on what the dot covers, including past a teammate, and a shot the dot can see leaves the look line when the muzzle is behind cover.
 test('sends a hip dart toward the look line and past own cover', async () => {
   await still();
   const seen = await value(`(() => {
-    clearDarts(); gun.refill(); gun.cy = 9; gun.ads = 0;
+    const spread = gun.spread.bind(gun);
+    gun.spread = () => 0;
+    me.x = -12; me.z = 3; me.y = groundY(-12, 3); me.vx = me.vz = 0; me.yaw = -Math.PI / 2; me.pitch = 0;
+    stance.reset(); gun.refill(); gun.id = 0; gun.ads = 0; gun.cy = 9; gun.run = 0;
+    for (let i = 0; i < 8; i++) OTB.step(1 / 60, false);
+    gun.draw(1 / 60); cam.updateMatrixWorld(true);
+    const eye = cam.position.clone(), dir = cam.getWorldDirection(new V3());
+    const far = eye.clone().addScaledVector(dir, 20);
+    const mate = game.chars.find((c) => c !== game.you && c.team === game.you.team);
+    Object.assign(mate, { out: false, x: eye.x + dir.x * 2, z: eye.z + dir.z * 2, y: 0, vx: 0, vz: 0 });
+    mate.pose(1 / 60);
+    const lookPastMate = firstLook(eye, dir).distanceTo(eye);
+    mate.out = true;
+    const foe = game.chars.find((c) => c.team !== game.you.team);
+    Object.assign(foe, { out: false, x: far.x, z: far.z, y: 0, vx: 0, vz: 0 });
+    foe.pose(1 / 60);
+    const lookFar = firstLook(eye, dir).distanceTo(eye);
+    clearDarts(); gun.refill(); gun.cy = 9;
     gun.fire();
     const hip = darts.find((d) => d.st === 1);
-    const dir = cam.getWorldDirection(new V3()), eye = cam.position.clone(), look = firstLook(eye, dir);
-    const toLook = look.clone().sub(hip.p).normalize(), shot = hip.v.clone().normalize();
-    const hipDot = toLook.dot(shot), hipFrom = hip.p.distanceTo(eye);
+    const shot = hip.v.clone().setY(0).normalize(), toFar = far.clone().sub(hip.p).setY(0).normalize();
+    const miss = toFar.clone().cross(shot).length() * 20;
+    foe.out = true;
+    gun.spread = spread;
     clearDarts(); gun.refill(); gun.cy = 9;
     let placed = false;
     // Low cover can hide the muzzle while the eye still sees over it.
@@ -939,17 +957,45 @@ test('sends a hip dart toward the look line and past own cover', async () => {
       gun.draw(1 / 60); cam.updateMatrixWorld(true);
       const mz = vmG[gun.id].g.localToWorld(AT.muzzle.clone()); mz.applyMatrix4(cam.matrixWorld);
       const look2 = firstLook(cam.position, cam.getWorldDirection(new V3()));
-      if ((bunkerHit(mz.x, mz.y, mz.z) || !segClear(mz, look2)) && segClear(cam.position, look2) && look2.distanceTo(cam.position) > 2) { placed = true; break search; }
+      if ((bunkerHit(mz.x, mz.y, mz.z) || !segClear(cam.position, mz) || !segClear(mz, look2)) && look2.distanceTo(cam.position) > 2) { placed = true; break search; }
     }
     gun.fire();
     const cover = darts.find((d) => d.st === 1);
     const fromEye = cover ? cover.p.distanceTo(cam.position) : 99;
-    return { hipDot, hipFrom, placed, fromEye, lookFar: look.distanceTo(eye) };
+    return { miss, placed, fromEye, lookPastMate, lookFar };
   })()`);
-  assert.ok(seen.lookFar > 4, `look hit only ${seen.lookFar} m away`);
-  assert.ok(seen.hipDot > 0.995, `hip dart missed the look line: ${seen.hipDot}`);
+  assert.ok(seen.lookPastMate > 10, `the look stopped on a teammate at ${seen.lookPastMate} m`);
+  assert.ok(seen.lookFar > 18 && seen.lookFar < 21, `the look missed the 20 m target at ${seen.lookFar} m`);
+  assert.ok(seen.miss < 0.04, `hip dart missed the far look point by ${seen.miss} m`);
   assert.ok(seen.placed, 'no cover stood between the muzzle and a clear look line');
   assert.ok(seen.fromEye < 0.2, `cover shot left ${seen.fromEye} m from the eye`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: a muzzle that pokes through the thin start-station screen still starts on the near side, from the hip and scoped.
+test('keeps a hip or scoped dart behind the start-station screen', async () => {
+  await still();
+  const seen = await value(`(() => {
+    const screen = bunkers.find((b) => b.type === 'screen' && b.x < 0);
+    const face = screen.x + 0.06, rows = [];
+    for (const ads of [0, 1]) for (const dist of [0.5, 0.56, 0.58]) {
+      me.x = face + dist; me.z = 0; me.y = groundY(me.x, me.z); me.vx = me.vz = 0; me.yaw = Math.PI / 2; me.pitch = 0;
+      stance.reset(); gun.refill(); gun.id = 0; gun.ads = ads; gun.run = 0; gun.cy = 9; app.mouse = ads ? 4 : 0;
+      for (let i = 0; i < 12; i++) OTB.step(1 / 60, false);
+      me.x = face + dist; me.z = 0; me.y = groundY(me.x, me.z);
+      gun.draw(1 / 60); cam.updateMatrixWorld(true);
+      const dir = cam.getWorldDirection(new V3());
+      clearDarts(); gun.refill(); gun.cy = 9; gun.fire();
+      const dart = darts.find((d) => d.st === 1);
+      const shot = dart ? dart.v.clone().normalize() : null;
+      rows.push({ ads, dist, past: dart ? dart.p.x < screen.x - 0.06 : true, along: shot ? shot.dot(dir) : -1, fromEye: dart ? dart.p.distanceTo(cam.position) : 99 });
+    }
+    app.mouse = 0; return { rows, screenX: screen.x };
+  })()`);
+  for (const row of seen.rows) {
+    assert.equal(row.past, false, `ads ${row.ads} at ${row.dist} m started past the screen`);
+    assert.ok(row.along > 0.9, `ads ${row.ads} at ${row.dist} m aimed along ${row.along}`);
+  }
   assert.deepEqual(page.errors, []);
 });
 
@@ -960,20 +1006,29 @@ test('keeps today\'s scope, drops the 15 20 25 marks, and fires one dart a press
     app.mouse = 4; for (let i = 0; i < 40; i++) OTB.step(1 / 60, false); hud();
     app.keys = { KeyW: true }; for (let i = 0; i < 60; i++) OTB.step(1 / 60, false);
     const scoped = { ads: gun.ads, fov: cam.fov, marks: document.querySelector('#cross').innerText, walk: Math.hypot(me.vx, me.vz) };
-    app.keys = {}; app.mouse = 0; for (let i = 0; i < 20; i++) OTB.step(1 / 60, false); hud();
+    const marks = [];
+    for (const id of [0, 1, 2]) {
+      gun.id = id; gun.ads = 1; app.mouse = 4;
+      for (let i = 0; i < 8; i++) OTB.step(1 / 60, false);
+      hud(); marks.push(document.querySelector('#cross').innerText.trim());
+    }
+    gun.id = 0; app.keys = {}; app.mouse = 0; for (let i = 0; i < 20; i++) OTB.step(1 / 60, false); hud();
     const hip = document.querySelector('#cross').innerHTML;
     gun.refill(); gun.cy = 9; gun.run = 0; clearDarts();
     const before = gun.s.mag + gun.s.chamber;
     gun.press(); OTB.step(1 / 60, false);
     const afterPress = darts.filter((d) => d.st).length;
-    gun.press(); for (let i = 0; i < 8; i++) OTB.step(1 / 60, false);
+    app.mouse = 1; gun.press();
+    for (let i = 0; i < 90; i++) OTB.step(1 / 60, false);
     const held = darts.filter((d) => d.st).length;
+    app.mouse = 0;
     gun.run = 1; gun.cy = 9; gun.s.chamber = true; const sprint = gun.fire();
-    return { scoped, hip, before, afterPress, held, sprint, load: LOAD, speeds: BL.map((b) => b.v), drop: DART.g };
+    return { scoped, marks, hip, before, afterPress, held, sprint, load: LOAD, speeds: BL.map((b) => b.v), drop: DART.g };
   })()`);
   assert.ok(seen.scoped.ads > 0.9);
   assert.ok(Math.abs(seen.scoped.fov - 52) < 0.2, `scoped fov ${seen.scoped.fov}`);
   assert.ok(Math.abs(seen.scoped.walk - 2.2) < 0.15, `scoped walk ${seen.scoped.walk}`);
+  assert.deepEqual(seen.marks, ['', '', '30 m']);
   assert.doesNotMatch(seen.scoped.marks, /15 m|20 m|25 m/);
   assert.match(seen.hip, /class="d"/);
   assert.equal(seen.before, 25);
