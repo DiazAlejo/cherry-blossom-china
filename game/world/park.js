@@ -90,6 +90,6 @@ const pondMat=Std({color:0x1c3a3a,roughness:.06,metalness:.1},'pond',s=>{s.fragm
 const lanternMat=Std({vertexColors:true,roughness:.55},'lantern',s=>{s.uniforms.uSwayN={value:1};s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uTime;uniform vec3 uWind;varying float vL;')
   .replace('#include <begin_vertex>',`#include <begin_vertex>
   ${LANTERN_SWAY}`);
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float uGlow;varying float vL;').replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=vL*vColor*vec3(1.6,1.,.7)*uGlow*(1.05+.35*sin(vFogW.y*1.3));')});
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float uGlow;varying float vL;').replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=vL*vColor.rgb*vec3(1.6,1.,.7)*uGlow*(1.05+.35*sin(vFogW.y*1.3));')});
 const hung=hangLanterns(lanterns,lanternMat);scene.add(...hung.sizes);lodHooks.push(hung.near);
 const lampL=[0,1].map(()=>{const l=new THREE.PointLight(0xff8a4a,0,13,1.6);scene.add(l);return l});

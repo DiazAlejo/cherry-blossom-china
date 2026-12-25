@@ -45,6 +45,20 @@ test('walks the park, then plays a match from the countdown to a shot', async ()
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: the park's lanterns and the darts went missing with a new Three.js, because their shaders no longer compiled and no test noticed.
+test('compiles every shader of the park and of a match', async () => {
+  await open();
+  await until(ready);
+  // compile() reaches hidden objects too, but Three.js reports a broken program only when its uniforms are first read.
+  await value(`(() => {
+    OTB.hold(true); game.show(true);
+    renderer.setRenderTarget(post.main); renderer.compile(scene, cam); renderer.compile(vmScene, vmCam);
+    for (const m of [pDown, pUp, pRay, pOut]) pass(m, post.ray[0]);
+    for (const p of renderer.info.programs) p.getUniforms();
+  })()`);
+  assert.deepEqual(page.errors, []);
+});
+
 test('keeps the mute setting after a reload', async () => {
   await open();
   await until(ready);

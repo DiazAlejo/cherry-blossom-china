@@ -10,7 +10,11 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 export async function openPage(file) {
   const errors = [];
-  const browser = await launch((m) => { if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); });
+  const browser = await launch(({ method, params }) => {
+    if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
+    // Three.js only logs a shader that does not compile, and leaves out what it draws.
+    if (method === 'Runtime.consoleAPICalled' && params.type === 'error' && /Shader Error/.test(params.args[0]?.value)) errors.push(params.args[0].value);
+  });
   const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
   const send = (method, params) => browser.send(method, params, sessionId);
