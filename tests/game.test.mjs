@@ -6,12 +6,14 @@ import { createServer } from 'node:http';
 import { copyWithout, openPage } from './page.mjs';
 
 let page;
-before(async () => { page = await openPage('index.html'); });
+const ciViewport = process.env.CI === 'true' ? { width: 800, height: 600, deviceScaleFactor: 1 } : undefined;
+before(async () => { page = await openPage('index.html', { viewport: ciViewport }); });
 beforeEach(() => { page.errors.length = 0; });
 after(() => page.close());
 
 const value = (expression) => page.value(expression), until = (expression) => page.until(expression), open = (root, hash) => page.open(root, hash), send = (method, params) => page.send(method, params);
-const ready = `!!window.OTB && !document.querySelector('#play').disabled`;
+// Hold stops the RAF draw loop once the title is ready, so software CI does not paint while tests wait.
+const ready = `!!window.OTB && !document.querySelector('#play').disabled && (OTB.hold(true), true)`;
 // The test stops the drawing loop and advances the game itself, so the computer's speed does not change what happens.
 const play = (seconds) => value(`for (let i = 0; i < ${Math.round(seconds * 60)}; i++) OTB.step(1 / 60, false)`);
 const click = (selector) => value(`document.querySelector('${selector}').click()`);
@@ -28,9 +30,15 @@ const focused = () => value('document.activeElement.textContent.trim()');
 const fresh = async () => {
   await open();
   await until(ready);
-  await value('localStorage.clear()');
-  await open();
-  await until(ready);
+  await value(`(() => {
+    localStorage.clear();
+    for (const k in DEFAULTS) settings[k] = DEFAULTS[k];
+    quality.choose(settings.graphics);
+    if (game.on) game.end();
+    menu.mode('walk');
+    menu.ready();
+    menu.hero.wear(settings.vest);
+  })()`);
 };
 
 // Intent: "a beeter start menue for all the game park and nerf game": one title screen leads to both.
