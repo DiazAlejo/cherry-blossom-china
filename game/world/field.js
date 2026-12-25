@@ -66,20 +66,8 @@ function coverGeo(B){const keys=Object.keys(B.g),parts=keys.map(k=>B.geo(k)),G=n
 function bunker(type,x,z,r){const P=BK[type];let K=kinds.get(type);if(!K){const B=new Build();P.build(B);const[geo,mats]=coverGeo(B);kinds.set(type,K={geo,mats,dress:P.dress?.(),n:0,list:[]});if(P.ladder){P.ladder(B);K.solid=coverGeo(B)[0]}}  // darts stick to frame and ladder alike
   const m=new THREE.Object3D();m.position.set(x,0,z);m.rotation.y=r;m.updateMatrixWorld(true);
   const o={type,cls:P.cls,x,z,r,m,kind:K,h:P.h,rad:P.rad,inside:(x,y,z)=>{if(P.span&&(abs(x)>P.span[0]||abs(z)>P.span[1]))return null;for(const p of P.hit){const n=inShape(p,x,y,z);if(n)return n}return null},c:cos(r),s:sin(r)};K.list.push(o);K.n++;bunkers.push(o);o.solids=P.solid(o);return o}
-// The NXL 2026 World Cup layout scaled by 0.8, as [piece, x, z, turn]. HALF is the Herons' side and the Foxes' side is its
-// mirror image; MIDDLE stands once on the halfway line. Where the copied spots left a gap a player could not fit through,
-// or ran a piece into the dragon, that piece stands a little aside.
-const HALF=[['fuji',12.69,8.97,-PI/2],['fujiS',9.16,10.34,0],['fuji',6.11,11.46,0],['fuji',2.01,11.46,0],
-  ['keep',5.56,7.82,0],['keep',10.42,2.4,0],['keep',15.34,-5.4,0],['keep',12.84,-7.1,0],
-  ['casks',15.37,6.06,0],['casks',3.68,2.88,0],['barrel',.8,2.2,0],
-  ['tansu',14.6,0,PI/2],['tansu',8.94,-11.55,PI/2],['shrine',4.32,-3.47,PI/2],['byobu',8.31,-2.44,PI/2],['byobu',1.49,-11.55,PI/2],
-  ['log',7.34,-4.22,2.17],['log',5.94,-6.25,2.167],['log',2.6,-8.53,2.518],['taiko',4.56,-7.3,0],['planter',5.12,-12.2,PI/4]];
-const MIDDLE=[['barrel',0,7.73,0],['cart',0,4.85,PI/2],['cart',0,-1.19,PI/2],['barrel',0,-6.9,0],['dragon',0,-9.56,0]];
-for(const[t,x,z,r]of MIDDLE)bunker(t,x,z,r);
-for(const s of[1,-1]){for(const[t,x,z,r]of HALF)bunker(t,s*x,z,s*r);
-  // two bamboo walls end to end behind each start
-  for(const z of[-1.04,1.04])bunker('bamboo',s*(FX-.35),z,0);
-  bunker('bell',s*(FX-1.9),0,-s*PI/2)}
+// where each piece stands is data shared with the server, in backend/shared/maps.ts
+for(const{type,x,z,r}of NetShared.placements(MAP))bunker(type,x,z,r);
 for(const K of kinds.values())for(const[geo,mat]of[[K.geo,K.mats],...(K.dress??[])]){const I=new THREE.InstancedMesh(geo,mat,K.n);K.list.forEach((b,i)=>I.setMatrixAt(i,b.m.matrixWorld));I.castShadow=I.receiveShadow=true;scene.add(I)}
 {for(const s of[-1,1]){const t=plaqueTex2(s<0?0:1),m=new THREE.Mesh(new THREE.PlaneGeometry(2.1,1.05),Std({map:t,roughness:.4}));m.position.set(s*(FX-.35-.236),1.04,0);m.rotation.y=-s*PI/2;scene.add(m)}}
 function plaqueTex2(i){const[c,x]=cv(1024,512);x.fillStyle=TEAM[i].c;x.fillRect(0,0,1024,512);x.strokeStyle='#e8c983';x.lineWidth=14;x.strokeRect(20,20,984,472);x.lineWidth=5;x.strokeRect(42,42,940,428);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font=`800 200px ${COND}`;x.fillText(i?'HERONS':'FOXES',512,200);x.font=`700 96px ${COND}`;x.fillText('START STATION',512,380);return ctex(c)}

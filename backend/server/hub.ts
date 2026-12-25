@@ -1,4 +1,4 @@
-import { HUB_CAPACITY, type RoomKind } from '../shared/config.ts';
+import { HUB_BOUNDS, HUB_CAPACITY, type RoomKind } from '../shared/config.ts';
 import type { MoveState } from '../shared/movement.ts';
 import { PHASE } from '../shared/protocol.ts';
 import { Room, type Member } from './room.ts';
@@ -18,6 +18,8 @@ export class HubRoom extends Room {
     await this.ctx.storage.put('room', ticket.room);
     return true;
   }
+
+  protected bounds() { return HUB_BOUNDS; }
 
   protected spawn(_team: number, slot: number): MoveState {
     return { x: (slot % 5) * 2 - 4, z: Math.floor(slot / 5) * 2 - 3, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, vy: 0, slide: 0, lean: 0, held: 0 };

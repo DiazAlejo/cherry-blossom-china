@@ -22,8 +22,12 @@ var NetShared = (() => {
   // shared/game-entry.ts
   var game_entry_exports = {};
   __export(game_entry_exports, {
+    MAPS: () => MAPS,
     RoomClient: () => RoomClient,
     faultyTransport: () => faultyTransport,
+    mapOf: () => mapOf,
+    placements: () => placements,
+    ticketMap: () => ticketMap,
     webSocketTransport: () => webSocketTransport
   });
 
@@ -31,16 +35,196 @@ var NetShared = (() => {
   var MIN_VIEW_DELAY = 4 / 60;
   var SESSION_TTL_MS = 12 * 60 * 6e4;
   var MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22, jump: 3.1, slide: 0.75, slideSpeed: 7.4, slideDrag: 1.9, air: 0.08, lean: 10 };
-  var BOUNDS = {
-    match: { x: 19.99, z: 16.33 },
-    hub: { x: 40, z: 40 }
-  };
+  var HUB_BOUNDS = { x: 40, z: 40 };
+
+  // shared/maps.ts
+  var PI = Math.PI;
+  var Q = PI / 2;
+  var along = (a, z) => [["tansu", a - 1.28, z], ["keep", a, z], ["tansu", a + 1.28, z]];
+  var across = (a, z) => [["tansu", a, z - 1.28, Q], ["keep", a, z], ["tansu", a, z + 1.28, Q]];
+  var LARGE = { fx: 22.86, fz: 18.29 };
+  var MAPS = [
+    // The NXL 2026 World Cup layout scaled by 0.8. Where the copied spots left a gap a player could not fit through,
+    // or ran a piece into the dragon, that piece stands a little aside.
+    {
+      id: "tournament",
+      name: "Tournament",
+      fx: 18.29,
+      fz: 14.63,
+      menu: [0, 0],
+      once: [["barrel", 0, 7.73], ["cart", 0, 4.85, Q], ["cart", 0, -1.19, Q], ["barrel", 0, -6.9], ["dragon", 0, -9.56]],
+      half: [
+        ["fuji", 12.69, 8.97, -Q],
+        ["fujiS", 9.16, 10.34],
+        ["fuji", 6.11, 11.46],
+        ["fuji", 2.01, 11.46],
+        ["keep", 5.56, 7.82],
+        ["keep", 10.42, 2.4],
+        ["keep", 15.34, -5.4],
+        ["keep", 12.84, -7.1],
+        ["casks", 15.37, 6.06],
+        ["casks", 3.68, 2.88],
+        ["barrel", 0.8, 2.2],
+        ["tansu", 14.6, 0, Q],
+        ["tansu", 8.94, -11.55, Q],
+        ["shrine", 4.32, -3.47, Q],
+        ["byobu", 8.31, -2.44, Q],
+        ["byobu", 1.49, -11.55, Q],
+        ["log", 7.34, -4.22, 2.17],
+        ["log", 5.94, -6.25, 2.167],
+        ["log", 2.6, -8.53, 2.518],
+        ["taiko", 4.56, -7.3],
+        ["planter", 5.12, -12.2, PI / 4]
+      ],
+      plan: [[11.4, 2.4], [7.5, -10.6], [6.5, 7.8]]
+    },
+    {
+      id: "shoothouse",
+      name: "Shoot House",
+      ...LARGE,
+      menu: [0, 0],
+      once: [
+        ["dragon", 0, -14.6],
+        ["keep", 0, -7.48],
+        ["tansu", 0, -6.2, Q],
+        ["keep", 0, -4.92],
+        // centre block, north of the long lane
+        ["keep", 0, 4.32],
+        ["tansu", 0, 5.6, Q],
+        ["keep", 0, 6.88],
+        // centre block, south of it
+        ["tansu", 0, 11.6, Q],
+        ["tansu", 0, 12.84, Q]
+      ],
+      // the wall that splits the junkyard
+      half: [
+        ...across(18.2, 0),
+        // the wall in front of each gate
+        ["keep", 8.4, -9.6],
+        ["tansu", 8.4, -8.32, Q],
+        ["tansu", 8.4, -4.88, Q],
+        ["keep", 8.4, -3.6],
+        // office wall with a door
+        ["tansu", 8.32, 3.9],
+        ["keep", 9.6, 3.9],
+        ["tansu", 10.88, 3.9],
+        // shooting range, lane side
+        ["tansu", 8.32, 7.5],
+        ["keep", 9.6, 7.5],
+        ["tansu", 10.88, 7.5],
+        // shooting range, junkyard side
+        ["fujiS", 14, -9],
+        ["casks", 15.8, -4.8],
+        // forklift and archway
+        ["fujiS", 4.4, 10, 0.6],
+        ["fujiS", 5.6, 14, -0.5],
+        ["casks", 2.9, 16.3],
+        // parked cars
+        ["fujiS", 13.4, 13, 1.1],
+        ["casks", 17, 12.6],
+        ["casks", 16, 6.6]
+      ],
+      plan: [[9.6, -3.6], [7.5, -15.6], [12, 7.5]]
+    },
+    {
+      id: "shipment",
+      name: "Shipment",
+      ...LARGE,
+      menu: [-0.5, -0.25],
+      once: [["dragon", 0, -16.2], ...along(0, -12.2), ...along(0, 15.4)],
+      half: [
+        // North blocks, closed: two rows, checkered. The inner row stands close enough that no dart passes between them.
+        ...along(6.1, -6.2),
+        ["keep", 4.5, -4.96],
+        ["tansu", 6.1, -4.96],
+        ["keep", 7.7, -4.96],
+        ...along(6.1, 3.6),
+        ...along(6.1, 7),
+        // south blocks, open: run through the middle
+        ...across(16.2, 0),
+        // the container each team starts behind
+        ["fujiS", 13.6, -12.2],
+        ["casks", 11.4, -7.6],
+        // forklift, barrels
+        ["fujiS", 15.6, 12.4, Q],
+        ["casks", 17.6, 7.4],
+        ["casks", 11, 10.4],
+        ["fujiS", 7.4, 14.6]
+        // van, boxes, barrels, dumpsters
+      ],
+      plan: [[17.4, 0], [14.7, -12.2], [8.7, 7]]
+    },
+    {
+      id: "dallas",
+      name: "PSP Dallas",
+      ...LARGE,
+      menu: [0, 0],
+      once: [
+        ["keep", 0, -2.04],
+        ["tansu", 0, -0.62, Q],
+        ["tansu", 0, 0.62, Q],
+        ["keep", 0, 2.04],
+        // the wide beam on the halfway line
+        ["dragon", 0, -13.2],
+        ["fujiS", 0, 14.3]
+      ],
+      half: [
+        ["casks", 19.2, -15.7],
+        ["casks", 19.2, 5.5],
+        // C, cans
+        ["keep", 17.4, -5.4],
+        ["keep", 14.4, -9.1],
+        // T, temples
+        ["keep", 9.9, 6.75],
+        ["keep", 2.6, 4.6],
+        // MT
+        ["tansu", 10.9, -10.6],
+        ["tansu", 7.4, -5.2],
+        ["tansu", 5.8, -16.4],
+        // MR, mini races
+        ["tansu", 11, 0],
+        // TCK
+        ["casks", 2.4, -6.1],
+        ["casks", 5, 8.7],
+        // P, pins
+        ["fujiS", 5.4, 14.4],
+        ["fujiS", 10.7, 13.2],
+        ["fujiS", 16.7, 12.5]
+        // SD and MD, doritos
+      ],
+      plan: [[12, 0], [7.5, -14.2], [11.8, 13.2]]
+    }
+  ];
+  var mapOf = (id) => MAPS.find((map) => map.id === id) ?? MAPS[0];
+  function placements(map) {
+    const at = ([type, x, z, r = 0], s = 1) => ({ type, x: s * x, z, r: s * r });
+    return [
+      ...map.once.map((row) => at(row)),
+      ...[1, -1].flatMap((s) => [
+        ...map.half.map((row) => at(row, s)),
+        // Two bamboo walls end to end behind each start.
+        ...[-1.04, 1.04].map((z) => at(["bamboo", s * (map.fx - 0.35), z])),
+        // The bell to ring, over its ladder, in front of them.
+        at(["bell", s * (map.fx - 1.9), 0, -s * Q])
+      ])
+    ];
+  }
+  function ticketMap(address) {
+    const body = /[?&]ticket=([\w-]+)\./.exec(address)?.[1];
+    if (!body) return void 0;
+    try {
+      const { map } = JSON.parse(atob(body.replaceAll("-", "+").replaceAll("_", "/")));
+      return MAPS.find((known) => known.id === map)?.id;
+    } catch {
+      return void 0;
+    }
+  }
 
   // shared/cover.ts
-  var { PI, abs, atan2, cos, hypot, sin } = Math;
+  var { PI: PI2, abs, atan2, cos, hypot, sin } = Math;
   var mix = (a, b, t) => a + (b - a) * t;
   var DL = 11.5;
-  var dragonZ = (x) => 0.45 * cos(x * PI / 5.75);
+  var dragonZ = (x) => 0.45 * cos(x * PI2 / 5.75);
   var dragonFat = (x) => x < -9.5 ? mix(0.5, 1, (x + DL) / (DL - 9.5)) : 1;
   var dragonRun = Array.from({ length: 23 }, (_, i) => {
     const x0 = -DL + i, x1 = x0 + 1, z0 = dragonZ(x0), z1 = dragonZ(x1), x = x0 + 0.5;
@@ -76,7 +260,7 @@ var NetShared = (() => {
     byobu: { h: 1.1, rad: 1.1, hit: screenLeaf.map(([x, r]) => ({ b: [x, 0.55, 0, 0.32, 0.55, 0.03, r] })) },
     log: { h: 0.75, rad: 1.6, hit: [{ d: [0.275, 1.56, 0.48] }, { b: [0, 0.12, 0, 1.4, 0.12, 0.15] }] },
     bamboo: { h: 2.3, rad: 1.15, hit: [{ b: [0, 0.18, 0, 0.29, 0.18, 1.04] }, { b: [0, 1.27, 0, 0.155, 0.91, 1.04] }] },
-    planter: { h: 1.1, rad: 1.95, hit: [0, PI / 2].flatMap((r) => [{ b: [0, 0.38, 0, 1.83, 0.38, 0.6, r] }, { b: [0, 0.91, 0, 1.71, 0.19, 0.39, r] }]) },
+    planter: { h: 1.1, rad: 1.95, hit: [0, PI2 / 2].flatMap((r) => [{ b: [0, 0.38, 0, 1.83, 0.38, 0.6, r] }, { b: [0, 0.91, 0, 1.71, 0.19, 0.39, r] }]) },
     bell: {
       h: 3.9,
       rad: 1.4,
@@ -91,46 +275,9 @@ var NetShared = (() => {
       ]
     }
   };
-  var at = (type, x, z, r = 0) => ({ type, x, z, r });
-  var HALF = [
-    ["fuji", 12.69, 8.97, -PI / 2],
-    ["fujiS", 9.16, 10.34, 0],
-    ["fuji", 6.11, 11.46, 0],
-    ["fuji", 2.01, 11.46, 0],
-    ["keep", 5.56, 7.82, 0],
-    ["keep", 10.42, 2.4, 0],
-    ["keep", 15.34, -5.4, 0],
-    ["keep", 12.84, -7.1, 0],
-    ["casks", 15.37, 6.06, 0],
-    ["casks", 3.68, 2.88, 0],
-    ["barrel", 0.8, 2.2, 0],
-    ["tansu", 14.6, 0, PI / 2],
-    ["tansu", 8.94, -11.55, PI / 2],
-    ["shrine", 4.32, -3.47, PI / 2],
-    ["byobu", 8.31, -2.44, PI / 2],
-    ["byobu", 1.49, -11.55, PI / 2],
-    ["log", 7.34, -4.22, 2.17],
-    ["log", 5.94, -6.25, 2.167],
-    ["log", 2.6, -8.53, 2.518],
-    ["taiko", 4.56, -7.3, 0],
-    ["planter", 5.12, -12.2, PI / 4]
-  ];
-  var COVER = [
-    at("barrel", 0, 7.73),
-    at("cart", 0, 4.85, PI / 2),
-    at("cart", 0, -1.19, PI / 2),
-    at("barrel", 0, -6.9),
-    at("dragon", 0, -9.56),
-    ...[1, -1].flatMap((s) => [
-      ...HALF.map(([type, x, z, r]) => at(type, s * x, z, s * r)),
-      ...[-1.04, 1.04].map((z) => at("bamboo", s * (18.29 - 0.35), z, 0)),
-      at("bell", s * (18.29 - 1.9), 0, -s * PI / 2)
-    ])
-  ];
-  var pieces = COVER.map((p) => ({ ...p, ...KINDS[p.type], c: cos(p.r), s: sin(p.r) }));
 
   // shared/solids.ts
-  var { PI: PI2, abs: abs2, cos: cos2, hypot: hypot2, sin: sin2 } = Math;
+  var { PI: PI3, abs: abs2, cos: cos2, hypot: hypot2, sin: sin2 } = Math;
   var box = (x, z, hx, hz, turn = 0) => ({ x, z, hx, hz, c: cos2(turn), s: sin2(turn) });
   var circ = (x, z, r) => ({ x, z, r });
   var local = (place, lx, lz, hx, hz, turn = 0) => {
@@ -159,7 +306,7 @@ var NetShared = (() => {
     if (type === "byobu") return one(1.03, 0.2);
     if (type === "log") return one(1.56, 0.27);
     if (type === "bamboo") return one(0.29, 1.04);
-    if (type === "planter") return [local(place, 0, 0, 1.83, 0.6), local(place, 0, 0, 1.83, 0.6, PI2 / 2)];
+    if (type === "planter") return [local(place, 0, 0, 1.83, 0.6), local(place, 0, 0, 1.83, 0.6, PI3 / 2)];
     if (type === "bell") {
       const post = (side) => {
         const { x: px, z: pz } = local(place, side * 1.05, -0.62, 0, 0);
@@ -169,11 +316,18 @@ var NetShared = (() => {
     }
     return [];
   };
-  var WALK = COVER.flatMap(pieceSolids);
-  function pushOut(p, rad) {
+  var walks = /* @__PURE__ */ new Map();
+  function walkOf(map) {
+    let walk = walks.get(map);
+    if (!walk) walks.set(map, walk = placements(map).flatMap(pieceSolids));
+    return walk;
+  }
+  var cm = (v) => Math.round(v * 100) / 100;
+  var matchBounds = (map) => ({ x: cm(map.fx + 1.7), z: cm(map.fz + 1.7), walk: walkOf(map) });
+  function pushOut(p, rad, walk) {
     let hit = false;
     for (let it = 0; it < 2; it++) {
-      for (const o of WALK) {
+      for (const o of walk) {
         const dx = p.x - o.x, dz = p.z - o.z;
         if ("r" in o) {
           const d = hypot2(dx, dz), R1 = o.r + rad;
@@ -329,7 +483,7 @@ var NetShared = (() => {
       const n = Math.max(1, Math.ceil(Math.hypot(vx, vz) * h / 0.12));
       for (let s = 0; s < n; s++) {
         const p = { x: x + vx * h / n, z: z + vz * h / n };
-        pushOut(p, RADIUS);
+        pushOut(p, RADIUS, bounds.walk ?? []);
         x = p.x;
         z = p.z;
       }
@@ -348,10 +502,10 @@ var NetShared = (() => {
   var TAU = 2 * Math.PI;
 
   // shared/darts.ts
-  var { PI: PI3, atan2: atan22, cos: cos3, hypot: hypot3, sin: sin3, tan } = Math;
-  var TAU2 = 2 * PI3;
+  var { PI: PI4, atan2: atan22, cos: cos3, hypot: hypot3, sin: sin3, tan } = Math;
+  var TAU2 = 2 * PI4;
   var DART = { m: 102e-5, r: 64e-4, cd: 0.67, g: 0.35 * 9.81 };
-  var DRAG = 0.5 * 1.225 * DART.cd * PI3 * DART.r ** 2 / DART.m;
+  var DRAG = 0.5 * 1.225 * DART.cd * PI4 * DART.r ** 2 / DART.m;
   var BLASTERS = [
     { v: 39.6, back: 0.15, fwd: 0.15, zero: 12, stab: 1, reload: 1.75, mags: 5 },
     { v: 29, back: 0.1, fwd: 0.09, zero: 9, stab: 1.15, reload: 1.15, mags: 4 },
@@ -378,7 +532,7 @@ var NetShared = (() => {
   var LIFT = BLASTERS.map((b) => tan(solve(b.zero, b.v)));
 
   // shared/protocol.ts
-  var PROTOCOL_VERSION = 5;
+  var PROTOCOL_VERSION = 6;
   var TYPE = { input: 1, ping: 2, shot: 3, reload: 4, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 };
   var HEADER = 2;
   var PLAYER_BYTES = 39;
@@ -423,12 +577,12 @@ var NetShared = (() => {
     view.setUint32(2, inputs[0].seq);
     view.setUint8(6, inputs.length);
     inputs.forEach((input, i) => {
-      const at2 = 7 + i * INPUT_BYTES;
-      view.setInt8(at2, axis(input.forward));
-      view.setInt8(at2 + 1, axis(input.right));
-      view.setInt16(at2 + 2, packAngle(input.yaw));
-      view.setInt16(at2 + 4, packAngle(input.pitch));
-      view.setUint8(at2 + 6, input.buttons);
+      const at = 7 + i * INPUT_BYTES;
+      view.setInt8(at, axis(input.forward));
+      view.setInt8(at + 1, axis(input.right));
+      view.setInt16(at + 2, packAngle(input.yaw));
+      view.setInt16(at + 4, packAngle(input.pitch));
+      view.setUint8(at + 6, input.buttons);
     });
     return bytes;
   }
@@ -445,7 +599,7 @@ var NetShared = (() => {
     const [type, view] = open(bytes);
     switch (type) {
       case TYPE.welcome:
-        exact(view, 6);
+        exact(view, 7);
         return {
           type: "welcome",
           slot: view.getUint8(2),
@@ -453,27 +607,28 @@ var NetShared = (() => {
           tickHz: view.getUint8(4),
           snapshotHz: view.getUint8(5),
           inputHz: view.getUint8(6),
-          sendHz: view.getUint8(7)
+          sendHz: view.getUint8(7),
+          map: view.getUint8(8)
         };
       case TYPE.snapshot: {
         const count = view.getUint8(10);
         exact(view, 9 + count * PLAYER_BYTES);
         const players = [];
-        for (let i = 0, at2 = 11; i < count; i++, at2 += PLAYER_BYTES) {
+        for (let i = 0, at = 11; i < count; i++, at += PLAYER_BYTES) {
           players.push({
-            slot: view.getUint8(at2),
-            x: view.getFloat32(at2 + 1),
-            z: view.getFloat32(at2 + 5),
-            vx: view.getFloat32(at2 + 9),
-            vz: view.getFloat32(at2 + 13),
-            yaw: view.getInt16(at2 + 17) / ANGLE,
-            pitch: view.getInt16(at2 + 19) / ANGLE,
-            stance: view.getUint8(at2 + 21),
-            hop: view.getFloat32(at2 + 22),
-            vy: view.getFloat32(at2 + 26),
-            slide: view.getFloat32(at2 + 30),
-            lean: view.getFloat32(at2 + 34),
-            held: view.getUint8(at2 + 38)
+            slot: view.getUint8(at),
+            x: view.getFloat32(at + 1),
+            z: view.getFloat32(at + 5),
+            vx: view.getFloat32(at + 9),
+            vz: view.getFloat32(at + 13),
+            yaw: view.getInt16(at + 17) / ANGLE,
+            pitch: view.getInt16(at + 19) / ANGLE,
+            stance: view.getUint8(at + 21),
+            hop: view.getFloat32(at + 22),
+            vy: view.getFloat32(at + 26),
+            slide: view.getFloat32(at + 30),
+            lean: view.getFloat32(at + 34),
+            held: view.getUint8(at + 38)
           });
         }
         return { type: "snapshot", tick: view.getUint32(2), ackSeq: view.getUint32(6), players };
@@ -530,8 +685,10 @@ var NetShared = (() => {
     offset = { x: 0, z: 0, hop: 0 };
     dt;
     kind;
-    constructor(kind, inputHz) {
+    bounds;
+    constructor(kind, inputHz, bounds) {
       this.kind = kind;
+      this.bounds = bounds;
       this.dt = 1 / inputHz;
     }
     /**
@@ -549,7 +706,7 @@ var NetShared = (() => {
       this.before.hop = state.hop;
       if (this.seq && !input.forward && !input.right && input.yaw === last.yaw && input.pitch === last.pitch && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4 && state.hop === 0 && state.vy === 0 && state.slide === 0 && Math.abs(state.lean) < 1e-3) return null;
       this.seq++;
-      step(state, input, this.dt, BOUNDS[this.kind], state, this.kind);
+      step(state, input, this.dt, this.bounds, state, this.kind);
       return input;
     }
     reconcile(authoritative, ackSeq) {
@@ -569,7 +726,7 @@ var NetShared = (() => {
       state.slide = authoritative.slide;
       state.lean = authoritative.lean;
       state.held = authoritative.held;
-      for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, BOUNDS[this.kind], state, this.kind);
+      for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, this.bounds, state, this.kind);
       const dx = wasX - state.x, dz = wasZ - state.z, dh = wasHop - state.hop;
       this.lastCorrection = first ? 0 : Math.hypot(dx, dz);
       this.largestCorrection = Math.max(this.largestCorrection, this.lastCorrection);
@@ -658,6 +815,8 @@ var NetShared = (() => {
     sendHz = 0;
     snapshotHz = 0;
     tickHz = 0;
+    /** The match's field, its index in maps.ts. */
+    map = 0;
     rttMs = 0;
     /** Milliseconds of `frame` for which others had nothing newer to be drawn towards. */
     staleMs = 0;
@@ -784,9 +943,10 @@ var NetShared = (() => {
       switch (message.type) {
         case "welcome":
           if (!message.tickHz || !message.snapshotHz || !message.inputHz || !message.sendHz) return this.refuse();
-          ({ slot: this.slot, team: this.team, tickHz: this.tickHz, snapshotHz: this.snapshotHz, inputHz: this.inputHz, sendHz: this.sendHz } = message);
+          if (!MAPS[message.map]) return this.refuse();
+          ({ slot: this.slot, team: this.team, map: this.map, tickHz: this.tickHz, snapshotHz: this.snapshotHz, inputHz: this.inputHz, sendHz: this.sendHz } = message);
           this.roster.set(message.slot, { team: message.team, name: "" });
-          this.predictor = new Predictor(this.kind, message.inputHz);
+          this.predictor = new Predictor(this.kind, message.inputHz, this.kind === "hub" ? HUB_BOUNDS : matchBounds(MAPS[message.map]));
           this.onReady();
           if (!this.closed) this.onRoster();
           break;
@@ -863,15 +1023,15 @@ var NetShared = (() => {
       let last = 0;
       return (deliver) => {
         const now = performance.now();
-        let at2 = Math.max(last, now + lagMs / 2 + Math.random() * jitterMs);
-        const into = (at2 - started) % holdEveryMs;
-        if (at2 - started >= holdEveryMs && into < holdMs) at2 += holdMs - into;
-        last = at2;
+        let at = Math.max(last, now + lagMs / 2 + Math.random() * jitterMs);
+        const into = (at - started) % holdEveryMs;
+        if (at - started >= holdEveryMs && into < holdMs) at += holdMs - into;
+        last = at;
         queue.push(deliver);
         setTimeout(() => {
           const next = queue.shift();
           if (!closed) next();
-        }, at2 - now);
+        }, at - now);
       };
     }
     const up = line(), down = line();

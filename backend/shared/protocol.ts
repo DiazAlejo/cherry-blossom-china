@@ -3,7 +3,7 @@ import { BLASTERS } from './darts.ts';
 import type { Input, MoveState } from './movement.ts';
 
 /** Bump whenever a layout below changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5 } as const;
 
@@ -19,7 +19,8 @@ export type ClientMessage =
 export interface SnapshotPlayer extends MoveState { slot: number }
 
 export type ServerMessage =
-  | { type: 'welcome'; slot: number; team: number; tickHz: number; snapshotHz: number; inputHz: number; sendHz: number }
+  /** `map` is the match's field, its index in maps.ts; a hub says 0. */
+  | { type: 'welcome'; slot: number; team: number; map: number; tickHz: number; snapshotHz: number; inputHz: number; sendHz: number }
   | { type: 'snapshot'; tick: number; ackSeq: number; players: SnapshotPlayer[] }
   | { type: 'joined'; slot: number; team: number; name: string }
   | { type: 'left'; slot: number }
@@ -91,8 +92,8 @@ export function encodeClient(message: ClientMessage): Uint8Array {
 export function encodeServer(message: ServerMessage): Uint8Array {
   switch (message.type) {
     case 'welcome': {
-      const [bytes, view] = frame(TYPE.welcome, 6);
-      bytes.set([message.slot, message.team, message.tickHz, message.snapshotHz, message.inputHz, message.sendHz], view.byteOffset + HEADER);
+      const [bytes, view] = frame(TYPE.welcome, 7);
+      bytes.set([message.slot, message.team, message.tickHz, message.snapshotHz, message.inputHz, message.sendHz, message.map], view.byteOffset + HEADER);
       return bytes;
     }
     case 'snapshot': {
@@ -222,10 +223,10 @@ export function decodeServer(bytes: Uint8Array): ServerMessage {
   const [type, view] = open(bytes);
   switch (type) {
     case TYPE.welcome:
-      exact(view, 6);
+      exact(view, 7);
       return {
         type: 'welcome', slot: view.getUint8(2), team: view.getUint8(3),
-        tickHz: view.getUint8(4), snapshotHz: view.getUint8(5), inputHz: view.getUint8(6), sendHz: view.getUint8(7),
+        tickHz: view.getUint8(4), snapshotHz: view.getUint8(5), inputHz: view.getUint8(6), sendHz: view.getUint8(7), map: view.getUint8(8),
       };
     case TYPE.snapshot: {
       const count = view.getUint8(10);

@@ -2,7 +2,7 @@ import { SESSION_TTL_MS, TICKET_TTL_MS, type RoomKind } from '../shared/config.t
 import type { AccountKind } from '../shared/access.ts';
 
 export interface Session { playerId: string; name: string; kind: AccountKind; expires: number }
-export interface Ticket { playerId: string; name: string; kind: RoomKind; room: string; team: number; expires: number; id: string }
+export interface Ticket { playerId: string; name: string; kind: RoomKind; room: string; team: number; map?: string; expires: number; id: string }
 
 const encoder = new TextEncoder();
 const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');

@@ -1,6 +1,8 @@
-import { BOUNDS, type RoomKind } from '../../shared/config.ts';
+import { HUB_BOUNDS, type RoomKind } from '../../shared/config.ts';
 import { BUTTON } from '../../shared/movement.ts';
 import { RoomClient } from '../../shared/netcode.ts';
+import { MAPS } from '../../shared/maps.ts';
+import { matchBounds } from '../../shared/solids.ts';
 import { PHASE } from '../../shared/protocol.ts';
 import { connectWebSocket } from '../../shared/transport.ts';
 import { call, joinHub, joinMatch, signIn, socketUrl, type Player } from '../client.ts';
@@ -78,7 +80,7 @@ function frame() {
   requestAnimationFrame(frame);
   draw.clearRect(0, 0, canvas.width, canvas.height);
   if (!client?.predictor?.state && !client?.latest.size) return;
-  const bounds = BOUNDS[kind];
+  const bounds = kind === 'hub' ? HUB_BOUNDS : matchBounds(MAPS[client.map]);
   const scale = Math.min(canvas.width / (2 * bounds.x), canvas.height / (2 * bounds.z)) * 0.96;
   const dot = (x: number, z: number, facing: number, team: number, label: string, mine: boolean) => {
     const px = canvas.width / 2 + x * scale;

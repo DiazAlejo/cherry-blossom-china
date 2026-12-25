@@ -31,6 +31,15 @@ const fresh = async () => {
   await open();
   await until(ready);
 };
+const FIELDS = ['tournament', 'shoothouse', 'shipment', 'dallas'];
+/** The page as it opens for someone who last picked this field. */
+const openField = async (id) => {
+  await open();
+  await until(ready);
+  await value(`localStorage.clear(); localStorage.setItem('park-settings', JSON.stringify({ field: '${id}' }))`);
+  await open();
+  await until(ready);
+};
 
 // Intent: "a beeter start menue for all the game park and nerf game": one title screen leads to both.
 test('walks the park, then plays a match from the one title screen', async () => {
@@ -40,8 +49,8 @@ test('walks the park, then plays a match from the one title screen', async () =>
   assert.equal(await focused(), 'Play match');
   assert.equal(await value('OTB.hero.root.visible'), true);
 
-  // Down past the difficulty and vest rows to the park, by keyboard.
-  for (let i = 0; i < 3; i++) await press('ArrowDown');
+  // Down past the difficulty, field and vest rows to the park, by keyboard.
+  for (let i = 0; i < 4; i++) await press('ArrowDown');
   assert.equal(await focused(), 'Walk the park');
   await click('#enter');
   assert.equal(await screen(), null);
@@ -67,7 +76,8 @@ test('walks the park, then plays a match from the one title screen', async () =>
 
 // Intent: "a beeter start menue": the title, pause, result and settings screens show the soldier whole. A cover piece once stood between them and the camera.
 test('keeps cover out from between the menu camera and the soldier', async () => {
-  await fresh();
+  for (const field of FIELDS) {
+  await openField(field);
   await value('OTB.hold(true)');
   await play(0.1);
   // the camera drifts 0.16 m to each side; the soldier is about 0.9 m wide with the blaster and 1.75 m tall
@@ -79,7 +89,31 @@ test('keeps cover out from between the menu camera and the soldier', async () =>
     }
     return at;
   })()`);
-  assert.deepEqual(hidden, []);
+  assert.deepEqual(hidden, [], field);
+  }
+  await value('localStorage.clear()');
+});
+
+// Intent: "come up with 3 diferent map layout base on real one for 3v3 keep same size as current and resue assets", with a map choice at match start.
+test('builds the field picked on the title screen, at its size, and keeps the pick', async () => {
+  await fresh();
+  assert.deepEqual(await value(`[...document.querySelectorAll('#field button')].map((b) => b.textContent)`), ['Tournament', 'Shoot House', 'Shipment', 'PSP Dallas']);
+  assert.deepEqual(await value('[FX, FZ]'), [18.29, 14.63]);
+  await click('#field button:nth-of-type(3)');
+  await until(`${ready} && FX === 22.86`);
+  assert.deepEqual(await value('[FX, FZ, MAP.id]'), [22.86, 18.29, 'shipment']);
+  assert.equal(await focused(), 'Shipment');
+  await click('#play');
+  await value('OTB.hold(true)');
+  // during the countdown every player still stands at their start, past the end of the tournament field
+  await play(1);
+  assert.equal(await value('OTB.game.phase'), 'count');
+  assert.deepEqual(await value('OTB.game.chars.map((c) => Math.abs(c.x) > 18.29)'), Array(6).fill(true));
+  await open();
+  await until(ready);
+  assert.equal(await value('MAP.id'), 'shipment');
+  await value('localStorage.clear()');
+  assert.deepEqual(page.errors, []);
 });
 
 // Intent: the park's lanterns and the darts went missing with a new Three.js, because their shaders no longer compiled and no test noticed.
@@ -581,11 +615,11 @@ test('muffles a footstep that cover blocks', async () => {
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: bots finish points on the tournament field without getting stuck. A spot sealed off by pieces gets a path
+// Intent: bots finish points on every field without getting stuck. A spot sealed off by pieces gets a path
 // straight through one of them, and a walker pushes against it for good.
 test('a walker gets from every cover spot to every other along the path found for it', async () => {
-  await open();
-  await until(ready);
+  for (const field of FIELDS) {
+  await openField(field);
   const stuck = await value(`COVER.flatMap((spots) => spots.flatMap((a) => spots.filter((b) => {
     const path = findPath(a, b), c = { x: a.x, z: a.z };
     for (let i = 0; i < 1800 && path.length; i++) {
@@ -595,7 +629,9 @@ test('a walker gets from every cover spot to every other along the path found fo
     }
     return a !== b && path.length > 0;
   }).map((b) => [a.x, a.z, b.x, b.z].map((n) => n.toFixed(1)).join())))`);
-  assert.deepEqual(stuck.slice(0, 5), [], `a walker never arrives for ${stuck.length} pairs of spots`);
+  assert.deepEqual(stuck.slice(0, 5), [], `${field}: a walker never arrives for ${stuck.length} pairs of spots`);
+  }
+  await value('localStorage.clear()');
 });
 
 // Intent: darts stick on what is seen. The two walls behind a start sign meet, so none passes through its middle.

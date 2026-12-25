@@ -75,18 +75,16 @@ const account = () => signIn(server.url, `walker-${++named}`, server.key, { 'CF-
 async function match(hash) {
   const players = [];
   for (let i = 0; i < 6; i++) players.push(await account());
-  for (const w of windows) {
-    await w.send('Page.navigate', { url: 'about:blank' });
-    await w.send('Page.navigate', { url: `${PAGE}#${hash}` });
-    await w.until(`!!window.OTB && !document.querySelector('#play').disabled`);
-  }
   // Asked for in turn first, so that the two windows are on opposite teams and face each other.
   for (const p of players.slice(0, 2)) await call(server.url, 'POST', '/api/queue', {}, p.token);
   const bots = Promise.all(players.slice(2).map((p, i) => startBot(server.url, 'match', p, i)));
   const places = await Promise.all(players.slice(0, 2).map((p) => joinMatch(server.url, p)));
+  // The room is in the address the window opens with, so the page builds that room's field.
   for (const [i, w] of windows.entries()) {
-    await w.value(`location.hash = ${JSON.stringify(`#${hash}&room=${socketUrl(server.url, places[i].ticket)}`)};
-      document.querySelector('#play').click()`);
+    await w.send('Page.navigate', { url: 'about:blank' });
+    await w.send('Page.navigate', { url: `${PAGE}#${hash}&room=${socketUrl(server.url, places[i].ticket)}` });
+    await w.until(`!!window.OTB && !document.querySelector('#play').disabled`);
+    await w.value(`document.querySelector('#play').click()`);
   }
   return { players, bots: await bots };
 }
@@ -194,6 +192,25 @@ for (const lag of [0, 80, 120]) {
     }
   });
 }
+
+// Intent: each extra map plays online: the server names the room's field, and both windows build it and walk it.
+test('matches take the fields in turn, and each window builds the one its room plays', async (t) => {
+  const built = [];
+  for (let i = 0; i < 4; i++) {
+    const { bots } = await match('debug');
+    t.after(() => bots.forEach((b) => b.stop()));
+    for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
+    const fields = await Promise.all(windows.map((w) => w.value('[NetShared.MAPS[OTB.net.map].id, MAP.id, FX, FZ]')));
+    assert.deepEqual(fields[0], fields[1]);
+    const [named, drawn, fx, fz] = fields[0];
+    assert.equal(drawn, named);
+    assert.deepEqual([fx, fz], named === 'tournament' ? [18.29, 14.63] : [22.86, 18.29], named);
+    built.push(named);
+    for (const w of windows) assert.deepEqual(w.errors, [], named);
+    bots.forEach((b) => b.stop());
+  }
+  assert.deepEqual(built.toSorted(), ['dallas', 'shipment', 'shoothouse', 'tournament']);
+});
 
 test('a line with jitter and held-up packets stays connected and says how long it had nothing fresh', async (t) => {
   const { bots } = await match('debug&lag=80&jitter=20&hold=300');

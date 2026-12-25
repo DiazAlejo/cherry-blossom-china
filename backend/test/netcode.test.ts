@@ -8,12 +8,14 @@ import { Interpolator, Predictor, RoomClient } from '../shared/netcode.ts';
 import { decodeClient, encodeServer } from '../shared/protocol.ts';
 import { faultyTransport } from '../shared/transport.ts';
 import type { Transport } from '../shared/transport.ts';
+import { MAPS } from '../shared/maps.ts';
+import { matchBounds } from '../shared/solids.ts';
 
 const rest = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, vy: 0, slide: 0, lean: 0, held: 0 };
 const forward = { forward: 127, right: 0, yaw: 0, pitch: 0, buttons: 0 };
 
 test('input moves the local player before the server answers', () => {
-  const player = new Predictor('match', 30);
+  const player = new Predictor('match', 30, matchBounds(MAPS[0]));
   // a cart stands on the middle of the field, so the player starts on the open ground beside it
   player.reconcile({ ...rest, z: 2 }, 0);
   player.predict(forward);
@@ -21,7 +23,7 @@ test('input moves the local player before the server answers', () => {
 });
 
 test('a correction replays only the input the server has not seen', () => {
-  const player = new Predictor('match', 30);
+  const player = new Predictor('match', 30, matchBounds(MAPS[0]));
   player.reconcile(rest, 0);
   for (let i = 0; i < 10; i++) player.predict(forward);
   // The server disagrees about x and has applied everything: take its word entirely.
@@ -59,7 +61,7 @@ test('a match sends two inputs in each message, and the hub one', () => {
       close: () => {}, onMessage: () => {}, onClose: () => {},
     };
     const client = new RoomClient(link, 'match');
-    link.onMessage(encodeServer({ type: 'welcome', slot: 0, team: 0, tickHz: 60, snapshotHz: 60, inputHz, sendHz }));
+    link.onMessage(encodeServer({ type: 'welcome', slot: 0, team: 0, map: 0, tickHz: 60, snapshotHz: 60, inputHz, sendHz }));
     link.onMessage(encodeServer({ type: 'snapshot', tick: 1, ackSeq: 0, players: [{ slot: 0, ...rest }] }));
     for (let i = 0; i < 4; i++) client.tick(forward);
     assert.deepEqual(sent, expected);
@@ -76,12 +78,12 @@ function connected() {
   const client = new RoomClient(link, 'match', () => now);
   client.onClose = (code) => closed.push(code);
   const server = (message: Parameters<typeof encodeServer>[0]) => link.onMessage(encodeServer(message));
-  server({ type: 'welcome', slot: 0, team: 0, tickHz: 60, snapshotHz: 60, inputHz: 60, sendHz: 30 });
+  server({ type: 'welcome', slot: 0, team: 0, map: 0, tickHz: 60, snapshotHz: 60, inputHz: 60, sendHz: 30 });
   return { client, link, server, sent, closed, shut: () => shut, at: (ms: number) => { now = ms; } };
 }
 
 test('a small correction is eased into what is drawn, and a long one is shown at once', () => {
-  const player = new Predictor('match', 60);
+  const player = new Predictor('match', 60, matchBounds(MAPS[0]));
   const out = { x: 0, z: 0, hop: 0 };
   player.reconcile(rest, 0);
   player.reconcile({ ...rest, x: 0.5, hop: 0.4 }, 0);
@@ -181,7 +183,7 @@ test('a client closed as it is welcomed says nothing more', () => {
   client.onReady = () => client.close();
   client.onRoster = () => said.push('roster');
   client.onClose = () => said.push('closed');
-  link.onMessage(encodeServer({ type: 'welcome', slot: 0, team: 255, tickHz: 15, snapshotHz: 15, inputHz: 10, sendHz: 10 }));
+  link.onMessage(encodeServer({ type: 'welcome', slot: 0, team: 255, map: 0, tickHz: 15, snapshotHz: 15, inputHz: 10, sendHz: 10 }));
   assert.deepEqual(said, ['closed']);
 });
 

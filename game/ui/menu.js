@@ -3,7 +3,7 @@
 function wake(){audio??=makeAudio();audio.ctx.resume()}  // a browser starts sound only from a click or a key
 const HINTS={title:[['↑↓','Select'],['Enter','Confirm']],pause:[['↑↓','Select'],['Enter','Confirm'],['Esc','Resume']],result:[['↑↓','Select'],['Enter','Confirm']],settings:[['↑↓','Select'],['← →','Change'],['R','Restore defaults'],['Esc','Back']]};
 // where the soldier stands and where the camera looks from, on open ground: no cover may stand between the two
-const HERO={x:4.25,z:5.5,yaw:PI+.35},EYEPOINT=new V3(3.45,1.45,9.1),AIM=new V3(3.25,1.12,5.5);
+const[HX,HZ]=MAP.menu,HERO={x:4.25+HX,z:5.5+HZ,yaw:PI+.35},EYEPOINT=new V3(3.45+HX,1.45,9.1+HZ),AIM=new V3(3.25+HX,1.12,5.5+HZ);
 const menu={hero:null,from:'title',since:0,
  get root(){return app.screen&&$('#'+app.screen)},
  show(name){const was=app.screen;app.screen=name;app.active=false;app.keys={};app.mouse=0;gun.q=0;this.since=performance.now();if(!was)this.stage(true);
@@ -18,7 +18,8 @@ const menu={hero:null,from:'title',since:0,
   cam.position.set(EYEPOINT.x+sin(t*.11)*.16,EYEPOINT.y+sin(t*.07)*.04,EYEPOINT.z);cam.rotation.set(0,0,0);cam.lookAt(AIM);
   // a narrow window turns the camera back onto the soldier, who otherwise stands off the right edge
   const a=cam.aspect;if(a<1.5)cam.rotateY(-(1.5-a)*.3);setFov(40);return fieldView(4,null,1)},
- ready(){$('#enter').disabled=$('#hub').disabled=$('#play').disabled=false;$('#play').textContent='Play match';this.show('title')},
+ ready(){$('#enter').disabled=$('#hub').disabled=$('#play').disabled=false;$('#play').textContent='Play match';this.show('title');
+  if(sessionStorage.getItem('field-picked')!==null){sessionStorage.removeItem('field-picked');$('#field [aria-pressed=true]').focus()}},
  mode(m){if(m===app.mode)return;  // leaving a match puts the walker back where they stood, so only a real change may run it
   app.mode=m;quality.reset();game.show(m==='game')},
  resume(){this.hide();app.active=true;app.free=false;$('#hud').hidden=app.mode!=='game';$('#pausebtn').hidden=false;canvas.focus();lockPointer()},
@@ -49,6 +50,10 @@ $('#play').onclick=()=>menu.play();$('#enter').onclick=()=>menu.walk();$('#hub')
 for(const b of $$('#menu .quit'))b.onclick=()=>menu.quit();
 for(const b of $$('#menu [data-open]'))b.onclick=()=>menu.settings(b.dataset.open);
 for(const b of $$('#settings [data-tab]'))b.onclick=()=>menu.tab(b.dataset.tab);
+// The world is built once, around the field, so another field loads the page again; what was chosen here comes back with it
+for(const{id,name}of NetShared.MAPS){const b=document.createElement('button');b.dataset.v=id;b.textContent=name;b.setAttribute('aria-pressed',id===MAP.id);b.disabled=!!ROOM_FIELD;
+  b.onclick=()=>{if(id===MAP.id)return;settings.field=id;applySettings();sessionStorage.setItem('field-picked',game.skill);location.reload()};$('#field').append(b)}
+{const skill=sessionStorage.getItem('field-picked');if(skill!==null){game.skill=+skill;$$('#skill button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===skill))}}
 $$('#skill button').forEach(b=>b.onclick=()=>{$$('#skill button').forEach(x=>x.setAttribute('aria-pressed',x===b));game.skill=+b.dataset.v});
 // one highlight at a time, as in a game: the pointer takes the selection with it
 $('#menu').addEventListener('pointerover',e=>{const c=e.target.closest('.item,.set');if(!c||c.disabled||c.contains(document.activeElement))return;menu.entry(c).focus({preventScroll:true})});

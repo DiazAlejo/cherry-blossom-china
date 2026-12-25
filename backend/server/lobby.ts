@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { HUB_CAPACITY, NO_TEAM, QUEUE_STALE_MS, REGION, TEAM_SIZE, TEAMS, TICKET_TTL_MS } from '../shared/config.ts';
+import { MAPS } from '../shared/maps.ts';
 import type { Env } from './env.ts';
 import { matchStub } from './rooms.ts';
 import { issueTicket } from './tokens.ts';
@@ -7,14 +8,15 @@ import { issueTicket } from './tokens.ts';
 export interface Player { playerId: string; name: string }
 export type QueueAnswer =
   | { status: 'queued'; waiting: number; needed: number }
-  | { status: 'matched'; room: string; team: number; ticket: string };
+  | { status: 'matched'; room: string; team: number; map: string; ticket: string };
 
-interface Seat extends Player { team: number }
+interface Seat extends Player { team: number; map: string }
 interface State {
   queue: (Player & { seenAt: number })[];
   matches: Record<string, Seat[]>;
   hubs: Record<string, { members: string[]; reserved: Record<string, number> }>;
   hubsMade: number;
+  matchesMade?: number;
 }
 
 /** One per region: the match queue and which hub a player goes to. */
@@ -37,12 +39,15 @@ export class LobbyRoom extends DurableObject<Env> {
       return { status: 'queued', waiting: state.queue.length, needed };
     }
     const room = `match-${crypto.randomUUID()}`;
-    const seats: Seat[] = state.queue.splice(0, needed).map((p, i) => ({ playerId: p.playerId, name: p.name, team: i % TEAMS }));
+    // Matches take the fields in turn, the tournament one first.
+    state.matchesMade ??= 0;
+    const map = MAPS[state.matchesMade++ % MAPS.length].id;
+    const seats: Seat[] = state.queue.splice(0, needed).map((p, i) => ({ playerId: p.playerId, name: p.name, team: i % TEAMS, map }));
     state.matches[room] = seats;
     await this.save(state);
     // The room starts its join deadline before anything else that could fail, so no match is left without one.
     try {
-      await matchStub(this.env, room).open(room, seats.map((s) => s.playerId));
+      await matchStub(this.env, room).open(room, seats.map((s) => s.playerId), map);
     } catch (error) {
       // A room that never opened has no join deadline, so its seats would be held for good.
       const latest = await this.load();
@@ -111,8 +116,8 @@ export class LobbyRoom extends DurableObject<Env> {
   }
 
   private async seatTicket(room: string, seat: Seat): Promise<QueueAnswer> {
-    const ticket = await issueTicket({ playerId: seat.playerId, name: seat.name, kind: 'match', room, team: seat.team }, this.env.SIGNING_SECRET);
-    return { status: 'matched', room, team: seat.team, ticket };
+    const ticket = await issueTicket({ playerId: seat.playerId, name: seat.name, kind: 'match', room, team: seat.team, map: seat.map }, this.env.SIGNING_SECRET);
+    return { status: 'matched', room, team: seat.team, map: seat.map, ticket };
   }
 
   /** Saving the same match again changes nothing. */

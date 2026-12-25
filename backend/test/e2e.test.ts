@@ -53,6 +53,67 @@ async function assertStops(kind: 'hub' | 'match', room: string) {
   assert.equal((await status(kind, room)).tick, first);
 }
 
+// First in the file: matches take the fields in turn, and this walk to a clear lane is the first field's.
+describe('darts', () => {
+  /** A player who runs to wherever it is told and stands there. */
+  async function soldier(player: Player) {
+    const { ticket } = await joinMatch(server.url, player);
+    const { transport } = await connect(ticket);
+    const client = new RoomClient(transport, 'match');
+    const me = { client, goal: null as [number, number] | null, path: [] as [number, number][], hits: [] as number[][], shots: [] as number[] };
+    client.onHit = (hit) => me.hits.push([hit.by, hit.slot]);
+    client.onFired = (shot) => me.shots.push(shot.slot);
+    let last = performance.now();
+    let owed = 0;
+    const timer = setInterval(() => {
+      const now = performance.now();
+      owed += ((now - last) / 1000) * client.inputHz;
+      last = now;
+      for (; owed >= 1; owed--) {
+        const at = client.predictor?.state;
+        if (!at) continue;
+        if (me.goal && me.path.length && Math.hypot(me.goal[0] - at.x, me.goal[1] - at.z) < 0.3) me.goal = me.path.shift()!;
+        const [dx, dz] = me.goal ? [me.goal[0] - at.x, me.goal[1] - at.z] : [0, 0];
+        const away = Math.hypot(dx, dz);
+        client.tick({ forward: away > 0.2 ? Math.min(127, 40 * away) : 0, right: 0, yaw: away > 0.2 ? Math.atan2(-dx, -dz) : 0, pitch: 0, buttons: away > 3 ? 1 : 0 });
+      }
+    }, 5);
+    running.push({ stop: () => { clearInterval(timer); client.close(); } } as Bot);
+    return me;
+  }
+
+  test('in a live match a dart at an enemy tags them for all six players', async () => {
+    const soldiers = await Promise.all((await accounts(6)).map(soldier));
+    await until(() => soldiers.every((s) => s.client.predictor?.state), 3000, 'every player to be placed');
+    const shooter = soldiers.find((s) => s.client.team === 0)!;
+    const target = soldiers.find((s) => s.client.team === 1)!;
+    assert.equal(shooter.client.map, 0);
+    // Both run to a lane between the two carts and the casks that no piece crosses at any height, going round the cover on the way.
+    shooter.goal = [-15.5, 1.5]; shooter.path = [[-6, 1]];
+    target.goal = [15.5, 1.5]; target.path = [[6, 1], [3, 1]];
+    const arrived = (s: typeof shooter) => !s.path.length && Math.hypot(s.client.predictor!.state!.x - s.goal![0], s.client.predictor!.state!.z - s.goal![1]) < 0.3;
+    await until(() => arrived(shooter) && arrived(target) && shooter.client.phase === PHASE.live, 15_000, 'both to be in place in a live match');
+    await wait(500);
+    const aim = () => {
+      const from = shooter.client.predictor!.state!;
+      const to = shooter.client.remote(target.client.slot)!;
+      shooter.client.fire(0, Math.atan2(from.x - to.x, from.z - to.z), 0, 1);
+    };
+    let tries = 0;
+    await until(() => {
+      if (soldiers.every((s) => s.hits.length === 1)) return true;
+      if (tries++ < 40) aim();
+      return false;
+    }, 12_000, 'all six to hear of the hit');
+    assert.deepEqual(soldiers[0].hits, [[shooter.client.slot, target.client.slot]]);
+    assert.ok(target.client.out.has(target.client.slot));
+    const heardFired = target.shots.length;
+    target.client.fire(0, 0, 0);
+    await wait(500);
+    assert.equal(target.shots.length, heardFired, 'a tagged player fires nothing');
+  });
+});
+
 describe('rooms', () => {
   async function play(kind: 'match' | 'hub', count: number) {
     const players = await accounts(count);
@@ -110,65 +171,6 @@ describe('rooms', () => {
     const back = await connect(spare.ticket);
     await until(async () => (await status('hub', room)).tick > stopped, 3000, 'the same loop to run again');
     back.transport.close();
-  });
-});
-
-describe('darts', () => {
-  /** A player who runs to wherever it is told and stands there. */
-  async function soldier(player: Player) {
-    const { ticket } = await joinMatch(server.url, player);
-    const { transport } = await connect(ticket);
-    const client = new RoomClient(transport, 'match');
-    const me = { client, goal: null as [number, number] | null, path: [] as [number, number][], hits: [] as number[][], shots: [] as number[] };
-    client.onHit = (hit) => me.hits.push([hit.by, hit.slot]);
-    client.onFired = (shot) => me.shots.push(shot.slot);
-    let last = performance.now();
-    let owed = 0;
-    const timer = setInterval(() => {
-      const now = performance.now();
-      owed += ((now - last) / 1000) * client.inputHz;
-      last = now;
-      for (; owed >= 1; owed--) {
-        const at = client.predictor?.state;
-        if (!at) continue;
-        if (me.goal && me.path.length && Math.hypot(me.goal[0] - at.x, me.goal[1] - at.z) < 0.3) me.goal = me.path.shift()!;
-        const [dx, dz] = me.goal ? [me.goal[0] - at.x, me.goal[1] - at.z] : [0, 0];
-        const away = Math.hypot(dx, dz);
-        client.tick({ forward: away > 0.2 ? Math.min(127, 40 * away) : 0, right: 0, yaw: away > 0.2 ? Math.atan2(-dx, -dz) : 0, pitch: 0, buttons: away > 3 ? 1 : 0 });
-      }
-    }, 5);
-    running.push({ stop: () => { clearInterval(timer); client.close(); } } as Bot);
-    return me;
-  }
-
-  test('in a live match a dart at an enemy tags them for all six players', async () => {
-    const soldiers = await Promise.all((await accounts(6)).map(soldier));
-    await until(() => soldiers.every((s) => s.client.predictor?.state), 3000, 'every player to be placed');
-    const shooter = soldiers.find((s) => s.client.team === 0)!;
-    const target = soldiers.find((s) => s.client.team === 1)!;
-    // Both run to a lane between the two carts and the casks that no piece crosses at any height, going round the cover on the way.
-    shooter.goal = [-15.5, 1.5]; shooter.path = [[-6, 1]];
-    target.goal = [15.5, 1.5]; target.path = [[6, 1], [3, 1]];
-    const arrived = (s: typeof shooter) => !s.path.length && Math.hypot(s.client.predictor!.state!.x - s.goal![0], s.client.predictor!.state!.z - s.goal![1]) < 0.3;
-    await until(() => arrived(shooter) && arrived(target) && shooter.client.phase === PHASE.live, 15_000, 'both to be in place in a live match');
-    await wait(500);
-    const aim = () => {
-      const from = shooter.client.predictor!.state!;
-      const to = shooter.client.remote(target.client.slot)!;
-      shooter.client.fire(0, Math.atan2(from.x - to.x, from.z - to.z), 0, 1);
-    };
-    let tries = 0;
-    await until(() => {
-      if (soldiers.every((s) => s.hits.length === 1)) return true;
-      if (tries++ < 40) aim();
-      return false;
-    }, 12_000, 'all six to hear of the hit');
-    assert.deepEqual(soldiers[0].hits, [[shooter.client.slot, target.client.slot]]);
-    assert.ok(target.client.out.has(target.client.slot));
-    const heardFired = target.shots.length;
-    target.client.fire(0, 0, 0);
-    await wait(500);
-    assert.equal(target.shots.length, heardFired, 'a tagged player fires nothing');
   });
 });
 

@@ -39,8 +39,5 @@ export const LOCATION_HINT = 'enam';
 // Metres and seconds copied from the game's player movement, except accel, which is the hub's earlier walk.
 export const MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22, jump: 3.1, slide: 0.75, slideSpeed: 7.4, slideDrag: 1.9, air: 0.08, lean: 10 } as const;
 
-/** Half extents of each walkable area. The match one is half a metre inside the game's nets; the hub one is a placeholder. */
-export const BOUNDS = {
-  match: { x: 19.99, z: 16.33 },
-  hub: { x: 40, z: 40 },
-} as const;
+/** Half extents of the hub's walkable area, a placeholder. A match's come from its field. */
+export const HUB_BOUNDS = { x: 40, z: 40 } as const;

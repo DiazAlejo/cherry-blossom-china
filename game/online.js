@@ -6,11 +6,14 @@
 let net=null;
 const online={seats:Array(6).fill(null),used:'',at:{x:0,z:0,yaw:0,pitch:0,stance:0,hop:0,slide:0,lean:0},say:{forward:0,right:0,yaw:0,pitch:0,buttons:0},readout:null,
  // a ticket opens one connection, so a lost one is not dialled again
- join(){const room=/[#&]room=(wss?:[^&]+)/.exec(location.hash)?.[1];if(!room||room===this.used)return;this.used=room;
+ join(){const room=/[#&]room=(wss?:[^&]+)/.exec(location.hash)?.[1];if(!room||room===this.used)return;
+  // the field is built once, so a room on another one, named after the page loaded, needs the page built again; its ticket is still unused
+  if((NetShared.ticketMap(room)??MAP.id)!==MAP.id){location.reload();return}
+  this.used=room;
   let line;try{line=NetShared.webSocketTransport(room)}catch{feed('The online match address is not valid',0);return}
   if(DEBUG){const ms=k=>+(new RegExp(`[#&]${k}=(\\d+)`).exec(location.hash)?.[1]??0),f={lagMs:ms('lag'),jitterMs:ms('jitter'),holdMs:ms('hold')};if(f.lagMs||f.jitterMs||f.holdMs)line=NetShared.faultyTransport(line,f)}
   for(const c of game.chars)if(c!==game.you){c.out=true;c.show(false)}big('','Joining the match');
-  const n=net=new NetShared.RoomClient(line,'match');n.onReady=()=>{if(n.slot>5||n.team>1)n.close()};n.onRoster=()=>this.seat();n.onPhase=(p,ms)=>this.phase(p,ms);n.onClose=()=>this.leave();
+  const n=net=new NetShared.RoomClient(line,'match');n.onReady=()=>{if(n.slot>5||n.team>1||NetShared.MAPS[n.map].id!==MAP.id)n.close()};n.onRoster=()=>this.seat();n.onPhase=(p,ms)=>this.phase(p,ms);n.onClose=()=>this.leave();
   if(DEBUG){const e=this.readout=document.createElement('div');e.id='netstat';e.className='glass';document.body.append(e);e.timer=setInterval(()=>this.report(),200)}},
  report(){const p=net?.predictor;if(!p)return;this.readout.textContent=`Ping ${net.rttMs} ms · correction ${p.lastCorrection.toFixed(3)} m, largest ${p.largestCorrection.toFixed(3)} m · without fresh data ${(net.staleMs/1000).toFixed(2)} s`},
  leave(){if(!net)return;net=null;if(this.readout){clearInterval(this.readout.timer);this.readout.remove();this.readout=null}this.seats.fill(null);game.you=game.chars[0];game.you.wear(settings.vest);for(const c of game.chars)c.show(true);game.newPoint();feed('The online match closed. Playing offline',0)},

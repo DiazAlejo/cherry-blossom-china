@@ -1,6 +1,6 @@
 // Who a dart tags. Free of Cloudflare imports, like the rest of the match's rules; time is the room's step number.
 import { HISTORY_SECONDS, REWIND_MS } from '../shared/config.ts';
-import { inCover } from '../shared/cover.ts';
+import { coverOf } from '../shared/cover.ts';
 import {
   BLASTERS,
   DART,
@@ -12,6 +12,7 @@ import {
   type DartHook,
   type Vec,
 } from '../shared/darts.ts';
+import type { MapData } from '../shared/maps.ts';
 import type { MoveState } from '../shared/movement.ts';
 import { shotRng } from '../shared/rng.ts';
 import type { History } from './history.ts';
@@ -39,7 +40,8 @@ const SUBSTEPS = 4;
 /** How finely a flight is tested, so that nothing thinner than a screen is skipped. */
 const SAMPLE = 0.025;
 const DART_SECONDS = 3;
-export const FIELD = { x: 20.49, z: 16.83 };
+/** Where the netting stands, past which a dart is gone. */
+export const fieldOf = (map: MapData) => ({ x: Math.round((map.fx + 2.2) * 100) / 100, z: Math.round((map.fz + 2.2) * 100) / 100 });
 // Held-up messages arrive together, so a dart may follow the last one a little early.
 const EARLY_SECONDS = 0.1;
 
@@ -90,7 +92,7 @@ export function rewindSteps(now: number, viewTick: number, tickHz: number): numb
  * Whether cover now stands between the muzzle and where the target has since got to. The dart's own path, bent to
  * end on the same part of the present body, keeps its arc, so a target that has not moved is never refused.
  */
-function coveredSince(path: Vec[], seen: MoveState, present: MoveState): boolean {
+function coveredSince(path: Vec[], seen: MoveState, present: MoveState, inCover: ReturnType<typeof coverOf>): boolean {
   const end = path.at(-1)!;
   const dx = present.x - seen.x, dz = present.z - seen.z;
   const dy = end.y * (EYE[bodyOf(present.stance)] / EYE[bodyOf(seen.stance)] - 1);
@@ -121,8 +123,13 @@ export class Combat {
   private ammo = new Map<number, ShooterAmmo>();
   private tickHz: number;
 
-  constructor(tickHz: number) {
+  private inCover: ReturnType<typeof coverOf>;
+  private field: ReturnType<typeof fieldOf>;
+
+  constructor(tickHz: number, map: MapData) {
     this.tickHz = tickHz;
+    this.inCover = coverOf(map);
+    this.field = fieldOf(map);
   }
 
   /** Darts left in the magazine and chamber, as the game HUD counts them. */
@@ -226,10 +233,10 @@ export class Combat {
       stepDart(dart.position, dart.velocity, dart.hook, h);
       const to = dart.position;
       const stopped = along(from, to, (p) => {
-        if (p.y < 0 || Math.abs(p.x) > FIELD.x || Math.abs(p.z) > FIELD.z || inCover(p.x, p.y, p.z)) return true;
+        if (p.y < 0 || Math.abs(p.x) > this.field.x || Math.abs(p.z) > this.field.z || this.inCover(p.x, p.y, p.z)) return true;
         const found = enemies.find((enemy) => inBody(enemy.seen, p));
         if (!found) return false;
-        if (!coveredSince([...dart.path, p], found.seen, found.target.state)) hits.push({ by: dart.by, slot: found.target.slot, ...p });
+        if (!coveredSince([...dart.path, p], found.seen, found.target.state, this.inCover)) hits.push({ by: dart.by, slot: found.target.slot, ...p });
         return true;
       });
       if (stopped) return false;

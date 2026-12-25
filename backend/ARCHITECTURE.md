@@ -30,6 +30,10 @@ The browser sends intentions (direction, look, stance, jump and lean) numbered i
 
 The game page is not built, so it loads this netcode as `game/net-shared.js`, made from `shared/` by `npm run build:game` and committed. `npm run check` fails while it is out of date.
 
+## Fields
+
+Each match field is data in `shared/maps.ts`: its size, pieces and bot opening spots. The server and the game page read the same rows. Matches take the fields in turn; the ticket and the welcome name the room's field, so the page builds it before it connects. The page builds its world once, so choosing another field reloads it.
+
 ## Darts
 
 The browser asks for a dart: which blaster, which way, whether sights are up, and the step at which it was drawing the others. It may also ask for a magazine change. The room launches from its own copy of the shooter's eye with the same spread and hook draws as the game page (`shared/darts.ts`), flies each dart, and decides what it meets (`server/combat.ts`). Twenty-five darts per load, spare magazines and reload timing follow the blaster tables. One hit puts a player out. A teammate is never tagged, darts are fired only while the match is live, and a blaster gives no more than one dart per open-bolt cycle.
@@ -40,7 +44,7 @@ The browser asks for a dart: which blaster, which way, whether sights are up, an
 
 Not decided here yet: wind, hits on walkers in the hub, and the bodies of jumping, sliding or leaning players. A match walks with the game's pace, jump, slide, kneel, lean and cover. The hub still uses the earlier two-dimensional walk.
 
-The messages are at protocol version 5. Snapshots carry hop, vertical speed, slide, lean and the buttons last applied. The game's online mode (`game/online.js`) walks in a match on them; it does not yet send shots or show the server's hits.
+The messages are at protocol version 6, whose welcome names the room's field. Snapshots carry hop, vertical speed, slide, lean and the buttons last applied. The game's online mode (`game/online.js`) walks in a match on them; it does not yet send shots or show the server's hits.
 
 Cloudflare bills incoming messages, 20 to a request: six players at 30 a second is 32,400 requests an hour. Local runs hold 60 Hz; Cloudflare timing is unmeasured.
 
@@ -84,7 +88,7 @@ When all six players are out together, nobody scores.
 
 Rounds and objectives; the hub's areas, shooting range and store; results; bots; ranked, parties and private matches; a real sign-in provider; sending shots and showing the server's hits in the game.
 
-The hub's models and layout are in `../hub.html`: the spawn temple, the shooting range and the store, with a ring of trees and a ring of city around them that nobody can enter. Nothing here uses them yet, and `BOUNDS.hub` in `shared/config.ts` is still a placeholder.
+The hub's models and layout are in `../hub.html`: the spawn temple, the shooting range and the store, with a ring of trees and a ring of city around them that nobody can enter. Nothing here uses them yet, and `HUB_BOUNDS` in `shared/config.ts` is still a placeholder.
 
 ## Before any deploy
 
