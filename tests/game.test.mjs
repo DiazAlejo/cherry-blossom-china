@@ -180,7 +180,7 @@ const addPosed = () => {
   };
 };
 
-// Intent: the user asked for every part of the character to be connected. A hole shows the inside of the body, so no picture of any pose may hold the back of a face.
+// Intent: the user asked for every part of the character to be connected. A hole shows the inside of the body, so no picture of any pose may hold a patch of it.
 test('shows no hole in the body in any pose', async () => {
   await match();
   await value(`(${addPosed})()`);
