@@ -1,5 +1,5 @@
 'use strict';
-// One saved table of the keys and mouse choices the park and the match read. Defaults keep the old pairs: WASD with the arrows, both Shifts, click with Enter.
+// One saved table of the keys and mouse choices the park and the match read.
 const BIND_DEFAULTS={
   forward:['KeyW','ArrowUp'],back:['KeyS','ArrowDown'],left:['KeyA','ArrowLeft'],right:['KeyD','ArrowRight'],
   sprint:['ShiftLeft','ShiftRight'],jump:['Space'],crouch:['KeyC'],kneel:['KeyX'],prone:['KeyZ'],
@@ -27,15 +27,13 @@ function bindName(code){
   if(code.startsWith('Digit'))return code.slice(5);
   if(code==='Space')return'Space';
   if(code==='ShiftLeft'||code==='ShiftRight')return'Shift';
-  if(code==='ControlLeft'||code==='ControlRight')return'Ctrl';
-  if(code==='AltLeft'||code==='AltRight')return'Alt';
   if(code==='ArrowUp')return'↑';if(code==='ArrowDown')return'↓';if(code==='ArrowLeft')return'←';if(code==='ArrowRight')return'→';
   if(code==='Enter')return'Enter';if(code==='Tab')return'Tab';if(code==='Escape')return'Esc';
   if(code==='Mouse0')return'Click';if(code==='Mouse1')return'Middle click';if(code==='Mouse2')return'Right click';
   if(code==='Mouse3')return'Side button';if(code==='Mouse4')return'Side button 2';
   if(code==='WheelUp')return'Wheel up';if(code==='WheelDown')return'Wheel down';
   return code}
-function bindLabel(a){const L=(binds[a]||[]).filter(Boolean).map(bindName);return L.length?L.join(' / '):'—'}
+function bindLabel(a){const L=[];for(const c of binds[a]||[]){if(!c)continue;const n=bindName(c);if(!L.includes(n))L.push(n)}return L.length?L.join(' / '):'—'}
 function bindClash(){const seen={},hit=[];for(const a of BIND_ORDER)for(const c of binds[a]){if(!c)continue;if(seen[c]&&!hit.includes(c))hit.push(c);seen[c]=a}return hit}
 function actionOf(code){for(const a of BIND_ORDER)if(binds[a].includes(code))return a}
 function setBind(action,slot,code){if(!BIND_DEFAULTS[action]||!code||code==='Escape')return;const row=(binds[action]||[]).slice();while(row.length<=slot)row.push('');row[slot]=code;binds[action]=row.filter((c,i,A)=>c&&A.indexOf(c)===i).slice(0,2);if(!binds[action].length)binds[action]=[''];saveBinds()}

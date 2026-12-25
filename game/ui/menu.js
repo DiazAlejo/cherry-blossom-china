@@ -6,7 +6,7 @@ const HINTS={title:[['↑↓','Select'],['Enter','Confirm']],pause:[['↑↓','S
 const[HX,HZ]=MAP.menu,HERO={x:4.25+HX,z:5.5+HZ,yaw:PI+.35},EYEPOINT=new V3(3.45+HX,1.45,9.1+HZ),AIM=new V3(3.25+HX,1.12,5.5+HZ);
 const menu={hero:null,from:'title',since:0,
  get root(){return app.screen&&$('#'+app.screen)},
- show(name){const was=app.screen;app.screen=name;app.active=false;app.keys={};app.mouse=0;app.wheel=null;this.listen=null;gun.q=0;this.since=performance.now();if(!was)this.stage(true);
+ show(name){const was=app.screen,listening=this.listen;app.screen=name;app.active=false;app.keys={};app.mouse=0;app.wheel=null;this.listen=null;if(listening)drawBinds();gun.q=0;this.since=performance.now();if(!was)this.stage(true);
   $('#menu').hidden=false;$('#menu').dataset.screen=name;for(const s of $$('#menu .screen'))s.hidden=s.id!==name;$('#hud').hidden=true;$('#pausebtn').hidden=true;hint('');$('#place').style.opacity=0;placeNow=null;
   $('#keys').innerHTML=HINTS[name].map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('');
   this.quiet=true;(name==='settings'?$('#settings [aria-selected=true]'):$(`#${name} .primary`)).focus({preventScroll:true});this.quiet=false},
@@ -30,8 +30,8 @@ const menu={hero:null,from:'title',since:0,
  result(){const[a,b]=game.score;$('#verdict').textContent=a>b?'Victory':'Defeat';$('#result .final .a').textContent=a;$('#result .final .b').textContent=b;this.show('result');if(document.pointerLockElement)document.exitPointerLock()},
  settings(tab){if(!app.ready)return;if(app.active)this.pause();if(app.screen!=='settings')this.from=app.screen??'title';this.tab(tab);this.show('settings')},
  back(){this.show(this.from)},
- tab(name){for(const b of $$('#settings [data-tab]')){const on=b.dataset.tab===name;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1}for(const p of $$('#settings [data-panel]'))p.hidden=p.dataset.panel!==name;$('#help').textContent='';$('#help').hidden=true},
- help(row){const t=row?.dataset.help??'';$('#help').textContent=t;$('#help').hidden=!t},
+ tab(name){if(this.listen){this.listen=null;drawBinds()}for(const b of $$('#settings [data-tab]')){const on=b.dataset.tab===name;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1}for(const p of $$('#settings [data-panel]'))p.hidden=p.dataset.panel!==name;$('#help').textContent='';$('#help').hidden=true},
+ help(row){if(this.listen)return;const t=row?.dataset.help??'';$('#help').textContent=t;$('#help').hidden=!t},
  rows(){return[...this.root.querySelectorAll('[data-row]')].filter(r=>!r.closest('[hidden]')&&!this.entry(r)?.disabled)},
  entry(row){return row.matches('button,input')?row:row.querySelector('input,[aria-pressed=true],[aria-selected=true],button')},
  move(step){const L=this.rows(),i=L.findIndex(r=>r.contains(document.activeElement)),r=L[i<0?0:(i+step+L.length)%L.length];if(r)this.entry(r).focus()},
