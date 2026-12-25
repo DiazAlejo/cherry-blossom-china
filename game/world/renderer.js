@@ -3,7 +3,7 @@
 const canvas=$('#view');
 let renderer;
 try{renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})}catch(e){fail('This browser could not start WebGL 2. Turn on hardware acceleration and reload.');throw e}
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;
 renderer.info.autoReset=false;
 const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(70,1,.08,2600);
 cam.rotation.order='YXZ';
