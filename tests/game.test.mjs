@@ -547,8 +547,8 @@ test('muffles a footstep that cover blocks', async () => {
   const muffled = await value(`(() => {
     const c = game.chars[1], calls = [];
     audio.foot = (kind, loud, at, lowpass) => { if (at === c) calls.push(lowpass); };
-    // The crates at (5.5, 5): the listener stands on one side of them, the walker behind them or beside them.
-    Object.assign(me, { x: 2, z: 5, yaw: -Math.PI / 2 });
+    // The castle keep at (5.56, 7.82): the listener stands on one side of them, the walker behind them or beside them.
+    Object.assign(me, { x: 2, z: 7.82, yaw: -Math.PI / 2 });
     const walk = (x, z) => {
       Object.assign(c, { x, z, vx: 0, vz: 3.9 });
       for (let i = 0; i < 30; i++) OTB.step(1 / 60, false);
@@ -556,7 +556,7 @@ test('muffles a footstep that cover blocks', async () => {
       for (let i = 0; i < 60; i++) OTB.step(1 / 60, false);
       return [...new Set(calls)];
     };
-    return { behind: walk(6.6, 5), open: walk(2, 9) }; })()`);
+    return { behind: walk(6.8, 7.82), open: walk(2, 9.8) }; })()`);
   assert.ok(muffled.behind.length && muffled.behind.every((hz) => hz > 0), `behind cover: ${muffled.behind}`);
   assert.ok(muffled.open.length && muffled.open.every((hz) => hz === 0), `in the open: ${muffled.open}`);
   assert.deepEqual(page.errors, []);
