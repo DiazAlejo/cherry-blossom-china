@@ -7,7 +7,7 @@ const numberTex=n=>{const[c,x]=cv(256,200);x.fillStyle='#000';x.fillRect(0,0,256
 // name, number, vest and blaster colorway. The plastic is the team's; the vest is the player's own, and yours is picked in the menu
 const SIDE=3,ROSTER=[[['You','07','orange','lantern'],['Ines','14','arctic','sakura'],['Bao','22','sakura','moss']],[['Dov','09','teal','heron'],['Lian','18','volt','arctic'],['Otis','41','midnight','volt']]]; // three a side, never more
 const PLASTIC=['yellow','blue'],J=()=>new V3();
-class Char{constructor(team,i){const[name,num,vest,way]=ROSTER[team][i];Object.assign(this,{team,i,name,num,x:0,y:0,z:0,vx:0,vz:0,yaw:0,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,land:0,lean:0,ph:Math.random()*6,out:false,outT:0,ready:1,rel:0,kick:0,spd:0,near:true});
+class Char{constructor(team,i){const[name,num,vest,way]=ROSTER[team][i];Object.assign(this,{team,i,name,num,x:0,y:0,z:0,vx:0,vz:0,yaw:0,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,land:0,lean:0,climb:null,ph:Math.random()*6,out:false,outT:0,ready:1,rel:0,kick:0,spd:0,near:true});
     this.root=new THREE.Group();this.bones=BIND.map(b=>{const o=new THREE.Bone();o.position.set(...b);this.root.add(o);return o});this.fingers={L:fingerBones('L',this.bones[5]),R:fingerBones('R',this.bones[8])};const roll=()=>[0,1].map(()=>{const o=new THREE.Bone();this.root.add(o);return o});this.sleeves={'-1':roll(),1:roll()};const[l,r]=roll();this.shoulders={'-1':l,1:r};this.bones.push(...this.fingers.L,...this.fingers.R,...this.sleeves[-1],...this.sleeves[1],l,r);this.skel=new THREE.Skeleton(this.bones,INV);
     const p=this.paint=newPaint();this.ink=new Col();FIG.slots.forEach((s,i)=>dab(p,i,s.color,s));FIG.bodySlots.forEach((s,i)=>dab(p,s,FIG.teams[PLASTIC[team]][i],FIG.slots[s]));const foam=FIG.slots.findIndex(s=>s.name==='dartFoam');dab(p,foam,new Col(TEAM[team].hex).toArray(),FIG.slots[foam]);this.wear(vest);
     const mat=paintMat(p,{skin:true,num:numberTex(num),ink:this.ink}),add=(geo,m,shadow)=>{const o=geo.attributes.skinIndex?new THREE.SkinnedMesh(geo,m):new THREE.Mesh(geo,m);if(o.isSkinnedMesh){o.frustumCulled=false;o.bind(this.skel,new M4())}o.castShadow=shadow;o.receiveShadow=true;this.root.add(o);return o};
@@ -20,7 +20,7 @@ class Char{constructor(team,i){const[name,num,vest,way]=ROSTER[team][i];Object.a
   // shown is what the match asks for, and a menu sets the figure aside without forgetting it: an online room changes seats while you are paused
   show(v){this.shown=v;this.root.visible=v&&!this.aside}
   setAside(on){this.aside=on;this.show(this.shown)}
-  pose(dt){poseChar(this,dt);const d=hypot(this.x-cam.position.x,this.z-cam.position.z)*cam.fov/70,n=d<(this.near?GFX.charNear+1:GFX.charNear);  // metres; a player closer than this is drawn in full detail
+  pose(dt){this.climb!=null?poseClimb(this):poseChar(this,dt);const d=hypot(this.x-cam.position.x,this.z-cam.position.z)*cam.fov/70,n=d<(this.near?GFX.charNear+1:GFX.charNear);  // metres; a player closer than this is drawn in full detail
    if(n!==this.near){this.near=n;this.detail()}}}
 const K={pp:J(),cp:J(),hp:J(),a:J(),b:J(),d:J(),e:J(),f:J(),h:J(),x:J(),y:J(),z:J(),t:J(),g:J(),w:J(),pole:J(),swap:J(),free:J(),qP:new Q4(),qS:new Q4(),qG:new Q4(),qT:new Q4(),qH:new Q4(),m:new M4()};
 function aimBone(b,pos,dir,front){K.y.copy(dir).negate();K.z.copy(front).addScaledVector(K.y,-front.dot(K.y)).normalize().negate();K.x.crossVectors(K.y,K.z);K.m.makeBasis(K.x,K.y,K.z);b.position.copy(pos);b.quaternion.setFromRotationMatrix(K.m)}
@@ -70,5 +70,8 @@ function poseChar(c,dt){const B=c.bones,sy=sin(c.yaw),cy=cos(c.yaw),lf=-(c.vx*sy
     if(pr>.01){K.t.set(sd*(.17+.1*max(0,sin(p))*w),.08,K.pp.z+.78-.22*max(0,sin(p))*w);K.b.lerp(K.t,pr)}
     K.pole.set(sd*mix(px,1.2,pr),(.15*max(0,sin(p))*w-.3)*pr,-1+pr);ik(B[b],B[b+1],K.a,K.b,LEG[0],LEG[1],K.pole,1);  // lying down, a boot points back along its shin and lies on its inner side
     B[b+2].position.copy(K.b);B[b+2].quaternion.setFromEuler(rE.set(toe,sd*-.12,0,'YXZ')).slerp(K.qT.copy(B[b+1].quaternion).multiply(K.qH.setFromAxisAngle(AX,-.6)),pr);const cap=B[R0?17:16];cap.position.copy(B[b+1].position);cap.quaternion.copy(B[b].quaternion).slerp(B[b+1].quaternion,.5)}
+  settle(c);c.kick=damp(c.kick,0,14,dt)}
+// the posed bones in the world, for hits, sight and the camera; reads the head, blaster and facing the pose left in K
+function settle(c){const B=c.bones,sy=sin(c.yaw),cy=cos(c.yaw);
   c.root.position.set(c.x,c.y,c.z);c.root.rotation.y=c.yaw;c.root.updateMatrixWorld(true);const W=(o,v)=>{const x=v.x,z=v.z;o.set(c.x+x*cy+z*sy,c.y+v.y,c.z-x*sy+z*cy)};for(let i=0;i<BN;i++)W(c.J[i],B[i].position);
-  K.t.set(0,.08,0).applyQuaternion(B[2].quaternion).add(K.hp);W(c.hd,K.t);K.t.set(0,.18,0).applyQuaternion(B[2].quaternion).add(K.hp);W(c.hd2,K.t);K.t.set(0,.15,-.09).applyQuaternion(B[2].quaternion).add(K.hp);W(c.eye,K.t);W(c.grip,K.g);W(c.muz,K.t.copy(AT.muzzle).applyQuaternion(K.qG).add(K.g));c.kick=damp(c.kick,0,14,dt)}
+  K.t.set(0,.08,0).applyQuaternion(B[2].quaternion).add(K.hp);W(c.hd,K.t);K.t.set(0,.18,0).applyQuaternion(B[2].quaternion).add(K.hp);W(c.hd2,K.t);K.t.set(0,.15,-.09).applyQuaternion(B[2].quaternion).add(K.hp);W(c.eye,K.t);W(c.grip,K.g);W(c.muz,K.t.copy(AT.muzzle).applyQuaternion(K.qG).add(K.g))}

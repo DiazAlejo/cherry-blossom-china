@@ -26,14 +26,14 @@ buildBatches();
 if(!game.chars.length)game.make();
 // the soldier on the menus is a seventh figure, so posing it never moves a player in a paused match
 const hero=menu.hero=new Char(0,0);hero.wear(settings.vest);hero.ghost(false);hero.show(false);
-const MOVERS=[flag.g,...game.chars.map(c=>c.root),hero.root];
+const CHIMES=BELLS.flatMap(b=>[b.ladder,b.bell]),MOVERS=[...CHIMES,...game.chars.map(c=>c.root),hero.root];
 moving.children=MOVERS;
 const stillPlay=[...forest.flatMap(f=>f.s),...shrubs.map(o=>o.s)];
 for(const o of scene.children){let c=false;o.traverse(q=>c||=q.castShadow&&!q.isLight);if(c&&!moving.children.includes(o))stillPlay.push(o)}
-const stillPark=[...stillPlay,flag.g];
+const stillPark=[...stillPlay,...CHIMES];
 for(const o of[...FIELD,...MOVERS,dartI,trailI])noMirror(o);
 scene.updateMatrixWorld(true);scene.traverse(o=>o.matrixAutoUpdate=false);scene.matrixWorldAutoUpdate=false;for(const o of[...MOVERS,...lampL,sun,sun.target])o.traverse(q=>q.matrixAutoUpdate=true);
-{const drop=function(){this.array=null},seen=new Set([flag.cloth.geometry,dartI.geometry]),solid=new Set([farGun,...VAR.map(v=>v.hiT),...bunkers.map(b=>b.kind.geo),...WALLS.map(m=>m.geometry)]);  // darts look for these surfaces
+{const drop=function(){this.array=null},seen=new Set([dartI.geometry]),solid=new Set([farGun,...VAR.map(v=>v.hiT),...bunkers.map(b=>b.kind.solid??b.kind.geo),...WALLS.map(m=>m.geometry)]);  // darts look for these surfaces
   const free=o=>{const g=o.geometry;if(!g||o.isSkinnedMesh||seen.has(g))return;seen.add(g);if(!g.boundingSphere)g.computeBoundingSphere();const keep=solid.has(g);for(const k in g.attributes)if(!keep||k!=='position')g.attributes[k].onUpload(drop);if(!keep)g.index?.onUpload(drop)};scene.traverse(free);vmScene.traverse(free);still.children=stillPlay;for(const f of stillPlay)free(f);
   const wipe=t=>{const i=t.image;if(i.getContext)i.width=i.height=0;else i.data=null};for(const t of TEX)t.onUpdate=wipe;
   canvas.addEventListener('webglcontextrestored',()=>location.reload())}  // the copies needed to rebuild the scene are gone
@@ -45,6 +45,6 @@ setTimeout(()=>{
 // Every level is drawn once, so a first change of level does not freeze either
 {const m=[me.x,me.y,me.z,me.yaw,me.pitch];for(const name of RANK){applyLevel(name,0,true);app.mode='game';game.show(true);step(.016);renderer.setRenderTarget(post.main);renderer.compile(vmScene,vmCam);game.show(false);app.mode='walk';[me.x,me.y,me.z,me.yaw,me.pitch]=m;step(.016)}quality.apply()}
 app.ready=true;menu.ready();
-if(DEBUG)window.OTB={get net(){return net},online,app,me,cam,game,scene,renderer,U,mood,menu,hero,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,drawDarts,clearDarts,dartI,WALLS,vmG,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,flag,me}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,quality,LEVELS,chipStart,fieldCull,get hz(){return hz},hold(v){hold=v}};
+if(DEBUG)window.OTB={get net(){return net},online,app,me,cam,game,scene,renderer,U,mood,menu,hero,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,drawDarts,clearDarts,dartI,WALLS,vmG,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,me,BELLS,ladderFoot,climberOf,hands,CLIMB,RING_TIME}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,quality,LEVELS,chipStart,fieldCull,get hz(){return hz},hold(v){hold=v}};
 requestAnimationFrame(t=>{last=t;frame(t)});
 },30);

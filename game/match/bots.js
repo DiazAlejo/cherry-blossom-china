@@ -16,7 +16,7 @@ function findPath(a,b){if(walkable(a,b))return[b];const[s0,s1]=freeCell(a),[e0,e
   if(from[E]<0)return[b];const P=[b];for(let k=from[E];k!==S&&k>=0;k=from[k])P.unshift({x:-FX+(k%NW+.5)*NC,z:-FZ+((k/NW|0)+.5)*NC});const[i0,j0]=cellOf(a.x,a.z);if(blocked[j0*NW+i0])P.unshift({x:-FX+(s0+.5)*NC,z:-FZ+(s1+.5)*NC});const o=[];let c=a;for(let i=0;i<P.length;){let j=P.length-1;while(j>i&&!walkable(c,P[j]))j--;o.push(P[j]);c=P[j];i=j+1}return o}
 // half the east-west and north-south reach of what blocks a walker at a piece
 const footprint=b=>{let x=0,z=0;for(const s of b.solids){const c=abs(s.c??1),n=abs(s.s??0);x=max(x,abs(s.x-b.x)+(s.r??c*s.hx+n*s.hz));z=max(z,abs(s.z-b.z)+(s.r??n*s.hx+c*s.hz))}return[x,z]};
-const COVER=[0,1].map(t=>{const d=TEAM[t].dir,depth=x=>(x*d+FX)/(2*FX);return bunkers.filter(b=>b.type!=='bamboo'&&b.type!=='log').flatMap(b=>{if(b.type==='dragon')return[-10,-7.5,-3,3,7.5,10].map(x=>({b,x,z:b.z+dragonZ(x)-1,depth:depth(x),st:'prone',up:true}));
+const COVER=[0,1].map(t=>{const d=TEAM[t].dir,depth=x=>(x*d+FX)/(2*FX);return bunkers.filter(b=>b.type!=='bamboo'&&b.type!=='log'&&b.type!=='bell').flatMap(b=>{if(b.type==='dragon')return[-10,-7.5,-3,3,7.5,10].map(x=>({b,x,z:b.z+dragonZ(x)-1,depth:depth(x),st:'prone',up:true}));
   const[x,z]=footprint(b);return[{b,x:b.x-d*(x+.45),z:b.z,depth:depth(b.x),st:b.cls==='tall'?'stand':'crouch',side:(z+.28)/.82}]}).filter(s=>!blocked[cellOf(s.x,s.z)[1]*NW+cellOf(s.x,s.z)[0]])});
 
 const SK=[{err:.05,react:.75,dodge:.12,agg:.55},{err:.03,react:.45,dodge:.34,agg:1},{err:.017,react:.25,dodge:.62,agg:1.35}];
@@ -27,8 +27,11 @@ const brain={
  open(c){const[a,z]=PLAN[c.i],x=-TEAM[c.team].dir*a,far=s=>hypot(s.x-x,s.z-z);this.go(c,COVER[c.team].reduce((m,s)=>far(s)<far(m)?s:m))},
  go(c,s){if(!s)return;c.spot=s;c.path=findPath(c,s);c.mode='go';c.tm=0},
  taken:(s,c)=>game.chars.some(o=>o!==c&&!o.out&&(o===game.you?hypot(o.x-s.x,o.z-s.z)<1.3:o.spot===s)),
+ ringing:c=>game.chars.some(o=>o!==c&&o!==game.you&&o.team===c.team&&!o.out&&(o.mode==='ring'||o.climb!=null)),
+ ring(c){c.mode='ring';c.path=findPath(c,ladderFoot(c.team))},
  advance(c){const d=TEAM[c.team].dir,L=COVER[c.team].filter(s=>s.depth>c.spot.depth+.03&&s.depth<c.spot.depth+.3&&abs(s.z-c.z)<9&&!this.taken(s,c));if(L.length)this.go(c,L.sort((a,b)=>hypot(a.x-c.x,a.z-c.z)-hypot(b.x-c.x,b.z-c.z))[floor(Math.random()*min(2,L.length))]);void d},
- see(c){let best=null,bd=1e9;for(const e of game.chars){if(e.team===c.team||e.out)continue;const d=hypot(e.x-c.x,e.z-c.z),f=abs(angDiff(c.yaw,atan2(-(e.x-c.x),-(e.z-c.z))));if(f>1.25&&d>5)continue;const pr=e===flag.by?.4:1;if(d*pr>bd)continue;if(segClear(c.eye,e.hd)||segClear(c.eye,e.J[1])){best=e;bd=d*pr}}return best},
+ see(c){let best=null,bd=1e9;for(const e of game.chars){if(e.team===c.team||e.out)continue;const d=hypot(e.x-c.x,e.z-c.z),f=abs(angDiff(c.yaw,atan2(-(e.x-c.x),-(e.z-c.z))));if(f>1.25&&d>5&&e.climb==null)continue;const pr=e.climb!=null?.25:1;  // a climber is loud, and the one to stop
+   if(d*pr>bd)continue;if(segClear(c.eye,e.hd)||segClear(c.eye,e.J[1])){best=e;bd=d*pr}}return best},
  shoot(c,e,sk){const r=hypot(e.x-c.muz.x,e.z-c.muz.z),B0=BL[0],v0=B0.v*(1+gauss()*.03),aimHead=!segClear(c.muz,e.J[1]),T=aimHead?e.hd:e.J[1];let[a,t]=solve(r,T.y-c.muz.y,v0);const lx=T.x+e.vx*t*.75,lz=T.z+e.vz*t*.75,yaw=atan2(-(lx-c.muz.x),-(lz-c.muz.z)),mv=1+hypot(c.vx,c.vz)*.35;[a,t]=solve(hypot(lx-c.muz.x,lz-c.muz.z),T.y-c.muz.y,v0);const y2=yaw+gauss()*sk.err*mv,p2=a+gauss()*sk.err*.7*mv;
   fireDart(c.muz,_a.set(-sin(y2)*cos(p2),sin(p2),-cos(y2)*cos(p2)),v0,c.team,c);c.kick=1;c.mag--;c.pump=.62+Math.random()*.25;audio?.fire(0,c.muz,.7);if(c.muz.distanceTo(cam.position)<12){const m=c.muz.clone();setTimeout(()=>app.active&&audio?.prime(0,0,m,.5),140);setTimeout(()=>app.active&&audio?.prime(0,1,m,.5),300)}c.wantYaw=yaw;c.wantPitch=a},
  tick(c,dt){const sk=SK[c.team===0?1:game.skill],d=TEAM[c.team].dir;c.pump-=dt;c.tm+=dt;c.duck-=dt;let mx=0,mz=0,sp=0,wy=c.wantYaw??(d>0?-PI/2:PI/2),wp=c.wantPitch??0,cr=0,pr=0,ln=0,rd=1;
@@ -39,8 +42,12 @@ const brain={
   c.react-=dt;if(c.rel>0){c.rel-=dt/2;if(c.rel<=0){c.rel=0;c.mag=LOAD}}
   const s=c.spot,shootNow=()=>{if(c.seen&&c.react<0&&c.pump<0&&c.mag>0&&!c.rel){const e=c.seen,yy=atan2(-(e.x-c.x),-(e.z-c.z));if(abs(angDiff(c.yaw,yy))<.22&&segClear(c.muz,segClear(c.muz,e.J[1])?e.J[1]:e.hd)){this.shoot(c,e,sk);c.shots++}}};
   if(c.seen){const e=c.seen;wy=atan2(-(e.x-c.x),-(e.z-c.z));wp=c.aimP}else if(c.last)wy=atan2(-(c.last.x-c.x),-(c.last.z-c.z));
-  if(flag.by===c){const g={x:d*(FX-1.6),z:0};if(!c.flagPath){c.flagPath=true;c.path=findPath(c,g)}}else if(c.flagPath){c.flagPath=false;this.advance(c)}
-  if(c.mode==='flag'){if(hypot(c.x,c.z)<2)game.grab(c);if(flag.state!=='centre'&&flag.by!==c&&!c.flagPath){c.mode='go';this.go(c,c.spot)}}
+  // someone on our ladder: turn on them, and come back if they are out of sight
+  const thief=climberOf(game.chars,1-c.team);if(!thief)c.alarm=false;else if(!c.seen){(c.last??={}).x=thief.x;c.last.z=thief.z;if(!c.alarm&&c.mode!=='ring'){c.alarm=true;c.mode='go';c.path=findPath(c,{x:thief.x+d*7,z:rr(-2,2)})}}
+  // a cleared field sends one to the bell; a standing player gets the first six seconds to themselves
+  const won=game.cleared?.team===c.team&&(game.you.team!==c.team||game.you.out||game.cleared.t<RING_TIME-6);
+  if(won&&c.mode!=='ring'&&!this.ringing(c))this.ring(c);
+  if(c.mode==='ring'){if(climberOf(game.chars,c.team))this.go(c,c.spot);else if(atLadder(c)){if(game.climb(c))return}else if(!c.path?.length)c.path=findPath(c,ladderFoot(c.team))}
   // a dodge can push a walker off its path and leave a piece between it and the next waypoint, so a stalled one plans again
   if((c.stall=(c.stall??0)+dt)>1){if(c.path?.length&&c.was&&hypot(c.x-c.was.x,c.z-c.was.z)<.3)c.path=findPath(c,c.path.at(-1));c.stall=0;c.was={x:c.x,z:c.z}}
   if(c.path?.length){const g=c.path[0],dx=g.x-c.x,dz=g.z-c.z,l=hypot(dx,dz);if(l<.28)c.path.shift();else{sp=5.3;mx=dx/l;mz=dz/l;const near=c.path.length===1&&l<2.2;if(near&&s?.st==='prone'){cr=1;pr=l<1?1:0;sp=3.2}else if(near)cr=.4;if(!c.seen||c.react>0||sp>4&&c.tm<1.1){wy=atan2(-mx,-mz);rd=.12;wp=0}else{sp=3.6;shootNow()}}}
@@ -49,7 +56,7 @@ const brain={
     if(c.mag<=0&&!c.rel){c.rel=1;c.mode='hide';c.tm=0;audio?.mag(0,c.grip,.6)}
     if(c.mode==='hide'){if(c.tm>c.wait&&!c.rel){c.mode='peek';c.tm=0;c.shots=0;c.lim=1+floor(Math.random()*3.4);const ez=e?e.z:s.z+(Math.random()-.5)*8;c.sd=Math.random()<.82?(ez>s.z?1:-1):(ez>s.z?-1:1);if(abs(s.z+c.sd*1.2)>FZ-.5)c.sd*=-1}}
     if(c.mode==='peek'){if(s.up){pr=0;cr=.92}else{hz=s.z+c.sd*s.side*.82;ln=c.sd*d*.9;cr=s.st==='stand'?.1:.8}if(c.tm>.18)shootNow();if(c.shots>=c.lim||c.tm>2.6||c.duck>0){c.mode='hide';c.tm=0;c.wait=(.5+Math.random()*1.5)/sk.agg;c.cy++;if(!c.seen&&c.tm>2)c.last=null}}
-    c.adv-=dt;if(c.adv<0&&c.mode==='hide'){const odds=game.alive(c.team)-game.alive(1-c.team);c.adv=rr(7,15)/(1+max(0,odds)*.8)/sk.agg;const nearC=s.depth>.36&&abs(s.z)<9;if(flag.state==='centre'&&(odds>=1||game.clock<80)&&nearC&&Math.random()<.6){c.mode='flag';c.path=findPath(c,{x:-d*1.35,z:0})}else if(Math.random()<.45+.3*max(0,odds))this.advance(c)}
-    if(c.mode!=='flag'&&!c.path){const dx=hx-c.x,dz=hz-c.z,l=hypot(dx,dz);if(l>.06){sp=min(2.6,l*7);mx=dx/l;mz=dz/l}}}
-  if(c.duck>0){if(c.path?.length||c.mode==='flag'){mx+=-sin(c.yaw+PI/2)*c.dside*.9;mz+=-cos(c.yaw+PI/2)*c.dside*.9;cr=max(cr,.6)}else{cr=1;if(s?.st==='prone')pr=1}}
+    c.adv-=dt;if(c.adv<0&&c.mode==='hide'){const odds=game.alive(c.team)-game.alive(1-c.team);c.adv=rr(7,15)/(1+max(0,odds)*.8)/sk.agg;if((odds>=1||game.clock<120)&&s.depth>.25&&!this.ringing(c)&&!climberOf(game.chars,c.team)&&Math.random()<.5)this.ring(c);else if(Math.random()<.45+.3*max(0,odds))this.advance(c)}
+    if(c.mode!=='ring'&&!c.path){const dx=hx-c.x,dz=hz-c.z,l=hypot(dx,dz);if(l>.06){sp=min(2.6,l*7);mx=dx/l;mz=dz/l}}}
+  if(c.duck>0){if(c.path?.length||c.mode==='ring'){mx+=-sin(c.yaw+PI/2)*c.dside*.9;mz+=-cos(c.yaw+PI/2)*c.dside*.9;cr=max(cr,.6)}else{cr=1;if(s?.st==='prone')pr=1}}
   c.vx=damp(c.vx,mx*sp,9,dt);c.vz=damp(c.vz,mz*sp,9,dt);step2(c,dt);c.yaw+=clamp(angDiff(c.yaw,wy)*min(1,dt*11),-9*dt,9*dt);c.pitch=damp(c.pitch,wp,9,dt);c.crouch=damp(c.crouch,cr,8,dt);c.kneel=damp(c.kneel,cr>.7&&!pr&&sp<.4?1:0,6,dt);c.prone=damp(c.prone,pr,7,dt);c.lean=damp(c.lean,ln,8,dt);c.ready=damp(c.ready,rd,9,dt)}};

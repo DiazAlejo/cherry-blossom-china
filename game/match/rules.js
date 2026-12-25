@@ -6,29 +6,60 @@ const game={on:false,skill:1,chars:[],you:null,phase:'idle',t:0,clock:180,score:
  // Every start is a new match: the only way back into a running one is to resume it
  start(){this.on=true;this.score=[0,0];this.tags=0;this.newPoint();$('#feed').textContent='';online.join();hud()},
  end(){net?.close();this.on=false;this.newPoint(true);clearTimeout(big.t);$('#feed').textContent=''},
- newPoint(demo){clearDarts();this.phase=demo?'idle':'count';this.t=5.99;this.clock=180;flag.home();
-  for(const c of this.chars){const d=TEAM[c.team].dir;Object.assign(c,{x:-d*(FX-1.15),z:[0,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,land:0,lean:0,out:false,outT:0,ready:.2,rel:0,mag:LOAD,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:Math.random()*.2,adv:rr(9,18),leanT:0,st:'stand',react:0,duck:0,flagPath:false,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}
+ newPoint(demo){clearDarts();this.phase=demo?'idle':'count';this.t=5.99;this.clock=180;this.cleared=null;this.filmed=false;
+  for(const c of this.chars){const d=TEAM[c.team].dir;Object.assign(c,{x:-d*(FX-1.15),z:[3.4,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,land:0,lean:0,out:false,outT:0,ready:.2,rel:0,mag:LOAD,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:Math.random()*.2,adv:rr(9,18),leanT:0,st:'stand',react:0,duck:0,climb:null,vy:0,alarm:false,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}
   const y=this.you;Object.assign(me,{x:y.x,z:y.z,y:0,vx:0,vz:0,yaw:-PI/2,pitch:0});stance.reset();this.you.ghost(!demo);this.spec=this.specPos=null;this.wasOut=false;tip('');gun.refill();$('#out').style.opacity=0;big('');this.lastN=6;hud()},
- key(k){if(this.you.out){if(k==='Space')this.nextSpec();return}
-  if(k==='Space')stance.jump();else if(k==='Enter')gun.press();else if(k==='KeyR')gun.reload();else if(k==='KeyC')stance.crouch();else if(k==='KeyX')stance.set(stance.st==='kneel'?'stand':'kneel');else if(k==='KeyZ')stance.set(stance.st==='prone'?'crouch':'prone');else if(k==='KeyF')this.grab(this.you);else if(k==='Digit1')gun.swap(0);else if(k==='Digit2')gun.swap(1);else if(k==='Digit3')gun.swap(2)},
+ key(k){if(this.phase==='scene'||this.you.climb!=null)return;
+  if(this.you.out){if(k==='Space')this.nextSpec();return}
+  if(k==='Space')stance.jump();else if(k==='Enter')gun.press();else if(k==='KeyR')gun.reload();else if(k==='KeyC')stance.crouch();else if(k==='KeyX')stance.set(stance.st==='kneel'?'stand':'kneel');else if(k==='KeyZ')stance.set(stance.st==='prone'?'crouch':'prone');else if(k==='Digit1')gun.swap(0);else if(k==='Digit2')gun.swap(1);else if(k==='Digit3')gun.swap(2)},
  alive(t){let n=0;for(const c of this.chars)if(c.team===t&&!c.out)n++;return n},
- grab(c){if(net||this.phase!=='live'||flag.state!=='centre'||hypot(c.x,c.z)>2.15)return false;flag.state='carried';flag.by=c;feed(`${c.name} pulled the flag`,c.team);audio?.ui(660,.18,.25);audio?.ui(990,.25,.2);return true},
- hitChar(c,d){if(net||c.out||this.phase!=='live')return;c.out=true;c.mode='off';c.offT=0;const by=d.by,dist=hypot(d.from.x-c.x,d.from.z-c.z);if(flag.by===c){flag.home();feed('The flag is back at centre',c.team)}
+ // the server does not judge a climb yet, so online there is none
+ climb(c){if(net||this.phase!=='live'||!canClimb(this.chars,c))return false;const f=ladderFoot(c.team);Object.assign(c,{climb:0,x:f.x,z:f.z,yaw:f.yaw,y:0,vx:0,vz:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,path:null});
+  if(c===this.you){stance.reset();Object.assign(me,{x:f.x,z:f.z,vx:0,vz:0,yaw:f.yaw,pitch:-.15});gun.q=0;this.eye=null}feed(`${c===this.you?'You are':c.name+' is'} climbing the ${TEAM[1-c.team].name.split(' ')[1]} bell`,c.team);audio?.ui(660,.18,.2);return true},
+ // off the ladder: from the height they reached, they fall
+ drop(c){const h=c.climb==null?c.y:climbRise(c.climb);c.climb=null;c.vy=0;if(c===this.you){stance.hop=h;stance.vy=0;stance.air=h>0}c.y=h},
+ climbs(dt){for(const c of this.chars){if(c.climb==null){if(c!==this.you&&c.y>0){c.vy-=AIR.g*dt;c.y=max(0,c.y+c.vy*dt)}continue}
+   const was=c.climb;
+   if(this.phase==='won'||this.phase==='over'){c.climb+=dt;this.ring(c,was);continue}
+   if(this.phase==='scene'&&this.t>4.6)continue;  // the cut scene shows the foot of the ladder first
+   const holding=this.phase==='scene'||c!==this.you||pressed('KeyF'),h=climbRise(was);
+   if(climbStep(c,holding,dt)){this.win(c.team,`${c.name} rang the bell`);this.ring(c,was)}
+   else if(c.climb==null){c.climb=was;this.drop(c);if(c!==this.you)brain.go(c,c.spot)}
+   else if(floor(was/STEP+.4)!==floor(c.climb/STEP+.4)&&h<RUNG*2.9)audio?.thup('wood',c.J[11],.7)}},
+ // three pulls on the rope, .4 s apart
+ ring(c,was){for(let i=0;i<3;i++){const at=CLIMB+.4*i;if(was<at&&c.climb>=at-1e-9)audio?.bell(_v3.set(TEAM[c.team].dir*BELL_X,3,0))}},
+ // the winners of the field did not ring in time: the game shows one of them doing it
+ cutscene(team){const c=this.you.team===team&&!this.you.out?this.you:this.chars.find(c=>c.team===team&&!c.out),up=climberOf(this.chars,team);if(up&&up!==c)this.drop(up);
+  if(c.climb==null){const f=ladderFoot(team);Object.assign(c,{x:f.x,z:f.z});this.climb(c)}
+  c.climb=0;this.phase='scene';this.t=5;this.cleared=null;this.filmed=true;this.filmDir=TEAM[team].dir;this.you.ghost(false);tip('');big(`${TEAM[team].name} ring it in`,'Time to ring ran out');clearTimeout(big.t);big.t=setTimeout(()=>big(''),1400);audio?.horn(.7)},
+ hitChar(c,d){if(net||c.out||this.phase!=='live')return;if(c.climb!=null)this.drop(c);c.out=true;c.mode='off';c.offT=0;const by=d.by,dist=hypot(d.from.x-c.x,d.from.z-c.z);
   feed(`${by.name} tagged ${c.name} from ${dist.toFixed(0)} m`,by.team);if(by===this.you){hitMark();audio?.ui(1320,.09,.28);audio?.ui(1760,.14,.22);this.tags=(this.tags||0)+1}
   if(c===this.you){big('You are out',`${by.name} got you from ${dist.toFixed(0)} m`);$('#out').style.opacity=1;this.downT=1.7;gun.lower=1;gun.q=0}hud()},
  go(){this.phase='live';big('Go','');audio?.horn(.7);clearTimeout(big.t);big.t=setTimeout(()=>big(''),700)},
- win(t,why){if(this.phase!=='live')return;this.phase='won';this.t=4.2;clearTimeout(big.t);audio?.horn(1.1);if(t===null)big('No point',why);else{this.score[t]++;audio?.chord(t===0);const f=this.score[t]>=4;big(f?`${TEAM[t].name} take the match`:`Point to the ${TEAM[t].name.split(' ')[1]}`,f?`${this.score[0]} to ${this.score[1]}`:why);if(f)this.t=1.8,this.phase='over',tip('')}hud()},
+ win(t,why){if(this.phase!=='live'&&this.phase!=='scene')return;this.cleared=null;
+  for(const c of this.chars)if(c.climb!=null&&c.climb<CLIMB-1e-9)this.drop(c);  // the point is over, so a half-done climb rings nothing
+  this.phase='won';this.t=4.2;clearTimeout(big.t);audio?.horn(1.1);if(t===null)big('No point',why);else{this.score[t]++;audio?.chord(t===0);const f=this.score[t]>=4;big(f?`${TEAM[t].name} take the match`:`Point to the ${TEAM[t].name.split(' ')[1]}`,f?`${this.score[0]} to ${this.score[1]}`:why);if(f)this.t=1.8,this.phase='over',tip('')}hud()},
  nextSpec(){const L=this.chars.filter(c=>c.team===0&&!c.out);if(!L.length)return;this.spec=L[(L.indexOf(this.spec)+1)%L.length]},
  tick(dt){this.t-=dt;if(this.phase==='count'){const n=floor(this.t);if(n!==this.lastN){this.lastN=n;if(n>0){big(String(n),'Off the break in');audio?.ui(520,.1,.25)}}if(this.t<=1){this.go();for(const c of this.chars)if(c!==this.you)brain.open(c)}}
-  else if(this.phase==='live'){this.clock-=dt;if(this.clock<=0){this.clock=0;const a=this.alive(0),b=this.alive(1);this.win(a===b?null:a>b?0:1,a===b?'Time: both sides level':'Time: more players left standing')}const f=flag.by;if(f){const d=TEAM[f.team].dir;if(d*f.x>FX-2.6&&abs(f.z)<3)this.win(f.team,`${f.name} hung the flag`)}}
+  else if(this.phase==='live'){this.clock-=dt;if(this.clock<=0){this.clock=0;const a=this.alive(0),b=this.alive(1);this.win(a===b?null:a>b?0:1,a===b?'Time: both sides level':'Time: more players left standing')}}
   else if(this.phase==='won'&&this.t<=0)this.newPoint();
   else if(this.phase==='over'&&this.t<=0){this.t=1e9;menu.result();return}
   if(!this.on)return;
-  player(dt);for(const c of this.chars)if(c!==this.you)c.out?walkOff(c,dt):brain.tick(c,dt);
+  if(this.phase==='live'&&this.you.climb==null&&pressed('KeyF')&&!stance.air)this.climb(this.you);
+  this.climbs(dt);
+  if(!this.filmed)player(dt);
+  for(const c of this.chars)if(c!==this.you){if(c.out)walkOff(c,dt);else if(c.climb==null&&this.phase!=='scene')brain.tick(c,dt)}
   separate(this.chars,this.you);stepDarts(dt);
   // counted after every dart of the frame has landed, so two last players tagging each other is a draw
-  if(this.phase==='live'){const a=this.alive(0),b=this.alive(1);if(!a||!b)this.win(a?0:b?1:null,a||b?'Field cleared':'Both sides went out together')}}};
-function separate(L,you){for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.out||b.out)continue;const dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz);if(d<.6&&d>.001){const k=(.6-d)/d*.5;if(a!==you){a.x-=dx*k;a.z-=dz*k}if(b!==you){b.x+=dx*k;b.z+=dz*k}}}}
+  if(this.phase==='live'){const a=this.alive(0),b=this.alive(1);if(!a&&!b)this.win(null,'Both sides went out together');
+   // a cleared field still has to ring, against a countdown
+   else if((!a||!b)&&!this.cleared){this.cleared={team:a?0:1,t:RING_TIME};big('Field cleared',`${RING_TIME} seconds to ring the bell`);clearTimeout(big.t);big.t=setTimeout(()=>big(''),2200);audio?.horn(.7)}
+   else if(this.cleared&&(this.cleared.t-=dt)<=0)this.cutscene(this.cleared.team)}},
+ // what the player is told about the bell
+ bellTip(){const y=this.you;if(this.phase!=='live'||net)return'';if(y.climb!=null)return`Keep holding F. Step ${min(3,floor(y.climb/STEP)+1)} of 3`;
+  const left=this.cleared?Math.ceil(this.cleared.t):0;if(canClimb(this.chars,y))return left?`Hold F to climb  ${left} s`:'Hold F to climb to the bell';
+  if(left)return this.cleared.team===y.team?`Ring the Herons bell  ${left} s`:`Your side is out  ${left} s`;return climberOf(this.chars,1-y.team)?'A Heron is climbing your bell':''}};
+function separate(L,you){for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.out||b.out||a.climb!=null||b.climb!=null)continue;const dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz);if(d<.6&&d>.001){const k=(.6-d)/d*.5;if(a!==you){a.x-=dx*k;a.z-=dz*k}if(b!==you){b.x+=dx*k;b.z+=dz*k}}}}
 const stepTo={x:0,z:0};
 function step2(c,dt,rad=.32){const p=stepTo;p.x=c.x+c.vx*dt;p.z=c.z+c.vz*dt;pushOut(p,rad,0);c.x=clamp(p.x,-NX+.4,NX-.4);c.z=clamp(p.z,-NZ+.4,NZ-.4)}
 function walkOff(c,dt){c.offT+=dt;c.outT=damp(c.outT,c.offT<9?1:0,5,dt);c.ready=damp(c.ready,0,5,dt);c.crouch=damp(c.crouch,0,5,dt);c.kneel=damp(c.kneel,0,6,dt);c.slide=damp(c.slide,0,8,dt);c.air=damp(c.air,0,8,dt);c.land=damp(c.land,0,8,dt);c.prone=damp(c.prone,0,4,dt);c.lean=damp(c.lean,0,6,dt);const tz=(c.z>=0?1:-1)*(FZ+1.25),tx=-TEAM[c.team].dir*(9+c.i*1.5);if(!c.path){const e={x:clamp(c.x-TEAM[c.team].dir*2,-FX+1,FX-1),z:Math.sign(tz)*(FZ-.4)};c.path=[...findPath(c,e),{x:e.x,z:tz},{x:tx,z:tz}]}

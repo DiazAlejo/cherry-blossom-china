@@ -1,0 +1,144 @@
+// Intent: the user's ask for a bell that is rung by climbing three steps, and the approved plan's answers: a bell at each
+// start, holding F for about 4 s, a tag or letting go drops the climber, only the bell or time scores, and a cleared
+// field has a countdown that ends in a cut scene of the climb.
+// Run: node --test tests/bell.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { launch } from '../tools/chromium.mjs';
+
+const PAGE = pathToFileURL(fileURLToPath(new URL('../index.html', import.meta.url))).href + '#debug';
+const errors = [];
+let browser, send;
+
+before(async () => {
+  browser = await launch((m) => { if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); });
+  const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
+  send = (method, params) => browser.send(method, params, sessionId);
+  await send('Runtime.enable');
+});
+after(() => browser.close());
+
+const value = async (expression) => {
+  const r = await send('Runtime.evaluate', { expression, returnByValue: true });
+  assert.ok(!r.exceptionDetails, r.exceptionDetails?.exception?.description);
+  return r.result.value;
+};
+// The test stops the drawing loop and advances the game itself, so the computer's speed does not change what happens.
+const play = (seconds) => value(`for (let i = 0; i < ${Math.round(seconds * 60)}; i++) OTB.step(1 / 60, false)`);
+const hold = (type) => value(`dispatchEvent(new KeyboardEvent('${type}', { code: 'KeyF' }))`);
+const state = () => value(`(({ game }) => ({ phase: game.phase, score: game.score, climb: game.you.climb, tip: document.querySelector('#tip').textContent }))(OTB)`);
+const goToTheirLadder = () => value(`Object.assign(OTB.me, OTB.ladderFoot(0))`);
+const tag = (team) => value(`for (const c of OTB.game.chars) if (c.team === ${team}) OTB.game.hitChar(c, { by: OTB.game.chars[${team ? 0 : 3}], from: { x: c.x, z: c.z } })`);
+
+// A live match in which the bots stand still, so the test alone decides who does what.
+beforeEach(async () => {
+  errors.length = 0;
+  await send('Page.navigate', { url: 'about:blank' });
+  await send('Page.navigate', { url: PAGE });
+  for (let i = 0; !(await value(`!!window.OTB && !document.querySelector('#play').disabled`).catch(() => false)); i++) {
+    assert.ok(i < 600, `the game never loaded\n${errors.join('\n')}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  await value(`OTB.hold(true); OTB.brain.tick = () => {}; document.querySelector('#toggle [data-m=game]').click(); document.querySelector('#play').click()`);
+  await play(6);
+  assert.equal((await state()).phase, 'live');
+});
+
+test('holding F for four seconds at their ladder rings the bell and scores', async () => {
+  await goToTheirLadder();
+  await play(0.1);
+  assert.equal((await state()).tip, 'Hold F to climb to the bell');
+  await hold('keydown');
+  await play(3.8);
+  assert.deepEqual((await state()).score, [0, 0]);
+  await play(0.4);
+  const rung = await state();
+  assert.deepEqual([rung.phase, rung.score], ['won', [1, 0]]);
+  assert.equal(await value(`document.querySelector('#big span').textContent`), 'You rang the bell');
+  assert.deepEqual(errors, []);
+});
+
+test('letting go drops the climber and the next climb starts over', async () => {
+  await goToTheirLadder();
+  await hold('keydown');
+  await play(3);
+  await hold('keyup');
+  await play(1);
+  assert.equal((await state()).climb, null);
+  assert.equal(await value('OTB.game.you.y'), 0);
+  await hold('keydown');
+  await play(3);
+  assert.deepEqual((await state()).score, [0, 0]);
+  await play(1.2);
+  assert.deepEqual((await state()).score, [1, 0]);
+});
+
+test('time running out ends a climb without the bell', async () => {
+  await goToTheirLadder();
+  await value('OTB.game.clock = 2');
+  await hold('keydown');
+  await play(3);
+  const after = await state();
+  assert.deepEqual([after.phase, after.climb, after.score], ['won', null, [0, 0]]);
+});
+
+test('a tag drops the climber', async () => {
+  await goToTheirLadder();
+  await hold('keydown');
+  await play(2);
+  await value(`OTB.game.hitChar(OTB.game.you, { by: OTB.game.chars[3], from: { x: 0, z: 0 } })`);
+  await play(3);
+  const after = await state();
+  assert.deepEqual([after.climb, after.score, after.phase], [null, [0, 0], 'live']);
+});
+
+test('your own bell cannot be climbed', async () => {
+  await value(`Object.assign(OTB.me, OTB.ladderFoot(1))`);
+  await hold('keydown');
+  await play(5);
+  const after = await state();
+  assert.deepEqual([after.climb, after.score], [null, [0, 0]]);
+});
+
+test('a cleared field gives no point until the countdown ends in a cut scene of the climb', async () => {
+  await tag(1);
+  await play(0.1);
+  let now = await state();
+  assert.deepEqual([now.phase, now.score, now.tip], ['live', [0, 0], 'Ring the Herons bell  20 s']);
+  await play(19.5);
+  assert.equal((await state()).phase, 'live');
+  await play(1);
+  now = await state();
+  assert.deepEqual([now.phase, now.score], ['scene', [0, 0]]);
+  assert.notEqual(now.climb, null);
+  await play(6);
+  now = await state();
+  assert.deepEqual([now.phase, now.score], ['won', [1, 0]]);
+  await play(5);
+  assert.equal((await state()).phase, 'count');
+});
+
+test('the side that was cleared out sees the other side ring it in', async () => {
+  await tag(0);
+  await play(26.5);
+  assert.deepEqual((await state()).score, [0, 1]);
+  assert.deepEqual(errors, []);
+});
+
+test('ringing before the countdown ends scores at once', async () => {
+  await tag(1);
+  await goToTheirLadder();
+  await hold('keydown');
+  await play(4.2);
+  const after = await state();
+  assert.deepEqual([after.phase, after.score], ['won', [1, 0]]);
+});
+
+test('both sides out together gives no point', async () => {
+  await value(`for (const c of OTB.game.chars) OTB.game.hitChar(c, { by: OTB.game.chars[c.team ? 0 : 3], from: { x: c.x, z: c.z } })`);
+  await play(0.1);
+  const after = await state();
+  assert.deepEqual([after.phase, after.score], ['won', [0, 0]]);
+});
