@@ -10,12 +10,12 @@ export interface Kind { h: number; rad: number; span?: number[]; hit: Shape[] }
 export interface Placement { type: string; x: number; z: number; r: number }
 
 const { PI, abs, atan2, cos, hypot, sin } = Math;
-const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-const DL = 11.5;
-const dragonZ = (x: number) => 0.45 * cos((x * PI) / 5.75);
-const dragonFat = (x: number) => (x < -9.5 ? mix(0.5, 1, (x + DL) / (DL - 9.5)) : 1);
-const dragonRun = Array.from({ length: 23 }, (_, i) => {
+export const DL = 11.5;
+export const dragonZ = (x: number) => 0.45 * cos((x * PI) / 5.75);
+export const dragonFat = (x: number) => (x < -9.5 ? mix(0.5, 1, (x + DL) / (DL - 9.5)) : 1);
+export const dragonRun = Array.from({ length: 23 }, (_, i) => {
   const x0 = -DL + i, x1 = x0 + 1, z0 = dragonZ(x0), z1 = dragonZ(x1), x = x0 + 0.5;
   return { x, z: (z0 + z1) / 2, half: hypot(1, z1 - z0) / 2, turn: atan2(z0 - z1, 1), k: dragonFat(x) };
 });

@@ -26,6 +26,9 @@ export class History {
       x: before.x + (after.x - before.x) * t,
       z: before.z + (after.z - before.z) * t,
       yaw: before.yaw + turn * t,
+      hop: before.hop + (after.hop - before.hop) * t,
+      lean: before.lean + (after.lean - before.lean) * t,
+      slide: before.slide + (after.slide - before.slide) * t,
     };
   }
 

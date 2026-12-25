@@ -1,6 +1,7 @@
-import { MOVE } from './config.ts';
+import { MOVE, type RoomKind } from './config.ts';
+import { pushOut } from './solids.ts';
 
-export const BUTTON = { sprint: 1, crouch: 2, prone: 4 } as const;
+export const BUTTON = { sprint: 1, crouch: 2, prone: 4, kneel: 8, jump: 16, leanLeft: 32, leanRight: 64 } as const;
 
 export interface Input {
   seq: number;
@@ -13,47 +14,139 @@ export interface Input {
   buttons: number;
 }
 
-export interface MoveState { x: number; z: number; vx: number; vz: number; yaw: number; pitch: number; stance: number }
+export interface MoveState {
+  x: number; z: number; vx: number; vz: number; yaw: number; pitch: number; stance: number;
+  hop: number; vy: number; slide: number; lean: number; held: number;
+}
 
 export interface Bounds { x: number; z: number }
 
-const SUBSTEP = 1 / 60;
-const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+export const emptyMove = (): MoveState => ({
+  x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, vy: 0, slide: 0, lean: 0, held: 0,
+});
 
-/**
- * The one movement function: the server decides with it and the browser predicts with it. `out` lets a prediction
- * reuse one object, and may be `state` itself; the server must not pass it, because its history keeps each state.
- */
-export function step(state: MoveState, input: Input, dt: number, bounds: Bounds, out = {} as MoveState): MoveState {
+const SUBSTEP = 1 / 60;
+const GRAVITY = 9.81;
+const RADIUS = 0.32;
+const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+const pressed = (buttons: number, bit: number) => (buttons & bit) !== 0;
+const rose = (buttons: number, held: number, bit: number) => pressed(buttons, bit) && !pressed(held, bit);
+
+const fill = (out: MoveState, state: MoveState): MoveState => {
+  out.x = state.x; out.z = state.z; out.vx = state.vx; out.vz = state.vz;
+  out.yaw = state.yaw; out.pitch = state.pitch; out.stance = state.stance;
+  out.hop = state.hop; out.vy = state.vy; out.slide = state.slide; out.lean = state.lean; out.held = state.held;
+  return out;
+};
+
+function wish(input: Input) {
   let f = input.forward / 127;
   let r = input.right / 127;
   // A client may send any pair of bytes, so length is capped here rather than trusted.
   const length = Math.hypot(f, r);
   if (length > 1) { f /= length; r /= length; }
+  const sin = Math.sin(input.yaw), cos = Math.cos(input.yaw);
+  return { f, r, x: (-sin * f + cos * r), z: (-cos * f - sin * r) };
+}
 
-  const prone = (input.buttons & BUTTON.prone) !== 0;
-  const sprinting = (input.buttons & BUTTON.sprint) !== 0 && f > 0.3 && !prone;
+function hubStep(state: MoveState, input: Input, dt: number, bounds: Bounds, out: MoveState): MoveState {
+  const { f, x: wx, z: wz } = wish(input);
+  const prone = pressed(input.buttons, BUTTON.prone);
+  const sprinting = pressed(input.buttons, BUTTON.sprint) && f > 0.3 && !prone;
   // Sprinting stands a crouched player up, as in the game, so nobody runs at full speed while still low.
-  const stance = prone ? 2 : input.buttons & BUTTON.crouch && !sprinting ? 1 : 0;
+  const stance = prone ? 2 : pressed(input.buttons, BUTTON.crouch) && !sprinting ? 1 : 0;
   const speed = stance === 2 ? MOVE.prone : sprinting ? MOVE.sprint : stance === 1 ? MOVE.crouch : MOVE.walk;
-
-  const sin = Math.sin(input.yaw);
-  const cos = Math.cos(input.yaw);
-  const targetX = (-sin * f + cos * r) * speed;
-  const targetZ = (-cos * f - sin * r) * speed;
-
   let { x, z, vx, vz } = state;
-  // Longer input steps (the hub's) are split so both room kinds accelerate alike.
   const parts = Math.max(1, Math.ceil(dt / SUBSTEP - 1e-6));
   const h = dt / parts;
   const blend = 1 - Math.exp(-MOVE.accel * h);
   for (let i = 0; i < parts; i++) {
-    vx += (targetX - vx) * blend;
-    vz += (targetZ - vz) * blend;
+    vx += (wx * speed - vx) * blend;
+    vz += (wz * speed - vz) * blend;
     x = clamp(x + vx * h, -bounds.x, bounds.x);
     z = clamp(z + vz * h, -bounds.z, bounds.z);
   }
-  out.x = x; out.z = z; out.vx = vx; out.vz = vz;
-  out.yaw = input.yaw; out.pitch = input.pitch; out.stance = stance;
-  return out;
+  return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop: 0, vy: 0, slide: 0, lean: 0, held: input.buttons });
+}
+
+function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, out: MoveState): MoveState {
+  let { x, z, vx, vz, hop, vy, slide, lean, stance } = state;
+  const held = state.held;
+  const { f, x: wx, z: wz } = wish(input);
+  const asked = Math.hypot(wx, wz) > 0.1;
+
+  if (rose(input.buttons, held, BUTTON.jump)) {
+    if (stance === 2) stance = 1;
+    else if (hop <= 0 && vy <= 0) {
+      stance = 0;
+      slide = 0;
+      vy = MOVE.jump;
+    }
+  }
+
+  const air = hop > 0 || vy > 0;
+  if (air) {
+    hop += vy * dt - GRAVITY * dt * dt / 2;
+    vy -= GRAVITY * dt;
+    if (hop <= 0) { hop = 0; vy = 0; }
+  }
+
+  const prone = pressed(input.buttons, BUTTON.prone);
+  const sprinting = pressed(input.buttons, BUTTON.sprint) && f > 0.3 && !prone;
+  if (rose(input.buttons, held, BUTTON.crouch) && hop <= 0 && vy <= 0 && stance === 0) {
+    const run = Math.hypot(vx, vz);
+    if (run > 5) {
+      slide = MOVE.slide;
+      const k = MOVE.slideSpeed / run;
+      vx *= k;
+      vz *= k;
+    }
+  }
+  if (prone) stance = 2;
+  else if (pressed(input.buttons, BUTTON.kneel) && hop <= 0 && slide <= 0) stance = 3;
+  else if (slide > 0 || pressed(input.buttons, BUTTON.crouch)) stance = 1;
+  else stance = 0;
+
+  const low = stance === 1 || stance === 3;
+  if (sprinting && low && slide <= 0 && asked) stance = 0;
+
+  const speed = stance === 0 ? (sprinting ? MOVE.sprint : MOVE.walk) : stance === 2 ? MOVE.prone : MOVE.crouch;
+  const parts = Math.max(1, Math.ceil(dt / SUBSTEP - 1e-6));
+  const h = dt / parts;
+  for (let i = 0; i < parts; i++) {
+    if (slide > 0) {
+      slide -= h;
+      const k = Math.exp(-MOVE.slideDrag * h);
+      vx *= k;
+      vz *= k;
+    } else {
+      const pace = hop > 0 || vy > 0 ? MOVE.pace * MOVE.air : MOVE.pace;
+      const blend = 1 - Math.exp(-pace * h);
+      vx += (wx * speed - vx) * blend;
+      vz += (wz * speed - vz) * blend;
+    }
+    const n = Math.max(1, Math.ceil(Math.hypot(vx, vz) * h / 0.12));
+    for (let s = 0; s < n; s++) {
+      const p = { x: x + vx * h / n, z: z + vz * h / n };
+      pushOut(p, RADIUS);
+      x = p.x;
+      z = p.z;
+    }
+    x = clamp(x, -bounds.x, bounds.x);
+    z = clamp(z, -bounds.z, bounds.z);
+  }
+
+  const leanWanted = ((pressed(input.buttons, BUTTON.leanRight) ? 1 : 0) - (pressed(input.buttons, BUTTON.leanLeft) ? 1 : 0)) * (sprinting ? 0 : 1);
+  lean += (leanWanted - lean) * (1 - Math.exp(-MOVE.lean * dt));
+
+  return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop, vy, slide: Math.max(0, slide), lean, held: input.buttons });
+}
+
+/**
+ * The one movement function: the server decides with it and the browser predicts with it. `out` lets a prediction
+ * reuse one object, and may be `state` itself; the server must not pass it, because its history keeps each state.
+ * The hub keeps the earlier two-dimensional walk. A match uses the game's pace, jump, slide, kneel, lean and cover.
+ */
+export function step(state: MoveState, input: Input, dt: number, bounds: Bounds, out = emptyMove(), kind: RoomKind = 'match'): MoveState {
+  return kind === 'hub' ? hubStep(state, input, dt, bounds, out) : matchStep(state, input, dt, bounds, out);
 }

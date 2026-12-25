@@ -3,7 +3,7 @@ import { BLASTERS } from './darts.ts';
 import type { Input, MoveState } from './movement.ts';
 
 /** Bump whenever a layout below changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5 } as const;
 
@@ -31,7 +31,7 @@ export type ServerMessage =
 
 const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 } as const;
 const HEADER = 2;
-const PLAYER_BYTES = 22;
+const PLAYER_BYTES = 39;
 const INPUT_BYTES = 7;
 const ANGLE = 32767 / Math.PI;
 
@@ -110,6 +110,11 @@ export function encodeServer(message: ServerMessage): Uint8Array {
         view.setInt16(at + 17, packAngle(p.yaw));
         view.setInt16(at + 19, packAngle(p.pitch));
         view.setUint8(at + 21, p.stance);
+        view.setFloat32(at + 22, p.hop);
+        view.setFloat32(at + 26, p.vy);
+        view.setFloat32(at + 30, p.slide);
+        view.setFloat32(at + 34, p.lean);
+        view.setUint8(at + 38, p.held);
         at += PLAYER_BYTES;
       }
       return bytes;
@@ -233,6 +238,9 @@ export function decodeServer(bytes: Uint8Array): ServerMessage {
           vx: view.getFloat32(at + 9), vz: view.getFloat32(at + 13),
           yaw: view.getInt16(at + 17) / ANGLE, pitch: view.getInt16(at + 19) / ANGLE,
           stance: view.getUint8(at + 21),
+          hop: view.getFloat32(at + 22), vy: view.getFloat32(at + 26),
+          slide: view.getFloat32(at + 30), lean: view.getFloat32(at + 34),
+          held: view.getUint8(at + 38),
         });
       }
       return { type: 'snapshot', tick: view.getUint32(2), ackSeq: view.getUint32(6), players };

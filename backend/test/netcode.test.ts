@@ -9,7 +9,7 @@ import { decodeClient, encodeServer } from '../shared/protocol.ts';
 import { faultyTransport } from '../shared/transport.ts';
 import type { Transport } from '../shared/transport.ts';
 
-const rest = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0 };
+const rest = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, vy: 0, slide: 0, lean: 0, held: 0 };
 const forward = { forward: 127, right: 0, yaw: 0, pitch: 0, buttons: 0 };
 
 test('input moves the local player before the server answers', () => {
@@ -36,14 +36,14 @@ test('a correction replays only the input the server has not seen', () => {
 
 test('another player is drawn between snapshots and held at the newest one', () => {
   const others = new Interpolator();
-  others.push(1, { time: 1, x: 2, z: 4, yaw: 3, pitch: 0, stance: 0 });
-  others.push(1, { time: 2, x: 2.5, z: 4.25, yaw: -3, pitch: 0.5, stance: 1 });
+  others.push(1, { time: 1, x: 2, z: 4, yaw: 3, pitch: 0, stance: 0, hop: 0, slide: 0, lean: 0 });
+  others.push(1, { time: 2, x: 2.5, z: 4.25, yaw: -3, pitch: 0.5, stance: 1, hop: 0.4, slide: 0.2, lean: 0.5 });
   const half = others.sample(1, 1.5)!;
-  assert.deepEqual([half.x, half.z, half.pitch], [2.25, 4.125, 0.25]);
+  assert.deepEqual([half.x, half.z, half.pitch, half.hop, half.lean], [2.25, 4.125, 0.25, 0.2, 0.25]);
   assert.ok(Math.abs(Math.abs(half.yaw) - Math.PI) < 1e-9, 'turns the short way round');
   assert.equal(others.sample(1, 9)!.x, 2.5);
   // Further than anyone runs between two snapshots: placed there, not slid across the field.
-  others.push(1, { time: 3, x: -21.7, z: 0, yaw: -3, pitch: 0, stance: 0 });
+  others.push(1, { time: 3, x: -21.7, z: 0, yaw: -3, pitch: 0, stance: 0, hop: 0, slide: 0, lean: 0 });
   assert.equal(others.sample(1, 2.5)!.x, -21.7);
 });
 
@@ -81,13 +81,15 @@ function connected() {
 
 test('a small correction is eased into what is drawn, and a long one is shown at once', () => {
   const player = new Predictor('match', 60);
-  const out = { x: 0, z: 0 };
+  const out = { x: 0, z: 0, hop: 0 };
   player.reconcile(rest, 0);
-  player.reconcile({ ...rest, x: 0.5 }, 0);
+  player.reconcile({ ...rest, x: 0.5, hop: 0.4 }, 0);
   player.drawn(1, 0, out);
   assert.equal(out.x, 0, 'nothing moves on the frame the correction arrives');
+  assert.equal(out.hop, 0, 'height is eased with the same correction');
   player.drawn(1, 0.05, out);
   assert.ok(out.x > 0.3 && out.x < 0.5, `eased to ${out.x}`);
+  assert.ok(out.hop > 0.2 && out.hop < 0.4, `height eased to ${out.hop}`);
   player.reconcile({ ...rest, x: 9 }, 0);
   player.drawn(1, 0, out);
   assert.equal(out.x, 9);

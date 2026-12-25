@@ -4,7 +4,7 @@
    The netcode is backend/shared, built into net-shared.js. Online darts are drawn on this screen only and tag nobody.
    With #debug, lag=, jitter= and hold= (milliseconds) make the connection worse, and a line shows how it is doing */
 let net=null;
-const online={seats:Array(6).fill(null),used:'',at:{x:0,z:0,yaw:0,pitch:0,stance:0},say:{forward:0,right:0,yaw:0,pitch:0,buttons:0},readout:null,
+const online={seats:Array(6).fill(null),used:'',at:{x:0,z:0,yaw:0,pitch:0,stance:0,hop:0,slide:0,lean:0},say:{forward:0,right:0,yaw:0,pitch:0,buttons:0},readout:null,
  // a ticket opens one connection, so a lost one is not dialled again
  join(){const room=/[#&]room=(wss?:[^&]+)/.exec(location.hash)?.[1];if(!room||room===this.used)return;this.used=room;
   let line;try{line=NetShared.webSocketTransport(room)}catch{feed('The online match address is not valid',0);return}
@@ -20,8 +20,8 @@ const online={seats:Array(6).fill(null),used:'',at:{x:0,z:0,yaw:0,pitch:0,stance
    c.out=false;c.crouch=c.kneel=c.prone=c.slide=c.air=c.land=c.lean=0;c.ghost(mine);c.show(true);if(mine)me.yaw=-TEAM[c.team].dir*PI/2}},
  phase(p,ms){game.t=ms/1000;game.lastN=-1;clearTimeout(big.t);if(p===2)game.go();else{game.phase='count';big('',p?'':'Waiting for players')}},
  // your own step: the prediction moves you, the server corrects it. Aiming slows you by asking for less, which the server grants
- move(dt,f,r,sprint,can){const c=this.say,k=can?gun.ads>.5&&!sprint&&stance.st==='stand'?127*2.2/3.9:127:0;c.forward=f*k;c.right=r*k;c.yaw=me.yaw;c.pitch=me.pitch;c.buttons=(sprint?1:0)|(stance.st==='crouch'||stance.st==='kneel'?2:stance.st==='prone'?4:0);net.frame(dt,c);
-  const s=net?.predictor?.state;if(s){me.x=net.draw.x;me.z=net.draw.z;me.vx=s.vx;me.vz=s.vz}},
+ move(dt,f,r,sprint,can){const c=this.say,k=can?gun.ads>.5&&!sprint&&stance.st==='stand'?127*2.2/3.9:127:0;c.forward=f*k;c.right=r*k;c.yaw=me.yaw;c.pitch=me.pitch;c.buttons=(sprint?1:0)|(stance.st==='crouch'?2:0)|(stance.st==='prone'?4:0)|(stance.st==='kneel'?8:0)|(can&&pressed('Space')?16:0)|(pressed('KeyQ')?32:0)|(pressed('KeyE')?64:0);const seq=net?.predictor?.seq,was=net?.predictor?.state,wasHop=was?.hop??0,wasVy=was?.vy??0,wasSlide=was?.slide??0;net.frame(dt,c);
+  const s=net?.predictor?.state;if(s){me.x=net.draw.x;me.z=net.draw.z;me.vx=s.vx;me.vz=s.vz;stance.hop=net.draw.hop;if(net.predictor.seq!==seq){stance.st=s.stance===1?'crouch':s.stance===2?'prone':s.stance===3?'kneel':'stand';stance.vy=s.vy;stance.slide=s.slide;stance.lean=s.lean;stance.air=s.hop>0||s.vy>0;if(wasSlide<=0&&stance.slide>0)audio?.foot('grass',2.2);if(wasHop>0&&s.hop<=0){stance.land=min(1,-wasVy/JUMP);audio?.foot('grass',1.7)}}}},
  tick(dt){if(net.slot<0)return;if(net.phase===1){game.t-=dt;const n=Math.ceil(game.t);if(n>0&&n!==game.lastN){game.lastN=n;big(String(n),'Off the break in');audio?.ui(520,.1,.25)}}
   player(dt);const o=this.at;for(let i=0;i<6&&net;i++){const c=this.seats[i];if(!c||i===net.slot||!net.remote(i,o))continue;const dx=o.x-c.x,dz=o.z-c.z,k=dx*dx+dz*dz<1?1/max(dt,1e-3):0;
-   c.vx=damp(c.vx,dx*k,14,dt);c.vz=damp(c.vz,dz*k,14,dt);c.x=o.x;c.z=o.z;c.yaw=o.yaw;c.pitch=o.pitch;c.crouch=damp(c.crouch,o.stance?1:0,10,dt);c.prone=damp(c.prone,o.stance===2?1:0,9,dt);c.ready=damp(c.ready,hypot(c.vx,c.vz)>4.5?0:1,8,dt);c.pose(dt)}}};
+   c.vx=damp(c.vx,dx*k,14,dt);c.vz=damp(c.vz,dz*k,14,dt);c.x=o.x;c.z=o.z;c.y=o.hop;c.yaw=o.yaw;c.pitch=o.pitch;c.lean=o.lean;c.crouch=damp(c.crouch,o.stance===1||o.stance===3?1:0,10,dt);c.kneel=damp(c.kneel,o.stance===3?1:0,9,dt);c.prone=damp(c.prone,o.stance===2?1:0,9,dt);c.slide=damp(c.slide,o.slide>0?1:0,14,dt);c.air=damp(c.air,o.hop>0?1:0,12,dt);c.ready=damp(c.ready,hypot(c.vx,c.vz)>4.5?0:1,8,dt);c.pose(dt)}}};

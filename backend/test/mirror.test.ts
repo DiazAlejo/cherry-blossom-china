@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { EYE, FIELD } from '../server/combat.ts';
+import { BOUNDS, MOVE } from '../shared/config.ts';
 import { COVER, inCover, KINDS } from '../shared/cover.ts';
+import { WALK } from '../shared/solids.ts';
 import { BLASTERS, DART, fly, launch, stepDart } from '../shared/darts.ts';
 
 // The game files that hold the copied numbers and rules.
@@ -55,6 +57,47 @@ test('the cover is the game page’s', () => {
   run({ ...math, FX: 22.86, TEAM: [{}, {}], bunker: (type: string, x: number, z: number, r: number) => placed.push({ type, x, z, r }) },
     between("bunker('planter'", 'for(const K of kinds'));
   assert.deepEqual(COVER, placed);
+});
+
+test('the match walk uses the game page’s pace, jump, slide, air, lean and field clamp', () => {
+  const [, pace] = /const PACE=([\d.]+)/.exec(readFileSync(new URL('../../game/player/state.js', import.meta.url), 'utf8'))!;
+  const [, jump] = /const JUMP=([\d.]+)/.exec(page)!;
+  const [, slide] = /this\.slide=([\d.]+)/.exec(page)!;
+  const [, slideSpeed] = /const k=([\d.]+)\/v/.exec(page)!;
+  const [, slideDrag] = /exp\(-([\d.]+)\*dt\)/.exec(page)!;
+  const [, air] = /stance\.air\?PACE\*([\d.]+)/.exec(page)!;
+  const [, lean] = /pressed\('KeyE'\)-pressed\('KeyQ'\).*?,([\d.]+),dt\)/.exec(page)!;
+  assert.equal(MOVE.pace, Number(pace));
+  assert.equal(MOVE.jump, Number(jump));
+  assert.equal(MOVE.slide, Number(slide));
+  assert.equal(MOVE.slideSpeed, Number(slideSpeed));
+  assert.equal(MOVE.slideDrag, Number(slideDrag));
+  assert.equal(MOVE.air, Number(air));
+  assert.equal(MOVE.lean, Number(lean));
+  const [, fx, fz] = /FX=([\d.]+), FZ=([\d.]+)/.exec(page)!;
+  const nx = Number(fx) + 2.2, nz = Number(fz) + 2.2;
+  assert.deepEqual([BOUNDS.match.x, BOUNDS.match.z], [Number((nx - 0.5).toFixed(2)), Number((nz - 0.5).toFixed(2))]);
+});
+
+test('the walk solids are the game page’s cover footprints at each placement', () => {
+  const shared = between('const DL=', 'const BK={');
+  const pieces = between('const BK={', 'const cCircW');
+  const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({x,z,hx,hz,c:cos(turn),s:sin(turn)});const cBoxW=(b,hx,hz,turn=0)=>({x:b.x,z:b.z,hx,hz,c:cos(b.r+turn),s:sin(b.r+turn)});const cCircW=(b,r)=>({x:b.x,z:b.z,r});const BK={${pieces.slice('const BK={'.length)};return BK`);
+  const solids: { x: number; z: number; hx?: number; hz?: number; r?: number; c?: number; s?: number }[] = [];
+  for (const place of COVER) {
+    for (const solid of kinds[place.type].solid(place)) solids.push(solid);
+  }
+  assert.equal(WALK.length, solids.length);
+  for (const [i, solid] of solids.entries()) {
+    const ours = WALK[i];
+    assert.ok(Math.abs(ours.x - solid.x) < 1e-9 && Math.abs(ours.z - solid.z) < 1e-9, `piece ${i} at ${ours.x}, ${ours.z} is not ${solid.x}, ${solid.z}`);
+    if (solid.r !== undefined) {
+      assert.ok('r' in ours && ours.r === solid.r, `piece ${i} is not circle ${solid.r}`);
+    } else {
+      assert.ok('hx' in ours && ours.hx === solid.hx && ours.hz === solid.hz, `piece ${i} is not box ${solid.hx} by ${solid.hz}`);
+      assert.ok(Math.abs(ours.c - solid.c!) < 1e-9 && Math.abs(ours.s - solid.s!) < 1e-9, `piece ${i} turn ${ours.c}, ${ours.s} is not ${solid.c}, ${solid.s}`);
+    }
+  }
 });
 
 test('the field’s limits and a dart’s flight are the game page’s', () => {

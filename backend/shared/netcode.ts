@@ -1,5 +1,5 @@
 import { BOUNDS, MIN_VIEW_DELAY, type RoomKind } from './config.ts';
-import { step, type Input, type MoveState } from './movement.ts';
+import { emptyMove, step, type Input, type MoveState } from './movement.ts';
 import { decodeServer, encodeClient, quantizeInput, type ServerMessage, type SnapshotPlayer } from './protocol.ts';
 import type { Transport } from './transport.ts';
 
@@ -21,8 +21,8 @@ export class Predictor {
   private acked = 0;
   private ring: Input[] = Array.from({ length: RING }, () => ({ seq: 0, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 }));
   /** Where the player was before the newest input, and what is left of past corrections: only for drawing. */
-  private before = { x: 0, z: 0 };
-  private offset = { x: 0, z: 0 };
+  private before = { x: 0, z: 0, hop: 0 };
+  private offset = { x: 0, z: 0, hop: 0 };
   private dt: number;
   private kind: RoomKind;
 
@@ -43,30 +43,34 @@ export class Predictor {
     quantizeInput({ ...control, seq: this.seq + 1 }, input);
     this.before.x = state.x;
     this.before.z = state.z;
+    this.before.hop = state.hop;
     if (this.seq && !input.forward && !input.right && input.yaw === last.yaw && input.pitch === last.pitch
-      && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4) return null;
+      && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4
+      && state.hop === 0 && state.vy === 0 && state.slide === 0 && Math.abs(state.lean) < 1e-3) return null;
     this.seq++;
-    step(state, input, this.dt, BOUNDS[this.kind], state);
+    step(state, input, this.dt, BOUNDS[this.kind], state, this.kind);
     return input;
   }
 
   reconcile(authoritative: MoveState, ackSeq: number): void {
     this.acked = Math.max(this.acked, ackSeq);
     const first = !this.state;
-    const state = (this.state ??= { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0 });
-    const wasX = state.x, wasZ = state.z;
+    const state = (this.state ??= emptyMove());
+    const wasX = state.x, wasZ = state.z, wasHop = state.hop;
     state.x = authoritative.x; state.z = authoritative.z; state.vx = authoritative.vx; state.vz = authoritative.vz;
     state.yaw = authoritative.yaw; state.pitch = authoritative.pitch; state.stance = authoritative.stance;
-    for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, BOUNDS[this.kind], state);
-    const dx = wasX - state.x, dz = wasZ - state.z;
+    state.hop = authoritative.hop; state.vy = authoritative.vy; state.slide = authoritative.slide;
+    state.lean = authoritative.lean; state.held = authoritative.held;
+    for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, BOUNDS[this.kind], state, this.kind);
+    const dx = wasX - state.x, dz = wasZ - state.z, dh = wasHop - state.hop;
     this.lastCorrection = first ? 0 : Math.hypot(dx, dz);
     this.largestCorrection = Math.max(this.largestCorrection, this.lastCorrection);
     if (first || this.lastCorrection > SNAP) {
-      this.before.x = state.x; this.before.z = state.z;
-      this.offset.x = this.offset.z = 0;
+      this.before.x = state.x; this.before.z = state.z; this.before.hop = state.hop;
+      this.offset.x = this.offset.z = this.offset.hop = 0;
     } else {
-      this.before.x -= dx; this.before.z -= dz;
-      this.offset.x += dx; this.offset.z += dz;
+      this.before.x -= dx; this.before.z -= dz; this.before.hop -= dh;
+      this.offset.x += dx; this.offset.z += dz; this.offset.hop += dh;
     }
   }
 
@@ -74,17 +78,19 @@ export class Predictor {
    * Where to draw the player: `part` of the way from the step before to the newest one, with what is left of
    * any correction fading over `dt` seconds.
    */
-  drawn(part: number, dt: number, out: { x: number; z: number }): void {
+  drawn(part: number, dt: number, out: { x: number; z: number; hop: number }): void {
     if (!this.state) return;
     const fade = Math.exp(-30 * dt);
     this.offset.x *= fade;
     this.offset.z *= fade;
+    this.offset.hop *= fade;
     out.x = this.before.x + (this.state.x - this.before.x) * part + this.offset.x;
     out.z = this.before.z + (this.state.z - this.before.z) * part + this.offset.z;
+    out.hop = this.before.hop + (this.state.hop - this.before.hop) * part + this.offset.hop;
   }
 }
 
-export interface Pose { x: number; z: number; yaw: number; pitch: number; stance: number }
+export interface Pose { x: number; z: number; yaw: number; pitch: number; stance: number; hop: number; slide: number; lean: number }
 export interface Sample extends Pose { time: number }
 
 /** Snapshots kept for each player: half a second of a match. */
@@ -92,7 +98,7 @@ const HELD = 32;
 /** Nobody runs this far between two snapshots, so it is a move to a new place and is not swept through walls. */
 const JUMPED = 3;
 
-const emptyPose = (): Pose => ({ x: 0, z: 0, yaw: 0, pitch: 0, stance: 0 });
+const emptyPose = (): Pose => ({ x: 0, z: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, slide: 0, lean: 0 });
 
 /** Draws other players slightly in the past, between two snapshots that have already arrived. */
 export class Interpolator {
@@ -107,6 +113,7 @@ export class Interpolator {
     const kept = player.ring[player.count++ % HELD];
     kept.time = sample.time; kept.x = sample.x; kept.z = sample.z;
     kept.yaw = sample.yaw; kept.pitch = sample.pitch; kept.stance = sample.stance;
+    kept.hop = sample.hop; kept.slide = sample.slide; kept.lean = sample.lean;
   }
 
   remove(slot: number): void { this.players.delete(slot); }
@@ -129,6 +136,9 @@ export class Interpolator {
     out.yaw = from.yaw + turn * t;
     out.pitch = from.pitch + (to.pitch - from.pitch) * t;
     out.stance = (t < 0.5 ? from : to).stance;
+    out.hop = from.hop + (to.hop - from.hop) * t;
+    out.slide = from.slide + (to.slide - from.slide) * t;
+    out.lean = from.lean + (to.lean - from.lean) * t;
     return out;
   }
 }
@@ -153,7 +163,7 @@ export class RoomClient {
   closed = false;
   predictor: Predictor | null = null;
   /** Where `frame` says to draw the local player. */
-  readonly draw = { x: 0, z: 0 };
+  readonly draw = { x: 0, z: 0, hop: 0 };
   latest = new Map<number, SnapshotPlayer>();
   roster = new Map<number, RosterEntry>();
   /** Slots the server has tagged out. */
@@ -308,7 +318,7 @@ export class RoomClient {
         break;
       case 'pong': this.rttMs = Math.floor(this.now()) - message.time; break;
       case 'snapshot': {
-        if (message.ackSeq > this.predictor!.seq || !message.players.every((p) => Number.isFinite(p.x + p.z + p.vx + p.vz))) return this.refuse();
+        if (message.ackSeq > this.predictor!.seq || !message.players.every((p) => Number.isFinite(p.x + p.z + p.vx + p.vz + p.hop + p.vy + p.slide + p.lean))) return this.refuse();
         if (message.tick <= this.lastTick) break;
         this.lastTick = message.tick;
         const time = message.tick / this.tickHz;
@@ -318,7 +328,7 @@ export class RoomClient {
         for (const player of message.players) {
           this.latest.set(player.slot, player);
           if (player.slot === this.slot) this.predictor!.reconcile(player, message.ackSeq);
-          else this.interpolator.push(player.slot, { time, x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch, stance: player.stance });
+          else this.interpolator.push(player.slot, { time, x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch, stance: player.stance, hop: player.hop, slide: player.slide, lean: player.lean });
         }
         this.onSnapshot(message);
         break;

@@ -1,6 +1,6 @@
 import { JOIN_DEADLINE_MS, LOBBY_RETRY_MS, RATES, RECONNECT_MS, TEAM_SIZE, TEAMS, type RoomKind } from '../shared/config.ts';
 import { PHASE, type ClientMessage } from '../shared/protocol.ts';
-import { Combat, EYE } from './combat.ts';
+import { bodyOf, Combat, EYE } from './combat.ts';
 import { matchSpawn, newMatch, startCountdown, tickMatch } from './match-rules.ts';
 import { Room, type Member } from './room.ts';
 import { lobbyStub } from './rooms.ts';
@@ -84,7 +84,7 @@ export class MatchRoom extends Room {
     const { state } = member.authority;
     if (!this.combat.fire({ slot, team, state }, shot, this.tickCount)) return;
     const { blaster, yaw, pitch } = shot;
-    this.broadcast({ type: 'fired', slot, blaster, x: state.x, y: EYE[state.stance], z: state.z, yaw, pitch });
+    this.broadcast({ type: 'fired', slot, blaster, x: state.x, y: EYE[bodyOf(state.stance)], z: state.z, yaw, pitch });
   }
 
   protected override reload(member: Member): void {
