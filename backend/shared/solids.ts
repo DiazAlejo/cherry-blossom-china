@@ -41,6 +41,13 @@ const pieceSolids = (place: (typeof COVER)[number]): WalkSolid[] => {
   if (type === 'log') return one(1.56, 0.27);
   if (type === 'bamboo') return one(0.29, 1.04);
   if (type === 'planter') return [local(place, 0, 0, 1.83, 0.6), local(place, 0, 0, 1.83, 0.6, PI / 2)];
+  if (type === 'bell') {
+    const post = (side: number): WalkSolid => {
+      const { x: px, z: pz } = local(place, side * 1.05, -0.62, 0, 0);
+      return circ(px, pz, 0.12);
+    };
+    return [local(place, 0, -0.75, 0.38, 0.4), post(-1), post(1)];
+  }
   return [];
 };
 
