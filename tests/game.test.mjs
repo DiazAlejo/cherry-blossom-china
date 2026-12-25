@@ -165,6 +165,48 @@ test('keeps every finger on the blaster in both views', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// Every way a player can stand or move, as the numbers that pose one. `ph` is where in a step the legs are.
+const POSES = {
+  aiming: {}, 'aiming up': { pitch: 0.8 }, 'aiming down': { pitch: -0.8 }, resting: { ready: 0.2 }, walking: { vz: -1.5, ph: 1 }, running: { ready: 0, vz: -5.5, ph: 1 }, 'running, next step': { ready: 0, vz: -5.5, ph: 2.6 },
+  sidestepping: { vx: 3, ph: 1 }, 'backing off': { vz: 2.5, ph: 2 }, crouching: { crouch: 1 }, 'walking crouched': { crouch: 1, vz: -1.5, ph: 4 }, kneeling: { crouch: 1, kneel: 1 }, prone: { prone: 1 }, 'prone, resting': { prone: 1, ready: 0 },
+  crawling: { prone: 1, vz: -0.8, ph: 1.5 }, sliding: { slide: 1 }, jumping: { air: 1 }, 'leaning left': { lean: -1 }, 'leaning right': { lean: 1 }, reloading: { rel: 0.55 }, out: { outT: 1, out: true },
+};
+// Runs in the page. It adds `posed(c, how)`, which holds a player in one of POSES until every damped number has settled.
+const addPosed = () => {
+  window.posed = (c, how) => {
+    Object.assign(c, { x: -10, y: 0, z: 9, yaw: 0, pitch: 0, ready: 1, rel: 0, vx: 0, vz: 0, spd: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, air: 0, land: 0, lean: 0, outT: 0, out: false, kick: 0 }, how);
+    for (let i = 0; i < 60; i++) { c.ph = how.ph ?? 0; c.pose(1 / 60); }
+    c.root.updateMatrixWorld(true);
+  };
+};
+
+// Intent: the user asked for every part of the character to be connected. A hole shows the inside of the body, so no picture of any pose may hold the back of a face.
+test('shows no hole in the body in any pose', async () => {
+  await match();
+  await value(`(${addPosed})()`);
+  const seen = await value(`(() => {
+    const W = 400, H = 300, out = {}, target = new THREE.WebGLRenderTarget(W, H), eye = new THREE.PerspectiveCamera(32, W / H, 0.05, 50), c = game.chars[1], px = new Uint8Array(W * H * 4);
+    const mark = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    mark.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'gl_FragColor=gl_FrontFacing?vec4(0.,1.,0.,1.):vec4(1.,0.,0.,1.);').replace('#include <colorspace_fragment>', '').replace('#include <tonemapping_fragment>', ''); };
+    const paint = c.full.material; c.full.material = mark; renderer.autoClear = true; renderer.setRenderTarget(target); renderer.setClearColor(0, 1);
+    for (const [name, how] of Object.entries(${JSON.stringify(POSES)})) {
+      posed(c, how); out[name] = { body: 0, inside: 0 };
+      const mid = new THREE.Box3().setFromPoints(c.bones.slice(0, 18).map((b) => new V3().setFromMatrixPosition(b.matrixWorld))).getCenter(new V3());
+      for (const [turn, tilt] of [[0, 5], [45, 10], [90, 5], [135, 15], [180, 10], [225, 15], [270, 5], [315, 10], [60, 50]]) {
+        const a = turn * PI / 180, e = tilt * PI / 180; eye.position.set(mid.x + sin(a) * cos(e) * 3.2, mid.y + sin(e) * 3.2, mid.z + cos(a) * cos(e) * 3.2); eye.lookAt(mid); eye.updateMatrixWorld(true);
+        renderer.render(c.full, eye); renderer.readRenderTargetPixels(target, 0, 0, W, H, px);
+        for (let i = 0; i < px.length; i += 4) { if (px[i] > 127) out[name].inside++; else if (px[i + 1] > 127) out[name].body++; }
+      }
+    }
+    c.full.material = paint; renderer.setRenderTarget(null); return out; })()`);
+  assert.equal(Object.keys(seen).length, Object.keys(POSES).length);
+  for (const [name, { body, inside }] of Object.entries(seen)) {
+    assert.ok(body > 20000, `${name}: only ${body} pixels of the body were drawn`);
+    assert.ok(inside <= SEAM, `${name}: ${inside} pixels show the inside of the body`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: the same feedback asked for the left hand to hold the blaster under the barrel, the way people hold a real one.
 test('holds the blaster from under the barrel in both views', async () => {
   await match();

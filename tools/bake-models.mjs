@@ -11,7 +11,7 @@ const ROOT = join(import.meta.dirname, '..');
 
 /* Both pages keep their models inside a module, so each is served with one line added that hands them out. */
 const PAGES = {
-  '/character.html': ['window.FIGURE = {', 'window.BAKE = { THREE, meshes, bones, figure, setJoint, spreadHands, HAND_BONES, RECIPE, TEAMS, BODY, teamPaint, VESTS, VEST_PARTS, INK, contrast, BIND };\n'],
+  '/character.html': ['window.FIGURE = {', 'window.BAKE = { THREE, meshes, bones, figure, setJoint, spreadHands, HAND_BONES, RECIPE, TEAMS, BODY, teamPaint, VESTS, VEST_PARTS, INK, contrast, BIND, bakeOcclusion };\n'],
   '/blaster.html': ['window.BLASTER = {', 'window.BAKE = { THREE, blaster, magPath, magDepth, columnOffset };\n'],
 };
 
@@ -21,8 +21,9 @@ const IN_PAGE = async () => {
   await S.ready; S.useExperimentalFeatures = true; // simplifyWithAttributes sits behind this switch in 0.22
   const { THREE } = window.BAKE;
   // One piece per call: every source mesh is simplified alone to `error` metres, then packed into one buffer set.
-  // A source is { mesh, matrix, slot, bone, uv(p, n), bared, shade }; its matrix lands it in the piece's own space, in metres. What lies sealed inside the body is left out unless the source is `bared`, and shade is the darkest it may be, 0 to 1. bone is one number, or for a mesh with a skin the list its own bones become.
+  // A source is { mesh, matrix, slot, bone, uv(p, n) }; its matrix lands it in the piece's own space, in metres. A mesh with aSeen, the most any pose shows of each point in 255 parts, leaves out what no pose shows. bone is one number, or for a mesh with a skin the list its own bones become.
   // With `skin`, a point also keeps the three bones that pull on it after its first, and how hard, in 255 parts
+  const UNCOVERED = 0.6; // shade is worked out standing: a point that a bend uncovers gets this much of the light it has then
   window.pack = (sources, { error, angle = 0.6, drop = 0, crease = 0, skin = false }) => {
     const P = [], N = [], X = [], U = [], I = [], B = [], W = [];
     // Machined parts split their points at every edge, which stops the simplifier. Join them, simplify by shape alone, then split again where faces turn by more than `crease`
@@ -42,8 +43,8 @@ const IN_PAGE = async () => {
       }
     };
     const n3 = new THREE.Matrix3(), v = new THREE.Vector3(), n = new THREE.Vector3();
-    for (const { mesh, matrix, slot, bone = 0, uv, scale = 1, bared, shade = 0 } of sources) {
-      const g = mesh.geometry, p = g.attributes.position, q = g.attributes.normal, s = g.attributes.aSurf, pull = g.attributes.skinIndex && [g.attributes.skinIndex.array, g.attributes.skinWeight.array], count = p.count;
+    for (const { mesh, matrix, slot, bone = 0, uv, scale = 1 } of sources) {
+      const g = mesh.geometry, p = g.attributes.position, q = g.attributes.normal, s = g.attributes.aSurf, seen = g.attributes.aSeen?.array, pull = g.attributes.skinIndex && [g.attributes.skinIndex.array, g.attributes.skinWeight.array], count = p.count;
       const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3); n3.getNormalMatrix(matrix);
       for (let i = 0; i < count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(matrix).toArray(pos, i * 3); n.fromBufferAttribute(q, i).applyMatrix3(n3).normalize().toArray(nor, i * 3); }
       let idx = g.index ? new Uint32Array(g.index.array) : Uint32Array.from({ length: count }, (_, i) => i);
@@ -55,7 +56,7 @@ const IN_PAGE = async () => {
       const face = new Float32Array(count * 3), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), tris = [];
       for (let i = 0; i < idx.length; i += 3) {
         a.fromArray(pos, idx[i] * 3); b.fromArray(pos, idx[i + 1] * 3); c.fromArray(pos, idx[i + 2] * 3);
-        if (drop && !bared && s && [0, 1, 2].every((k) => s.getZ(idx[i + k]) * 255 < drop)) continue; // sealed inside the body
+        if (drop && seen && [0, 1, 2].every((k) => seen[idx[i + k]] < drop)) continue; // sealed inside the body
         b.sub(a); c.sub(a); b.cross(c); if (b.lengthSq() < 1e-18) continue; tris.push(i);
         for (let k = 0; k < 3; k++) { const o = idx[i + k] * 3; face[o] += b.x; face[o + 1] += b.y; face[o + 2] += b.z; }
       }
@@ -66,7 +67,7 @@ const IN_PAGE = async () => {
         P.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
         // The fine normal belongs to detail that is gone; the light mesh's own normal steadies it
         n.fromArray(face, i * 3).normalize(); v.fromArray(nor, i * 3); if (n.dot(v) > 0.2) v.lerp(n, 0.45).normalize(); N.push(v.x, v.y, v.z);
-        X.push(slot, pull ? bone[pull[0][i * 4]] : bone, s ? s.getX(i) * 255 : 0, s ? Math.max(s.getZ(i), shade) * 255 : 255);
+        X.push(slot, pull ? bone[pull[0][i * 4]] : bone, s ? s.getX(i) * 255 : 0, s ? Math.max(s.getZ(i) * 255, seen ? seen[i] * UNCOVERED : 0) : 255);
         if (skin) for (const c of [1, 2, 3]) { const w = pull ? pull[1][i * 4 + c] : 0; W.push(w); B.push(w ? bone[pull[0][i * 4 + c]] : 0); }
         const t = uv ? uv(v.fromArray(pos, i * 3), n.fromArray(nor, i * 3)) : null; U.push(t ? t[0] : -9, t ? t[1] : -9);
         return k;
@@ -87,8 +88,25 @@ const IN_PAGE = async () => {
 };
 
 const CHARACTER = () => {
-  const { THREE, meshes, bones, figure, setJoint, spreadHands, HAND_BONES, RECIPE, TEAMS, BODY, teamPaint, VESTS, VEST_PARTS, INK, contrast, BIND } = window.BAKE, { renderer } = window.FIGURE;
+  const { THREE, meshes, bones, figure, setJoint, spreadHands, HAND_BONES, RECIPE, TEAMS, BODY, teamPaint, VESTS, VEST_PARTS, INK, contrast, BIND, bakeOcclusion } = window.BAKE, { renderer } = window.FIGURE;
   renderer.setAnimationLoop(null);
+  // How open each point lies, most of all these poses. They bend every joint about as far as the match does, and each side of the figure is a copy of the left one
+  const REACH = [
+    {},
+    { waist: [30, 38], neck: [-22, 35], upperArm: [-95, 40, 10], foreArm: [-125], thigh: [-100, 10, 10], shin: [120], kneeCap: [60], foot: [40], stretch: [0, 0.05, 0.07], shoulder: 0.06 },
+    { waist: [-14, -38], neck: [25, -35, 20], upperArm: [40, 0, 25], foreArm: [-70], thigh: [35, 0, 6], shin: [70], kneeCap: [35], foot: [-60], stretch: [0.05, 0, 0.05] },
+    { waist: [10, 20, 15], neck: [0, 0, -20], upperArm: [-30, -60, 95], foreArm: [-100], thigh: [-60, 40, 45], shin: [90], kneeCap: [45], foot: [-28] },
+    { waist: [34, -20], neck: [-50, 0], upperArm: [-150, 0, 20], foreArm: [-45], thigh: [-20, 0, 25], shin: [20], kneeCap: [10], foot: [42], stretch: [-0.05, 0.04, 0.02], shoulder: 0.06 },
+  ];
+  const geometries = [...new Set(meshes.map((m) => m.mesh.geometry))], openness = () => geometries.map((g) => Uint8Array.from({ length: g.attributes.aSurf.count }, (_, i) => g.attributes.aSurf.array[i * 4 + 2]));
+  const standing = openness(), most = standing.map((a) => a.slice()), home = Object.fromEntries(['neck', 'upperArmL', 'upperArmR'].map((n) => [n, bones[n].position.clone()]));
+  for (const { stretch = [0, 0, 0], shoulder = 0, ...turns } of REACH) {
+    for (const name of Object.keys(bones)) if (!/\d/.test(name)) setJoint(name, ...(turns[name.replace(/[LR]$/, '')] ?? []));
+    bones.neck.position.copy(home.neck).add(new THREE.Vector3(...stretch)); for (const n of ['upperArmL', 'upperArmR']) bones[n].position.copy(home[n]).z += shoulder;
+    bakeOcclusion(renderer, figure, meshes); openness().forEach((a, k) => a.forEach((x, i) => { if (x > most[k][i]) most[k][i] = x; }));
+  }
+  for (const n in home) bones[n].position.copy(home[n]);
+  geometries.forEach((g, k) => { const a = g.attributes.aSurf.array; standing[k].forEach((x, i) => { a[i * 4 + 2] = x; }); g.setAttribute('aSeen', new THREE.BufferAttribute(most[k], 1)); });
   // Straight limbs, and hands as they lie in the mold. The match turns every finger joint itself, from this pose.
   for (const name of Object.keys(bones)) setJoint(name);
   spreadHands();
@@ -99,8 +117,20 @@ const CHARACTER = () => {
   // After the 18 body bones come the finger joints, 15 a hand: five fingers of three joints, knuckle first, left hand before right
   const FINGERS = ['index', 'middle', 'ring', 'pinky', 'thumb'], jointOf = (name) => { const m = /^([a-z]+)([012])$/.exec(name); return m ? FINGERS.indexOf(m[1]) * 3 + +m[2] : -1; };
   const boneOf = (name, side) => { const j = jointOf(name); if (j >= 0) return 18 + (side === 'R' ? 15 : 0) + j; const k = BONE[name]; return side === 'R' ? k + (k === 16 ? 1 : 3) : k; };
-  // Last, two more a forearm, left first: the sleeve turned half as far as the hand, and all the way. Its elbow end stays on the forearm's own bone, so the opening keeps facing the crook of the elbow
+  // Then two more a forearm, left first: the sleeve turned half as far as the hand, and all the way. Its elbow end stays on the forearm's own bone, so the opening keeps facing the crook of the elbow
   const sleeveOf = (side) => { const first = side === 'R' ? 50 : 48; return [boneOf('foreArm', side), first, first + 1]; };
+  const follow = (g, f) => { // f(x, y, z) is how hard, 0 to 1, a point is pulled off the first bone of its list: by the second, or where x is negative by the last
+    const { position: p } = g.attributes, I = new Uint8Array(p.count * 4), W = new Uint8Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) { const w = Math.round(255 * Math.min(1, Math.max(0, f(p.getX(i), p.getY(i), p.getZ(i))))); I[i * 4 + 1] = p.getX(i) < 0 ? 2 : 1; W[i * 4] = 255 - w; W[i * 4 + 1] = w; }
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4, true));
+  };
+  const SHOULDER = 52; // and last the two shoulders, which slide with the arm but turn with the chest
+  // The head leans to the sights and a shoulder slides forward in a hold. The neck's foot stays in the collar, and shirt and vest go along near the shoulder, so neither opens
+  const ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, socket = BIND.upperArm[1], onChest = BIND.chest[1];
+  for (const { mesh: { geometry: g }, def } of meshes) {
+    if (def.name === 'neck') follow(g, (x, y) => ease(0.085, -0.01, y));
+    if (def.bone === 'chest') follow(g, (x, y, z) => ease(0.13, 0.075, Math.hypot(Math.abs(x) + onChest[0] - socket[0], y + onChest[1] - socket[1], z + onChest[2] - socket[2])));
+  }
   for (const { mesh, def } of meshes) if (def.name === 'sleeveFore') {
     const { position: p } = mesh.geometry.attributes, I = new Uint8Array(p.count * 4), W = new Uint8Array(p.count * 4);
     for (let i = 0; i < p.count; i++) { const t = Math.min(1, Math.max(0, (-p.getY(i) - 0.04) / 0.14)) * 2, k = Math.min(1, Math.floor(t)), w = Math.round((t - k) * 255), heavy = w > 127 ? 1 : 0; I.set([k + heavy, k + 1 - heavy], i * 4); W.set([heavy ? w : 255 - w, heavy ? 255 - w : w], i * 4); }
@@ -115,7 +145,7 @@ const CHARACTER = () => {
   };
   const source = ({ mesh, def, side }) => {
     const print = (def.decals ?? []).find((d) => d.ink && d.art === 'number');
-    return { name: def.name, joint: def.bone, side, mesh, matrix: back.clone().multiply(mesh.matrixWorld), slot: slots.indexOf(def.mat), bone: def.skin ? HAND_BONES.map((n) => n === 'foreArm' ? sleeveOf(side)[2] : boneOf(n, side)) : def.bone === 'foreArm' ? sleeveOf(side) : boneOf(def.bone, side), uv: print && printer(print, def.at) };
+    return { name: def.name, joint: def.bone, side, mesh, matrix: back.clone().multiply(mesh.matrixWorld), slot: slots.indexOf(def.mat), bone: def.skin ? HAND_BONES.map((n) => n === 'foreArm' ? sleeveOf(side)[2] : boneOf(n, side)) : def.bone === 'foreArm' ? sleeveOf(side) : def.bone === 'chest' ? [BONE.chest, SHOULDER, SHOULDER + 1] : def.name === 'neck' ? [BONE.neck, BONE.chest, BONE.chest] : boneOf(def.bone, side), uv: print && printer(print, def.at) };
   };
   const all = meshes.filter((m) => !m.mesh.name.endsWith('_screws')).map(source);
   const rgb = (c) => c.toArray().map((x) => +x.toFixed(4)), inkOn = (plate) => (contrast(INK.black, plate) > contrast(INK.white, plate) ? INK.black : INK.white);
@@ -133,8 +163,6 @@ const CHARACTER = () => {
     return { at: five(spot.setFromMatrixPosition(back.clone().multiply(b.matrixWorld)).sub(new THREE.Vector3(...out.bind['hand' + k]))), turn: five(quat) };
   }))]));
   out.knuckles = FINGERS.map((f) => bones[f + '0L'].userData.rest);
-  // Hiding and shade are worked out with straight limbs. A bent one uncovers the ball of its joint, and a raised arm the hole it turns in
-  for (const s of all) { const ball = /Ball$|^ankleJoint$/.test(s.name); s.bared = ball || s.name === 'shirtChest'; s.shade = ball ? 0.6 : 0; }
   const fine = (s) => ({ ...s, scale: s.joint === 'hand' ? 0.4 : 1 });
   const E = window.ERR;
   out.pieces.body = window.pack(all.map(fine), { error: E.body, drop: 6, skin: true });
