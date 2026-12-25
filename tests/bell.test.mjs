@@ -212,3 +212,12 @@ test('in first person you see your own torso, legs and feet, and whole arms on t
   await play(1);
   assert.deepEqual(has(await ownBones(), [1, 2, 3, 4, 6, 7, 11, 14]), [1, 3, 4, 6, 7, 11, 14]);
 });
+
+// Intent: a bug in this change. Once the bell had been drawn, a dart hitting its ladder or frame crashed the game.
+test('a dart sticks to the bell ladder after the game has drawn it', async () => {
+  await goToTheirLadder();
+  await value(`for (let i = 0; i < 30; i++) OTB.step(1 / 60); 0`);
+  await value(`(() => { const f = OTB.ladderFoot(0); window.shot = OTB.fireDart(new OTB.THREE.Vector3(f.x, 1.02, f.z), new OTB.THREE.Vector3(-Math.sin(f.yaw), 0, -Math.cos(f.yaw)), 30, 0, OTB.game.you); })()`);
+  await play(0.3);
+  assert.deepEqual([await value('window.shot.st > 1'), errors], [true, []]);
+});
