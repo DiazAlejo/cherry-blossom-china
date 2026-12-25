@@ -172,7 +172,7 @@ test('holds the blaster from under the barrel in both views', async () => {
     }
     assert.ok(joints[14][0] < left && joints[14][1] > under, `${view}: the thumb ends at ${joints[14]}, not up the left side at ${left}`);
   }
-  assert.deepEqual(errors, []);
+  assert.deepEqual(page.errors, []);
 });
 
 // Intent: players said the hands looked like an octopus, so a hand is one skin from the forearm to every fingertip, not tubes set side by side.
@@ -187,7 +187,7 @@ test('gives each hand one unbroken skin', async () => {
     return [k, { skins: new Set(point.map(root)).size, joints: new Set(Array.from({ length: p.count }, (_, i) => bone.getX(i))).size }];
   }))`);
   assert.deepEqual(pieces, { L: { skins: 1, joints: 17 }, R: { skins: 1, joints: 17 } }); // the palm, three joints in each of five fingers and the forearm
-  assert.deepEqual(errors, []);
+  assert.deepEqual(page.errors, []);
 });
 
 // Intent: the same feedback asked for a better reload. Both hands stay in the picture, the left one never jumps, and a
