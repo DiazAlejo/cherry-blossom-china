@@ -18,7 +18,9 @@ class Char{constructor(team,i){const[name,num,vest,way]=ROSTER[team][i];Object.a
   wear(vest){const v=FIG.vests[vest]??FIG.vests.orange;FIG.vestSlots.forEach((s,i)=>dab(this.paint,s,v.colors[i],FIG.slots[s]));this.ink.setRGB(...v.ink)}
   detail(){const n=this.near&&!this.hid;this.full.visible=this.fullGun.visible=n;this.far.layers.set(n||this.hid?2:1);this.gun.layers.set(n||this.hid?2:1);this.magazine.layers.set(this.hid?2:1)}  // layer 2 is drawn into the shadow map only: the first-person player still casts a shadow
   ghost(on){this.hid=on;this.detail()}
-  show(v){this.root.visible=v}
+  // shown is what the match asks for, and a menu sets the figure aside without forgetting it: an online room changes seats while you are paused
+  show(v){this.shown=v;this.root.visible=v&&!this.aside}
+  setAside(on){this.aside=on;this.show(this.shown)}
   pose(dt){poseChar(this,dt);const d=hypot(this.x-cam.position.x,this.z-cam.position.z)*cam.fov/70,n=d<(this.near?NEAR+1:NEAR);if(n!==this.near){this.near=n;this.detail()}}}
 const K={pp:J(),cp:J(),hp:J(),a:J(),b:J(),d:J(),e:J(),f:J(),h:J(),x:J(),y:J(),z:J(),t:J(),g:J(),w:J(),pole:J(),swap:J(),free:J(),qP:new Q4(),qS:new Q4(),qG:new Q4(),qT:new Q4(),qH:new Q4(),m:new M4()};
 function aimBone(b,pos,dir,front){K.y.copy(dir).negate();K.z.copy(front).addScaledVector(K.y,-front.dot(K.y)).normalize().negate();K.x.crossVectors(K.y,K.z);K.m.makeBasis(K.x,K.y,K.z);b.position.copy(pos);b.quaternion.setFromRotationMatrix(K.m)}

@@ -85,7 +85,7 @@ async function match(hash) {
   const places = await Promise.all(players.slice(0, 2).map((p) => joinMatch(server.url, p)));
   for (const [i, w] of windows.entries()) {
     await w.value(`location.hash = ${JSON.stringify(`#${hash}&room=${socketUrl(server.url, places[i].ticket)}`)};
-      document.querySelector('#toggle [data-m=game]').click(); document.querySelector('#play').click()`);
+      document.querySelector('#play').click()`);
   }
   return { players, bots: await bots };
 }
