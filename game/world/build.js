@@ -1,11 +1,14 @@
 'use strict';
 /* ---------- geometry builder: merges by material, one mesh per material per site ---------- */
 const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d), cyl=(a,b,h,s=12,o=false)=>new THREE.CylinderGeometry(a,b,h,s,1,o), sph=(r,a=12,b=8)=>new THREE.SphereGeometry(r,a,b), lathe=(p,s=16)=>new THREE.LatheGeometry(p.map(q=>new V2(q[0],q[1])),s);
+const toGeo=o=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(o.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(o.n,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(o.u,2));if(o.c)g.setAttribute('color',new THREE.Float32BufferAttribute(o.c,3));g.setIndex(o.i);return g};
+const blank=()=>({p:[],n:[],u:[],i:[],c:[]});
 const _c=new Col(),_m=new M4(),_m2=new M4(),_q=new Q4(),_e=new Euler(),_v=new V3(),_v2=new V3(),_v3=new V3(),ONE=new V3(1,1,1),UP=new V3(0,1,0);
-class Build{constructor(){this.g={};this.T=new M4()}
+// far: for what is seen from 75 m and more. Round parts get fewer sides, and the building code leaves out what is thinner than a pixel there
+class Build{constructor(far=false){this.g={};this.T=new M4();this.far=far}
   add(mat,geo,x=0,y=0,z=0,c=0xffffff,rx=0,ry=0,rz=0,s){_m.compose(_v.set(x,y,z),_q.setFromEuler(_e.set(rx,ry,rz)),s?_v2.set(...s):ONE);return this.addM(mat,geo,_m,c)}
   addM(mat,geo,m,c=0xffffff){(this.g[mat]??=[]).push([geo,new M4().multiplyMatrices(this.T,m),new Col(c)]);return this}
-  bar(mat,a,b,r0,r1,c,s=8){const A=new V3(...a),B=new V3(...b),d=B.clone().sub(A),l=d.length();_m.compose(A.add(B).multiplyScalar(.5),_q.setFromUnitVectors(UP,d.divideScalar(l)),ONE);return this.addM(mat,cyl(r1,r0,l,s),_m,c)}
+  bar(mat,a,b,r0,r1,c,s=8){const A=new V3(...a),B=new V3(...b),d=B.clone().sub(A),l=d.length();_m.compose(A.add(B).multiplyScalar(.5),_q.setFromUnitVectors(UP,d.divideScalar(l)),ONE);return this.addM(mat,this.far?cyl(r1,r0,l,4,true):cyl(r1,r0,l,s),_m,c)}
   geo(k){const L=this.g[k];if(!L)return null;let nv=0,ni=0;for(const[g]of L){nv+=g.attributes.position.count;ni+=g.index?g.index.count:g.attributes.position.count}
     const P=new Float32Array(nv*3),N=new Float32Array(nv*3),UVs=new Float32Array(nv*2),K=new Float32Array(nv*3),I=new Uint32Array(ni);let v=0,q=0;const nm=new THREE.Matrix3();
     for(const[g,m,c]of L){const p=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv,k=g.attributes.color;nm.getNormalMatrix(m);const flip=m.determinant()<0;

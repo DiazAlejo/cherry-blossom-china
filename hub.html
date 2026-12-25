@@ -71,6 +71,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+// The game's own houses, covers, lanterns and neon signs. Its files are plain scripts that share one global scope and expect
+// THREE there, so this page still opens straight from disk. A name declared below hides the game's name for the rest of this page.
+globalThis.THREE = THREE;
+try { await Promise.all(['core', 'world/build', 'world/architecture', 'world/lanterns', 'world/covers'].map((name) => new Promise((ok, no) => { document.head.append(Object.assign(document.createElement('script'), { src: `game/${name}.js`, async: false, onload: ok, onerror: no })); }))); }
+catch { bootFailed('The buildings did not load. Keep the game folder beside hub.html and reload.'); throw new Error('a game file is missing'); }
+
 const { PI, sin, cos, abs, min, max, sqrt, hypot, floor, ceil, round, exp, atan2 } = Math;
 const { Vector3: V3, Matrix4: M4, Quaternion: Q4, Color, Euler } = THREE;
 const mix = (a, b, t) => a + (b - a) * t, clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -189,6 +195,8 @@ class Kit {
   rod(mat, a, b, r, color, seg = 6) { const A = new V3(...a), d = new V3(...b).sub(A), l = d.length(); this.put(mat, cyl(1, 1, 1, seg), new M4().compose(A.addScaledVector(d, 0.5), new Q4().setFromUnitVectors(UP, d.clone().divideScalar(l)), new V3(r, l, r)), color); }
   within(x, y, z, ry, fn) { const keep = this.at; this.at = keep.clone().multiply(new M4().makeRotationY(ry).setPosition(x, y, z)); fn(); this.at = keep; }
   four(fn) { for (let i = 0; i < 4; i++) this.within(0, 0, 0, i * PI / 2, () => fn(i)); }
+  // Takes over what the game's code put into B, its own collector. `look` names this page's material for each of the game's, with a color where the game's has its own picture.
+  game(look, B) { for (const name in B.g) { const [mat, tint] = [look[name] ?? look.rest ?? name].flat(); for (const [{ attributes: a, index }, m, color] of B.g[name]) this.put(mat, { p: a.position.array, n: a.normal.array, u: a.uv.array, i: index.array }, m, tint ?? color); } }
   place(x, z, ry) { const e = this.at.elements, p = new V3(x, 0, z).applyMatrix4(this.at), a = atan2(-e[2], e[0]) + ry; return { x: p.x, z: p.z, c: cos(a), s: sin(a), y: e[13] }; }
   solid(x, z, hx, hz, y0 = 0, y1 = 3, ry = 0) { const o = this.place(x, z, ry); solids.push({ ...o, hx, hz, y0: o.y + y0, y1: o.y + y1 }); }
   post(x, z, r, y1 = 4) { const o = this.place(x, z, 0); solids.push({ ...o, r, y0: o.y, y1: o.y + y1 }); }
@@ -354,14 +362,12 @@ const MAT = {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRib;').replace('#include <project_vertex>', '#include <project_vertex>\nvRib = position.y; float facing = abs(dot(normalize(normalMatrix * normal), normalize(mvPosition.xyz))); vColor.rgb *= vColor.rgb * vec3(0.55 + 1.9 * facing * facing, 0.4 + 2.6 * facing * facing, 0.35 + 2.2 * facing * facing);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRib;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.72 + 0.28 * smoothstep(0.0, 0.3, abs(fract(vRib * 13.0) - 0.5) * 2.0);'); }; MAT.paper.customProgramCacheKey = () => 'paper';
 }
-{ // The game's lantern shader: paper glows (u = 1), caps and tassel do not, and each lantern swings from its rope in its own time.
+{ // The game's paper lantern: the paper glows, caps and tassel do not.
   // The paper takes only a third of the sun: this page's sun is stronger, and the full share bleached the game's red to orange.
   const m = MAT.lantern; m.customProgramCacheKey = () => 'lantern';
-  m.onBeforeCompile = (s) => { s.uniforms.uTime = U.uTime;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; varying float vL;').replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= vColor.rgb;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-  vL = step(0.5, uv.x) * (1.0 + 0.33 * sin((instanceMatrix * vec4(position, 1.0)).y * 1.3));
-  { const vec3 wind = WIND; float p = instanceMatrix[3][0] * 1.7 + instanceMatrix[3][2] * 2.3, k = 0.05 + 0.055 * length(wind), ax = sin(uTime * 1.5 + p) * k + wind.x * 0.035, az = cos(uTime * 1.23 + p * 1.4) * k + wind.z * 0.035; transformed += vec3(-position.y * ax, position.y * -0.5 * (ax * ax + az * az), -position.y * az); }`.replace('WIND', 'vec3(0.6, 0.0, -0.4)'));
+  m.onBeforeCompile = (s) => { s.uniforms.uTime = U.uTime; s.uniforms.uWind = { value: new V3(0.6, 0, -0.4) };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec3 uWind; varying float vL;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${LANTERN_SWAY}\nvL *= 1.0 + 0.33 * sin((instanceMatrix * vec4(position, 1.0)).y * 1.3);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vL;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vL > 0.5 ? 0.35 : 1.0;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vL * vColor.rgb * vec3(1.6, 1.0, 0.7);'); };
 }
 { // The plaza floor: flagstones on the two crossing paths and the spawn circle, small setts elsewhere, joined by dark kerbs.
@@ -775,31 +781,14 @@ function pushButton(k, x, y, z, sign) { // faces +z
     if (sign) { k.add('paint', box(0.42, 0.115, 0.02, 0.004), 0, 0.17, 0.012, INK); k.add('signGlow', panel(0.4, 0.1, CELL.drill), 0, 0.17, 0.0235); } SWITCHES.push(new V3(0, 0, 0.1).applyMatrix4(k.at));
   });
 }
-// The two tall covers of the game field, from BK in game/world/field.js: same sizes and colors, fewer rings on the canes and plain stone where the game has carving.
-const COVER_KIT = {
-  bamboo(k) { // a screen of canes in a stone trough, wide along x
-    const S = 0xb9b2a6, P = 0xc4bdb0; k.add('stone', box(2.02, 0.3, 0.52, 0.03, 0.5), 0, 0.15, 0, S); for (const s of [-1, 1]) { k.add('stone', box(1.8, 0.2, 0.04, 0.008), 0, 0.15, s * 0.262, P); k.add('stone', box(0.04, 0.2, 0.34, 0.008), s * 1.012, 0.15, 0, P); } k.add('stone', box(2.08, 0.07, 0.58, 0.02, 0.5), 0, 0.33, 0, 0x7d776e); k.add('lacquer', box(1.86, 1.8, 0.07, 0, 0.4), 0, 1.26, 0, 0x39561f);
-    for (const [row, z, n] of [[0, 0.07, 13], [1, -0.07, 12]]) for (let i = 0; i < n; i++) {
-      const x = (i - (n - 1) / 2) * 0.145, h = 2.3 - ((i * 5 + row * 3) % 4) * 0.06, H = h - 0.34; k.add('lacquer', cyl(0.068, 0.075, H, 10, 4), x, 0.34 + H / 2, z, (i + row) % 3 ? 0x6f9a3a : 0x88a846); k.add('wood', cyl(0.05, 0.05, 0.012, 10), x, h, z, 0xe9d9a8);
-      for (let j = 1; j < 5; j++) { const y = 0.34 + j * 0.4 + (i % 3) * 0.04; if (y < h) k.add('lacquer', ring(0.072, 0.011, 10, 4), x, y, z, 0xb9a758, PI / 2); }
-    }
-    for (const y of [0.72, 1.78]) for (const s of [-1, 1]) { k.rod('lacquer', [-0.98, y, s * 0.16], [0.98, y, s * 0.16], 0.034, 0x5d1510, 8); for (const x of [-0.92, -0.46, 0, 0.46, 0.92]) k.add('wood', ring(0.043, 0.012, 8, 4), x, y, s * 0.16, 0xcaa86a, 0, PI / 2); }
-    for (let i = 0; i < 34; i++) { const s = i & 1 ? 1 : -1; k.add('paint', ball(0.5, 6, 4), ((i * 7) % 15 - 7) * 0.128, 1.1 + ((i * 11) % 17) * 0.062, s * 0.155, i % 3 ? 0x4f7d2e : 0x76a040, s * 0.5, 0, ((i * 5) % 9 - 4) * 0.22, [0.09, 0.3, 0.035]); }
-    k.solid(0, 0, 1.04, 0.29, 0, 2.3); return 0.2;
-  },
-  pagoda(k) { // a stone lantern tower with three lit floors
-    const RED = 0x9c1f17, DRED = 0x5d1510, GOLD = 0xd9a441, SLATE = 0x7d776e; k.add('stone', box(1.66, 0.12, 1.66, 0.025, 0.5), 0, 0.06, 0, SLATE); k.add('stone', box(1.46, 0.2, 1.46, 0.02, 0.5), 0, 0.22, 0, 0xb9b2a6); k.four(() => k.add('stone', box(1.26, 0.14, 0.04, 0.008), 0, 0.22, 0.735, 0xc4bdb0)); k.add('stone', box(1.56, 0.07, 1.56, 0.02, 0.5), 0, 0.34, 0, 0xd2ccc0);
-    let y = 0.37; for (const [w, h] of [[1.3, 0.62], [1.14, 0.55], [0.98, 0.48]]) {
-      k.add('lacquer', box(w - 0.04, h, w - 0.04, 0, 0.3), 0, y + h / 2, 0, RED);
-      k.four(() => { const d = w / 2 - 0.012; k.add('lamp', box(w * 0.46, h * 0.6, 0.02), 0, y + h * 0.45, d, 0xc0803e); for (const s of [-1, 1]) k.add('lacquer', box(0.05, h * 0.66, 0.035), s * w * 0.255, y + h * 0.45, d, DRED); k.add('lacquer', cyl(0.045, 0.045, h, 10), w * 0.48, y + h / 2, w * 0.48, DRED); k.add('gold', box(w * 0.56, 0.035, 0.04), 0, y + h * 0.79, d, GOLD); });
-      k.add('paint', box(w + 0.05, 0.07, w + 0.05), 0, y + h - 0.035, 0, 0x1d5a4a);
-      const keep = k.at, S = 0.25, o = w * 1.5 / S, n = w * 0.56 / S; k.at = keep.clone().scale(new V3(S, S, S)); // the park's own roof, built four times life size and shrunk, so its ridges stay fine
-      PARK.roof({ add: (m, ...a) => k.add(m === 'tile' ? 'roof' : m, ...a), bar: (m, a, b, q, _, c) => k.rod(m, a, b, q, c, 6) }, PARK.rect(o, o), PARK.rect(n, n), (y + h - 0.02) / S, 0.62, { lift: 0.55, tint: 0x4f9a78, eave: GOLD }); k.at = keep; y += h + 0.13;
-    }
-    k.add('stone', box(0.36, 0.12, 0.36, 0.02), 0, y + 0.02, 0, SLATE); k.add('gold', lathe([[0.15, 0], [0.18, 0.04], [0.07, 0.09], [0.11, 0.15], [0.05, 0.2], [0.08, 0.25], [0.025, 0.3], [0.02, 0.42], [0, 0.43]], 16), 0, y + 0.06, 0, GOLD);
-    k.solid(0, 0, 0.8, 0.8, 0, 2.9); return 0.57;
-  },
-};
+// The game field's two tall covers. [turn that sets its wide side across the lanes, how far back its flat side stands, middle of the mat behind it]
+const COVER_FIT = { bamboo: [PI / 2, 0.2, 0.8], pagoda: [0, 0.57, 1.3] }, COVER_LOOK = { lacq: 'lacquer', carve: 'stone', tile: 'roof', glow: ['lamp', 0xc0803e] };
+function gameCover(k, kind, turn) {
+  const { build, solid, h } = BK[kind]; k.within(0, 0, 0, turn, () => {
+    const B = new Build(); build(B); k.game(COVER_LOOK, B); const { x, z, y, c, s } = k.place(0, 0, 0);
+    for (const o of solid({ x, z, r: atan2(s, c) })) solids.push({ ...o, y0: y, y1: y + h }); // the game's reach far above and below the piece; here you can see over it
+  });
+}
 function buildPractice() {
   const k = new Kit('practice'), { line } = MAP.range;
   for (const [, lane, distance, run] of SPOTS) if (run) {
@@ -808,8 +797,8 @@ function buildPractice() {
   }
   for (let i = 1; i < LANES; i++) pushButton(k, lineX(i), 1.32, line + 0.92, true); // on the end of each lane partition
   for (const [i, kind] of COVERS) k.within(lineX(i), 0.12, COVER_Z, 0, () => {
-    const back = COVER_KIT[kind](k); k.add('wood', box(0.56, 0.44, 0.05, 0.012), 0, 1.42, back + 0.03, DWOOD); k.add('signGlow', panel(0.48, 0.12, CELL.peek), 0, 1.55, back + 0.057); pushButton(k, 0, 1.33, back + 0.055);
-    const z = kind === 'bamboo' ? 0.8 : 1.3; k.add('paint', box(1.96, 0.02, 0.9, 0.008), 0, 0.012, z, 0x2b2d31); for (const s of [-1, 1]) k.add('paint', box(0.06, 0.004, 0.9), s * 0.9, 0.025, z, ORANGE); // a mat to stand on; past its orange ends you can be seen
+    const [turn, back, z] = COVER_FIT[kind]; gameCover(k, kind, turn); k.add('wood', box(0.56, 0.44, 0.05, 0.012), 0, 1.42, back + 0.03, DWOOD); k.add('signGlow', panel(0.48, 0.12, CELL.peek), 0, 1.55, back + 0.057); pushButton(k, 0, 1.33, back + 0.055);
+    k.add('paint', box(1.96, 0.02, 0.9, 0.008), 0, 0.012, z, 0x2b2d31); for (const s of [-1, 1]) k.add('paint', box(0.06, 0.004, 0.9), s * 0.9, 0.025, z, ORANGE); // a mat to stand on; past its orange ends you can be seen
   });
   return k;
 }
@@ -1119,18 +1108,10 @@ const STRINGS = () => {
     return { at, long, foot: x > -22, rope: (t) => [mix(a[0], x, t), mix(a[1], at[1], t) - sin(PI * t) * long * 0.07, mix(a[2], z, t)] };
   });
 };
-function hangLanterns() { // the game's paper lantern, a detailed one near you and a plain one farther off
-  const group = new THREE.Group(), keep = R, hung = []; R = rng(74); for (const { rope, long } of STRINGS()) for (let i = 0, n = round(long / 1.9); i < n; i++) hung.push({ p: new V3(...rope((i + 0.5) / n)), s: rr(0.8, 1.05) }); R = keep;
-  const at = hung.map(({ p, s }, i) => new M4().compose(p, new Q4().setFromAxisAngle(UP, i), new V3(s, s, s)));
-  const make = (rings, seg) => {
-    const k = new Kit('lantern'), c = max(6, seg * 0.66 | 0), tag = (s, v) => ({ ...s, u: s.u.map((_, i) => (i % 2 ? 0 : v)) }), body = lathe(Array.from({ length: rings + 1 }, (_, i) => [0.13 + 0.225 * max(cos((i / rings - 0.5) * PI), 0) ** 0.8, -0.76 + i / rings * 0.56]), seg);
-    if (seg > 12) for (let i = 0; i < body.p.length; i += 3) { const w = 1 - 0.035 * abs(cos(atan2(body.p[i + 2], body.p[i]) * 12)); body.p[i] *= w; body.p[i + 2] *= w; }
-    k.add('lantern', tag(body, 1), 0, 0, 0, 0xe0241a); const add = (g, y, color) => k.add('lantern', tag(g, 0), 0, y, 0, color);
-    add(cyl(0.14, 0.14, 0.05, c), -0.2, 0xd9a441); add(cyl(0.14, 0.14, 0.05, c), -0.77, 0xd9a441); add(cyl(0.02, 0.045, 0.34, c >> 1), -1, 0xc9382c); if (seg > 12) { add(cyl(0.008, 0.008, 0.2, 4), -0.1, 0x2a1a18); add(ball(0.032, 8, 6), -0.82, 0xd9a441); }
-    const mesh = new THREE.InstancedMesh(k.build().children[0].geometry, MAT.lantern, at.length); mesh.castShadow = true; mesh.frustumCulled = false; group.add(mesh); return mesh;
-  };
-  const sizes = [make(14, 24), make(5, 9)], seen = new V3(1e9, 0, 0);
-  group.near = (eye) => { if (eye.distanceToSquared(seen) < 1) return; seen.copy(eye); const n = [0, 0]; hung.forEach(({ p }, i) => { const j = p.distanceToSquared(eye) < 256 ? 0 : 1; sizes[j].setMatrixAt(n[j]++, at[i]); }); sizes.forEach((m, j) => { m.count = n[j]; m.instanceMatrix.needsUpdate = true; }); };
+function buildLanterns() {
+  const points = own(74, () => STRINGS().flatMap(({ rope, long }) => { const n = round(long / 1.9); return Array.from({ length: n }, (_, i) => [...rope((i + 0.5) / n), rr(0.8, 1.05)]); }));
+  const group = new THREE.Group(), { sizes, near } = hangLanterns(points, MAT.lantern), seen = new V3(1e9, 0, 0); group.add(...sizes);
+  group.near = (eye) => { if (eye.distanceToSquared(seen) < 1) return; seen.copy(eye); near(eye); };
   group.near(new V3()); return group;
 }
 function buildGrounds() {
@@ -1239,76 +1220,16 @@ function plantTrees() {
    pagodas on a terrace, and skyscrapers with neon signs behind them. Nobody can
    walk there, so all of it is made to be seen from 75 metres and more.
    ========================================================================== */
-/* The park's building code from game/world/architecture.js. hall, pavilion and pagoda are the same there; the parts they are
-   made of keep their sizes and colors but are lighter: no rafters, a rail is one band, a window one lit pane. */
-class FarKit extends Kit {
-  add(mat, ...rest) { super.add({ tile: 'farTile', facade: 'facade', lamp: 'lamp', neon: 'neon' }[mat] ?? 'far', ...rest); }
-  bar(mat, a, b, r0, r1, color) { const A = new V3(...a), d = new V3(...b).sub(A), l = d.length(); this.put('far', cyl(1, 1, 1, 4, 1, true), new M4().compose(A.addScaledVector(d, 0.5), new Q4().setFromUnitVectors(UP, d.divideScalar(l)), new V3(r0, l, r0)), color); }
+class FarKit extends Kit { add(mat, ...rest) { super.add({ facade: 'facade', lamp: 'lamp', neon: 'neon' }[mat] ?? 'far', ...rest); } }
+const FAR_LOOK = { tile: 'farTile', glow: ['lamp', 0xb0946c], rest: 'far' }, FAR_LANTERN = ball(0.42, 5, 3);
+function park(k, make) { // one of the park's buildings, by game/world/architecture.js, with its lanterns
+  const B = new Build(true); make(B); k.game(FAR_LOOK, B); for (const [x, y, z, s] of lanterns.splice(0)) k.add('lamp', FAR_LANTERN, x, y - 0.5 * s, z, 0xd8321a, 0, 0, 0, [s, s, s]);
 }
-const PARK = (() => {
-  const TAU = PI * 2, { pow } = Math, RED = 0x9c1f17, DRED = 0x5d1510, GREEN = 0x1d5a4a, BLUE = 0x23467c, GOLD = 0xd9a441, WOOD = 0x7a4a2c, GREY = 0xa29c93, PANE = 0xb0946c, RIDGE = 0x4b4d52;
-  const deck = () => {}, cCirc = deck, cBox = deck, along = (a, b) => [hypot(b[0] - a[0], b[1] - a[1]), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, atan2(-(b[1] - a[1]), b[0] - a[0])];
-  let B0; const lant = (x, y, z, s) => B0.add('lamp', LAMP, x, y - 0.5 * s, z, 0xd8321a, 0, 0, 0, [s, s, s]), LAMP = ball(0.42, 5, 3);
-  // Curved tiled roof between an outer eave ring and an inner ring, eaves flying up at the corners.
-  function roof(B, O, I, y, h, o = {}) {
-    const n = O.length, lift = o.lift ?? 0.55, ns = n > 4 ? 4 : 8, nv = 3, top = shape();
-    const P = (i, s, v, d = 0) => { const a = O[i], b = O[(i + 1) % n], c = I[i], e = I[(i + 1) % n], k = pow(abs(2 * s - 1), 4) * (1 - v) ** 2; return [mix(mix(a[0], b[0], s), mix(c[0], e[0], s), v) * (1 + k * 0.045), y + h * (0.42 * v + 0.58 * v * v) + lift * k - d, mix(mix(a[1], b[1], s), mix(c[1], e[1], s), v) * (1 + k * 0.045)]; };
-    for (let i = 0; i < n; i++) {
-      const L = hypot(...sub(P(i, 1, 0), P(i, 0, 0))), run = hypot(O[i][0] - I[i][0], O[i][1] - I[i][1], h), out = [(O[i][0] + O[(i + 1) % n][0]) / 2, 0, (O[i][1] + O[(i + 1) % n][1]) / 2];
-      sheet(top, ns, nv, (s, v) => P(i, s, v), (s, v) => [(s - 0.5) * L / 1.1, v * run], [out[0], 9, out[2]]);
-      B.add('paint', sheet(shape(), ns, 1, (s, v) => P(i, s, 0.75 * v, 0.13), null, [0, -1, 0]), 0, 0, 0, o.under ?? 0x6d2a1c);
-      B.add('paint', sheet(shape(), ns, 1, (s, v) => P(i, s, 0, 0.16 - 0.2 * v), null, out), 0, 0, 0, o.eave ?? GREEN);
-      for (let v = 0; v < 3; v++) { const up = (q) => [q[0], q[1] + 0.08, q[2]]; B.bar('stone', up(P(i, 0, v / 3)), up(P(i, 0, (v + 1) / 3 * 0.98)), 0.17, 0, RIDGE); }
-      const t = P(i, 0, 0), u = unit(sub(P(i, 0, 0.12), t)); B.bar('stone', t, [t[0] - u[0] * 0.34, t[1] - u[1] * 0.34 + 0.3, t[2] - u[2] * 0.34], 0.12, 0, RIDGE);
-    }
-    B.add('tile', top, 0, 0, 0, o.tint ?? 0xffffff);
-    if (o.ridge) { const w = abs(I[0][0] - I[1][0]); B.add('stone', box(w + 0.3, 0.42, 0.3), 0, y + h + 0.12, 0, RIDGE); for (const s of [-1, 1]) B.add('stone', box(0.3, 0.95, 0.24), s * (w / 2 + 0.16), y + h + 0.55, 0, RIDGE, 0, 0, -s * 0.25); }
-    if (o.finial) B.add('gold', lathe([[0.34, 0], [0.12, 0.28], [0.34, 0.66], [0.08, 0.95], [0, 1.8]].map((q) => [q[0] * o.finial, q[1] * o.finial]), 6), 0, y + h - 0.05, 0, GOLD);
-  }
-  function column(B, x, z, y, h, r = 0.17, c = RED) { B.add('lacq', cyl(r, r, h, 5, 1, true), x, y + h / 2, z, c); B.add('paint', box(r * 4.2, 0.3, r * 4.2), x, y + h - 0.17, z, GREEN); }
-  function rail(B, a, b, y, o = {}) { const [L, x, z, r] = along(a, b); B.add('lacq', box(L, 0.5, 0.08), x, y + 0.4, z, o.c ?? RED, 0, r); B.add('lacq', box(L, 0.12, 0.12), x, y + 0.92, z, GOLD, 0, r); }
-  function wall(B, a, b, y, h) { // lit paper windows in a red frame
-    const [L, x, z, r] = along(a, b), n = max(1, round(L / 2.5)), w = L / n; B.add('lacq', box(L, h, 0.1), x, y + h / 2, z, DRED, 0, r); B.add('lacq', box(L, 0.24, 0.2), x, y + h - 0.12, z, RED, 0, r);
-    for (let i = 0; i < n; i++) B.add('lamp', panel(w - 0.34, h - 0.95, { u0: 0, u1: 1, v0: 0, v1: 1 }), mix(a[0], b[0], (i + 0.5) / n) + sin(r) * 0.14, y + 0.65 + (h - 0.95) / 2, mix(a[1], b[1], (i + 0.5) / n) + cos(r) * 0.14, PANE, 0, r);
-  }
-  function frieze(B, a, b, y) { const [L, x, z, r] = along(a, b), n = max(2, round(L / 1.7)); B.add('paint', box(L, 0.62, 0.2), x, y + 0.12, z, GREEN, 0, r); for (let i = 0; i < n; i++) B.add('paint', box(L / n * 0.6, 0.24, 0.26), mix(a[0], b[0], (i + 0.5) / n), y, mix(a[1], b[1], (i + 0.5) / n), i % 2 ? BLUE : RED, 0, r); }
-  const rect=(w,d)=>[[-w/2,d/2],[w/2,d/2],[w/2,-d/2],[-w/2,-d/2]], poly=(n,r,a0=0)=>Array.from({length:n},(_,i)=>{const a=a0-i*TAU/n;return[cos(a)*r,sin(a)*r]});
-  const edges=(P,f)=>P.forEach((a,i)=>f(a,P[(i+1)%P.length],i));
-  function hall(B,{w,d,floors=1,fh=3.6,plat=.45,open=false,front=1}){
-    B.add('stone',box(w+2.6,plat+1,d+2.6),0,plat/2-.5,0,GREY);B.add('stone',box(w+2.9,.14,d+2.9),0,plat-.07,0,0xb8b2a8);deck(0,0,w/2+1.45,d/2+1.45,plat,0,'stone');
-    for(let i=0;i<2;i++){B.add('stone',box(4.4-i*.01,plat*(i?.66:.33),.42),0,plat*(i?.33:.165),(d/2+1.45+.62-i*.4)*front,0xb8b2a8)}deck(0,(d/2+1.75)*front,2.2,.4,plat*.5,0,'stone');
-    let y=plat,W=w,D=d;
-    for(let f=0;f<floors;f++){const last=f===floors-1,iw=W-(f?.5:2.2),id=D-(f?.5:2.2),O=rect(W,D),In=rect(iw,id),H1=f?fh*.8:fh;
-      if(!f)edges(O,(a,b)=>{const L=hypot(b[0]-a[0],b[1]-a[1]),n=max(1,Math.round(L/2.9));for(let i=0;i<n;i++)column(B,mix(a[0],b[0],i/n),mix(a[1],b[1],i/n),y,H1)});
-      else edges(rect(W+.3,D+.3),a=>column(B,a[0]*.98,a[1]*.98,y,H1,.13,RED,false));
-      if(!open||f){edges(In,(a,b)=>wall(B,a,b,y,H1-.1));if(!f)cBox(0,0,iw/2+.1,id/2+.1,-2,20)}
-      if(f)edges(rect(W+1.5,D+1.5),(a,b)=>rail(B,a,b,y-.02,{free:1}));
-      edges(O,(a,b)=>frieze(B,a,b,y+H1+.1));if(!f)edges(O,(a,b)=>{for(const t of[.18,.82])lant(mix(a[0],b[0],t)*1.03,y+H1-.08,mix(a[1],b[1],t)*1.03,.75)});
-      y+=H1+.5;const ow=W+3.2,od=D+3.2;
-      if(last){const rg=max(.5,W-D*.55);roof(B,rect(ow,od),[[-rg/2,.01],[rg/2,.01],[rg/2,-.01],[-rg/2,-.01]],y,D*.44+.5,{ridge:1,lift:.75})}
-      else{const nw=W*.76,nd=D*.74;roof(B,rect(ow,od),rect(nw+.2,nd+.2),y,1.55,{lift:.7});y+=1.45;B.add('paint',box(nw+1.7,.16,nd+1.7),0,y-.1,0,DRED);W=nw;D=nd}}}
-  function pavilion(B,{n=6,r=3.4,h=3.3,tiers=2,plat=.45}){const P=poly(n,r),E=poly(n,r+1.5);B.add('stone',cyl(r+1.5,r+1.6,plat+1,n*4),0,plat/2-.5,0,GREY);deck(0,0,r+1.05,r+1.05,plat,0,'stone');
-    P.forEach(p=>column(B,p[0],p[1],plat,h,.16));edges(P,(a,b,i)=>{frieze(B,a,b,plat+h+.1);if(i!==1&&i!==4){B.add('lacq',box(hypot(b[0]-a[0],b[1]-a[1])-.3,.09,.42),(a[0]+b[0])/2,plat+.47,(a[1]+b[1])/2,WOOD,0,atan2(-(b[1]-a[1]),b[0]-a[0]));rail(B,[a[0]*1.03,a[1]*1.03],[b[0]*1.03,b[1]*1.03],plat)}lant((a[0]+b[0])/2,plat+h-.08,(a[1]+b[1])/2,.7)});
-    let y=plat+h+.5;if(tiers>1){const Q=poly(n,r*.62);roof(B,E,Q,y,1.35,{lift:.65});y+=1.3;Q.forEach(p=>column(B,p[0]*.95,p[1]*.95,y,1.2,.1,RED,false));edges(poly(n,r*.55),(a,b)=>B.add('glow',box(hypot(b[0]-a[0],b[1]-a[1])-.05,.8,.06),(a[0]+b[0])/2,y+.5,(a[1]+b[1])/2,0xffffff,0,atan2(-(b[1]-a[1]),b[0]-a[0])));y+=1.25;roof(B,poly(n,r*.62+1.35),poly(n,.12),y,1.9,{lift:.6,finial:.8})}
-    else roof(B,E,poly(n,.12),y,2.4,{lift:.65,finial:.8})}
-  function pagoda(B,{n=8,r=5.2,floors=5,fh=3.7}){B.add('stone',cyl(r+3.2,r+3.4,1.5,n),0,-.3,0,GREY,0,PI/n);deck(0,0,r+2.6,r+2.6,.45,0,'stone');cCirc(0,0,r+.15,-3,30);let y=.45;
-    for(let f=0;f<floors;f++){const k=1-f*.125,rr0=r*k,P=poly(n,rr0,PI/n),h=fh*(1-f*.06);edges(P,(a,b)=>{wall(B,a,b,y,h);frieze(B,a,b,y+h+.05)});P.forEach(p=>column(B,p[0]*1.02,p[1]*1.02,y,h,.17,RED,false));
-      if(f){edges(poly(n,rr0+.95,PI/n),(a,b)=>rail(B,a,b,y,{free:1}));B.add('paint',cyl(rr0+1.05,rr0+1.05,.14,n),0,y-.05,0,DRED,0,0)}
-      y+=h+.42;edges(poly(n,rr0+1.7,PI/n),a=>lant(a[0]*.97,y+.32,a[1]*.97,.8));
-      if(f<floors-1){roof(B,poly(n,rr0+2.1,PI/n),poly(n,r*(k-.125)+.1,PI/n),y,1.35,{lift:.62});y+=1.35}else roof(B,poly(n,rr0+2,PI/n),poly(n,.15,PI/n),y,3.2,{lift:.62,finial:1.9})}}
-  const on = (f) => (B, o = {}) => { B0 = B; f(B, o); };
-  return { rect, poly, roof: (B, ...a) => { B0 = B; roof(B, ...a); }, hall: on(hall), pavilion: on(pavilion), pagoda: on(pagoda) };
-})();
-/* The park's neon signs, drawn as glass tubes: name, English name, color, border color, blossom on top. */
-const NEON = [['樱花', 'CHERRY BLOSSOM', 335, 190, 1], ['茶馆', 'TEA HOUSE', 150, 40, 0], ['点心', 'DIM SUM', 28, 330, 0], ['灯笼', 'LANTERNS', 2, 45, 0], ['丝绸', 'SILK', 285, 190, 0], ['面馆', 'NOODLES', 45, 350, 0], ['书画', 'INK STUDIO', 195, 320, 0], ['花酒', 'BLOSSOM WINE', 320, 50, 1], ['夜樱', 'NIGHT BLOSSOM', 330, 200, 1], ['春风', 'SPRING BREEZE', 165, 320, 1], ['湖心塔', 'LAKE PAGODA', 190, 45, 0], ['湖畔茶', 'LAKESIDE TEA', 140, 30, 0]];
+// The park's neon signs, with thicker tubes and larger letters: they are read from 90 metres and more.
+const FAR_NEON = { blur: 0.5, core: 86, border: 13, letter: 14, petal: 9, size: 190, room: 640, top: 110, foot: 200, halo: 0 };
 const neonSheet = new Sheet(2048, 516);
-const NEON_CELL = NEON.map(([zh, en, hue, hue2, icon]) => neonSheet.cell(160, 512, (q) => { // in the park's units of 256 by 1024; blur ignores the scale
-  q.translate(16, 0); q.scale(0.5, 0.5); const W = 256, Ht = 1024, a = `hsl(${hue} 100% 62%)`, b = `hsl(${hue2} 100% 64%)`; q.fillStyle = '#140c12'; q.fillRect(-32, 0, W + 64, Ht); const g = q.createLinearGradient(0, 0, 0, Ht); g.addColorStop(0, `hsl(${hue} 60% 14%)`); g.addColorStop(1, '#120a10'); q.fillStyle = g; q.fillRect(10, 10, W - 20, Ht - 20);
-  q.lineJoin = q.lineCap = 'round'; const tube = (f, col, w) => { for (const [bl, lw, st] of [[17, w * 1.6, col], [7, w, col], [0, w * 0.42, `hsl(${col === a ? hue : hue2} 100% 86%)`]]) { q.shadowColor = col; q.shadowBlur = bl; q.strokeStyle = st; q.lineWidth = lw; f(); } q.shadowBlur = 0; };
-  tube(() => { q.beginPath(); q.roundRect(22, 22, W - 44, Ht - 44, 28); q.stroke(); }, b, 13);
-  q.textAlign = 'center'; q.textBaseline = 'middle'; const n = zh.length, fs = min(190, 640 / n), top = icon ? 250 : 110, st = (Ht - top - 200) / n; q.font = `700 ${fs}px ${SANS}`; [...zh].forEach((ch, i) => tube(() => q.strokeText(ch, W / 2, top + st * (i + 0.5)), a, 14));
-  if (icon) for (let i = 0; i < 5; i++) tube(() => { q.save(); q.translate(W / 2, 150); q.rotate(i * PI * 0.4); q.beginPath(); q.moveTo(0, -8); q.bezierCurveTo(-44, -34, -32, -72, -5, -68); q.lineTo(0, -58); q.lineTo(5, -68); q.bezierCurveTo(32, -72, 44, -34, 0, -8); q.stroke(); q.restore(); }, b, 9);
-  const words = en.split(' '); q.font = `700 ${words.some((w) => w.length > 8) ? 31 : 38}px ${COND}`; q.fillStyle = '#fff'; words.forEach((w, i) => q.fillText(w, W / 2, Ht - 66 - (words.length - 1 - i) * 46));
+const NEON_CELL = NEON.map((sign) => neonSheet.cell(160, 512, (q) => { // drawn at half size
+  q.translate(16, 0); q.scale(0.5, 0.5); q.fillStyle = '#140c12'; q.fillRect(-32, 0, 320, 1024); neonArt(q, sign, FAR_NEON);
 })).map((c) => { const e = (c.u1 - c.u0) * 0.1; return { ...c, u0: c.u0 + e, u1: c.u1 - e }; });
 const glowOf = (hue) => new Color().setHSL(hue / 360, 1, 0.46);
 function neonSign(k, x, y, z, n, h) { k.add('paint', box(h * 0.26, h * 1.02, 0.4), x, y, z, 0x1a1216); for (const s of [1, -1]) k.add('neon', panel(h * 0.25, h, NEON_CELL[n]), x, y, z + s * 0.4, 0xffffff, 0, s > 0 ? 0 : PI); } // the lettering stands off its box: from 150 metres in the walk, depth is only good to a few centimetres
@@ -1339,23 +1260,23 @@ function storeys(k, outline, y0, floors, glass, tint) { // a tower's sides, whol
 const band = (k, outline, y, t, color) => outline.forEach((a, i) => { const b = outline[(i + 1) % outline.length]; k.add('lamp', box(hypot(b[0] - a[0], b[1] - a[1]) + t, t, t), (a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, color, 0, atan2(-(b[1] - a[1]), b[0] - a[0])); });
 const TOWERS = { // each stands on y = 0 with its sign toward +z; w and d in bays, h in floors
   slab(k, w, d, h, tint, sign) { // corner tubes and a set-back top
-    const O = PARK.rect(w * BAY, d * BAY), c = glowOf(NEON[sign][2]), c2 = glowOf(NEON[sign][3]); storeys(k, PARK.rect(w * BAY + 5, d * BAY + 5), 0, 2, true, 0xb9a892); let y = storeys(k, O, 2 * FLOOR, h, w % 2 > 0, tint);
-    for (const [x, z] of O) k.add('lamp', box(0.5, h * FLOOR, 0.5), x, 2 * FLOOR + h * FLOOR / 2, z, c2); band(k, O, y + 0.3, 0.6, c); y = storeys(k, PARK.rect((w - 2) * BAY, (d - 1) * BAY), y, 2, true, tint); mast(k, y, 9); neonSign(k, 0, y - 15 - h * 0.6, d * BAY / 2 + 0.4, sign, 20 + h * 0.3);
+    const O = rect(w * BAY, d * BAY), c = glowOf(NEON[sign][2]), c2 = glowOf(NEON[sign][3]); storeys(k, rect(w * BAY + 5, d * BAY + 5), 0, 2, true, 0xb9a892); let y = storeys(k, O, 2 * FLOOR, h, w % 2 > 0, tint);
+    for (const [x, z] of O) k.add('lamp', box(0.5, h * FLOOR, 0.5), x, 2 * FLOOR + h * FLOOR / 2, z, c2); band(k, O, y + 0.3, 0.6, c); y = storeys(k, rect((w - 2) * BAY, (d - 1) * BAY), y, 2, true, tint); mast(k, y, 9); neonSign(k, 0, y - 15 - h * 0.6, d * BAY / 2 + 0.4, sign, 20 + h * 0.3);
   },
   steps(k, w, d, h, tint, sign) { // sets back as it climbs, with a lit ledge at every step
-    const c = glowOf(NEON[sign][2]); let y = 0, W = w * BAY, D = d * BAY; for (let i = 0; i < 4; i++) { const O = PARK.rect(W, D); y = storeys(k, O, y, ceil(h * [0.4, 0.28, 0.2, 0.12][i]), true, tint); k.add('far', box(W + 1.6, 0.8, D + 1.6), 0, y, 0, 0xb7aea2); band(k, PARK.rect(W + 1.7, D + 1.7), y + 0.1, 0.5, c); if (!i) neonSign(k, 0, y - 13, D / 2 + 0.4, sign, 21); W *= 0.78; D *= 0.78; }
+    const c = glowOf(NEON[sign][2]); let y = 0, W = w * BAY, D = d * BAY; for (let i = 0; i < 4; i++) { const O = rect(W, D); y = storeys(k, O, y, ceil(h * [0.4, 0.28, 0.2, 0.12][i]), true, tint); k.add('far', box(W + 1.6, 0.8, D + 1.6), 0, y, 0, 0xb7aea2); band(k, rect(W + 1.7, D + 1.7), y + 0.1, 0.5, c); if (!i) neonSign(k, 0, y - 13, D / 2 + 0.4, sign, 21); W *= 0.78; D *= 0.78; }
     mast(k, y, 16);
   },
   round(k, w, d, h, tint, sign) { // rings of light round a drum
-    const O = PARK.poly(12, w * 1.9), c = glowOf(NEON[sign][2]), c2 = glowOf(NEON[sign][3]); storeys(k, PARK.poly(12, w * 1.9 + 2.5), 0, 2, true, 0xb9a892); const y = storeys(k, O, 2 * FLOOR, h, true, tint); for (let i = 1; i <= 5; i++) band(k, PARK.poly(12, w * 1.9 + 0.25), 2 * FLOOR + h * FLOOR * i / 5, 0.5, i % 2 ? c : c2);
+    const O = poly(12, w * 1.9), c = glowOf(NEON[sign][2]), c2 = glowOf(NEON[sign][3]); storeys(k, poly(12, w * 1.9 + 2.5), 0, 2, true, 0xb9a892); const y = storeys(k, O, 2 * FLOOR, h, true, tint); for (let i = 1; i <= 5; i++) band(k, poly(12, w * 1.9 + 0.25), 2 * FLOOR + h * FLOOR * i / 5, 0.5, i % 2 ? c : c2);
     k.add('far', cyl(w * 0.9, w * 1.5, 4, 12), 0, y + 2, 0, tint); mast(k, y + 4, 12); neonSign(k, 0, y - 16, w * 1.9 + 0.2, sign, 22);
   },
   crowned(k, w, d, h, tint, sign) { // the park's curved roof on top
-    const O = PARK.rect(w * BAY, d * BAY), c = glowOf(NEON[sign][3]); let y = storeys(k, O, 0, h, false, tint); band(k, O, y + 0.3, 0.6, c); const I = PARK.rect((w - 1) * BAY, (d - 1) * BAY); PARK.roof(k, PARK.rect(w * BAY + 4.6, d * BAY + 4.6), I, y + 0.6, 2.6, { lift: 1.3 }); y = storeys(k, I, y + 2.6, 2, true, 0xd8b48c); const r = (w - d) * BAY / 2 + 2;
-    PARK.roof(k, PARK.rect((w - 1) * BAY + 4.2, (d - 1) * BAY + 4.2), [[-r, 0.01], [r, 0.01], [r, -0.01], [-r, -0.01]], y, 6.4, { lift: 1.5, ridge: 1 }); neonSign(k, 0, y - 24, d * BAY / 2 + 0.4, sign, 22);
+    const O = rect(w * BAY, d * BAY), c = glowOf(NEON[sign][3]); let y = storeys(k, O, 0, h, false, tint); band(k, O, y + 0.3, 0.6, c); const I = rect((w - 1) * BAY, (d - 1) * BAY); park(k, (B) => roof(B, rect(w * BAY + 4.6, d * BAY + 4.6), I, y + 0.6, 2.6, { lift: 1.3 })); y = storeys(k, I, y + 2.6, 2, true, 0xd8b48c); const r = (w - d) * BAY / 2 + 2;
+    park(k, (B) => roof(B, rect((w - 1) * BAY + 4.2, (d - 1) * BAY + 4.2), [[-r, 0.01], [r, 0.01], [r, -0.01], [-r, -0.01]], y, 6.4, { lift: 1.5, ridge: 1 })); neonSign(k, 0, y - 24, d * BAY / 2 + 0.4, sign, 22);
   },
 };
-function mast(k, y, h) { k.bar('paint', [0, y, 0], [0, y + h, 0], 0.28, 0, 0x8f8a88); k.add('lamp', ball(0.7, 6, 4), 0, y + h, 0, 0xff2a1a); }
+function mast(k, y, h) { k.rod('paint', [0, y, 0], [0, y + h, 0], 0.28, 0x8f8a88, 4); k.add('lamp', ball(0.7, 6, 4), 0, y + h, 0, 0xff2a1a); }
 function buildCity() {
   const keep = R; R = rng(2026); // six slices, so those behind you are not drawn
   const land = new FarKit('cityLand'), slices = Array.from({ length: 6 }, (_, i) => new FarKit(`city${i}`)), north = -PI / 2, sunAt = atan2(SUN.dir.z, SUN.dir.x), off = (a, b) => abs(((a - b) % (2 * PI) + 3 * PI) % (2 * PI) - PI);
@@ -1364,8 +1285,8 @@ function buildCity() {
   ringOf(60, 81, 7, 0, 0x4f6a34); ringOf(81, 800, 12, 0, 0x7c8389); ringOf(81, 86.5, 1, 0.05, 0xb9b0a2); ringOf(103, 111, 1, 0.05, 0x55535a); ringOf(106.8, 107.2, 1, 0.08, 0xe8dcc0); // hillside, city ground, walk before the houses, street behind them
   for (let i = 0; i < 12; i++) land.within(RINGS.x, landY(200) + 0.04, RINGS.z, (i + 0.5) / 12 * 2 * PI, () => { land.add('far', box(330, 0.02, 7), 275, 0, 0, 0x55535a); land.add('far', box(330, 0.02, 0.3), 275, 0.03, 0, 0xe8dcc0); });
   const N = 30; for (let i = 0; i < N; i++) { const a = north + i / N * 2 * PI, big = i === 4 || i === N - 4, r = RINGS.houses + (big ? 6 : rr(-1.5, 2.5));
-    stand(a, r, (k) => { if (!i) return PARK.hall(k, { w: 17, d: 9.5, floors: 2, fh: 4 }); if (big) return PARK.pagoda(k, {}); if (i % 6 === 2) return PARK.pagoda(k, { n: 6, r: 3, floors: 3, fh: 3.2 }); if (i % 10 === 5) return PARK.pavilion(k, { n: 6, r: 3.6, tiers: 2 });
-      PARK.hall(k, { w: 10.4, d: 6.4, floors: 2, fh: 3.3, plat: 0.3 }); neonSign(k, (i % 2 ? 1 : -1) * 7.6, 5.6, 4.4, i % NEON.length, 6.4); }); }
+    stand(a, r, (k) => { if (!i) return park(k, (B) => hall(B, { w: 17, d: 9.5, floors: 2, fh: 4 })); if (big) return park(k, (B) => pagoda(B, {})); if (i % 6 === 2) return park(k, (B) => pagoda(B, { n: 6, r: 3, floors: 3, fh: 3.2 })); if (i % 10 === 5) return park(k, (B) => pavilion(B, { n: 6, r: 3.6, tiers: 2 }));
+      park(k, (B) => hall(B, { w: 10.4, d: 6.4, floors: 2, fh: 3.3, plat: 0.3 })); neonSign(k, (i % 2 ? 1 : -1) * 7.6, 5.6, 4.4, i % NEON.length, 6.4); }); }
   const tints = [0xa9bccb, 0xd6c2a4, 0xc4a9a4, 0x9fb5b0, 0xb6b0c6, 0xcfc7ba], kinds = ['slab', 'steps', 'crowned', 'round', 'slab', 'crowned'];
   RINGS.towers.forEach((r0, row) => { const n = row ? 17 : 19; for (let i = 0; i < n; i++) { const a = north + (i + (row ? 0 : 0.5) + rr(-0.12, 0.12)) / n * 2 * PI, near = off(a, sunAt); if (row && near < 0.3) continue; // the sun shines in between low ones
       const h = near < 0.42 ? floor(rr(7, 9)) : floor(row ? rr(18, 27) : rr(10, 17)), j = i + row * 2; stand(a, r0 + rr(-6, 8), (k) => TOWERS[kinds[j % 6]](k, floor(rr(5, 7.5)), floor(rr(4, 5.5)), h, tints[(i * 5 + row) % 6], (i * 7 + row * 4) % NEON.length)); } });
@@ -1461,7 +1382,7 @@ function bakeLight(jobs) {
    ========================================================================== */
 const hub = new THREE.Group(), parts = {}; hub.name = 'hub'; scene.add(hub);
 const clock0 = performance.now(), took = {}; const timed = (name, f) => { const t = performance.now(), r = f(); took[name] = round(performance.now() - t); return r; };
-for (const [name, make] of Object.entries({ temple: () => buildTemple().build(), range: () => buildRange().build(), targets: buildTargets, practice: () => own(41, () => buildPractice().build()), storeShell: () => buildShell().build(), storeInside: () => buildInside().build(), grounds: () => buildGrounds().build(), lanterns: hangLanterns, trees: plantTrees, city: buildCity })) hub.add(parts[name] = timed(name, make));
+for (const [name, make] of Object.entries({ temple: () => buildTemple().build(), range: () => buildRange().build(), targets: buildTargets, practice: () => own(41, () => buildPractice().build()), storeShell: () => buildShell().build(), storeInside: () => buildInside().build(), grounds: () => buildGrounds().build(), lanterns: buildLanterns, trees: plantTrees, city: buildCity })) hub.add(parts[name] = timed(name, make));
 hub.updateMatrixWorld(true);
 parts.grounds.traverse((o) => { if (/paving|turf/.test(o.name)) o.renderOrder = 1; }); // last, so the floor is not shaded where something stands in front
 // What is a pixel or two each from afar is left out there: [mesh, metres, from where].

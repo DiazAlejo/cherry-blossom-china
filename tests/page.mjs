@@ -1,0 +1,39 @@
+// Opens a page of the project from disk in a headless Chromium, for the browser tests.
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { launch } from '../tools/chromium.mjs';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+export async function openPage(file) {
+  const errors = [];
+  const browser = await launch((m) => { if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); });
+  const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
+  const send = (method, params) => browser.send(method, params, sessionId);
+  await send('Runtime.enable');
+  const value = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+  return {
+    errors, value, close: browser.close,
+    async until(expression) {
+      for (let i = 0; i < 600; i++) { if (await value(expression).catch(() => false)) return; await new Promise((r) => setTimeout(r, 100)); }
+      assert.fail(`never true: ${expression}\n${errors.join('\n')}`);
+    },
+    async open(root = ROOT) {
+      await send('Page.navigate', { url: 'about:blank' });
+      await send('Page.navigate', { url: pathToFileURL(join(root, file)).href + '#debug' });
+    },
+  };
+}
+
+// A copy of the page and the files it needs, without some of them. The test t removes it at its end.
+export function copyWithout(t, file, ...missing) {
+  const copy = mkdtempSync(join(tmpdir(), 'page-'));
+  t.after(() => rmSync(copy, { recursive: true, force: true }));
+  for (const p of [file, 'models.js', 'game']) cpSync(join(ROOT, p), join(copy, p), { recursive: true });
+  for (const p of missing) rmSync(join(copy, p));
+  return copy;
+}

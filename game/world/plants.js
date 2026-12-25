@@ -4,8 +4,6 @@ function tube(P,rad,sides,out){ // appends a tapered tube along points P
   const b=out.p.length/3;let t=new V3(),n=new V3(1,0,0),bi=new V3();P.forEach((p,i)=>{t.copy(P[min(i+1,P.length-1)]).sub(P[max(i-1,0)]).normalize();n.addScaledVector(t,-n.dot(t)).normalize();bi.crossVectors(t,n);
     for(let s=0;s<=sides;s++){const a=s/sides*TAU,c=cos(a),q=sin(a),r=rad[i];out.p.push(p.x+(n.x*c+bi.x*q)*r,p.y+(n.y*c+bi.y*q)*r,p.z+(n.z*c+bi.z*q)*r);out.n.push(n.x*c+bi.x*q,n.y*c+bi.y*q,n.z*c+bi.z*q);out.u.push(s/sides*2,p.y*.8)}
     if(i)for(let s=0;s<sides;s++){const a=b+(i-1)*(sides+1)+s,c=a+sides+1;out.i.push(a,a+1,c,a+1,c+1,c)}})}
-const toGeo=o=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(o.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(o.n,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(o.u,2));if(o.c)g.setAttribute('color',new THREE.Float32BufferAttribute(o.c,3));g.setIndex(o.i);return g};
-const blank=()=>({p:[],n:[],u:[],i:[],c:[]});
 function card(o,p,size,ctr,ext,rand=R){ // leaf or blossom cluster; its normal points out of the crown so the crown shades as one volume
   const q=new Q4().setFromEuler(new Euler(rand()*TAU,rand()*TAU,rand()*TAU)),ax=new V3(1,0,0).applyQuaternion(q),ay=new V3(0,1,0).applyQuaternion(q),nn=p.clone().sub(ctr),rad=clamp(nn.length()/ext);nn.normalize();nn.y+=.35;
   nn.add(new V3(rand()-.5,rand()-.5,rand()-.5).multiplyScalar(.7)).normalize();const b=o.p.length/3,cx=rand()<.5?0:.5,cy=rand()<.5?0:.5,ao=mix(.62,1.05,rad*rad*.75+.25*clamp((p.y-ctr.y)/ext+.5))*(.93+.14*rand());

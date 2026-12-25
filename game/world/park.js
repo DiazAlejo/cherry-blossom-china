@@ -21,11 +21,10 @@ const shopNames=[['清茶馆','CLEAR TEA HOUSE'],['点心铺','DIM SUM'],['灯�
     // stall goods beside the door
     for(const s of[-1,1]){B.add('wood',box(2,.85,.8),s*3.4,.72,3.75,WOOD);cBox(s*3.4,3.75,1,.4,0,1.3);for(let k=0;k<7;k++)B.add('lacq',pick([sph(.1,8,6),cyl(.09,.12,.2,10),box(.2,.14,.2)]),s*3.4-.8+k*.27,1.24,3.75+rr(-.2,.2),pick([RED,CREAM,GREEN,GOLD,0xe58aa6,BLUE]))}});
   const s=r?-1:1;plaque(x,y+3.86,z+s*3.46,r,2.6,.8,...shopNames[i])});
-{const nz=[['樱花','CHERRY BLOSSOM',335,190,1],['茶馆','TEA HOUSE',150,40,0],['点心','DIM SUM',28,330,0],['灯笼','LANTERNS',2,45,0],['丝绸','SILK',285,190,0],['面馆','NOODLES',45,350,0],['书画','INK STUDIO',195,320,0],['花酒','BLOSSOM WINE',320,50,1]];
- // projecting signs hang off the shop corners across the street line
- [[18.4,81.2,1],[3.4,81.6,1],[-11.6,81.2,1],[-26.6,80.6,1],[11.4,66.8,0],[-4.1,66.4,0],[-19.6,66.2,0],[-37.4,80.6,1]].forEach(([x,z,s],i)=>neonSign(x,gy(x,z)+5.0,z+(s?-.5:.5),PI/2*(s?1:-1),...nz[i],{arm:.9}));
- neonSign(36.6,gy(36.6,66)+3.4,66,-.5,'夜樱','NIGHT BLOSSOM',330,200,1,{post:1.5});neonSign(26.2,gy(26,79)+3.4,79.5,.35,'春风','SPRING BREEZE',165,320,1,{post:1.5});
- neonSign(45.4,gy(45.4,-13.6)+3.2,-13.4,-.9,'湖心塔','LAKE PAGODA',190,45,0,{post:1.4,w:.85});neonSign(62.6,gy(62.6,55.6)+3.4,55.4,-1.2,'湖畔茶','LAKESIDE TEA',140,30,0,{post:1.4,w:.85})}
+{ // projecting signs hang off the shop corners across the street line
+ [[18.4,81.2,1],[3.4,81.6,1],[-11.6,81.2,1],[-26.6,80.6,1],[11.4,66.8,0],[-4.1,66.4,0],[-19.6,66.2,0],[-37.4,80.6,1]].forEach(([x,z,s],i)=>neonSign(x,gy(x,z)+5.0,z+(s?-.5:.5),PI/2*(s?1:-1),NEON[i],{arm:.9}));
+ neonSign(36.6,gy(36.6,66)+3.4,66,-.5,NEON[8],{post:1.5});neonSign(26.2,gy(26,79)+3.4,79.5,.35,NEON[9],{post:1.5});
+ neonSign(45.4,gy(45.4,-13.6)+3.2,-13.4,-.9,NEON[10],{post:1.4,w:.85});neonSign(62.6,gy(62.6,55.6)+3.4,55.4,-1.2,NEON[11],{post:1.4,w:.85})}
 // lakeside tea houses on stilts
 function teaHouse(cx,cz,r,path){const y=WY+1.02;site(cx,y,cz,r,B=>{const w=12,d=10;B.add('wood',box(w,.16,d),0,-.08,0,0xb98a5e);deck(0,0,w/2,d/2,0);for(let x=-5.6;x<=5.6;x+=2.8)for(const z of[-4.6,-1.5,1.5,4.6])B.add('wood',cyl(.13,.15,3.4,8),x,-1.8,z,DWOOD);
     const P=rect(8.4,6.4);edges(P,(a,b)=>{const L=hypot(b[0]-a[0],b[1]-a[1]),n=Math.round(L/2.8);for(let i=0;i<n;i++)column(B,mix(a[0],b[0],i/n),mix(a[1],b[1],i/n),0,3.2,.14);frieze(B,a,b,3.3);for(const t of[.3,.7])lant(mix(a[0],b[0],t),3.1,mix(a[1],b[1],t),.8)});
@@ -90,13 +89,7 @@ const pondMat=Std({color:0x1c3a3a,roughness:.06,metalness:.1},'pond',s=>{s.fragm
   stash(B)}
 const lanternMat=Std({vertexColors:true,roughness:.55},'lantern',s=>{s.uniforms.uSwayN={value:1};s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uTime;uniform vec3 uWind;varying float vL;')
   .replace('#include <begin_vertex>',`#include <begin_vertex>
-  vL=step(.5,uv.x);{float p=instanceMatrix[3][0]*1.7+instanceMatrix[3][2]*2.3,k=.05+.055*length(uWind);float ax=sin(uTime*1.5+p)*k+uWind.x*.035,az=cos(uTime*1.23+p*1.4)*k+uWind.z*.035;transformed.x+=-position.y*ax;transformed.z+=-position.y*az;transformed.y+=position.y*-.5*(ax*ax+az*az);}`);
+  ${LANTERN_SWAY}`);
   s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float uGlow;varying float vL;').replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=vL*vColor*vec3(1.6,1.,.7)*uGlow*(1.05+.35*sin(vFogW.y*1.3));')});
-const lanternGeo=(rings,seg)=>{const prof=[];for(let i=0;i<=rings;i++){const t=i/rings,a=(t-.5)*PI;prof.push([.13+.225*pow(max(cos(a),0),.8),-.76+t*.56])}
-  const g=new Build(),body=lathe(prof,seg),p=body.attributes.position;if(seg>12)for(let i=0;i<p.count;i++){const a=atan2(p.getZ(i),p.getX(i)),k=1-.035*abs(cos(a*12));p.setX(i,p.getX(i)*k);p.setZ(i,p.getZ(i)*k)}
-  const tag=(ge,v)=>{const u=ge.attributes.uv;for(let i=0;i<u.count;i++)u.setXY(i,v,0);return ge},z=ge=>tag(ge,0),c=max(6,seg*.66|0);g.add('a',tag(body,1),0,0,0,0xe0241a);
-  g.add('a',z(cyl(.14,.14,.05,c)),0,-.2,0,GOLD).add('a',z(cyl(.14,.14,.05,c)),0,-.77,0,GOLD).add('a',z(cyl(.02,.045,.34,c>>1)),0,-1,0,0xc9382c);if(seg>12)g.add('a',z(cyl(.008,.008,.2,4)),0,-.1,0,0x2a1a18).add('a',z(sph(.032,8,6)),0,-.82,0,GOLD);return g.geo('a')};
-const lanternI=[[14,24],[5,9]].map(a=>{const I=new THREE.InstancedMesh(lanternGeo(...a),lanternMat,lanterns.length);I.castShadow=true;I.frustumCulled=false;scene.add(I);return I});
-const lanternM=lanterns.map(([x,y,z,s],i)=>({x,z,m:new M4().compose(new V3(x,y,z),new Q4().setFromAxisAngle(UP,i),new V3(s,s,s))}));
-lodHooks.push(p=>{const n=[0,0];for(const l of lanternM){const k=(l.x-p.x)**2+(l.z-p.z)**2<256?0:1;lanternI[k].setMatrixAt(n[k]++,l.m)}lanternI.forEach((I,k)=>{I.count=n[k];I.instanceMatrix.needsUpdate=true})});
+const hung=hangLanterns(lanterns,lanternMat);scene.add(...hung.sizes);lodHooks.push(hung.near);
 const lampL=[0,1].map(()=>{const l=new THREE.PointLight(0xff8a4a,0,13,1.6);scene.add(l);return l});

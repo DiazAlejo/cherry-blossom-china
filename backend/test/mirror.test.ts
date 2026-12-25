@@ -7,7 +7,7 @@ import { COVER, inCover, KINDS } from '../shared/cover.ts';
 import { BLASTERS, DART, fly, launch } from '../shared/darts.ts';
 
 // The game files that hold the copied numbers and rules.
-const page = ['world/ground', 'world/field', 'blaster/darts', 'blaster/blasters', 'player/movement']
+const page = ['world/ground', 'world/covers', 'world/field', 'blaster/darts', 'blaster/blasters', 'player/movement']
   .map((name) => readFileSync(new URL(`../../game/${name}.js`, import.meta.url), 'utf8'))
   .join('\n');
 const between = (from: string, to: string) => {
