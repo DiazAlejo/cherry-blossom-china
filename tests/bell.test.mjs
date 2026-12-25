@@ -201,6 +201,8 @@ test('in first person you see your own torso, legs and feet, and whole arms on t
   await play(0.5);
   // body bones: 1 chest, 2 head, 3 and 6 upper arms, 4 and 7 forearms, 11 and 14 feet
   assert.deepEqual(has(await ownBones(), [1, 2, 11, 14]), [1, 11, 14]);
+  // kept out of the park's water reflection like every other player, where it would show without a head
+  assert.equal(await value('OTB.game.you.own.layers.mask'), await value('OTB.game.chars[1].full.layers.mask'));
   for (const side of ['L', 'R']) {
     const gap = await elbowGap(side);
     assert.ok(gap < 0.04, `${side} upper arm ${gap.toFixed(2)} m from its forearm`);

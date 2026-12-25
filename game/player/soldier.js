@@ -25,7 +25,7 @@ class Char{constructor(team,i){const[name,num,vest,way]=ROSTER[team][i];Object.a
   // In first person you see your own body, without the head the camera sits in. Off the ladder your arms are the view's, so they come off too.
   // The mesh is detached and outside root, so it can be set back from the bones.
   // The scene does not update matrices by itself, so pose() updates this one
-  ghost(on){if(on&&!this.own){const m=this.own=new THREE.SkinnedMesh(OWN.stand(),this.full.material);m.frustumCulled=false;m.receiveShadow=true;m.bindMode='detached';m.bind(this.skel,new M4());scene.add(m)}this.hid=on;this.detail()}
+  ghost(on){if(on&&!this.own){const m=this.own=new THREE.SkinnedMesh(OWN.stand(),this.full.material);m.frustumCulled=false;m.receiveShadow=true;m.bindMode='detached';m.bind(this.skel,new M4());scene.add(m);noMirror(m)}this.hid=on;this.detail()}
   // shown is what the match asks for, and a menu sets the figure aside without forgetting it: an online room changes seats while you are paused
   show(v){this.shown=v;this.root.visible=v&&!this.aside;this.detail()}
   setAside(on){this.aside=on;this.show(this.shown)}
