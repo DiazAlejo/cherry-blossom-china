@@ -599,11 +599,12 @@ test('a walker gets from every cover spot to every other along the path found fo
 });
 
 // Intent: darts stick on what is seen. The two walls behind a start sign meet, so none passes through its middle.
+// The bell and its ladder stand in front of each sign, so these darts start behind them.
 test('a dart at the middle of either start sign, or just above it, stops there', async () => {
   await match();
   const hit = await value(`[-1, 1].flatMap((s) => [1.04, 1.9].map((y) => {
     clearDarts();
-    const d = fireDart(new V3(s * (FX - 2), y, 0), new V3(s, 0, 0), 30, 0, game.you);
+    const d = fireDart(new V3(s * (FX - .7), y, 0), new V3(s, 0, 0), 30, 0, game.you);
     for (let i = 0; i < 60 && d.st === 1; i++) stepDarts(1 / 120);
     return d.who?.type ?? 'nothing';
   }))`);
