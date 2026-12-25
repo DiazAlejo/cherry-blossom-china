@@ -119,17 +119,17 @@ const CHARACTER = () => {
   const boneOf = (name, side) => { const j = jointOf(name); if (j >= 0) return 18 + (side === 'R' ? 15 : 0) + j; const k = BONE[name]; return side === 'R' ? k + (k === 16 ? 1 : 3) : k; };
   // Then two more a forearm, left first: the sleeve turned half as far as the hand, and all the way. Its elbow end stays on the forearm's own bone, so the opening keeps facing the crook of the elbow
   const sleeveOf = (side) => { const first = side === 'R' ? 50 : 48; return [boneOf('foreArm', side), first, first + 1]; };
-  const follow = (g, f) => { // f(x, y, z) is how hard, 0 to 1, a point is pulled off the first bone of its list: by the second, or where x is negative by the last
+  const follow = (g, f) => { // f(x, y, z) is [k, w]: bone k of the list pulls a point off the list's first bone, w being how hard, 0 to 1
     const { position: p } = g.attributes, I = new Uint8Array(p.count * 4), W = new Uint8Array(p.count * 4);
-    for (let i = 0; i < p.count; i++) { const w = Math.round(255 * Math.min(1, Math.max(0, f(p.getX(i), p.getY(i), p.getZ(i))))); I[i * 4 + 1] = p.getX(i) < 0 ? 2 : 1; W[i * 4] = 255 - w; W[i * 4 + 1] = w; }
+    for (let i = 0; i < p.count; i++) { const [k, pull] = f(p.getX(i), p.getY(i), p.getZ(i)), w = Math.round(255 * pull); I[i * 4 + 1] = k; W[i * 4] = 255 - w; W[i * 4 + 1] = w; }
     g.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4, true));
   };
   const SHOULDER = 52; // and last the two shoulders, which slide with the arm but turn with the chest
-  // The head leans to the sights and a shoulder slides forward in a hold. The neck's foot stays in the collar, and shirt and vest go along near the shoulder, so neither opens
-  const ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, socket = BIND.upperArm[1], onChest = BIND.chest[1];
+  // The head leans to the sights, a shoulder slides forward in a hold and the chest turns on the waist. So the neck's foot stays in the collar, and shirt and vest go along with the shoulder at the armhole and with the waist at their lower edge. The straps on the flank stay, or their buckles would skew
+  const ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, socket = BIND.upperArm[1], chestY = BIND.chest[1][1];
   for (const { mesh: { geometry: g }, def } of meshes) {
-    if (def.name === 'neck') follow(g, (x, y) => ease(0.085, -0.01, y));
-    if (def.bone === 'chest') follow(g, (x, y, z) => ease(0.13, 0.075, Math.hypot(Math.abs(x) + onChest[0] - socket[0], y + onChest[1] - socket[1], z + onChest[2] - socket[2])));
+    if (def.name === 'neck') follow(g, (x, y) => [1, ease(0.085, -0.01, y)]);
+    if (def.bone === 'chest') follow(g, (x, y, z) => { y += chestY; return y < 1.295 ? [3, ease(1.295, 1.205, y)] : [x < 0 ? 2 : 1, /^flank/.test(def.name) ? 0 : ease(0.13, 0.075, Math.hypot(Math.abs(x) - socket[0], y - socket[1], z - socket[2]))]; });
   }
   for (const { mesh, def } of meshes) if (def.name === 'sleeveFore') {
     const { position: p } = mesh.geometry.attributes, I = new Uint8Array(p.count * 4), W = new Uint8Array(p.count * 4);
@@ -145,7 +145,7 @@ const CHARACTER = () => {
   };
   const source = ({ mesh, def, side }) => {
     const print = (def.decals ?? []).find((d) => d.ink && d.art === 'number');
-    return { name: def.name, joint: def.bone, side, mesh, matrix: back.clone().multiply(mesh.matrixWorld), slot: slots.indexOf(def.mat), bone: def.skin ? HAND_BONES.map((n) => n === 'foreArm' ? sleeveOf(side)[2] : boneOf(n, side)) : def.bone === 'foreArm' ? sleeveOf(side) : def.bone === 'chest' ? [BONE.chest, SHOULDER, SHOULDER + 1] : def.name === 'neck' ? [BONE.neck, BONE.chest, BONE.chest] : boneOf(def.bone, side), uv: print && printer(print, def.at) };
+    return { name: def.name, joint: def.bone, side, mesh, matrix: back.clone().multiply(mesh.matrixWorld), slot: slots.indexOf(def.mat), bone: def.skin ? HAND_BONES.map((n) => n === 'foreArm' ? sleeveOf(side)[2] : boneOf(n, side)) : def.bone === 'foreArm' ? sleeveOf(side) : def.bone === 'chest' ? [BONE.chest, SHOULDER, SHOULDER + 1, BONE.waist] : def.name === 'neck' ? [BONE.neck, BONE.chest] : boneOf(def.bone, side), uv: print && printer(print, def.at) };
   };
   const all = meshes.filter((m) => !m.mesh.name.endsWith('_screws')).map(source);
   const rgb = (c) => c.toArray().map((x) => +x.toFixed(4)), inkOn = (plate) => (contrast(INK.black, plate) > contrast(INK.white, plate) ? INK.black : INK.white);
@@ -165,8 +165,8 @@ const CHARACTER = () => {
   out.knuckles = FINGERS.map((f) => bones[f + '0L'].userData.rest);
   const fine = (s) => ({ ...s, scale: s.joint === 'hand' ? 0.4 : 1 });
   const E = window.ERR;
-  out.pieces.body = window.pack(all.map(fine), { error: E.body, drop: 6, skin: true });
-  out.pieces.bodyFar = window.pack(all.map(fine), { error: E.bodyFar, drop: 10, skin: true });
+  out.pieces.body = window.pack(all.map(fine), { error: E.body, drop: 3, skin: true });
+  out.pieces.bodyFar = window.pack(all.map(fine), { error: E.bodyFar, drop: 6, skin: true });
   for (const k of ['L', 'R']) {
     const wrist = new THREE.Vector3(...out.bind['hand' + k]), move = new THREE.Matrix4().makeTranslation(-wrist.x, -wrist.y, -wrist.z);
     const part = (joint, bone, options) => window.pack(all.filter((s) => s.side === k && s.joint === joint).map((s) => ({ ...s, bone, matrix: move.clone().multiply(s.matrix) })), options);

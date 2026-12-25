@@ -143,6 +143,7 @@ const addFingerGaps = () => {
     third(c, k, what = 'blaster') { c.root.updateMatrixWorld(true); return measure(third[k], c.skel, what === 'magazine' ? c.magazine : c.gun, what); },
   };
 };
+const SEAM = 60; // pixels in nine pictures of a pose: slivers where two parts meet, thinner than a pixel
 const TOUCHING = 4; // millimetres: the grips are fitted to within 3
 
 // Intent: players said the hands holding the blaster looked horrible, so every finger rests on it in both views.
@@ -168,7 +169,7 @@ test('keeps every finger on the blaster in both views', async () => {
 // Every way a player can stand or move, as the numbers that pose one. `ph` is where in a step the legs are.
 const POSES = {
   aiming: {}, 'aiming up': { pitch: 0.8 }, 'aiming down': { pitch: -0.8 }, resting: { ready: 0.2 }, walking: { vz: -1.5, ph: 1 }, running: { ready: 0, vz: -5.5, ph: 1 }, 'running, next step': { ready: 0, vz: -5.5, ph: 2.6 },
-  sidestepping: { vx: 3, ph: 1 }, 'backing off': { vz: 2.5, ph: 2 }, crouching: { crouch: 1 }, 'walking crouched': { crouch: 1, vz: -1.5, ph: 4 }, kneeling: { crouch: 1, kneel: 1 }, prone: { prone: 1 }, 'prone, resting': { prone: 1, ready: 0 },
+  sidestepping: { vx: 3, ph: 1 }, 'backing off': { vz: 2.5, ph: 2 }, crouching: { crouch: 1 }, 'walking crouched': { crouch: 1, vz: -1.5, ph: 4 }, kneeling: { crouch: 1, kneel: 1 }, prone: { prone: 1 }, 'prone, resting': { prone: 1, ready: 0 }, 'prone, reloading': { prone: 1, rel: 0.55 },
   crawling: { prone: 1, vz: -0.8, ph: 1.5 }, sliding: { slide: 1 }, jumping: { air: 1 }, 'leaning left': { lean: -1 }, 'leaning right': { lean: 1 }, reloading: { rel: 0.55 }, out: { outT: 1, out: true },
 };
 // Runs in the page. It adds `posed(c, how)`, which holds a player in one of POSES until every damped number has settled.
@@ -203,6 +204,25 @@ test('shows no hole in the body in any pose', async () => {
   for (const [name, { body, inside }] of Object.entries(seen)) {
     assert.ok(body > 20000, `${name}: only ${body} pixels of the body were drawn`);
     assert.ok(inside <= SEAM, `${name}: ${inside} pixels show the inside of the body`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the same request asked for the character to behave well, so nobody floats over the ground or sinks into it.
+test('rests on the ground in every pose', async () => {
+  await match();
+  await value(`(${addPosed})()`);
+  const lowest = await value(`(() => {
+    const out = {}, c = game.chars[1], v = new V3(), { position, skinIndex } = c.full.geometry.attributes, TORSO = [0, 1, 15];
+    for (const [name, how] of Object.entries(${JSON.stringify(POSES)})) {
+      posed(c, how); c.skel.update(); const low = out[name] = { any: 1e4, torso: 1e4 };
+      for (let i = 0; i < position.count; i++) { const y = c.full.getVertexPosition(i, v).applyMatrix4(c.full.matrixWorld).y * 1000; low.any = Math.min(low.any, y); if (TORSO.includes(skinIndex.getX(i))) low.torso = Math.min(low.torso, y); }
+    }
+    return out; })()`);
+  for (const [name, { any, torso }] of Object.entries(lowest)) {
+    if (name !== 'jumping') assert.ok(any > -20, `${name}: a part is ${-any} mm under the ground`);
+    if (!/jumping|running/.test(name)) assert.ok(any < 10, `${name}: the lowest part is ${any} mm over the ground`);
+    if (/prone|crawling/.test(name)) assert.ok(torso < 25, `${name}: the body lies ${torso} mm over the ground`);
   }
   assert.deepEqual(page.errors, []);
 });
