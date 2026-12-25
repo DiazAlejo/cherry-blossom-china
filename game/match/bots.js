@@ -1,23 +1,30 @@
 'use strict';
 /* ================= paths and cover for the bots ================= */
+// corners are rounded as pushOut rounds them; a squared margin reaches further and closes lanes a walker can use
 const NC=.6,NW=Math.ceil(FX*2/NC),NHh=Math.ceil(FZ*2/NC),blocked=new Uint8Array(NW*NHh);
-for(let j=0;j<NHh;j++)for(let i=0;i<NW;i++){const p={x:-FX+(i+.5)*NC,z:-FZ+(j+.5)*NC},q={...p};for(const b of bunkers)for(const s of b.solids){const dx=p.x-s.x,dz=p.z-s.z;if(s.r!==undefined?hypot(dx,dz)<s.r+.4:abs(dx*s.c-dz*s.s)<s.hx+.4&&abs(dx*s.s+dz*s.c)<s.hz+.4)blocked[j*NW+i]=1}void q}
+for(let j=0;j<NHh;j++)for(let i=0;i<NW;i++){const p={x:-FX+(i+.5)*NC,z:-FZ+(j+.5)*NC},q={...p};for(const b of bunkers)for(const s of b.solids){const dx=p.x-s.x,dz=p.z-s.z;if(s.r!==undefined?hypot(dx,dz)<s.r+.4:hypot(max(abs(dx*s.c-dz*s.s)-s.hx,0),max(abs(dx*s.s+dz*s.c)-s.hz,0))<.4)blocked[j*NW+i]=1}void q}
 const cellOf=(x,z)=>[clamp(floor((x+FX)/NC),0,NW-1),clamp(floor((z+FZ)/NC),0,NHh-1)];
-function freeCell(i,j){if(!blocked[j*NW+i])return[i,j];for(let r=1;r<5;r++)for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++){const x=i+a,y=j+b;if(x>=0&&y>=0&&x<NW&&y<NHh&&!blocked[y*NW+x])return[x,y]}return[i,j]}
+// A point beside a piece sits in a blocked cell, and the nearest free cell can lie across a thin piece, which a walker
+// would push against for good; only a cell in a straight line clear of solids will do.
+function clearTo(a,x,z){const n=Math.ceil(hypot(x-a.x,z-a.z)/.1);for(let k=1;k<=n;k++)if(pushOut({x:mix(a.x,x,k/n),z:mix(a.z,z,k/n)},.2,0))return false;return true}
+function freeCell(p){const[i,j]=cellOf(p.x,p.z);if(!blocked[j*NW+i])return[i,j];let best=[i,j],bd=1e9;for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++){const x=i+a,y=j+b;if(x<0||y<0||x>=NW||y>=NHh||blocked[y*NW+x])continue;const X=-FX+(x+.5)*NC,Z=-FZ+(y+.5)*NC,d=hypot(X-p.x,Z-p.z);if(d<bd&&clearTo(p,X,Z)){bd=d;best=[x,y]}}return best}
 function walkable(a,b){const l=hypot(b.x-a.x,b.z-a.z),n=Math.ceil(l/.25);for(let k=1;k<n;k++){const t=k/n,[i,j]=cellOf(mix(a.x,b.x,t),mix(a.z,b.z,t));if(blocked[j*NW+i])return false}return true}
 const pathG=new Float32Array(NW*NHh),pathFrom=new Int32Array(NW*NHh);
-function findPath(a,b){if(walkable(a,b))return[b];const[s0,s1]=freeCell(...cellOf(a.x,a.z)),[e0,e1]=freeCell(...cellOf(b.x,b.z)),S=s1*NW+s0,E=e1*NW+e0,g=pathG.fill(1e9),from=pathFrom.fill(-1),heap=[[0,S]];g[S]=0;
+function findPath(a,b){if(walkable(a,b))return[b];const[s0,s1]=freeCell(a),[e0,e1]=freeCell(b),S=s1*NW+s0,E=e1*NW+e0,g=pathG.fill(1e9),from=pathFrom.fill(-1),heap=[[0,S]];g[S]=0;
   const push=q=>{heap.push(q);let i=heap.length-1;while(i){const p=i-1>>1;if(heap[p][0]<=heap[i][0])break;[heap[p],heap[i]]=[heap[i],heap[p]];i=p}},pop=()=>{const t=heap[0],l=heap.pop();if(heap.length){heap[0]=l;let i=0;for(;;){let m=i,a=2*i+1;if(a<heap.length&&heap[a][0]<heap[m][0])m=a;if(a+1<heap.length&&heap[a+1][0]<heap[m][0])m=a+1;if(m===i)break;[heap[m],heap[i]]=[heap[i],heap[m]];i=m}}return t};
   while(heap.length){const[,k]=pop();if(k===E)break;const x=k%NW,y=k/NW|0;for(let q=0;q<8;q++){const dx=[1,-1,0,0,1,1,-1,-1][q],dy=[0,0,1,-1,1,-1,1,-1][q],X=x+dx,Y=y+dy;if(X<0||Y<0||X>=NW||Y>=NHh||blocked[Y*NW+X]||(q>3&&(blocked[y*NW+X]||blocked[Y*NW+x])))continue;const n=Y*NW+X,c=g[k]+(q>3?1.414:1);if(c<g[n]){g[n]=c;from[n]=k;push([c+hypot(X-e0,Y-e1),n])}}}
-  if(from[E]<0)return[b];const P=[b];for(let k=from[E];k!==S&&k>=0;k=from[k])P.unshift({x:-FX+(k%NW+.5)*NC,z:-FZ+((k/NW|0)+.5)*NC});const o=[];let c=a;for(let i=0;i<P.length;){let j=P.length-1;while(j>i&&!walkable(c,P[j]))j--;o.push(P[j]);c=P[j];i=j+1}return o}
-const COVER=[0,1].map(t=>{const d=TEAM[t].dir;return bunkers.filter(b=>b.cls!=='start').flatMap(b=>{const at=x=>(x*d+FX)/(2*FX),depth=at(b.x);if(b.cls==='middle')return[-1,1].map(s=>({b,x:b.x-d*1.22,z:s*.35,depth,st:'crouch',side:1.75,low:true}));if(b.cls==='low')return[-10,-7.5,-3,3,7.5,10].map(x=>({b,x,ax:x,z:b.z+dragonZ(x)-1,depth:at(x),st:'prone',up:true}));return[{b,x:b.x-d*BK[b.type].off,z:b.z,depth,st:b.cls==='tall'?'stand':'crouch',side:BK[b.type].side}]})});
+  if(from[E]<0)return[b];const P=[b];for(let k=from[E];k!==S&&k>=0;k=from[k])P.unshift({x:-FX+(k%NW+.5)*NC,z:-FZ+((k/NW|0)+.5)*NC});const[i0,j0]=cellOf(a.x,a.z);if(blocked[j0*NW+i0])P.unshift({x:-FX+(s0+.5)*NC,z:-FZ+(s1+.5)*NC});const o=[];let c=a;for(let i=0;i<P.length;){let j=P.length-1;while(j>i&&!walkable(c,P[j]))j--;o.push(P[j]);c=P[j];i=j+1}return o}
+// half the east-west and north-south reach of what blocks a walker at a piece
+const footprint=b=>{let x=0,z=0;for(const s of b.solids){const c=abs(s.c??1),n=abs(s.s??0);x=max(x,abs(s.x-b.x)+(s.r??c*s.hx+n*s.hz));z=max(z,abs(s.z-b.z)+(s.r??n*s.hx+c*s.hz))}return[x,z]};
+const COVER=[0,1].map(t=>{const d=TEAM[t].dir,depth=x=>(x*d+FX)/(2*FX);return bunkers.filter(b=>b.type!=='bamboo'&&b.type!=='log').flatMap(b=>{if(b.type==='dragon')return[-10,-7.5,-3,3,7.5,10].map(x=>({b,x,z:b.z+dragonZ(x)-1,depth:depth(x),st:'prone',up:true}));
+  const[x,z]=footprint(b);return[{b,x:b.x-d*(x+.45),z:b.z,depth:depth(b.x),st:b.cls==='tall'?'stand':'crouch',side:(z+.28)/.82}]}).filter(s=>!blocked[cellOf(s.x,s.z)[1]*NW+cellOf(s.x,s.z)[0]])});
 
 const SK=[{err:.05,react:.75,dodge:.12,agg:.55},{err:.03,react:.45,dodge:.34,agg:1},{err:.017,react:.25,dodge:.62,agg:1.35}];
-const PLAN=[['tall',9],['low',7.5],['crouch',8]]; // opening spots, one per player: middle and both tapes
+const PLAN=[[11.4,2.4],[7.5,-10.6],[6.5,7.8]]; // opening spots, one per player, as [metres toward the own end, z]: middle, dragon side and mountain side
 
 /* bots: run to cover, wait, lean out, shoot with a real firing solution, duck from darts they see */
 const brain={
- open(c){const[ty,ax]=PLAN[c.i],d=TEAM[c.team].dir;const s=COVER[c.team].find(s=>s.b.cls===ty&&abs((s.ax??s.b.x)+d*ax)<.2);this.go(c,s)},
+ open(c){const[a,z]=PLAN[c.i],x=-TEAM[c.team].dir*a,far=s=>hypot(s.x-x,s.z-z);this.go(c,COVER[c.team].reduce((m,s)=>far(s)<far(m)?s:m))},
  go(c,s){if(!s)return;c.spot=s;c.path=findPath(c,s);c.mode='go';c.tm=0},
  taken:(s,c)=>game.chars.some(o=>o!==c&&!o.out&&(o===game.you?hypot(o.x-s.x,o.z-s.z)<1.3:o.spot===s)),
  advance(c){const d=TEAM[c.team].dir,L=COVER[c.team].filter(s=>s.depth>c.spot.depth+.03&&s.depth<c.spot.depth+.3&&abs(s.z-c.z)<9&&!this.taken(s,c));if(L.length)this.go(c,L.sort((a,b)=>hypot(a.x-c.x,a.z-c.z)-hypot(b.x-c.x,b.z-c.z))[floor(Math.random()*min(2,L.length))]);void d},
@@ -34,6 +41,8 @@ const brain={
   if(c.seen){const e=c.seen;wy=atan2(-(e.x-c.x),-(e.z-c.z));wp=c.aimP}else if(c.last)wy=atan2(-(c.last.x-c.x),-(c.last.z-c.z));
   if(flag.by===c){const g={x:d*(FX-1.6),z:0};if(!c.flagPath){c.flagPath=true;c.path=findPath(c,g)}}else if(c.flagPath){c.flagPath=false;this.advance(c)}
   if(c.mode==='flag'){if(hypot(c.x,c.z)<2)game.grab(c);if(flag.state!=='centre'&&flag.by!==c&&!c.flagPath){c.mode='go';this.go(c,c.spot)}}
+  // a dodge can push a walker off its path and leave a piece between it and the next waypoint, so a stalled one plans again
+  if((c.stall=(c.stall??0)+dt)>1){if(c.path?.length&&c.was&&hypot(c.x-c.was.x,c.z-c.was.z)<.3)c.path=findPath(c,c.path.at(-1));c.stall=0;c.was={x:c.x,z:c.z}}
   if(c.path?.length){const g=c.path[0],dx=g.x-c.x,dz=g.z-c.z,l=hypot(dx,dz);if(l<.28)c.path.shift();else{sp=5.3;mx=dx/l;mz=dz/l;const near=c.path.length===1&&l<2.2;if(near&&s?.st==='prone'){cr=1;pr=l<1?1:0;sp=3.2}else if(near)cr=.4;if(!c.seen||c.react>0||sp>4&&c.tm<1.1){wy=atan2(-mx,-mz);rd=.12;wp=0}else{sp=3.6;shootNow()}}}
   else if(s){c.path=null;if(c.mode==='go'){c.mode='hide';c.tm=0;c.wait=.3+Math.random()*1.1/sk.agg}
     cr=s.st==='stand'?0:1;pr=s.st==='prone'?1:0;let hx=s.x,hz=s.z;const e=c.last;

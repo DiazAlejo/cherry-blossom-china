@@ -1,6 +1,6 @@
 'use strict';
 /* ---------- ground shape. x east, z south, metres ---------- */
-const WY=-.8, FX=22.86, FZ=18.29;            // water level; half of 150 x 120 ft
+const WY=-.8, FX=18.29, FZ=14.63;            // water level; half of 120 x 96 ft
 const HILL={x:-62,z:-58}, ISLE={x:116,z:-20}, ISLETS=[[168,64,17],[150,-92,15]];
 const shoreX=z=>60+8*sin(z*.035)+4*sin(z*.09+1)+ss(95,240,-z)*190+ss(115,260,z)*170;
 const fieldDist=(x,z)=>hypot(max(abs(x)-FX,0),max(abs(z)-FZ,0));

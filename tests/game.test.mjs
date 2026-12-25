@@ -66,6 +66,23 @@ test('walks the park, then plays a match from the one title screen', async () =>
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: "a beeter start menue": the title, pause, result and settings screens show the soldier whole. A cover piece once stood between them and the camera.
+test('keeps cover out from between the menu camera and the soldier', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await play(0.1);
+  // the camera drifts 0.16 m to each side; the soldier is about 0.9 m wide with the blaster and 1.75 m tall
+  const hidden = await value(`(() => {
+    const at = [];
+    for (const drift of [-0.16, 0, 0.16]) for (const side of [-0.45, 0, 0.45]) for (let y = 0.05; y <= 1.75; y += 0.17) {
+      const from = OTB.cam.position.clone().setX(EYEPOINT.x + drift), to = OTB.hero.root.position.clone().add({ x: side, y, z: 0 });
+      if (!segClear(from, to, 0.05)) at.push([drift, side, +y.toFixed(2)]);
+    }
+    return at;
+  })()`);
+  assert.deepEqual(hidden, []);
+});
+
 // Intent: the park's lanterns and the darts went missing with a new Three.js, because their shaders no longer compiled and no test noticed.
 test('compiles every shader of the park and of a match', async () => {
   await open();
@@ -547,8 +564,8 @@ test('muffles a footstep that cover blocks', async () => {
   const muffled = await value(`(() => {
     const c = game.chars[1], calls = [];
     audio.foot = (kind, loud, at, lowpass) => { if (at === c) calls.push(lowpass); };
-    // The crates at (5.5, 5): the listener stands on one side of them, the walker behind them or beside them.
-    Object.assign(me, { x: 2, z: 5, yaw: -Math.PI / 2 });
+    // The castle keep at (5.56, 7.82): the listener stands on one side of them, the walker behind them or beside them.
+    Object.assign(me, { x: 2, z: 7.82, yaw: -Math.PI / 2 });
     const walk = (x, z) => {
       Object.assign(c, { x, z, vx: 0, vz: 3.9 });
       for (let i = 0; i < 30; i++) OTB.step(1 / 60, false);
@@ -556,8 +573,37 @@ test('muffles a footstep that cover blocks', async () => {
       for (let i = 0; i < 60; i++) OTB.step(1 / 60, false);
       return [...new Set(calls)];
     };
-    return { behind: walk(6.6, 5), open: walk(2, 9) }; })()`);
+    return { behind: walk(6.8, 7.82), open: walk(2, 9.8) }; })()`);
   assert.ok(muffled.behind.length && muffled.behind.every((hz) => hz > 0), `behind cover: ${muffled.behind}`);
   assert.ok(muffled.open.length && muffled.open.every((hz) => hz === 0), `in the open: ${muffled.open}`);
   assert.deepEqual(page.errors, []);
+});
+
+// Intent: bots finish points on the tournament field without getting stuck. A spot sealed off by pieces gets a path
+// straight through one of them, and a walker pushes against it for good.
+test('a walker gets from every cover spot to every other along the path found for it', async () => {
+  await open();
+  await until(ready);
+  const stuck = await value(`COVER.flatMap((spots) => spots.flatMap((a) => spots.filter((b) => {
+    const path = findPath(a, b), c = { x: a.x, z: a.z };
+    for (let i = 0; i < 1800 && path.length; i++) {
+      const dx = path[0].x - c.x, dz = path[0].z - c.z, l = Math.hypot(dx, dz);
+      if (l < .28) { path.shift(); continue; }
+      c.vx = dx / l * 5.3; c.vz = dz / l * 5.3; step2(c, 1 / 60);
+    }
+    return a !== b && path.length > 0;
+  }).map((b) => [a.x, a.z, b.x, b.z].map((n) => n.toFixed(1)).join())))`);
+  assert.deepEqual(stuck.slice(0, 5), [], `a walker never arrives for ${stuck.length} pairs of spots`);
+});
+
+// Intent: darts stick on what is seen. The two walls behind a start sign meet, so none passes through its middle.
+test('a dart at the middle of either start sign, or just above it, stops there', async () => {
+  await match();
+  const hit = await value(`[-1, 1].flatMap((s) => [1.04, 1.9].map((y) => {
+    clearDarts();
+    const d = fireDart(new V3(s * (FX - 2), y, 0), new V3(s, 0, 0), 30, 0, game.you);
+    for (let i = 0; i < 60 && d.st === 1; i++) stepDarts(1 / 120);
+    return d.who?.type ?? 'nothing';
+  }))`);
+  assert.deepEqual(hit, ['bamboo', 'bamboo', 'bamboo', 'bamboo']);
 });

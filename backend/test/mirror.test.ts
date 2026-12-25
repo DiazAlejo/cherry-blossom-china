@@ -54,8 +54,8 @@ test('the cover is the game page’s', () => {
   assert.deepEqual(KINDS, kinds);
 
   const placed: unknown[] = [];
-  run({ ...math, FX: 22.86, TEAM: [{}, {}], bunker: (type: string, x: number, z: number, r: number) => placed.push({ type, x, z, r }) },
-    between("bunker('planter'", 'for(const K of kinds'));
+  run({ ...math, FX: 18.29, bunker: (type: string, x: number, z: number, r: number) => placed.push({ type, x, z, r }) },
+    between('const HALF=', 'for(const K of kinds'));
   assert.deepEqual(COVER, placed);
 });
 
@@ -82,7 +82,7 @@ test('the match walk uses the game page’s pace, jump, slide, air, lean and fie
 test('the walk solids are the game page’s cover footprints at each placement', () => {
   const shared = between('const DL=', 'const BK={');
   const pieces = between('const BK={', 'const cCircW');
-  const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({x,z,hx,hz,c:cos(turn),s:sin(turn)});const cBoxW=(b,hx,hz,turn=0)=>({x:b.x,z:b.z,hx,hz,c:cos(b.r+turn),s:sin(b.r+turn)});const cCircW=(b,r)=>({x:b.x,z:b.z,r});const BK={${pieces.slice('const BK={'.length)};return BK`);
+  const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({x,z,hx,hz,c:cos(turn),s:sin(turn)});const cBoxW=(b,hx,hz,turn=0)=>({x:b.x,z:b.z,hx,hz,c:cos(b.r+turn),s:sin(b.r+turn)});const cCircW=(b,r)=>({x:b.x,z:b.z,r});const BK={${pieces.slice('const BK={'.length)};${/^const mountain=.*$/m.exec(page)![0]}\nreturn BK`);
   const solids: { x: number; z: number; hx?: number; hz?: number; r?: number; c?: number; s?: number }[] = [];
   for (const place of COVER) {
     for (const solid of kinds[place.type].solid(place)) solids.push(solid);
