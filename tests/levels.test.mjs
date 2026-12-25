@@ -28,10 +28,14 @@ async function computer(chip, saved) {
   await page.open();
   await page.until(ready);
   // The test hands the game its frames, each with the screen time it chooses; the chip counts as keeping up.
-  await value(`window.requestAnimationFrame = () => 0; gl.getSyncParameter = () => gl.SIGNALED;
-    window.drawn = 0; { const draw = renderFrame; renderFrame = (o) => { drawn++; draw(o); }; }
+  // emptyFrames counts drawn frames that left an empty canvas for the screen to show.
+  // The game has one real frame queued already. It runs here, or it would later run in the middle of a test and settle a waiting level.
+  await page.send('Runtime.evaluate', { awaitPromise: true, expression: `new Promise((done) => { const real = requestAnimationFrame.bind(window); window.requestAnimationFrame = () => 0; real(done); })` });
+  await value(`gl.getSyncParameter = () => gl.SIGNALED;
+    window.drawn = 0; window.emptyFrames = 0; { const draw = renderFrame; renderFrame = (o) => { drawn++; draw(o); }; }
     window.at = performance.now() + 100;
-    window.screenTicks = (count, ms) => { for (let i = 0; i < count; i++) frame(at += ms); }`);
+    window.screenTicks = (count, ms) => { const pixel = new Uint8Array(4); for (let i = 0; i < count; i++) { const before = drawn; frame(at += ms); if (drawn === before) continue;
+      gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); if (!(pixel[0] || pixel[1] || pixel[2])) emptyFrames++; } }`);
 }
 const ticks = (count, ms) => value(`screenTicks(${count}, ${ms})`);
 
@@ -96,9 +100,51 @@ test('answers late frames with sharpness, then 60 frames a second, then a lower 
   await ticks(150, 40);
   assert.equal(await value('OTB.quality.target()'), 60);
   assert.equal(await value('OTB.quality.level'), 'medium', 'the level holds while a point is played');
+  // Long enough that every recent measure of the screen was taken while frames ran slow.
+  await ticks(400, 40);
   await value(`OTB.menu.pause()`);
   await ticks(1, 40);
   assert.equal(await value('OTB.quality.level'), 'low');
+  assert.equal(await value('emptyFrames'), 0);
+  assert.deepEqual(page.errors, []);
+});
+
+// Half-second windows handed to the speed watch: n frames drawn, late of them after their turn.
+const windows = (count, n, late) => value(`for (let i = 0; i < ${count}; i++) OTB.quality.tune(${n}, ${late})`);
+const M1 = 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)';
+
+// Intent: "play with as much as lag free as possible": a sharpness that has just proved too much is not tried again every few seconds.
+test('waits about a minute before sharpening again after a sharper step ran late', async () => {
+  await computer(M1);
+  const full = await pixels();
+  await windows(4, 30, 0);
+  await windows(1, 20, 20);
+  const soft = await pixels();
+  assert.ok(soft < full * 0.7, `${soft} of ${full} pixels after late frames`);
+  // Eight calm seconds sharpen one step, and that step runs late at once.
+  await windows(17, 30, 0);
+  assert.ok(await pixels() > soft);
+  await windows(2, 25, 25);
+  assert.equal(await pixels(), soft);
+  await windows(100, 30, 0);
+  assert.equal(await pixels(), soft, 'still soft fifty seconds later');
+  await windows(40, 30, 0);
+  assert.ok(await pixels() > soft);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "play with as much as lag free as possible": one cut that did not help must not leave later late frames unanswered.
+test('cuts sharpness again some time after a cut that did not help', async () => {
+  await computer(M1);
+  const full = await pixels();
+  await windows(4, 30, 0);
+  // Fewer pixels bring no more frames, so they are given back.
+  await windows(3, 20, 20);
+  assert.equal(await pixels(), full);
+  await windows(20, 20, 20);
+  assert.equal(await pixels(), full);
+  await windows(22, 20, 20);
+  assert.ok(await pixels() < full);
   assert.deepEqual(page.errors, []);
 });
 
@@ -124,7 +170,6 @@ test('draws 60 on Low and up to 120 on High, evenly on a faster screen, as the s
 
 // Intent: the approved plan: a graphics choice saved before the levels changed is ignored once, and a choice made since is kept.
 test('drops a graphics choice saved before the speed setting, once', async () => {
-  const M1 = 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)';
   // What the game saved before this setting existed.
   await computer(M1, { volume: 0.5, graphics: 'high', fov: 80, frameRate: false, vest: 'orange' });
   assert.equal(await pressed('graphics'), 'Auto: Low');

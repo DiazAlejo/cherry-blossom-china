@@ -32,29 +32,31 @@ function chipName(){const gl=renderer.getContext(),x=gl.getExtension('WEBGL_debu
 // Half-second windows. Late frames cut sharpness first, then the aim drops to 60, then Auto drops a level. A level changes only in a menu or between points
 const CALM_SHARPER=16,CALM_HIGHER=240;  // calm windows: eight seconds, two minutes
 const chip=chipStart(chipName());
-const quality={chip,auto:chip.level,level:'low',step:0,slow:false,next:null,calm:0,rest:4,was:0,back:0,flat:false,tries:0,
+const quality={chip,auto:chip.level,level:'low',step:0,slow:false,next:null,calm:0,rest:4,was:0,back:0,flat:0,raised:0,tries:0,
   // frames a second the game draws at most
   target(){return settings.speed==='auto'?(this.level==='low'||this.slow?60:120):+settings.speed},
   apply(){this.level=settings.graphics==='auto'?this.auto:settings.graphics;this.step=min(this.step,LEVELS[this.level].px.length-1);applyLevel(this.level,this.step)},
   choose(){this.reset();this.step=0;this.apply()},
-  reset(){Object.assign(this,{slow:false,next:null,calm:0,rest:4,was:0,flat:false,tries:0})},
-  sharpen(step){this.step=step;this.rest=1;this.calm=0;applyLevel(this.level,step)},
+  reset(){Object.assign(this,{slow:false,next:null,calm:0,rest:4,was:0,flat:0,raised:0,tries:0})},
+  sharpen(step){this.step=step;this.rest=1;this.calm=0;GFX.pixels=GFX.px[step];resize()},  // the pixels only: the rest of a level's work would add to a late frame
   // a level asked for during a point waits here
   settle(between){if(!this.next||!between)return;this.auto=this.next;this.step=0;this.reset();this.apply();applySettings()},
   // n frames drawn in the last window, late of them after their turn
-  tune(n,late){if(this.rest-->0)return;const auto=settings.graphics==='auto';
+  tune(n,late){if(this.rest-->0)return;const auto=settings.graphics==='auto',raised=this.raised>0;if(this.flat)this.flat--;if(raised)this.raised--;
     if(late<=n*.15){this.was=0;if(late>n*.04){this.calm=0;return}
       const calm=++this.calm;
       if(this.next&&RANK.indexOf(this.next)<RANK.indexOf(this.level))this.next=null;
-      if(this.step&&calm>=CALM_SHARPER<<min(this.tries,4))this.sharpen(this.step-1);
+      if(this.step&&calm>=CALM_SHARPER<<min(this.tries,4)){this.sharpen(this.step-1);this.raised=8}
       else if(calm>=CALM_HIGHER){if(this.slow){this.slow=false;this.calm=0}else if(auto&&RANK.indexOf(this.auto)<RANK.indexOf(this.chip.top))this.next=RANK[RANK.indexOf(this.auto)+1]}
       return}
     this.calm=0;if(this.next&&RANK.indexOf(this.next)>RANK.indexOf(this.level))this.next=null;
+    // late soon after sharpening: that step is too much here, so the next try waits about a minute, then two
+    if(raised){this.raised=0;this.tries+=3}
     // fewer pixels brought no more frames: the screen or the processor sets the pace, so give them back
-    if(this.was&&n<this.was*1.05){this.was=0;this.flat=true;this.tries++;this.sharpen(this.back)}
+    if(this.was&&n<this.was*1.05){this.was=0;this.flat=40*++this.tries;this.sharpen(this.back)}
     if(auto&&!this.flat&&this.step<LEVELS[this.level].px.length-1){if(!this.was)this.back=this.step;this.was=n;this.sharpen(min(LEVELS[this.level].px.length-1,this.step+(n<24?2:1)));return}
     this.was=0;
-    if(settings.speed==='auto'&&this.target()>60){this.slow=true;this.flat=false;this.rest=2}
+    if(settings.speed==='auto'&&this.target()>60){this.slow=true;this.flat=0;this.rest=2}
     else if(auto&&this.level!=='low')this.next=RANK[RANK.indexOf(this.level)-1]}};
 
 /* ---------- surfaces no one on the field can see ---------- */
