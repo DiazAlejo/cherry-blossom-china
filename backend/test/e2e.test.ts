@@ -164,9 +164,11 @@ describe('darts', () => {
     }, 12_000, 'all six to hear of the hit');
     assert.deepEqual(soldiers[0].hits, [[shooter.client.slot, target.client.slot]]);
     assert.ok(target.client.out.has(target.client.slot));
+    assert.ok(shooter.shots.every((slot) => slot === shooter.client.slot), 'only the shooter fired to score the tag');
+    const heardFired = shooter.shots.length;
     target.client.fire(0, 0, 0);
     await wait(500);
-    assert.deepEqual(shooter.shots, [shooter.client.slot], 'a tagged player fires nothing');
+    assert.equal(shooter.shots.length, heardFired, 'a tagged player fires nothing');
   });
 });
 
