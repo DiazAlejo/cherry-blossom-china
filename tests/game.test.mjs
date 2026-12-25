@@ -265,3 +265,60 @@ test('aims again after changing blaster', async () => {
   assert.ok(await value('gun.ads') > 0.9);
   assert.deepEqual(page.errors, []);
 });
+
+// Intent: with eyes closed you can place the other players, so all five are heard, sprinting loudest, crouching faint and prone silent.
+test('gives the five other players footsteps that follow their stance', async () => {
+  await match();
+  const heard = await value(`(() => {
+    const others = game.chars.filter((c) => c !== game.you), calls = [];
+    let own = 0; // your own steps are the calls with no place
+    audio.foot = (kind, loud, at) => { if (at) calls.push([at.name, loud]); else own++; };
+    const run = (how) => {
+      for (const c of others) Object.assign(c, { vx: 0, vz: 0, crouch: 0, prone: 0 }, how);
+      for (let i = 0; i < 60; i++) OTB.step(1 / 60, false); // the stride settles before anything is counted
+      calls.length = 0;
+      for (let i = 0; i < 180; i++) OTB.step(1 / 60, false);
+      return { names: [...new Set(calls.map(([n]) => n))].sort(), loud: [...new Set(calls.map(([, v]) => v))], steps: calls.length };
+    };
+    const stances = { walking: run({ vx: 3.9 }), sprinting: run({ vx: 6.1 }), crouching: run({ vx: 2.1, crouch: 1 }), prone: run({ vx: 1.05, crouch: 1, prone: 1 }) };
+    own = 0;
+    app.keys = { KeyW: true };
+    const together = run({ vx: 3.9 });
+    app.keys = {};
+    others[0].out = true;
+    return { ...stances, together: { ...together, own }, oneOut: { ...run({ vx: 3.9 }), gone: others[0].name } }; })()`);
+  const five = ['Bao', 'Dov', 'Ines', 'Lian', 'Otis'];
+  for (const stance of ['walking', 'sprinting', 'crouching']) {
+    assert.deepEqual(heard[stance].names, five, stance);
+    assert.equal(heard[stance].loud.length, 1, `${stance}: ${heard[stance].loud}`);
+  }
+  assert.ok(heard.sprinting.loud[0] > heard.walking.loud[0] && heard.walking.loud[0] > heard.crouching.loud[0], JSON.stringify(heard));
+  // One step a stride: 3 s at 3.9 m/s is 11.7 m, and a stride is half of the .85 + .33 × 3.9 m walk cycle, so about 11 steps each.
+  assert.ok(heard.walking.steps >= 50 && heard.walking.steps <= 60, `${heard.walking.steps} steps from five walkers`);
+  assert.equal(heard.prone.steps, 0);
+  assert.ok(heard.together.own > 0, 'you walked too');
+  assert.deepEqual(heard.together.names, five, 'your own steps are not played a second time, placed where you stand');
+  assert.deepEqual(heard.oneOut.names, five.filter((n) => n !== heard.oneOut.gone), 'a player who is out is silent');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: a step behind cover sounds muffled, so it can be told from one in the open.
+test('muffles a footstep that cover blocks', async () => {
+  await match();
+  const muffled = await value(`(() => {
+    const c = game.chars[1], calls = [];
+    audio.foot = (kind, loud, at, lowpass) => { if (at === c) calls.push(lowpass); };
+    // The crates at (5.5, 5): the listener stands on one side of them, the walker behind them or beside them.
+    Object.assign(me, { x: 2, z: 5, yaw: -Math.PI / 2 });
+    const walk = (x, z) => {
+      Object.assign(c, { x, z, vx: 0, vz: 3.9 });
+      for (let i = 0; i < 30; i++) OTB.step(1 / 60, false);
+      calls.length = 0;
+      for (let i = 0; i < 60; i++) OTB.step(1 / 60, false);
+      return [...new Set(calls)];
+    };
+    return { behind: walk(6.6, 5), open: walk(2, 9) }; })()`);
+  assert.ok(muffled.behind.length && muffled.behind.every((hz) => hz > 0), `behind cover: ${muffled.behind}`);
+  assert.ok(muffled.open.length && muffled.open.every((hz) => hz === 0), `in the open: ${muffled.open}`);
+  assert.deepEqual(page.errors, []);
+});

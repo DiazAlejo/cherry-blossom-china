@@ -8,7 +8,7 @@ const matchMake=game.make.bind(game);
 game.make=function(){matchMake();this.chars.forEach(c=>c.show(false))};
 const matchShow=game.show.bind(game);
 game.show=function(v){matchShow(v);this.chars.forEach(c=>c.show(v));gate.visible=dartI.visible=trailI.visible=v;gate.solid.on=v;if(!v){for(const g of vmG)g.g.visible=false;hands.R.g.visible=hands.L.g.visible=false}};
-game.frame=function(dt){const live=app.active&&this.on;U.dummy;flagWave(U.uTime.value);if(live){if(net){online.tick(dt);stepDarts(dt)}else{game.tick(dt);for(const c of this.chars)if(c!==this.you)c.pose(dt)}this.hudT=(this.hudT||0)-dt;if(this.hudT<0){this.hudT=.1;hud();drawMap()}}
+game.frame=function(dt){const live=app.active&&this.on;U.dummy;flagWave(U.uTime.value);if(live){if(net){online.tick(dt);stepDarts(dt)}else{game.tick(dt);for(const c of this.chars)if(c!==this.you)c.pose(dt)}hearSteps(this.chars,this.you);this.hudT=(this.hudT||0)-dt;if(this.hudT<0){this.hudT=.1;hud();drawMap()}}
   if(this.on)drawDarts();else{for(const c of this.chars)c.pose(dt)}
   if(flag.state==='carried'&&flag.by){const c=flag.by;flag.g.position.set(c.x+sin(c.yaw)*.25,(c.prone>.5?.6:1.55),c.z+cos(c.yaw)*.25);flag.g.rotation.y=c.yaw+PI/2}
   flag.g.updateMatrixWorld();
