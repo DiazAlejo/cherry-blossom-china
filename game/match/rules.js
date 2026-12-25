@@ -10,8 +10,8 @@ const game={on:false,skill:1,chars:[],you:null,phase:'idle',t:0,clock:180,score:
   for(const c of this.chars){const d=TEAM[c.team].dir;Object.assign(c,{x:-d*(FX-1.15),z:[3.4,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,land:0,lean:0,out:false,outT:0,ready:.2,rel:0,mag:LOAD,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:Math.random()*.2,adv:rr(9,18),leanT:0,st:'stand',react:0,duck:0,climb:null,vy:0,alarm:false,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}
   const y=this.you;Object.assign(me,{x:y.x,z:y.z,y:0,vx:0,vz:0,yaw:-PI/2,pitch:0});stance.reset();this.you.ghost(!demo);this.spec=this.specPos=null;this.wasOut=false;tip('');gun.refill();$('#out').style.opacity=0;big('');this.lastN=6;hud()},
  key(k){if(this.phase==='scene'||this.you.climb!=null)return;
-  if(this.you.out){if(k==='Space')this.nextSpec();return}
-  if(k==='Space')stance.jump();else if(k==='Enter')gun.press();else if(k==='KeyR')gun.reload();else if(k==='KeyC')stance.crouch();else if(k==='KeyX')stance.set(stance.st==='kneel'?'stand':'kneel');else if(k==='KeyZ')stance.set(stance.st==='prone'?'crouch':'prone');else if(k==='Digit1')gun.swap(0);else if(k==='Digit2')gun.swap(1);else if(k==='Digit3')gun.swap(2)},
+  if(this.you.out){if(bound('jump',k)||bound('fire',k))this.nextSpec();return}
+  if(bound('jump',k))stance.jump();else if(bound('fire',k))gun.press();else if(bound('reload',k))gun.reload();else if(bound('crouch',k))stance.crouch();else if(bound('kneel',k))stance.set(stance.st==='kneel'?'stand':'kneel');else if(bound('prone',k))stance.set(stance.st==='prone'?'crouch':'prone');else if(bound('gun1',k))gun.swap(0);else if(bound('gun2',k))gun.swap(1);else if(bound('gun3',k))gun.swap(2)},
  alive(t){let n=0;for(const c of this.chars)if(c.team===t&&!c.out)n++;return n},
  // the server does not judge a climb yet, so online there is none
  climb(c){if(net||this.phase!=='live'||!canClimb(this.chars,c))return false;const f=ladderFoot(c.team);Object.assign(c,{climb:0,x:f.x,z:f.z,yaw:f.yaw,y:0,vx:0,vz:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,path:null});
@@ -22,7 +22,7 @@ const game={on:false,skill:1,chars:[],you:null,phase:'idle',t:0,clock:180,score:
    const was=c.climb;
    if(this.phase==='won'||this.phase==='over'){c.climb+=dt;this.ring(c,was);continue}
    if(this.phase==='scene'&&this.t>4.6)continue;  // the cut scene shows the foot of the ladder first
-   const holding=this.phase==='scene'||c!==this.you||pressed('KeyF'),h=climbRise(was);
+   const holding=this.phase==='scene'||c!==this.you||held('climb'),h=climbRise(was);
    if(climbStep(c,holding,dt)){this.win(c.team,`${c.name} rang the bell`);this.ring(c,was)}
    else if(c.climb==null){c.climb=was;this.drop(c);if(c!==this.you)brain.go(c,c.spot)}
    else if(floor(was/STEP+.4)!==floor(c.climb/STEP+.4)&&h<RUNG*2.9)audio?.thup('wood',c.J[11],.7)}},
@@ -45,7 +45,7 @@ const game={on:false,skill:1,chars:[],you:null,phase:'idle',t:0,clock:180,score:
   else if(this.phase==='won'&&this.t<=0)this.newPoint();
   else if(this.phase==='over'&&this.t<=0){this.t=1e9;menu.result();return}
   if(!this.on)return;
-  if(this.phase==='live'&&this.you.climb==null&&pressed('KeyF')&&!stance.air)this.climb(this.you);
+  if(this.phase==='live'&&this.you.climb==null&&held('climb')&&!stance.air)this.climb(this.you);
   this.climbs(dt);
   if(!this.filmed)player(dt);
   for(const c of this.chars)if(c!==this.you){if(c.out)walkOff(c,dt);else if(c.climb==null&&this.phase!=='scene')brain.tick(c,dt)}
@@ -57,7 +57,7 @@ const game={on:false,skill:1,chars:[],you:null,phase:'idle',t:0,clock:180,score:
    else if(this.cleared&&(this.cleared.t-=dt)<=0)this.cutscene(this.cleared.team)}},
  // what the player is told about the bell
  bellTip(){const y=this.you;if(this.phase!=='live'||net)return'';if(y.climb!=null)return`Keep holding F. Step ${min(3,floor(y.climb/STEP)+1)} of 3`;
-  const left=this.cleared?Math.ceil(this.cleared.t):0;if(canClimb(this.chars,y))return left?`Hold F to climb  ${left} s`:'Hold F to climb to the bell';
+  const left=this.cleared?Math.ceil(this.cleared.t):0;if(canClimb(this.chars,y))return left?`Hold ${bindLabel('climb')} to climb  ${left} s`:`Hold ${bindLabel('climb')} to climb to the bell`;
   if(left)return this.cleared.team===y.team?`Ring the Herons bell  ${left} s`:`Your side is out  ${left} s`;return climberOf(this.chars,1-y.team)?'A Heron is climbing your bell':''}};
 function separate(L,you){for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.out||b.out||a.climb!=null||b.climb!=null)continue;const dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz);if(d<.6&&d>.001){const k=(.6-d)/d*.5;if(a!==you){a.x-=dx*k;a.z-=dz*k}if(b!==you){b.x+=dx*k;b.z+=dz*k}}}}
 const stepTo={x:0,z:0};

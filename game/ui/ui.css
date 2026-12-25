@@ -72,10 +72,11 @@ kbd{font:inherit;min-width:40px;text-align:center;border:1px solid rgba(255,246,
 .set input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:26px;margin-top:-4px;background:transparent}
 .set input[type=range]::-moz-range-thumb{width:10px;height:26px;border:0;background:transparent}
 .set input[type=checkbox]{width:28px;height:28px;accent-color:var(--fox);justify-self:start}
-.keylists{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 40px}
-.keylists h3{margin:0 0 8px;color:var(--flame);text-transform:uppercase;letter-spacing:.24em;font-size:18px}
-.keylists dl{display:grid;grid-template-columns:auto 1fr;gap:3px 18px;margin:0 0 18px}
-.keylists dt{letter-spacing:.06em}.keylists dd,.keylists p{margin:0;font-family:var(--sans);font-weight:500;line-height:1.35}
+.set.bind{grid-template-columns:minmax(150px,300px) 1fr}
+.bindkeys{display:flex;gap:8px;justify-content:flex-end}
+.bindkeys button{min-width:96px;min-height:40px;padding:6px 12px;border:1px solid rgba(255,246,242,.3);text-transform:uppercase;letter-spacing:.08em;font-weight:800;font-size:18px}
+.bindwarn{margin:0 0 12px;padding:8px 16px;background:rgba(200,49,43,.35);font-family:var(--sans);font-weight:500;font-size:18px}
+#settings [data-panel=controls] .note{margin:12px 0 0}
 #settings>.help{grid-column:2;grid-row:4;align-self:start;margin:28px 0 0;padding:16px 18px;background:rgba(18,10,13,.82);border-top:3px solid var(--flame);font-family:var(--sans);font-weight:500;line-height:1.55}
 #back,#defaults{justify-self:start;margin-top:14px;padding:8px 18px;border:1px solid rgba(255,246,242,.3);text-transform:uppercase;letter-spacing:.16em;font-weight:800}
 #settings>#defaults{grid-row:5;grid-column:1;justify-self:end}#settings>#back{grid-row:5}
