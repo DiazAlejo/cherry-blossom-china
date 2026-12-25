@@ -165,6 +165,76 @@ test('keeps every finger on the blaster in both views', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// Every way a player can stand or move, as the numbers that pose one. `ph` is where in a step the legs are.
+const POSES = {
+  aiming: {}, 'aiming up': { pitch: 0.8 }, 'aiming down': { pitch: -0.8 }, resting: { ready: 0.2 }, walking: { vz: -1.5, ph: 1 }, running: { ready: 0, vz: -5.5, ph: 1 }, 'running, next step': { ready: 0, vz: -5.5, ph: 2.6 },
+  sidestepping: { vx: 3, ph: 1 }, 'backing off': { vz: 2.5, ph: 2 }, crouching: { crouch: 1 }, 'walking crouched': { crouch: 1, vz: -1.5, ph: 4 }, kneeling: { crouch: 1, kneel: 1 }, prone: { prone: 1 }, 'prone, resting': { prone: 1, ready: 0 }, 'prone, reloading': { prone: 1, rel: 0.55 },
+  crawling: { prone: 1, vz: -0.8, ph: 1.5 }, sliding: { slide: 1 }, jumping: { air: 1 }, 'leaning left': { lean: -1 }, 'leaning right': { lean: 1 }, reloading: { rel: 0.55 }, out: { outT: 1, out: true },
+};
+// Runs in the page. It adds `posed(c, how)`, which holds a player in one of POSES until every damped number has settled.
+const addPosed = () => {
+  window.posed = (c, how) => {
+    Object.assign(c, { x: -10, y: 0, z: 9, yaw: 0, pitch: 0, ready: 1, rel: 0, vx: 0, vz: 0, spd: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, air: 0, land: 0, lean: 0, outT: 0, out: false, kick: 0 }, how);
+    for (let i = 0; i < 60; i++) { c.ph = how.ph ?? 0; c.pose(1 / 60); }
+    c.root.updateMatrixWorld(true);
+  };
+};
+
+// Intent: the user asked for every part of the character to be connected. A hole shows the inside of the body, so no picture of any pose may hold a patch of it.
+test('shows no hole in the body in any pose', async () => {
+  await match();
+  await value(`(${addPosed})()`);
+  const seen = await value(`(() => {
+    const W = 400, H = 300, out = {}, target = new THREE.WebGLRenderTarget(W, H), eye = new THREE.PerspectiveCamera(32, W / H, 0.05, 50), c = game.chars[1], px = new Uint8Array(W * H * 4);
+    // A scene of its own, so nothing but the body can cover a hole. Faces seen from outside are green, from inside red.
+    const mark = new THREE.ShaderMaterial({ side: THREE.DoubleSide,
+      vertexShader: '#include <skinning_pars_vertex>\\nvoid main() { vec3 transformed = position;\\n#include <skinbase_vertex>\\n#include <skinning_vertex>\\ngl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.); }',
+      fragmentShader: 'void main() { gl_FragColor = gl_FrontFacing ? vec4(0., 1., 0., 1.) : vec4(1., 0., 0., 1.); }' });
+    const body = new THREE.SkinnedMesh(c.full.geometry, mark), only = new THREE.Scene();
+    body.bind(c.skel, new M4()); body.frustumCulled = body.matrixAutoUpdate = false; only.add(body);
+    renderer.autoClear = true; renderer.setRenderTarget(target); renderer.setClearColor(0, 1);
+    for (const [name, how] of Object.entries(${JSON.stringify(POSES)})) {
+      posed(c, how); body.matrix.copy(c.full.matrixWorld); body.updateMatrixWorld(true); out[name] = { body: 0, holes: 0 };
+      const mid = new THREE.Box3().setFromPoints(c.bones.slice(0, 18).map((b) => new V3().setFromMatrixPosition(b.matrixWorld))).getCenter(new V3());
+      for (const [turn, tilt] of [[0, 5], [45, 10], [90, 5], [135, 15], [180, 10], [225, 15], [270, 5], [315, 10], [60, 50]]) {
+        const a = turn * PI / 180, e = tilt * PI / 180; eye.position.set(mid.x + sin(a) * cos(e) * 3.2, mid.y + sin(e) * 3.2, mid.z + cos(a) * cos(e) * 3.2); eye.lookAt(mid); eye.updateMatrixWorld(true);
+        renderer.render(only, eye); renderer.readRenderTargetPixels(target, 0, 0, W, H, px);
+        // A hole is a point with the inside of the body all around it: 3 pixels, about 2 cm, across. Where two parts meet, a sliver is thinner.
+        const inside = (x, y) => px[(y * W + x) * 4] > 127;
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+          if (px[(y * W + x) * 4 + 1] > 127) out[name].body++;
+          else if ([-1, 0, 1].every((j) => [-1, 0, 1].every((i) => inside(x + i, y + j)))) out[name].holes++;
+        }
+      }
+    }
+    renderer.setRenderTarget(null); return out; })()`);
+  assert.equal(Object.keys(seen).length, Object.keys(POSES).length);
+  for (const [name, { body, holes }] of Object.entries(seen)) {
+    assert.ok(body > 20000, `${name}: only ${body} pixels of the body were drawn`);
+    assert.equal(holes, 0, `${name}: the inside of the body shows`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the same request asked for the character to behave well, so nobody floats over the ground or sinks into it.
+test('rests on the ground in every pose', async () => {
+  await match();
+  await value(`(${addPosed})()`);
+  const lowest = await value(`(() => {
+    const out = {}, c = game.chars[1], v = new V3(), { position, skinIndex } = c.full.geometry.attributes, TORSO = [0, 1, 15];
+    for (const [name, how] of Object.entries(${JSON.stringify(POSES)})) {
+      posed(c, how); c.skel.update(); const low = out[name] = { any: 1e4, torso: 1e4 };
+      for (let i = 0; i < position.count; i++) { const y = c.full.getVertexPosition(i, v).applyMatrix4(c.full.matrixWorld).y * 1000; low.any = Math.min(low.any, y); if (TORSO.includes(skinIndex.getX(i))) low.torso = Math.min(low.torso, y); }
+    }
+    return out; })()`);
+  for (const [name, { any, torso }] of Object.entries(lowest)) {
+    if (name !== 'jumping') assert.ok(any > -20, `${name}: a part is ${-any} mm under the ground`);
+    if (!/jumping|running/.test(name)) assert.ok(any < 10, `${name}: the lowest part is ${any} mm over the ground`);
+    if (/prone|crawling/.test(name)) assert.ok(torso < 25, `${name}: the body lies ${torso} mm over the ground`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: the same feedback asked for the left hand to hold the blaster under the barrel, the way people hold a real one.
 test('holds the blaster from under the barrel in both views', async () => {
   await match();
