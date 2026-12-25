@@ -27,7 +27,7 @@ export const emptyMove = (): MoveState => ({
 
 const SUBSTEP = 1 / 60;
 const GRAVITY = 9.81;
-const RADIUS = 0.32;
+export const RADIUS = 0.32;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const pressed = (buttons: number, bit: number) => (buttons & bit) !== 0;
 const rose = (buttons: number, held: number, bit: number) => pressed(buttons, bit) && !pressed(held, bit);
