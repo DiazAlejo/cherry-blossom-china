@@ -1,13 +1,24 @@
 // Who a dart tags. Free of Cloudflare imports, like the rest of the match's rules; time is the room's step number.
 import { HISTORY_SECONDS, REWIND_MS } from '../shared/config.ts';
 import { inCover } from '../shared/cover.ts';
-import { BLASTERS, DART, fly, launch, type Vec } from '../shared/darts.ts';
+import {
+  BLASTERS,
+  DART,
+  LOAD,
+  newAmmo,
+  rollDart,
+  stepDart,
+  velocityFromLook,
+  type DartHook,
+  type Vec,
+} from '../shared/darts.ts';
 import type { MoveState } from '../shared/movement.ts';
+import { shotRng } from '../shared/rng.ts';
 import type { History } from './history.ts';
 
 export interface Target { slot: number; team: number; state: MoveState; history: History }
 
-export interface Shot { blaster: number; yaw: number; pitch: number; viewTick: number }
+export interface Shot { blaster: number; yaw: number; pitch: number; viewTick: number; ads?: number }
 
 export interface Hit extends Vec { by: number; slot: number }
 
@@ -28,6 +39,18 @@ const DART_SECONDS = 3;
 export const FIELD = { x: 25.06, z: 20.49 };
 // Held-up messages arrive together, so a dart may follow the last one a little early.
 const EARLY_SECONDS = 0.1;
+
+interface ShooterAmmo {
+  blaster: number;
+  mag: number;
+  chamber: boolean;
+  spare: number;
+  /** Reload progress 0..1, or 0 when idle. */
+  rel: number;
+  /** The step when the open bolt finishes seating the next dart, or 0 when idle. */
+  boltEndsAt: number;
+  shots: number;
+}
 
 /** Whether `meets` holds anywhere from just past `from` to `to`, looked at finely enough that no cover slips between. */
 function along(from: Vec, to: Vec, meets: (p: Vec) => boolean): boolean {
@@ -79,27 +102,62 @@ function coveredSince(path: Vec[], seen: MoveState, present: MoveState): boolean
   return bent.some((p, i) => i > 0 && along(bent[i - 1], p, (q) => inCover(q.x, q.y, q.z)));
 }
 
-interface Dart { by: number; team: number; position: Vec; velocity: Vec; lag: number; age: number; path: Vec[] }
+interface Dart {
+  by: number;
+  team: number;
+  position: Vec;
+  velocity: Vec;
+  hook: DartHook;
+  lag: number;
+  age: number;
+  path: Vec[];
+}
 
 export class Combat {
   private darts: Dart[] = [];
-  /** The step at which each shooter's blaster has cycled again. */
-  private ready = new Map<number, number>();
+  private ammo = new Map<number, ShooterAmmo>();
   private tickHz: number;
 
   constructor(tickHz: number) {
     this.tickHz = tickHz;
   }
 
-  /** False when the blaster has not cycled yet, so no dart left it. */
+  /** Darts left in the magazine and chamber, as the game HUD counts them. */
+  dartCount(slot: number): number {
+    const state = this.ammo.get(slot);
+    if (!state) return LOAD;
+    return state.mag + (state.chamber ? 1 : 0);
+  }
+
+  /** Starts a magazine change like the game page's reload key. */
+  reload(slot: number): boolean {
+    const state = this.ensure(slot, this.ammo.get(slot)?.blaster ?? 0);
+    if (state.rel > 0 || state.spare <= 0 || state.mag + (state.chamber ? 1 : 0) >= LOAD) return false;
+    state.rel = 1e-4;
+    return true;
+  }
+
+  /** False when nothing left the muzzle: empty chamber, bolt, reload, or no dart available. */
   fire(shooter: { slot: number; team: number; state: MoveState }, shot: Shot, now: number): boolean {
-    const next = this.ready.get(shooter.slot) ?? 0;
-    if (now < next - EARLY_SECONDS * this.tickHz) return false;
-    const { back, fwd } = BLASTERS[shot.blaster];
-    this.ready.set(shooter.slot, Math.max(next, now) + (back + fwd) * this.tickHz);
+    const ammo = this.ensure(shooter.slot, shot.blaster);
+    if (ammo.rel > 0 && ammo.rel < 1) return false;
+    if (now < ammo.boltEndsAt - EARLY_SECONDS * this.tickHz) return false;
+    if (!ammo.chamber) return false;
+
+    const { back, fwd, stab } = BLASTERS[shot.blaster];
+    const groundSpeed = Math.hypot(shooter.state.vx, shooter.state.vz);
+    const rng = shotRng(shooter.slot, ammo.shots);
+    const velocity = velocityFromLook(shot.blaster, shot.yaw, shot.pitch, shot.ads ?? 0, groundSpeed, rng);
+    const hookRoll = rollDart(stab, rng);
+    const hook: DartHook = { ...hookRoll, t: 0, live: true };
+
+    ammo.chamber = false;
+    ammo.boltEndsAt = Math.max(ammo.boltEndsAt, now) + (back + fwd) * this.tickHz;
+    ammo.shots++;
+
     const position = { x: shooter.state.x, y: EYE[shooter.state.stance], z: shooter.state.z };
     this.darts.push({
-      by: shooter.slot, team: shooter.team, position, velocity: launch(shot.blaster, shot.yaw, shot.pitch),
+      by: shooter.slot, team: shooter.team, position, velocity, hook,
       lag: rewindSteps(now, shot.viewTick, this.tickHz), age: 0, path: [{ ...position }],
     });
     return true;
@@ -107,9 +165,51 @@ export class Combat {
 
   /** Flies every dart through step `tick`. `targets` are those who can be tagged; a tagged one is left to the caller to remove. */
   step(tick: number, targets: Target[]): Hit[] {
+    this.advanceAmmo(tick);
     const hits: Hit[] = [];
     this.darts = this.darts.filter((dart) => this.advance(dart, tick, targets, hits));
     return hits;
+  }
+
+  private ensure(slot: number, blaster: number): ShooterAmmo {
+    let state = this.ammo.get(slot);
+    if (!state) {
+      state = { ...newAmmo(blaster), rel: 0, boltEndsAt: 0, shots: 0 };
+      this.ammo.set(slot, state);
+    } else if (state.blaster !== blaster) {
+      state = { ...newAmmo(blaster), rel: 0, boltEndsAt: state.boltEndsAt, shots: state.shots };
+      this.ammo.set(slot, state);
+    }
+    return state;
+  }
+
+  private advanceAmmo(tick: number): void {
+    const h = 1 / this.tickHz;
+    for (const ammo of this.ammo.values()) {
+      const { reload: reloadSeconds } = BLASTERS[ammo.blaster];
+      if (ammo.rel > 0) {
+        const was = ammo.rel;
+        ammo.rel = Math.min(1, ammo.rel + h / reloadSeconds);
+        const crossed = (q: number) => was < q && ammo.rel >= q;
+        if (crossed(0.18)) ammo.mag = 0;
+        if (crossed(0.68)) {
+          ammo.mag = LOAD - (ammo.chamber ? 1 : 0);
+          ammo.spare--;
+        }
+        if (ammo.rel >= 1) {
+          ammo.rel = 0;
+          if (!ammo.chamber) {
+            const { back, fwd } = BLASTERS[ammo.blaster];
+            ammo.boltEndsAt = Math.max(ammo.boltEndsAt, tick) + (back + fwd) * this.tickHz;
+          }
+        }
+      }
+
+      if (!ammo.chamber && ammo.rel <= 0 && tick >= ammo.boltEndsAt && ammo.mag > 0) {
+        ammo.mag--;
+        ammo.chamber = true;
+      }
+    }
   }
 
   /** Returns whether the dart is still in the air. */
@@ -120,7 +220,7 @@ export class Combat {
     const h = 1 / this.tickHz / SUBSTEPS;
     for (let i = 0; i < SUBSTEPS; i++) {
       const from = { ...dart.position };
-      fly(dart.position, dart.velocity, h);
+      stepDart(dart.position, dart.velocity, dart.hook, h);
       const to = dart.position;
       const stopped = along(from, to, (p) => {
         if (p.y < 0 || Math.abs(p.x) > FIELD.x || Math.abs(p.z) > FIELD.z || inCover(p.x, p.y, p.z)) return true;

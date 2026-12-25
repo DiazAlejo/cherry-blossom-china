@@ -87,6 +87,11 @@ export class MatchRoom extends Room {
     this.broadcast({ type: 'fired', slot, blaster, x: state.x, y: EYE[state.stance], z: state.z, yaw, pitch });
   }
 
+  protected override reload(member: Member): void {
+    if (this.match.phase !== PHASE.live || member.out) return;
+    this.combat.reload(member.slot);
+  }
+
   /** Lapsed places are handled here rather than in the loop, which is stopped when nobody is connected. */
   override async alarm(): Promise<void> {
     const saved = await this.load();

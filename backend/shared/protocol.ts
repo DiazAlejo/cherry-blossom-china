@@ -3,7 +3,7 @@ import { BLASTERS } from './darts.ts';
 import type { Input, MoveState } from './movement.ts';
 
 /** Bump whenever a layout below changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5 } as const;
 
@@ -12,7 +12,9 @@ export type ClientMessage =
   | { type: 'input'; inputs: Input[] }
   | { type: 'ping'; time: number }
   /** One dart. `viewTick` is the step, possibly between two, at which the shooter was drawing the others. */
-  | { type: 'shot'; blaster: number; yaw: number; pitch: number; viewTick: number };
+  | { type: 'shot'; blaster: number; yaw: number; pitch: number; viewTick: number; ads?: number }
+  /** A magazine change while the match is live. */
+  | { type: 'reload' };
 
 export interface SnapshotPlayer extends MoveState { slot: number }
 
@@ -27,7 +29,7 @@ export type ServerMessage =
   /** `slot` was tagged by `by` and is out; also sent to whoever joins later. */
   | { type: 'hit'; by: number; slot: number; x: number; y: number; z: number };
 
-const TYPE = { input: 1, ping: 2, shot: 3, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 } as const;
+const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 } as const;
 const HEADER = 2;
 const PLAYER_BYTES = 22;
 const INPUT_BYTES = 7;
@@ -61,12 +63,14 @@ export function encodeClient(message: ClientMessage): Uint8Array {
     view.setUint32(2, message.time >>> 0);
     return bytes;
   }
+  if (message.type === 'reload') return frame(TYPE.reload, 0)[0];
   if (message.type === 'shot') {
-    const [bytes, view] = frame(TYPE.shot, 13);
+    const [bytes, view] = frame(TYPE.shot, 14);
     view.setUint8(2, message.blaster);
     view.setInt16(3, packAngle(message.yaw));
     view.setInt16(5, packAngle(message.pitch));
     view.setFloat64(7, message.viewTick);
+    view.setUint8(15, Math.round(Math.min(1, Math.max(0, message.ads ?? 0)) * 255));
     return bytes;
   }
   const { inputs } = message;
@@ -177,12 +181,17 @@ export function decodeClient(bytes: Uint8Array): ClientMessage {
     return { type: 'ping', time: view.getUint32(2) };
   }
   if (type === TYPE.shot) {
-    exact(view, 13);
+    exact(view, 14);
     const blaster = view.getUint8(2);
     const viewTick = view.getFloat64(7);
     if (blaster >= BLASTERS.length) throw new Error('unknown blaster');
     if (!Number.isFinite(viewTick)) throw new Error('view step is not a number');
-    return { type: 'shot', blaster, yaw: view.getInt16(3) / ANGLE, pitch: view.getInt16(5) / ANGLE, viewTick };
+    const ads = view.getUint8(15) / 255;
+    return { type: 'shot', blaster, yaw: view.getInt16(3) / ANGLE, pitch: view.getInt16(5) / ANGLE, viewTick, ads };
+  }
+  if (type === TYPE.reload) {
+    exact(view, 0);
+    return { type: 'reload' };
   }
   if (type !== TYPE.input) throw new Error('unknown message type');
   if (view.byteLength < 7) throw new Error('wrong message length');

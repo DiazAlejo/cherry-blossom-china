@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { EYE, FIELD } from '../server/combat.ts';
 import { COVER, inCover, KINDS } from '../shared/cover.ts';
-import { BLASTERS, DART, fly, launch } from '../shared/darts.ts';
+import { BLASTERS, DART, fly, launch, stepDart } from '../shared/darts.ts';
 
 // The game files that hold the copied numbers and rules.
 const page = ['world/ground', 'world/covers', 'world/field', 'blaster/darts', 'blaster/blasters', 'player/movement']
@@ -25,7 +25,10 @@ test('the darts, blasters, sight lift and eye heights are the game page’s', ()
   const theirs = run(math, `return ${between('DART={', '; // darts fall').slice('DART='.length)}`);
   assert.deepEqual(DART, { m: theirs.m, r: theirs.r, cd: theirs.cd, g: theirs.g });
   const blasters = run(math, `${between('const BL=[', '// Blaster space')}return BL`);
-  assert.deepEqual(BLASTERS, blasters.map(({ v, back, fwd, zero }: Record<string, number>) => ({ v, back, fwd, zero })));
+  assert.deepEqual(
+    BLASTERS,
+    blasters.map(({ v, back, fwd, zero, stab, reload, mags }: Record<string, number>) => ({ v, back, fwd, zero, stab, reload, mags })),
+  );
 
   const solve = run({ ...math, DART: { ...theirs, k: 0.5 * AIR.rho * theirs.cd * PI * theirs.r ** 2 / theirs.m } }, `${between('function solve(r,dy,v0)', '\n')}; return solve`);
   BLASTERS.forEach((blaster, i) => {
@@ -65,16 +68,33 @@ test('the field’s limits and a dart’s flight are the game page’s', () => {
     `${between('function dartForces(d,h){', 'function bunkerHit')}return dartForces`);
   const h = 1 / 240;
   const position = { x: 0, y: 1.6, z: 0 }, velocity = { x: 30, y: 2, z: -20 };
-  const at = { ...position }, v = { ...velocity };
+  const at = { x: 0, y: 1.6, z: 0 };
+  const game = { v: { ...velocity }, live: false, c: 0, a: 0, sp: 0, t: 0 };
+  const ours = { ...position };
+  const v = { ...velocity };
   for (let i = 0; i < 240; i++) {
-    fly(position, velocity, h);
-    // A dart that is not live has no hooking lift.
-    dartForces({ v, live: false }, h);
-    at.x += v.x * h;
-    at.y += v.y * h;
-    at.z += v.z * h;
+    fly(ours, v, h);
+    dartForces(game, h);
+    at.x += game.v.x * h;
+    at.y += game.v.y * h;
+    at.z += game.v.z * h;
   }
-  for (const axis of ['x', 'y', 'z'] as const) assert.ok(Math.abs(position[axis] - at[axis]) < 1e-9, `${axis}: ${position[axis]} is not ${at[axis]}`);
+  for (const axis of ['x', 'y', 'z'] as const) assert.ok(Math.abs(ours[axis] - at[axis]) < 1e-9, `${axis}: ${ours[axis]} is not ${at[axis]}`);
+
+  const hooked = { x: 0, y: 1.6, z: 0 };
+  const hookVel = { x: 30, y: 2, z: -20 };
+  const live = { v: { ...hookVel }, c: 0.02, a: 0.5, sp: 3, t: 0, live: true };
+  const there = { x: 0, y: 1.6, z: 0 };
+  const hook = { c: 0.02, a: 0.5, sp: 3, t: 0, live: true };
+  for (let i = 0; i < 240; i++) {
+    live.t += h;
+    dartForces(live, h);
+    there.x += live.v.x * h;
+    there.y += live.v.y * h;
+    there.z += live.v.z * h;
+    stepDart(hooked, hookVel, hook, h);
+  }
+  for (const axis of ['x', 'y', 'z'] as const) assert.ok(Math.abs(there[axis] - hooked[axis]) < 1e-9, `hook ${axis}`);
 });
 
 test('what counts as inside cover is what the game page counts', () => {
