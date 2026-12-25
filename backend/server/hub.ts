@@ -20,7 +20,7 @@ export class HubRoom extends Room {
   }
 
   protected spawn(_team: number, slot: number): MoveState {
-    return { x: (slot % 5) * 2 - 4, z: Math.floor(slot / 5) * 2 - 3, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0 };
+    return { x: (slot % 5) * 2 - 4, z: Math.floor(slot / 5) * 2 - 3, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, vy: 0, slide: 0, lean: 0, held: 0 };
   }
 
   protected connected(): void { this.report(); }

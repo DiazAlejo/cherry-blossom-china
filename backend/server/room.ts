@@ -126,7 +126,7 @@ export abstract class Room extends DurableObject<Env> {
       const slot = this.freeSlot();
       member = {
         playerId: ticket.playerId, name: ticket.name, team: ticket.team, slot,
-        authority: new Authority(this.spawn(ticket.team, slot), rates.inputHz, BOUNDS[this.kind], rates.inputHz / rates.sendHz),
+        authority: new Authority(this.spawn(ticket.team, slot), rates.inputHz, BOUNDS[this.kind], rates.inputHz / rates.sendHz, this.kind),
         history: new History(rates.tickHz * HISTORY_SECONDS),
         out: null, socket: null, allowance: 0, allowanceAt: 0,
       };

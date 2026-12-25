@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Authority } from '../server/authority.ts';
 
-const spawn = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0 };
+const spawn = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, vy: 0, slide: 0, lean: 0, held: 0 };
 const forward = (seq: number) => ({ seq, forward: 127, right: 0, yaw: 0, pitch: 0, buttons: 0 });
 const area = { x: 1000, z: 1000 };
 

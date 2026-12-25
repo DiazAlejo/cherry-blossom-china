@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { EYE, FIELD } from '../server/combat.ts';
+import { BOUNDS, MOVE } from '../shared/config.ts';
 import { COVER, inCover, KINDS } from '../shared/cover.ts';
+import { WALK } from '../shared/solids.ts';
 import { BLASTERS, DART, fly, launch, stepDart } from '../shared/darts.ts';
 
 // The game files that hold the copied numbers and rules.
@@ -55,6 +57,36 @@ test('the cover is the game page’s', () => {
   run({ ...math, FX: 22.86, TEAM: [{}, {}], bunker: (type: string, x: number, z: number, r: number) => placed.push({ type, x, z, r }) },
     between("bunker('planter'", 'for(const K of kinds'));
   assert.deepEqual(COVER, placed);
+});
+
+test('the match walk uses the game page’s pace, jump and field clamp', () => {
+  const [, pace] = /const PACE=([\d.]+)/.exec(readFileSync(new URL('../../game/player/state.js', import.meta.url), 'utf8'))!;
+  const [, jump] = /const JUMP=([\d.]+)/.exec(page)!;
+  assert.equal(MOVE.pace, Number(pace));
+  assert.equal(jump, '3.1');
+  const [, fx, fz] = /FX=([\d.]+), FZ=([\d.]+)/.exec(page)!;
+  const nx = Number(fx) + 2.2, nz = Number(fz) + 2.2;
+  assert.deepEqual([BOUNDS.match.x, BOUNDS.match.z], [Number((nx - 0.5).toFixed(2)), Number((nz - 0.5).toFixed(2))]);
+});
+
+test('the walk solids are the game page’s cover footprints and field nets', () => {
+  const shared = between('const DL=', 'const BK={');
+  const pieces = between('const BK={', 'const cCircW');
+  const solids: { hx?: number; hz?: number; r?: number; turn: number }[] = [];
+  const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({hx,hz,turn});const cBoxW=(b,hx,hz,turn=0)=>({hx,hz,turn});const cCircW=(b,r)=>({r,turn:0});const BK={${pieces.slice('const BK={'.length)};return BK`);
+  for (const place of COVER) {
+    const piece = kinds[place.type];
+    for (const solid of piece.solid({ x: 0, z: 0, r: 0 })) solids.push(solid);
+  }
+  assert.equal(WALK.filter((s) => 'hx' in s && s.hx !== 0.1 && s.hz !== 0.1).length, solids.filter((s) => s.hx !== undefined).length);
+  for (const solid of solids) {
+    if (solid.r !== undefined) assert.ok(WALK.some((s) => 'r' in s && s.r === solid.r), `missing circle ${solid.r}`);
+    else assert.ok(WALK.some((s) => 'hx' in s && s.hx === solid.hx && s.hz === solid.hz), `missing box ${solid.hx} by ${solid.hz}`);
+  }
+  const [, fx, fz] = /FX=([\d.]+), FZ=([\d.]+)/.exec(page)!;
+  const nx = Number(fx) + 2.2, nz = Number(fz) + 2.2;
+  assert.ok(WALK.some((s) => 'hx' in s && s.x === 0 && s.z === -nz && s.hx === nx && s.hz === 0.1), 'the north net');
+  assert.ok(WALK.some((s) => 'r' in s && s.r === 0.12), 'a field post');
 });
 
 test('the field’s limits and a dart’s flight are the game page’s', () => {

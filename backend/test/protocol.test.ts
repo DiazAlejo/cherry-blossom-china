@@ -19,11 +19,14 @@ test('a message with no input or more than two is refused', () => {
 });
 
 test('a full hub snapshot carries every player', () => {
-  const players = Array.from({ length: 20 }, (_, slot) => ({ slot, x: slot + 0.5, z: -slot, vx: 1, vz: 2, yaw: 0, pitch: 0, stance: 1 }));
+  const players = Array.from({ length: 20 }, (_, slot) => ({ slot, x: slot + 0.5, z: -slot, vx: 1, vz: 2, yaw: 0, pitch: 0, stance: 1, hop: 0.2, vy: 1, slide: 0.1, lean: -0.3, held: 2 }));
   const read = decodeServer(encodeServer({ type: 'snapshot', tick: 9, ackSeq: 4, players }));
   assert.ok(read.type === 'snapshot');
   assert.equal(read.players.length, 20);
   assert.deepEqual([read.tick, read.ackSeq, read.players[19].slot, read.players[19].x, read.players[19].z], [9, 4, 19, 19.5, -19]);
+  assert.ok(Math.abs(read.players[19].hop - 0.2) < 1e-6);
+  assert.equal(read.players[19].held, 2);
+  assert.ok(Math.abs(read.players[0].lean + 0.3) < 1e-6);
 });
 
 test('another version, a cut message and an unknown type are refused', () => {

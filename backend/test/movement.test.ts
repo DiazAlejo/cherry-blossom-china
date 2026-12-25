@@ -1,21 +1,24 @@
 // Intent: the approved backend plan asks for server-authoritative movement that browser and server share,
-// moving as the game's own player does (speeds copied from the game's game/player/movement.js).
+// moving as the game's own player does (speeds copied from the game's game/player/movement.js), including
+// PACE 22, jump, slide, kneel, lean, and cover. The hub keeps the earlier two-dimensional walk.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BUTTON, step, type Input, type MoveState } from '../shared/movement.ts';
+import { BOUNDS } from '../shared/config.ts';
+import { BUTTON, emptyMove, step, type Input, type MoveState } from '../shared/movement.ts';
+import { pushOut } from '../shared/solids.ts';
 
-const still: MoveState = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0 };
-const press = (over: Partial<Input>): Input => ({ seq: 1, forward: 127, right: 0, yaw: 0, pitch: 0, buttons: 0, ...over });
-const room = { x: 1000, z: 1000 };
+const still: MoveState = { ...emptyMove(), x: -20, z: 16 };
+const press = (over: Partial<Input>): Input => ({ seq: 1, forward: 127, right: 0, yaw: -Math.PI / 2, pitch: 0, buttons: 0, ...over });
+const field = BOUNDS.match;
 
-function after(seconds: number, input: Input, dt = 1 / 30) {
-  let state = still;
-  for (let i = 0; i < Math.round(seconds / dt); i++) state = step(state, input, dt, room);
+function after(seconds: number, input: Input, dt = 1 / 30, kind: 'match' | 'hub' = 'match', start = still) {
+  let state = start;
+  for (let i = 0; i < Math.round(seconds / dt); i++) state = step(state, input, dt, kind === 'hub' ? BOUNDS.hub : field, undefined, kind);
   return state;
 }
 const speed = (s: MoveState) => Math.hypot(s.vx, s.vz);
 
-for (const [name, buttons, expected] of [['walking', 0, 3.9], ['sprinting', BUTTON.sprint, 6.1], ['crouching', BUTTON.crouch, 2.1], ['prone', BUTTON.prone, 1.05]] as const) {
+for (const [name, buttons, expected] of [['walking', 0, 3.9], ['sprinting', BUTTON.sprint, 6.1], ['crouching', BUTTON.crouch, 2.1], ['kneeling', BUTTON.kneel, 2.1], ['prone', BUTTON.prone, 1.05]] as const) {
   test(`${name} settles at the game's speed`, () => {
     assert.ok(Math.abs(speed(after(3, press({ buttons }))) - expected) < 0.01);
   });
@@ -28,20 +31,90 @@ test('sprinting from a crouch stands the player up, as in the game', () => {
 });
 
 test('facing zero, forward goes toward negative z as the game camera does', () => {
-  const state = after(1, press({}));
-  assert.ok(state.z < -3 && Math.abs(state.x) < 1e-9);
+  const state = after(1, press({ yaw: 0 }), 1 / 30, 'match', { ...emptyMove(), x: -8, z: 16 });
+  assert.ok(state.z < 13 && Math.abs(state.x + 8) < 1e-6);
 });
 
 test('a diagonal or oversized move is no faster than walking', () => {
   assert.ok(speed(after(3, press({ forward: 127, right: 127 }))) < 3.91);
 });
 
-test('a hub input step lands where six match steps do', () => {
-  assert.ok(Math.abs(after(2, press({}), 0.1).z - after(2, press({}), 1 / 60).z) < 1e-9);
+test('a hub input step lands where six hub steps of a sixtieth do', () => {
+  const start = emptyMove();
+  assert.ok(Math.abs(after(2, press({ yaw: 0 }), 0.1, 'hub', start).z - after(2, press({ yaw: 0 }), 1 / 60, 'hub', start).z) < 1e-9);
 });
 
 test('nobody leaves the walkable area', () => {
-  let state = still;
-  for (let i = 0; i < 90; i++) state = step(state, press({}), 1 / 30, { x: 2, z: 2 });
+  let state = emptyMove();
+  for (let i = 0; i < 90; i++) state = step(state, press({ yaw: 0 }), 1 / 30, { x: 2, z: 2 }, undefined, 'hub');
   assert.equal(state.z, -2);
+});
+
+test('match acceleration uses the game pace of 22', () => {
+  const one = step(still, press({}), 1 / 60, field, undefined, 'match');
+  const want = 3.9 * (1 - Math.exp(-22 / 60));
+  assert.ok(Math.abs(speed(one) - want) < 1e-9, `speed ${speed(one)} is not ${want}`);
+});
+
+test('a jump rises about half a metre, as the game does', () => {
+  let state = still;
+  state = step(state, press({ forward: 0, buttons: BUTTON.jump }), 1 / 60, field, undefined, 'match');
+  let peak = 0;
+  for (let i = 0; i < 40; i++) {
+    state = step(state, press({ forward: 0 }), 1 / 60, field, undefined, 'match');
+    peak = Math.max(peak, state.hop);
+  }
+  assert.ok(peak > 0.45 && peak < 0.55, `peak hop ${peak}`);
+  assert.equal(state.hop, 0);
+});
+
+test('a sprinting crouch starts a slide', () => {
+  let state = after(1, press({ buttons: BUTTON.sprint }));
+  assert.ok(speed(state) > 5);
+  state = step(state, press({ buttons: BUTTON.sprint | BUTTON.crouch }), 1 / 60, field, undefined, 'match');
+  assert.ok(state.slide > 0.7);
+  assert.equal(state.stance, 1);
+  assert.ok(speed(state) > 7);
+});
+
+test('kneeling sets the kneel stance, as the game does', () => {
+  assert.equal(after(1, press({ forward: 0, buttons: BUTTON.kneel })).stance, 3);
+});
+
+test('lean follows the lean keys and drops while sprinting', () => {
+  const leaned = after(1, press({ forward: 0, buttons: BUTTON.leanRight }));
+  assert.ok(leaned.lean > 0.9);
+  const sprintLean = after(1, press({ buttons: BUTTON.sprint | BUTTON.leanRight }));
+  assert.ok(Math.abs(sprintLean.lean) < 0.05);
+});
+
+test('a match player is pushed out of the planter and cannot stand inside it', () => {
+  let state = { ...emptyMove(), x: 0, z: 4 };
+  for (let i = 0; i < 90; i++) state = step(state, press({ yaw: 0 }), 1 / 30, field, undefined, 'match');
+  const here = { x: state.x, z: state.z };
+  assert.equal(pushOut(here, 0.32), false);
+  assert.ok(state.z > 1 && state.z < 3.5, `still at ${state.x}, ${state.z}`);
+  const origin = { x: 0, z: 0 };
+  assert.equal(pushOut(origin, 0.32), true);
+});
+
+test('a match player cannot walk through a crate, the dragon, or past the field net', () => {
+  let crate = { ...emptyMove(), x: 5.5, z: 8 };
+  for (let i = 0; i < 90; i++) crate = step(crate, press({ yaw: 0 }), 1 / 30, field, undefined, 'match');
+  assert.ok(crate.z > 5.5, `walked into the crate at z ${crate.z}`);
+  let dragon = { ...emptyMove(), x: 0, z: -8 };
+  for (let i = 0; i < 90; i++) dragon = step(dragon, press({ yaw: 0 }), 1 / 30, field, undefined, 'match');
+  assert.ok(dragon.z > -12, `walked into the dragon at z ${dragon.z}`);
+  let net = { ...emptyMove(), x: -20, z: -18 };
+  for (let i = 0; i < 90; i++) net = step(net, press({ yaw: 0 }), 1 / 30, field, undefined, 'match');
+  assert.ok(net.z > -BOUNDS.match.z - 0.01 && net.z < -18, `left the field at z ${net.z}`);
+});
+
+test('hub walking still uses the hub bounds and does not jump, slide or meet match cover', () => {
+  let state = emptyMove();
+  for (let i = 0; i < 30; i++) state = step(state, press({ yaw: 0, buttons: BUTTON.jump | BUTTON.crouch }), 1 / 30, BOUNDS.hub, undefined, 'hub');
+  assert.equal(state.hop, 0);
+  assert.equal(state.slide, 0);
+  assert.ok(state.z < -1, `hub player stayed at ${state.z}`);
+  assert.ok(Math.abs(state.x) < 1e-9);
 });

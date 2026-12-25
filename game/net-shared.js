@@ -30,17 +30,199 @@ var NetShared = (() => {
   // shared/config.ts
   var MIN_VIEW_DELAY = 4 / 60;
   var SESSION_TTL_MS = 12 * 60 * 6e4;
-  var MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9 };
+  var MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22 };
   var BOUNDS = {
-    match: { x: 22.36, z: 17.79 },
+    match: { x: 24.56, z: 19.99 },
     hub: { x: 40, z: 40 }
   };
 
+  // shared/cover.ts
+  var { PI, abs, atan2, cos, hypot, sin } = Math;
+  var mix = (a, b, t) => a + (b - a) * t;
+  var DL = 11.5;
+  var dragonZ = (x) => 0.45 * cos(x * PI / 5.75);
+  var dragonFat = (x) => x < -9.5 ? mix(0.5, 1, (x + DL) / (DL - 9.5)) : 1;
+  var dragonRun = Array.from({ length: 23 }, (_, i) => {
+    const x0 = -DL + i, x1 = x0 + 1, z0 = dragonZ(x0), z1 = dragonZ(x1), x = x0 + 0.5;
+    return { x, z: (z0 + z1) / 2, half: hypot(1, z1 - z0) / 2, turn: atan2(z0 - z1, 1), k: dragonFat(x) };
+  });
+  var KINDS = {
+    dragon: {
+      h: 1.85,
+      rad: 13.6,
+      span: [13.3, 1],
+      hit: [
+        ...dragonRun.flatMap(({ x, z, half, turn, k }) => [{ b: [x, 0.34 * k, z, half + 0.02, 0.34 * k, 0.47 * k, turn] }, { b: [x, 0.79 * k, z, half + 0.02, 0.16 * k, 0.34 * k, turn] }]),
+        { b: [-DL - 0.15, 0.25, dragonZ(DL), 0.22, 0.25, 0.2] },
+        { b: [-0.45 + DL, 1.12, dragonZ(DL), 0.4, 0.44, 0.38] },
+        { b: [DL + 0.2, 0.82, dragonZ(DL), 0.65, 0.8, 0.48] },
+        { b: [DL + 1.3, 0.83, dragonZ(DL), 0.45, 0.37, 0.28] }
+      ]
+    },
+    crates: { h: 1.62, rad: 0.95, hit: [{ b: [0, 0.5, 0, 0.62, 0.5, 0.62] }, { b: [0, 1.31, 0, 0.49, 0.31, 0.49] }] },
+    jar: { h: 1.57, rad: 1, hit: [{ l: [[0, 0.67], [0.19, 0.66]] }, { l: [[0.18, 0.47], [0.36, 0.59], [0.6, 0.73], [0.82, 0.79], [0.94, 0.775], [1.08, 0.7], [1.18, 0.54], [1.31, 0.45], [1.34, 0.5], [1.45, 0.21], [1.57, 0.09]] }] },
+    drum: { h: 1.5, rad: 1, hit: [{ d: [0.67, 0.3, 0.83] }, { d: [0.6, 0.56, 0.83] }, { b: [0, 0.25, 0, 0.6, 0.25, 0.55] }] },
+    pagoda: { h: 2.9, rad: 1.35, hit: [{ b: [0, 0.19, 0, 0.78, 0.19, 0.78] }, { b: [0, 0.69, 0, 0.66, 0.31, 0.66] }, { b: [0, 1.07, 0, 0.88, 0.09, 0.88] }, { b: [0, 1.4, 0, 0.58, 0.28, 0.58] }, { b: [0, 1.75, 0, 0.77, 0.09, 0.77] }, { b: [0, 2.04, 0, 0.5, 0.24, 0.5] }, { b: [0, 2.36, 0, 0.66, 0.09, 0.66] }, { l: [[2.4, 0.2], [2.9, 0.04]] }] },
+    bamboo: { h: 2.3, rad: 1.15, hit: [{ b: [0, 0.18, 0, 0.29, 0.18, 1.04] }, { b: [0, 1.27, 0, 0.155, 0.91, 0.93] }] },
+    planter: { h: 1.3, rad: 2.2, hit: [PI / 4, -PI / 4].flatMap((r) => [{ b: [0, 0.43, 0, 2.07, 0.43, 0.53, r] }, { b: [0, 1.02, 0, 1.93, 0.25, 0.34, r] }]) },
+    screen: { h: 2.05, rad: 1.6, hit: [{ b: [0, 1, 0, 0.06, 1, 1.45] }, ...[-1.31, -1.12, 1.12, 1.31].map((z) => ({ b: [0, 0.08, z, 0.17, 0.08, 0.1] }))] }
+  };
+  var at = (type, x, z, r = 0) => ({ type, x, z, r });
+  var COVER = [
+    at("planter", 0, 0),
+    at("dragon", 0, -12),
+    at("crates", 0, -13.25),
+    // The two halves mirror each other: a half turn stands in for the mirror.
+    ...[-1, 1].flatMap((s) => {
+      const turn = s > 0 ? PI : 0;
+      return [
+        ...[[3.4, 12.8], [8, 11.8], [13, 13]].map(([x, z]) => at("drum", s * x, z, turn)),
+        ...[[15.5, -5], [5.5, 5], [17, 11]].map(([x, z]) => at("crates", s * x, z, turn)),
+        ...[[5.8, -6.2], [11.5, 5.2], [17, -9]].map(([x, z]) => at("jar", s * x, z, turn)),
+        at("pagoda", s * 9, -0.7, turn),
+        at("bamboo", s * 15, 3, turn),
+        at("screen", s * (22.86 - 0.35), 0, turn)
+      ];
+    })
+  ];
+  var pieces = COVER.map((p) => ({ ...p, ...KINDS[p.type], c: cos(p.r), s: sin(p.r) }));
+
+  // shared/solids.ts
+  var { PI: PI2, abs: abs2, atan2: atan22, cos: cos2, hypot: hypot2, sin: sin2 } = Math;
+  var mix2 = (a, b, t) => a + (b - a) * t;
+  var DL2 = 11.5;
+  var dragonZ2 = (x) => 0.45 * cos2(x * PI2 / 5.75);
+  var dragonFat2 = (x) => x < -9.5 ? mix2(0.5, 1, (x + DL2) / (DL2 - 9.5)) : 1;
+  var dragonRun2 = Array.from({ length: 23 }, (_, i) => {
+    const x0 = -DL2 + i, x1 = x0 + 1, z0 = dragonZ2(x0), z1 = dragonZ2(x1), x = x0 + 0.5;
+    return { x, z: (z0 + z1) / 2, half: hypot2(1, z1 - z0) / 2, turn: atan22(z0 - z1, 1), k: dragonFat2(x) };
+  });
+  var box = (x, z, hx, hz, turn = 0) => ({ x, z, hx, hz, c: cos2(turn), s: sin2(turn) });
+  var circ = (x, z, r) => ({ x, z, r });
+  var local = (place, lx, lz, hx, hz, turn = 0) => {
+    const c = cos2(place.r), s = sin2(place.r);
+    return box(place.x + lx * c + lz * s, place.z - lx * s + lz * c, hx, hz, place.r + turn);
+  };
+  var pieceSolids = (place) => {
+    const { type, x, z, r } = place;
+    if (type === "dragon") {
+      return [
+        ...dragonRun2.map((q) => local(place, q.x, q.z, q.half, 0.47 * q.k, q.turn)),
+        local(place, DL2 + 0.7, dragonZ2(DL2), 1.05, 0.52)
+      ];
+    }
+    if (type === "crates") return [local(place, 0, 0, 0.62, 0.62)];
+    if (type === "jar") return [circ(x, z, 0.78)];
+    if (type === "drum") return [local(place, 0, 0, 0.6, 0.67)];
+    if (type === "pagoda") return [local(place, 0, 0, 0.8, 0.8)];
+    if (type === "bamboo") return [local(place, 0, 0, 0.29, 1.04)];
+    if (type === "planter") return [local(place, 0, 0, 2.07, 0.53, PI2 / 4), local(place, 0, 0, 2.07, 0.53, -PI2 / 4)];
+    if (type === "screen") return [local(place, 0, 0, 0.2, 1.45)];
+    return [];
+  };
+  var FX = 22.86;
+  var FZ = 18.29;
+  var NX = FX + 2.2;
+  var NZ = FZ + 2.2;
+  var GW = 2.2;
+  var fieldSolids = () => {
+    const solids = [
+      box(0, -NZ, NX, 0.1),
+      box(-NX, 0, 0.1, NZ),
+      box(NX, 0, 0.1, NZ),
+      box(-(NX + GW) / 2, NZ, (NX - GW) / 2, 0.1),
+      box((NX + GW) / 2, NZ, (NX - GW) / 2, 0.1)
+    ];
+    const posts = [];
+    for (let i = 0; i <= 8; i++) {
+      const u = -NX + i * NX / 4;
+      posts.push([u, -NZ]);
+      if (i !== 4) posts.push([u, NZ]);
+    }
+    for (let i = 1; i < 6; i++) {
+      const v = -NZ + i * NZ / 3;
+      posts.push([-NX, v], [NX, v]);
+    }
+    posts.push([-GW, NZ], [GW, NZ]);
+    for (const [x, z] of posts) solids.push(circ(x, z, 0.12));
+    return solids;
+  };
+  var WALK = [...COVER.flatMap(pieceSolids), ...fieldSolids()];
+  function pushOut(p, rad) {
+    let hit = false;
+    for (let it = 0; it < 2; it++) {
+      for (const o of WALK) {
+        const dx = p.x - o.x, dz = p.z - o.z;
+        if ("r" in o) {
+          const d = hypot2(dx, dz), R1 = o.r + rad;
+          if (d < R1) {
+            const k = d > 1e-4 ? R1 / d : 1;
+            p.x = o.x + dx * k;
+            p.z = o.z + dz * k;
+            hit = true;
+          }
+        } else {
+          const u = dx * o.c - dz * o.s, v = dx * o.s + dz * o.c;
+          const cu = Math.max(-o.hx, Math.min(o.hx, u)), cw = Math.max(-o.hz, Math.min(o.hz, v));
+          const eu = u - cu, ev = v - cw, d = hypot2(eu, ev);
+          if (d >= rad) continue;
+          let nu = u, nv = v;
+          if (d > 1e-5) {
+            nu = cu + eu / d * rad;
+            nv = cw + ev / d * rad;
+          } else {
+            const a = o.hx - abs2(u), b = o.hz - abs2(v);
+            if (a < b) nu = (u < 0 ? -1 : 1) * (o.hx + rad);
+            else nv = (v < 0 ? -1 : 1) * (o.hz + rad);
+          }
+          p.x = o.x + nu * o.c + nv * o.s;
+          p.z = o.z - nu * o.s + nv * o.c;
+          hit = true;
+        }
+      }
+    }
+    return hit;
+  }
+
   // shared/movement.ts
-  var BUTTON = { sprint: 1, crouch: 2, prone: 4 };
+  var BUTTON = { sprint: 1, crouch: 2, prone: 4, kneel: 8, jump: 16, leanLeft: 32, leanRight: 64 };
+  var emptyMove = () => ({
+    x: 0,
+    z: 0,
+    vx: 0,
+    vz: 0,
+    yaw: 0,
+    pitch: 0,
+    stance: 0,
+    hop: 0,
+    vy: 0,
+    slide: 0,
+    lean: 0,
+    held: 0
+  });
   var SUBSTEP = 1 / 60;
+  var JUMP = 3.1;
+  var GRAVITY = 9.81;
+  var RADIUS = 0.32;
   var clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
-  function step(state, input, dt, bounds, out = {}) {
+  var pressed = (buttons, bit) => (buttons & bit) !== 0;
+  var rose = (buttons, held, bit) => pressed(buttons, bit) && !pressed(held, bit);
+  var fill = (out, state) => {
+    out.x = state.x;
+    out.z = state.z;
+    out.vx = state.vx;
+    out.vz = state.vz;
+    out.yaw = state.yaw;
+    out.pitch = state.pitch;
+    out.stance = state.stance;
+    out.hop = state.hop;
+    out.vy = state.vy;
+    out.slide = state.slide;
+    out.lean = state.lean;
+    out.held = state.held;
+    return out;
+  };
+  function wish(input) {
     let f = input.forward / 127;
     let r = input.right / 127;
     const length = Math.hypot(f, r);
@@ -48,42 +230,107 @@ var NetShared = (() => {
       f /= length;
       r /= length;
     }
-    const prone = (input.buttons & BUTTON.prone) !== 0;
-    const sprinting = (input.buttons & BUTTON.sprint) !== 0 && f > 0.3 && !prone;
-    const stance = prone ? 2 : input.buttons & BUTTON.crouch && !sprinting ? 1 : 0;
+    const sin4 = Math.sin(input.yaw), cos4 = Math.cos(input.yaw);
+    return { f, r, x: -sin4 * f + cos4 * r, z: -cos4 * f - sin4 * r };
+  }
+  function hubStep(state, input, dt, bounds, out) {
+    const { f, x: wx, z: wz } = wish(input);
+    const prone = pressed(input.buttons, BUTTON.prone);
+    const sprinting = pressed(input.buttons, BUTTON.sprint) && f > 0.3 && !prone;
+    const stance = prone ? 2 : pressed(input.buttons, BUTTON.crouch) && !sprinting ? 1 : 0;
     const speed = stance === 2 ? MOVE.prone : sprinting ? MOVE.sprint : stance === 1 ? MOVE.crouch : MOVE.walk;
-    const sin2 = Math.sin(input.yaw);
-    const cos2 = Math.cos(input.yaw);
-    const targetX = (-sin2 * f + cos2 * r) * speed;
-    const targetZ = (-cos2 * f - sin2 * r) * speed;
     let { x, z, vx, vz } = state;
     const parts = Math.max(1, Math.ceil(dt / SUBSTEP - 1e-6));
     const h = dt / parts;
     const blend = 1 - Math.exp(-MOVE.accel * h);
     for (let i = 0; i < parts; i++) {
-      vx += (targetX - vx) * blend;
-      vz += (targetZ - vz) * blend;
+      vx += (wx * speed - vx) * blend;
+      vz += (wz * speed - vz) * blend;
       x = clamp(x + vx * h, -bounds.x, bounds.x);
       z = clamp(z + vz * h, -bounds.z, bounds.z);
     }
-    out.x = x;
-    out.z = z;
-    out.vx = vx;
-    out.vz = vz;
-    out.yaw = input.yaw;
-    out.pitch = input.pitch;
-    out.stance = stance;
-    return out;
+    return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop: 0, vy: 0, slide: 0, lean: 0, held: input.buttons });
+  }
+  function matchStep(state, input, dt, bounds, out) {
+    let { x, z, vx, vz, hop, vy, slide, lean, stance } = state;
+    const held = state.held;
+    const { f, x: wx, z: wz } = wish(input);
+    const asked = Math.hypot(wx, wz) > 0.1;
+    if (rose(input.buttons, held, BUTTON.jump)) {
+      if (stance === 2) stance = 1;
+      else if (hop <= 0 && vy <= 0) {
+        stance = 0;
+        slide = 0;
+        vy = JUMP;
+      }
+    }
+    const air = hop > 0 || vy > 0;
+    if (air) {
+      hop += vy * dt - GRAVITY * dt * dt / 2;
+      vy -= GRAVITY * dt;
+      if (hop <= 0) {
+        hop = 0;
+        vy = 0;
+      }
+    }
+    const prone = pressed(input.buttons, BUTTON.prone);
+    const sprinting = pressed(input.buttons, BUTTON.sprint) && f > 0.3 && !prone;
+    if (rose(input.buttons, held, BUTTON.crouch) && hop <= 0 && vy <= 0 && stance === 0) {
+      const run = Math.hypot(vx, vz);
+      if (run > 5) {
+        slide = 0.75;
+        const k = 7.4 / run;
+        vx *= k;
+        vz *= k;
+      }
+    }
+    if (prone) stance = 2;
+    else if (pressed(input.buttons, BUTTON.kneel) && hop <= 0 && slide <= 0) stance = 3;
+    else if (slide > 0 || pressed(input.buttons, BUTTON.crouch)) stance = 1;
+    else stance = 0;
+    const low = stance === 1 || stance === 3;
+    if (sprinting && low && slide <= 0 && asked) stance = 0;
+    const speed = stance === 0 ? sprinting ? MOVE.sprint : MOVE.walk : stance === 2 ? MOVE.prone : MOVE.crouch;
+    const parts = Math.max(1, Math.ceil(dt / SUBSTEP - 1e-6));
+    const h = dt / parts;
+    for (let i = 0; i < parts; i++) {
+      if (slide > 0) {
+        slide -= h;
+        const k = Math.exp(-1.9 * h);
+        vx *= k;
+        vz *= k;
+      } else {
+        const pace = hop > 0 || vy > 0 ? MOVE.pace * 0.08 : MOVE.pace;
+        const blend = 1 - Math.exp(-pace * h);
+        vx += (wx * speed - vx) * blend;
+        vz += (wz * speed - vz) * blend;
+      }
+      const n = Math.max(1, Math.ceil(Math.hypot(vx, vz) * h / 0.12));
+      for (let s = 0; s < n; s++) {
+        const p = { x: x + vx * h / n, z: z + vz * h / n };
+        pushOut(p, RADIUS);
+        x = p.x;
+        z = p.z;
+      }
+      x = clamp(x, -bounds.x, bounds.x);
+      z = clamp(z, -bounds.z, bounds.z);
+    }
+    const leanWanted = ((pressed(input.buttons, BUTTON.leanRight) ? 1 : 0) - (pressed(input.buttons, BUTTON.leanLeft) ? 1 : 0)) * (sprinting ? 0 : 1);
+    lean += (leanWanted - lean) * (1 - Math.exp(-10 * dt));
+    return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop, vy, slide: Math.max(0, slide), lean, held: input.buttons });
+  }
+  function step(state, input, dt, bounds, out = emptyMove(), kind = "match") {
+    return kind === "hub" ? hubStep(state, input, dt, bounds, out) : matchStep(state, input, dt, bounds, out);
   }
 
   // shared/rng.ts
   var TAU = 2 * Math.PI;
 
   // shared/darts.ts
-  var { PI, atan2, cos, hypot, sin, tan } = Math;
-  var TAU2 = 2 * PI;
+  var { PI: PI3, atan2: atan23, cos: cos3, hypot: hypot3, sin: sin3, tan } = Math;
+  var TAU2 = 2 * PI3;
   var DART = { m: 102e-5, r: 64e-4, cd: 0.67, g: 0.35 * 9.81 };
-  var DRAG = 0.5 * 1.225 * DART.cd * PI * DART.r ** 2 / DART.m;
+  var DRAG = 0.5 * 1.225 * DART.cd * PI3 * DART.r ** 2 / DART.m;
   var BLASTERS = [
     { v: 39.6, back: 0.15, fwd: 0.15, zero: 12, stab: 1, reload: 1.75, mags: 5 },
     { v: 29, back: 0.1, fwd: 0.09, zero: 9, stab: 1.15, reload: 1.15, mags: 4 },
@@ -92,10 +339,10 @@ var NetShared = (() => {
   function solve(r, v0) {
     let a = 0;
     for (let it = 0; it < 7; it++) {
-      let x = 0, y = 0, t = 0, vx = v0 * cos(a), vy = v0 * sin(a);
+      let x = 0, y = 0, t = 0, vx = v0 * cos3(a), vy = v0 * sin3(a);
       const h = 0.012;
       while (x < r && t < 2.6) {
-        const s = hypot(vx, vy);
+        const s = hypot3(vx, vy);
         vx -= DRAG * s * vx * h;
         vy -= (DRAG * s * vy + DART.g) * h;
         x += vx * h;
@@ -105,15 +352,15 @@ var NetShared = (() => {
       if (Math.abs(y) < 0.02) break;
       a = Math.max(-1.3, Math.min(0.8, a - y / Math.max(r, 1) * 0.85));
     }
-    return atan2(sin(a), cos(a));
+    return atan23(sin3(a), cos3(a));
   }
   var LIFT = BLASTERS.map((b) => tan(solve(b.zero, b.v)));
 
   // shared/protocol.ts
-  var PROTOCOL_VERSION = 4;
+  var PROTOCOL_VERSION = 5;
   var TYPE = { input: 1, ping: 2, shot: 3, reload: 4, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 };
   var HEADER = 2;
-  var PLAYER_BYTES = 22;
+  var PLAYER_BYTES = 39;
   var INPUT_BYTES = 7;
   var ANGLE = 32767 / Math.PI;
   var packAngle = (radians) => Math.round(Math.atan2(Math.sin(radians), Math.cos(radians)) * ANGLE);
@@ -155,12 +402,12 @@ var NetShared = (() => {
     view.setUint32(2, inputs[0].seq);
     view.setUint8(6, inputs.length);
     inputs.forEach((input, i) => {
-      const at = 7 + i * INPUT_BYTES;
-      view.setInt8(at, axis(input.forward));
-      view.setInt8(at + 1, axis(input.right));
-      view.setInt16(at + 2, packAngle(input.yaw));
-      view.setInt16(at + 4, packAngle(input.pitch));
-      view.setUint8(at + 6, input.buttons);
+      const at2 = 7 + i * INPUT_BYTES;
+      view.setInt8(at2, axis(input.forward));
+      view.setInt8(at2 + 1, axis(input.right));
+      view.setInt16(at2 + 2, packAngle(input.yaw));
+      view.setInt16(at2 + 4, packAngle(input.pitch));
+      view.setUint8(at2 + 6, input.buttons);
     });
     return bytes;
   }
@@ -191,16 +438,21 @@ var NetShared = (() => {
         const count = view.getUint8(10);
         exact(view, 9 + count * PLAYER_BYTES);
         const players = [];
-        for (let i = 0, at = 11; i < count; i++, at += PLAYER_BYTES) {
+        for (let i = 0, at2 = 11; i < count; i++, at2 += PLAYER_BYTES) {
           players.push({
-            slot: view.getUint8(at),
-            x: view.getFloat32(at + 1),
-            z: view.getFloat32(at + 5),
-            vx: view.getFloat32(at + 9),
-            vz: view.getFloat32(at + 13),
-            yaw: view.getInt16(at + 17) / ANGLE,
-            pitch: view.getInt16(at + 19) / ANGLE,
-            stance: view.getUint8(at + 21)
+            slot: view.getUint8(at2),
+            x: view.getFloat32(at2 + 1),
+            z: view.getFloat32(at2 + 5),
+            vx: view.getFloat32(at2 + 9),
+            vz: view.getFloat32(at2 + 13),
+            yaw: view.getInt16(at2 + 17) / ANGLE,
+            pitch: view.getInt16(at2 + 19) / ANGLE,
+            stance: view.getUint8(at2 + 21),
+            hop: view.getFloat32(at2 + 22),
+            vy: view.getFloat32(at2 + 26),
+            slide: view.getFloat32(at2 + 30),
+            lean: view.getFloat32(at2 + 34),
+            held: view.getUint8(at2 + 38)
           });
         }
         return { type: "snapshot", tick: view.getUint32(2), ackSeq: view.getUint32(6), players };
@@ -273,15 +525,15 @@ var NetShared = (() => {
       quantizeInput({ ...control, seq: this.seq + 1 }, input);
       this.before.x = state.x;
       this.before.z = state.z;
-      if (this.seq && !input.forward && !input.right && input.yaw === last.yaw && input.pitch === last.pitch && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4) return null;
+      if (this.seq && !input.forward && !input.right && input.yaw === last.yaw && input.pitch === last.pitch && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4 && state.hop === 0 && state.vy === 0 && state.slide === 0 && Math.abs(state.lean) < 1e-3) return null;
       this.seq++;
-      step(state, input, this.dt, BOUNDS[this.kind], state);
+      step(state, input, this.dt, BOUNDS[this.kind], state, this.kind);
       return input;
     }
     reconcile(authoritative, ackSeq) {
       this.acked = Math.max(this.acked, ackSeq);
       const first = !this.state;
-      const state = this.state ??= { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0 };
+      const state = this.state ??= emptyMove();
       const wasX = state.x, wasZ = state.z;
       state.x = authoritative.x;
       state.z = authoritative.z;
@@ -290,7 +542,12 @@ var NetShared = (() => {
       state.yaw = authoritative.yaw;
       state.pitch = authoritative.pitch;
       state.stance = authoritative.stance;
-      for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, BOUNDS[this.kind], state);
+      state.hop = authoritative.hop;
+      state.vy = authoritative.vy;
+      state.slide = authoritative.slide;
+      state.lean = authoritative.lean;
+      state.held = authoritative.held;
+      for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, BOUNDS[this.kind], state, this.kind);
       const dx = wasX - state.x, dz = wasZ - state.z;
       this.lastCorrection = first ? 0 : Math.hypot(dx, dz);
       this.largestCorrection = Math.max(this.largestCorrection, this.lastCorrection);
@@ -320,7 +577,7 @@ var NetShared = (() => {
   };
   var HELD = 32;
   var JUMPED = 3;
-  var emptyPose = () => ({ x: 0, z: 0, yaw: 0, pitch: 0, stance: 0 });
+  var emptyPose = () => ({ x: 0, z: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, slide: 0, lean: 0 });
   var Interpolator = class {
     players = /* @__PURE__ */ new Map();
     push(slot, sample) {
@@ -336,6 +593,9 @@ var NetShared = (() => {
       kept.yaw = sample.yaw;
       kept.pitch = sample.pitch;
       kept.stance = sample.stance;
+      kept.hop = sample.hop;
+      kept.slide = sample.slide;
+      kept.lean = sample.lean;
     }
     remove(slot) {
       this.players.delete(slot);
@@ -357,6 +617,9 @@ var NetShared = (() => {
       out.yaw = from.yaw + turn * t;
       out.pitch = from.pitch + (to.pitch - from.pitch) * t;
       out.stance = (t < 0.5 ? from : to).stance;
+      out.hop = from.hop + (to.hop - from.hop) * t;
+      out.slide = from.slide + (to.slide - from.slide) * t;
+      out.lean = from.lean + (to.lean - from.lean) * t;
       return out;
     }
   };
@@ -527,7 +790,7 @@ var NetShared = (() => {
           this.rttMs = Math.floor(this.now()) - message.time;
           break;
         case "snapshot": {
-          if (message.ackSeq > this.predictor.seq || !message.players.every((p) => Number.isFinite(p.x + p.z + p.vx + p.vz))) return this.refuse();
+          if (message.ackSeq > this.predictor.seq || !message.players.every((p) => Number.isFinite(p.x + p.z + p.vx + p.vz + p.hop + p.vy + p.slide + p.lean))) return this.refuse();
           if (message.tick <= this.lastTick) break;
           this.lastTick = message.tick;
           const time = message.tick / this.tickHz;
@@ -536,7 +799,7 @@ var NetShared = (() => {
           for (const player of message.players) {
             this.latest.set(player.slot, player);
             if (player.slot === this.slot) this.predictor.reconcile(player, message.ackSeq);
-            else this.interpolator.push(player.slot, { time, x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch, stance: player.stance });
+            else this.interpolator.push(player.slot, { time, x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch, stance: player.stance, hop: player.hop, slide: player.slide, lean: player.lean });
           }
           this.onSnapshot(message);
           break;
@@ -573,15 +836,15 @@ var NetShared = (() => {
       let last = 0;
       return (deliver) => {
         const now = performance.now();
-        let at = Math.max(last, now + lagMs / 2 + Math.random() * jitterMs);
-        const into = (at - started) % holdEveryMs;
-        if (at - started >= holdEveryMs && into < holdMs) at += holdMs - into;
-        last = at;
+        let at2 = Math.max(last, now + lagMs / 2 + Math.random() * jitterMs);
+        const into = (at2 - started) % holdEveryMs;
+        if (at2 - started >= holdEveryMs && into < holdMs) at2 += holdMs - into;
+        last = at2;
         queue.push(deliver);
         setTimeout(() => {
           const next = queue.shift();
           if (!closed) next();
-        }, at - now);
+        }, at2 - now);
       };
     }
     const up = line(), down = line();

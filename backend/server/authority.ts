@@ -1,3 +1,4 @@
+import type { RoomKind } from '../shared/config.ts';
 import type { Bounds, Input, MoveState } from '../shared/movement.ts';
 import { step } from '../shared/movement.ts';
 
@@ -14,14 +15,16 @@ export class Authority {
   private inputDt: number;
   private perMessage: number;
   private bounds: Bounds;
+  private kind: RoomKind;
   private maxCredit: number;
   private maxBacklog: number;
 
-  constructor(spawn: MoveState, inputHz: number, bounds: Bounds, perMessage = 1) {
+  constructor(spawn: MoveState, inputHz: number, bounds: Bounds, perMessage = 1, kind: RoomKind = 'hub') {
     this.state = spawn;
     this.inputDt = 1 / inputHz;
     this.perMessage = perMessage;
     this.bounds = bounds;
+    this.kind = kind;
     // Enough to absorb a short network hiccup, small enough that saved-up time is no advantage.
     this.maxCredit = Math.max(0.25, 2 * this.inputDt);
     this.maxBacklog = Math.max(1, Math.round(0.1 * inputHz));
@@ -49,7 +52,7 @@ export class Authority {
     while (this.queue.length && this.credit + 1e-9 >= this.inputDt && (paced-- > 0 || this.queue.length > this.perMessage)) {
       const input = this.queue.shift()!;
       this.credit -= this.inputDt;
-      this.state = step(this.state, input, this.inputDt, this.bounds);
+      this.state = step(this.state, input, this.inputDt, this.bounds, undefined, this.kind);
       this.ackSeq = input.seq;
     }
     // A backlog would otherwise stay as permanent lag. Dropped inputs are acknowledged so the client stops replaying them.

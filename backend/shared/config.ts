@@ -37,10 +37,10 @@ export const REGION = 'us-east';
 export const LOCATION_HINT = 'enam';
 
 // Metres and seconds, copied from the game's own player movement so prediction feels the same once connected.
-export const MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9 } as const;
+export const MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22 } as const;
 
-/** Half extents of each walkable area. The match one is the game's 150 x 120 ft field; the hub one is a placeholder. */
+/** Half extents of each walkable area. The match one is half a metre inside the game's nets; the hub one is a placeholder. */
 export const BOUNDS = {
-  match: { x: 22.36, z: 17.79 },
+  match: { x: 24.56, z: 19.99 },
   hub: { x: 40, z: 40 },
 } as const;

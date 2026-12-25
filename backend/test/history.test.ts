@@ -10,7 +10,7 @@ import { lobbyNamespace, roomContext } from './workers-stand-in.ts';
 const load = async (file: string) => import(`../server/${file}.ts`);
 const { MatchRoom } = await load('match');
 
-const at = (x: number, yaw = 0) => ({ x, z: -x, vx: 0, vz: 0, yaw, pitch: 0, stance: 0 });
+const at = (x: number, yaw = 0) => ({ x, z: -x, vx: 0, vz: 0, yaw, pitch: 0, stance: 0, hop: 0, vy: 0, slide: 0, lean: 0, held: 0 });
 
 test('a position between two ticks is blended, turning the short way', () => {
   const history = new History(60);
