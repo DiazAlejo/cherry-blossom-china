@@ -209,7 +209,6 @@ test('a line with jitter and held-up packets stays connected and says how long i
   }
 });
 
-// Intent: the approved plan's movement part asks that online jump, slide, kneel and lean match the game, and the review found those keys lost on the real page.
 test('the online page jumps, slides, crouches, kneels, crawls and leans, including on short frames', async (t) => {
   const { bots } = await match('debug');
   t.after(() => {
@@ -221,8 +220,14 @@ test('the online page jumps, slides, crouches, kneels, crawls and leans, includi
   const slot = await left.value('OTB.net.slot');
   await Promise.all(windows.map((w) => w.value('OTB.hold(true)')));
   const step = (w, dt) => w.value(`OTB.step(${dt}, false)`);
+  const stepBoth = async (dt) => {
+    const started = performance.now();
+    await Promise.all(windows.map((w) => step(w, dt)));
+    const remain = dt * 1000 - (performance.now() - started);
+    if (remain > 0) await wait(remain);
+  };
   const play = async (seconds, dt = 1 / 120) => {
-    for (let i = 0; i < Math.round(seconds / dt); i++) await Promise.all(windows.map((w) => step(w, dt)));
+    for (let i = 0; i < Math.round(seconds / dt); i++) await stepBoth(dt);
   };
   const tap = async (code) => {
     await key(left, 'keydown', code);
@@ -233,13 +238,33 @@ test('the online page jumps, slides, crouches, kneels, crawls and leans, includi
   const mine = () => left.value(`({ stance: OTB.net.predictor.state.stance, hop: OTB.net.predictor.state.hop, slide: OTB.net.predictor.state.slide, lean: OTB.net.predictor.state.lean, drawn: OTB.stance.st })`);
   const theirs = () => right.value(`OTB.net.remote(${slot})`);
 
-  // A press on frames shorter than one 60 Hz step must still reach the next input.
-  await step(left, 1 / 240);
+  // A press while moving, on a frame that runs no 60 Hz step, must still be there for the next input.
+  await key(left, 'keydown', 'KeyW');
+  await play(0.25);
+  let seq = await left.value('OTB.net.predictor.seq');
+  let stepped = false;
+  for (let i = 0; i < 24; i++) {
+    await stepBoth(1 / 240);
+    const now = await left.value('OTB.net.predictor.seq');
+    if (now !== seq) { stepped = true; break; }
+  }
+  assert.ok(stepped, 'a step ran while moving');
   await key(left, 'keydown', 'KeyC');
-  for (let i = 0; i < 8; i++) await step(left, 1 / 240);
-  await key(left, 'keyup', 'KeyC');
-  await play(0.2);
+  const held = await left.value('OTB.net.predictor.seq');
+  await stepBoth(1 / 240);
+  const after = await left.value(`({ seq: OTB.net.predictor.seq, drawn: OTB.stance.st })`);
+  assert.equal(after.seq, held, 'short frame ran no step');
+  assert.equal(after.drawn, 'crouch', 'crouch kept on a short frame');
+  let applied = after.seq;
+  for (let i = 0; i < 24 && applied === held; i++) {
+    await stepBoth(1 / 240);
+    applied = await left.value('OTB.net.predictor.seq');
+  }
+  assert.notEqual(applied, held, 'next step ran');
   assert.equal((await mine()).stance, 1, 'crouch on a short frame');
+  await key(left, 'keyup', 'KeyC');
+  await key(left, 'keyup', 'KeyW');
+  await play(0.2);
   await tap('KeyC');
   assert.equal((await mine()).stance, 0, 'stand after crouch');
 
