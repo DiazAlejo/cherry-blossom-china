@@ -104,7 +104,7 @@ kbd{font:inherit;min-width:40px;text-align:center;border:1px solid rgba(255,246,
 #big b{display:block;font-size:clamp(46px,8vw,104px);line-height:.95}#big span{font-size:24px;font-weight:600}
 #out{position:absolute;inset:0;box-shadow:inset 0 0 160px 40px rgba(255,106,43,.75);opacity:0}
 #tip{position:absolute;left:50%;top:61%;transform:translateX(-50%);font-size:22px;font-weight:700;text-shadow:0 1px 8px rgba(20,12,16,.9);white-space:nowrap}
-#netstat{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);padding:4px 10px;font-size:12px;white-space:nowrap;z-index:5}
+#netstat{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);padding:4px 10px;font-size:12px;white-space:nowrap;z-index:5;background:rgba(36,25,30,.84);border-radius:3px}
 
 /* a touch screen has the pause button in the corner, so the tag messages start under it */
 @media(pointer:coarse){#pausebtn{display:block}#feed{top:64px}}
