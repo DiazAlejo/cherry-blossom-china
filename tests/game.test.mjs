@@ -191,7 +191,7 @@ test('shows no hole in the body in any pose', async () => {
     mark.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'gl_FragColor=gl_FrontFacing?vec4(0.,1.,0.,1.):vec4(1.,0.,0.,1.);').replace('#include <colorspace_fragment>', '').replace('#include <tonemapping_fragment>', ''); };
     const paint = c.full.material; c.full.material = mark; renderer.autoClear = true; renderer.setRenderTarget(target); renderer.setClearColor(0, 1);
     for (const [name, how] of Object.entries(${JSON.stringify(POSES)})) {
-      posed(c, how); out[name] = { body: 0, inside: 0 };
+      posed(c, how); c.full.visible = true; out[name] = { body: 0, inside: 0 };
       const mid = new THREE.Box3().setFromPoints(c.bones.slice(0, 18).map((b) => new V3().setFromMatrixPosition(b.matrixWorld))).getCenter(new V3());
       for (const [turn, tilt] of [[0, 5], [45, 10], [90, 5], [135, 15], [180, 10], [225, 15], [270, 5], [315, 10], [60, 50]]) {
         const a = turn * PI / 180, e = tilt * PI / 180; eye.position.set(mid.x + sin(a) * cos(e) * 3.2, mid.y + sin(e) * 3.2, mid.z + cos(a) * cos(e) * 3.2); eye.lookAt(mid); eye.updateMatrixWorld(true);

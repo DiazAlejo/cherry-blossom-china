@@ -63,10 +63,10 @@ function poseChar(c,dt){const B=c.bones,sy=sin(c.yaw),cy=cos(c.yaw),lf=-(c.vx*sy
     const ix=sd*mix(.13,.17,cr),iz=mix(sd<0?-.12:.14,sd<0?-.24:.2,cr);K.b.set(mix(ix,sd*.1+mx*st,w),FOOT+lift*(.05+.045*s)*w*(1-pr),mix(iz,mz*st,w));if(R0)K.b.y+=.1*still;
     let toe=-lift*.75*w*(st<0?1:-.35)-(R0?.55*still:0),px=.12+.25*cr;
     if(kn>0){K.t.set(sd*.13,R0?.245:FOOT,R0?.38:-.4);K.b.lerp(K.t,kn);toe=mix(toe,R0?-1.25:0,kn);px=mix(px,.1,kn)}  // right knee and toes down, left foot planted
-    if(sl>0){K.t.set(sd*.12,R0?.205:.155,R0?-.12:-.72);K.b.lerp(K.t,sl);toe=mix(toe,R0?-.5:.5,sl)}
+    if(sl>0){K.t.set(sd*.12,R0?FOOT:.155,R0?-.42:-.72);K.b.lerp(K.t,sl);toe=mix(toe,R0?0:.5,sl)}  // right knee up over a flat boot, left leg out ahead
     if(air>0){K.t.set(sd*.13,R0?.2:.3,R0?.24:-.1);K.b.lerp(K.t,air);toe=mix(toe,R0?-.7:-.25,air)}  // knees drawn up in a jump
-    if(pr>.01){K.t.set(sd*(.17+.1*max(0,sin(p))*w),.115,K.pp.z+.78-.22*max(0,sin(p))*w);K.b.lerp(K.t,pr)}
-    K.pole.set(sd*mix(px,1.2,pr),-.3*pr,-1+pr);ik(B[b],B[b+1],K.a,K.b,LEG[0],LEG[1],K.pole,1);  // lying down, a boot points back along its shin and lies on its inner side
+    if(pr>.01){K.t.set(sd*(.17+.1*max(0,sin(p))*w),.08,K.pp.z+.78-.22*max(0,sin(p))*w);K.b.lerp(K.t,pr)}
+    K.pole.set(sd*mix(px,1.2,pr),(.15*max(0,sin(p))*w-.3)*pr,-1+pr);ik(B[b],B[b+1],K.a,K.b,LEG[0],LEG[1],K.pole,1);  // lying down, a boot points back along its shin and lies on its inner side
     B[b+2].position.copy(K.b);B[b+2].quaternion.setFromEuler(rE.set(toe,sd*-.12,0,'YXZ')).slerp(K.qT.copy(B[b+1].quaternion).multiply(K.qH.setFromAxisAngle(AX,-.6)),pr);const cap=B[R0?17:16];cap.position.copy(B[b+1].position);cap.quaternion.copy(B[b].quaternion).slerp(B[b+1].quaternion,.5)}
   c.root.position.set(c.x,c.y,c.z);c.root.rotation.y=c.yaw;c.root.updateMatrixWorld(true);const W=(o,v)=>{const x=v.x,z=v.z;o.set(c.x+x*cy+z*sy,c.y+v.y,c.z-x*sy+z*cy)};for(let i=0;i<BN;i++)W(c.J[i],B[i].position);
   K.t.set(0,.08,0).applyQuaternion(B[2].quaternion).add(K.hp);W(c.hd,K.t);K.t.set(0,.18,0).applyQuaternion(B[2].quaternion).add(K.hp);W(c.hd2,K.t);K.t.set(0,.15,-.09).applyQuaternion(B[2].quaternion).add(K.hp);W(c.eye,K.t);W(c.grip,K.g);W(c.muz,K.t.copy(AT.muzzle).applyQuaternion(K.qG).add(K.g));c.kick=damp(c.kick,0,14,dt)}
