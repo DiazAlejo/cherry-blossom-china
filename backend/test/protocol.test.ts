@@ -43,4 +43,5 @@ test('a shot arrives as sent, and one naming no blaster or view step is refused'
   assert.throws(() => decodeClient(encodeClient({ ...shot, blaster: 3 })), /blaster/);
   assert.throws(() => decodeClient(encodeClient({ ...shot, viewTick: NaN })), /number/);
   assert.throws(() => decodeClient(encodeClient(shot).slice(0, -1)), /length/);
+  assert.equal(decodeClient(encodeClient({ type: 'reload' })).type, 'reload');
 });

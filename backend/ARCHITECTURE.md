@@ -28,15 +28,15 @@ The browser sends intentions (direction, look, stance) numbered in order, never 
 
 ## Darts
 
-The browser asks for a dart: which blaster, which way, and the step at which it was drawing the others. The room launches it from its own copy of the shooter's eye, flies it (`shared/darts.ts`) and decides what it meets (`server/combat.ts`). One hit puts a player out. A teammate is never tagged, darts are fired only while the match is live, and a blaster gives no more than one per cycle of its bolt.
+The browser asks for a dart: which blaster, which way, whether sights are up, and the step at which it was drawing the others. It may also ask for a magazine change. The room launches from its own copy of the shooter's eye with the same spread and hook draws as the game page (`shared/darts.ts`), flies each dart, and decides what it meets (`server/combat.ts`). Twenty-five darts per load, spare magazines and reload timing follow the blaster tables. One hit puts a player out. A teammate is never tagged, darts are fired only while the match is live, and a blaster gives no more than one dart per open-bolt cycle.
 
 - A match room keeps one second of where each player was at every step (`server/history.ts`). Targets are judged that many steps back for the dart's whole flight, at most 150 ms (9 steps).
 - A view older than the history, after a long freeze, or one from the future is judged on the newest positions.
 - A hit on a past position is refused when cover now stands in the way: the dart's path, bent to end on the same part of the target where they are now, must still be clear. The cover is in `shared/cover.ts`.
 
-Not decided here yet: spread and the hooking curve, wind, ammunition and reloading, hits on walkers in the hub, and the bodies of jumping, sliding or leaning players. Players can still walk through cover until the server's movement matches the game.
+Not decided here yet: wind, hits on walkers in the hub, and the bodies of jumping, sliding or leaning players. Players can still walk through cover until the server's movement matches the game.
 
-The messages are at protocol version 3. The game's own online mode in `game/online.js` still speaks version 1, so this server refuses it until the game is connected to the new messages.
+The messages are at protocol version 4. The game's own online mode in `game/online.js` still speaks version 1, so this server refuses it until the game is connected to the new messages.
 
 Cloudflare bills incoming messages, 20 to a request: six players at 30 a second is 32,400 requests an hour. Local runs hold 60 Hz; Cloudflare timing is unmeasured.
 

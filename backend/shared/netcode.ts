@@ -116,10 +116,14 @@ export class RoomClient {
   close(): void { this.transport.close(); }
 
   /** Asks for one dart, naming the step at which the others are being drawn so the server can judge it from there. */
-  fire(blaster: number, yaw: number, pitch: number): void {
+  fire(blaster: number, yaw: number, pitch: number, ads = 0): void {
     const time = this.viewTime();
     if (time === null) return;
-    this.transport.send(encodeClient({ type: 'shot', blaster, yaw, pitch, viewTick: time * this.tickHz }));
+    this.transport.send(encodeClient({ type: 'shot', blaster, yaw, pitch, viewTick: time * this.tickHz, ads }));
+  }
+
+  reload(): void {
+    this.transport.send(encodeClient({ type: 'reload' }));
   }
 
   remote(slot: number) {

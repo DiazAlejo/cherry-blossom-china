@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { RoomClient } from '../shared/netcode.ts';
 import { decodeServer, encodeClient, encodeServer, PHASE, type ServerMessage } from '../shared/protocol.ts';
+import { BLASTERS } from '../shared/darts.ts';
 import { lobbyNamespace, roomContext } from './workers-stand-in.ts';
 
 // Loaded after the stand-in is registered, and untyped because this file is typed for the Workers runtime.
@@ -41,7 +42,10 @@ function setUp(t: TestContext, teams = [0, 1], live = true) {
       shoot: (at: Spot, viewAge = 0) => {
         const { x, z } = member.authority.state;
         const viewTick = room.status().tick - viewAge;
-        listeners.message({ data: encodeClient({ type: 'shot', blaster: 0, yaw: Math.atan2(x - at[0], z - at[1]), pitch: 0, viewTick }).slice().buffer as ArrayBuffer });
+        listeners.message({ data: encodeClient({ type: 'shot', blaster: 0, yaw: Math.atan2(x - at[0], z - at[1]), pitch: 0, viewTick, ads: 1 }).slice().buffer as ArrayBuffer });
+      },
+      reload: () => {
+        listeners.message({ data: encodeClient({ type: 'reload' }).slice().buffer as ArrayBuffer });
       },
     };
   });
@@ -171,4 +175,24 @@ test('nothing is fired before the match is live', (t) => {
   shooter.shoot(TARGET);
   run(10);
   assert.equal(fired(), 0);
+});
+
+test('a blaster carries twenty-five darts and refuses shots once they are gone until a reload', (t) => {
+  const { shooter, run, fired } = duel(t);
+  let count = 0;
+  const cycle = Math.ceil((BLASTERS[0].back + BLASTERS[0].fwd) * 60) + 1;
+  while (count < 25) {
+    shooter.shoot(ASIDE);
+    run(cycle);
+    if (fired() > count) count = fired();
+  }
+  assert.equal(fired(), 25);
+  shooter.shoot(ASIDE);
+  run(cycle);
+  assert.equal(fired(), 25);
+  shooter.reload();
+  run(Math.ceil(BLASTERS[0].reload * 60) + cycle + 2);
+  shooter.shoot(ASIDE);
+  run(cycle);
+  assert.equal(fired(), 26);
 });

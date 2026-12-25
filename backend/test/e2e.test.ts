@@ -154,10 +154,14 @@ describe('darts', () => {
     const aim = () => {
       const from = shooter.client.predictor!.state!;
       const to = shooter.client.remote(target.client.slot)!;
-      shooter.client.fire(0, Math.atan2(from.x - to.x, from.z - to.z), 0);
+      shooter.client.fire(0, Math.atan2(from.x - to.x, from.z - to.z), 0, 1);
     };
-    aim();
-    await until(() => soldiers.every((s) => s.hits.length === 1), 3000, 'all six to hear of the hit');
+    let tries = 0;
+    await until(() => {
+      if (soldiers.every((s) => s.hits.length === 1)) return true;
+      if (tries++ < 40) aim();
+      return false;
+    }, 12_000, 'all six to hear of the hit');
     assert.deepEqual(soldiers[0].hits, [[shooter.client.slot, target.client.slot]]);
     assert.ok(target.client.out.has(target.client.slot));
     target.client.fire(0, 0, 0);
