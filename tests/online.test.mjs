@@ -97,21 +97,30 @@ const hold = async (code, ms) => {
   await Promise.all(windows.map((w) => key(w, 'keyup', code)));
 };
 
-/** Notes, every drawn frame, where this window draws itself and the other window's player. */
-const sample = (w, other) => w.value(`window.seen = []; (function note(t) {
-  const c = OTB.online.seats[${other}];
-  if (c) seen.push([t, OTB.me.x, OTB.me.z, c.x, c.z]);
-  if (window.seen.length < 5000) requestAnimationFrame(note);
-})(performance.now())`);
+/**
+ * Notes, after each frame the game draws, where this window draws itself and the other window's player. A busy
+ * graphics chip makes the game skip frames, so a step is timed from one drawn frame to the next, not one refresh to
+ * the next: your own player by the game's frame time, the other by the clock its place was read from.
+ */
+const sample = (w, other) => w.value(`(() => {
+  window.seen = []; window.snapshotGapMs = 0;
+  let drawn = last, heard = performance.now();
+  OTB.net.onSnapshot = () => { const now = performance.now(); snapshotGapMs = Math.max(snapshotGapMs, now - heard); heard = now; };
+  requestAnimationFrame(function note() {
+    const c = OTB.online.seats[${other}];
+    if (c && last !== drawn) { drawn = last; seen.push([last, OTB.me.x, OTB.me.z, performance.now(), c.x, c.z]); }
+    if (seen.length < 5000) requestAnimationFrame(note);
+  });
+})()`);
 
 const round = (v) => Math.round(v * 1000) / 1000;
-/** The longest step between two frames, and how far it is beyond what running could cover in that time. */
+/** The longest step between two drawn frames, and how far it is beyond what running could cover in that time. */
 function steps(rows, at) {
   let longest = 0, excess = 0;
   for (let i = 1; i < rows.length; i++) {
-    const moved = Math.hypot(rows[i][at] - rows[i - 1][at], rows[i][at + 1] - rows[i - 1][at + 1]);
+    const moved = Math.hypot(rows[i][at + 1] - rows[i - 1][at + 1], rows[i][at + 2] - rows[i - 1][at + 2]);
     longest = Math.max(longest, moved);
-    excess = Math.max(excess, moved - SPRINT * (rows[i][0] - rows[i - 1][0]) / 1000);
+    excess = Math.max(excess, moved - SPRINT * (rows[i][at] - rows[i - 1][at]) / 1000);
   }
   return { longest: round(longest), beyondSprint: round(excess) };
 }
@@ -133,14 +142,16 @@ for (const lag of [0, 80, 120]) {
     await Promise.all(stops.map((stop) => stop()));
 
     const own = await Promise.all(windows.map((w) => w.value('[OTB.me.x, OTB.me.z]')));
+    const seen = await Promise.all(windows.map((w) => w.value('seen')));
+    const longestFrame = seen.map((rows) => Math.round(Math.max(...rows.slice(1).map((row, k) => row[0] - rows[k][0]))));
     for (const [i, w] of windows.entries()) {
-      const rows = await w.value('seen');
+      const rows = seen[i];
       const numbers = await w.value(`({ pingMs: OTB.net.rttMs, largestCorrectionM: OTB.net.predictor.largestCorrection,
-        withoutFreshDataS: OTB.net.staleMs / 1000, readout: document.querySelector('#netstat').textContent })`);
+        withoutFreshDataS: OTB.net.staleMs / 1000, longestSnapshotGapMs: Math.round(snapshotGapMs), readout: document.querySelector('#netstat').textContent })`);
       const theirs = await w.value(`(c => [c.x, c.z])(OTB.online.seats[${slots[1 - i]}])`);
       const frames = rows.slice(1).map((row, k) => row[0] - rows[k][0]).sort((a, b) => a - b);
-      const result = { addedPingMs: lag, window: w.name, ...numbers, ownSteps: steps(rows, 1), otherSteps: steps(rows, 3),
-        frames: rows.length, medianFrameMs: round(frames[frames.length >> 1]),
+      const result = { addedPingMs: lag, window: w.name, ...numbers, ownSteps: steps(rows, 0), otherSteps: steps(rows, 3),
+        frames: rows.length, medianFrameMs: round(frames[frames.length >> 1]), longestFrameMs: longestFrame[i],
         walkedM: round(Math.hypot(own[i][0] - from[i][0], own[i][1] - from[i][1])),
         otherDrawnOffByM: round(Math.hypot(theirs[0] - own[1 - i][0], theirs[1] - own[1 - i][1])) };
       results.push(result);
@@ -149,10 +160,12 @@ for (const lag of [0, 80, 120]) {
       assert.ok(result.walkedM > 5, `${w.name} walked ${result.walkedM} m`);
       assert.ok(result.otherDrawnOffByM < 0.05, `${w.name} draws the other ${result.otherDrawnOffByM} m from where they stand`);
       assert.ok(result.pingMs >= lag && result.pingMs < lag + 80, `ping ${result.pingMs}`);
-      assert.ok(result.largestCorrectionM < 0.1, `corrected by ${result.largestCorrectionM} m`);
+      // A window that stops drawing sends nothing meanwhile, so the other one sees its player wait and then hop.
+      const gap = `longest wait for a snapshot ${result.longestSnapshotGapMs} ms, longest frame ${longestFrame[i]} ms here and ${longestFrame[1 - i]} ms in the other window`;
+      assert.ok(result.largestCorrectionM < 0.1, `corrected by ${result.largestCorrectionM} m, ${gap}`);
       // A quarter metre more than sprinting is a visible jump.
-      assert.ok(result.ownSteps.beyondSprint < 0.25, `own jump of ${result.ownSteps.beyondSprint} m`);
-      assert.ok(result.otherSteps.beyondSprint < 0.25, `other jump of ${result.otherSteps.beyondSprint} m`);
+      assert.ok(result.ownSteps.beyondSprint < 0.25, `own jump of ${result.ownSteps.beyondSprint} m, ${gap}`);
+      assert.ok(result.otherSteps.beyondSprint < 0.25, `other jump of ${result.otherSteps.beyondSprint} m, ${gap}`);
       assert.match(result.readout, /^Ping \d+ ms · correction [\d.]+ m, largest [\d.]+ m · without fresh data [\d.]+ s$/);
       assert.deepEqual(w.errors, []);
     }
