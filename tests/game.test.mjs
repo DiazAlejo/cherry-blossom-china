@@ -187,19 +187,23 @@ test('shows no hole in the body in any pose', async () => {
   await value(`(${addPosed})()`);
   const seen = await value(`(() => {
     const W = 400, H = 300, out = {}, target = new THREE.WebGLRenderTarget(W, H), eye = new THREE.PerspectiveCamera(32, W / H, 0.05, 50), c = game.chars[1], px = new Uint8Array(W * H * 4);
-    const mark = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-    mark.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'gl_FragColor=gl_FrontFacing?vec4(0.,1.,0.,1.):vec4(1.,0.,0.,1.);').replace('#include <colorspace_fragment>', '').replace('#include <tonemapping_fragment>', ''); };
-    const paint = c.full.material; c.full.material = mark; renderer.autoClear = true; renderer.setRenderTarget(target); renderer.setClearColor(0, 1);
+    // A scene of its own, so nothing but the body can cover a hole. Faces seen from outside are green, from inside red.
+    const mark = new THREE.ShaderMaterial({ side: THREE.DoubleSide,
+      vertexShader: '#include <skinning_pars_vertex>\\nvoid main() { vec3 transformed = position;\\n#include <skinbase_vertex>\\n#include <skinning_vertex>\\ngl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.); }',
+      fragmentShader: 'void main() { gl_FragColor = gl_FrontFacing ? vec4(0., 1., 0., 1.) : vec4(1., 0., 0., 1.); }' });
+    const body = new THREE.SkinnedMesh(c.full.geometry, mark), only = new THREE.Scene();
+    body.bind(c.skel, new M4()); body.frustumCulled = body.matrixAutoUpdate = false; only.add(body);
+    renderer.autoClear = true; renderer.setRenderTarget(target); renderer.setClearColor(0, 1);
     for (const [name, how] of Object.entries(${JSON.stringify(POSES)})) {
-      posed(c, how); c.full.visible = true; out[name] = { body: 0, inside: 0 };
+      posed(c, how); body.matrix.copy(c.full.matrixWorld); body.updateMatrixWorld(true); out[name] = { body: 0, inside: 0 };
       const mid = new THREE.Box3().setFromPoints(c.bones.slice(0, 18).map((b) => new V3().setFromMatrixPosition(b.matrixWorld))).getCenter(new V3());
       for (const [turn, tilt] of [[0, 5], [45, 10], [90, 5], [135, 15], [180, 10], [225, 15], [270, 5], [315, 10], [60, 50]]) {
         const a = turn * PI / 180, e = tilt * PI / 180; eye.position.set(mid.x + sin(a) * cos(e) * 3.2, mid.y + sin(e) * 3.2, mid.z + cos(a) * cos(e) * 3.2); eye.lookAt(mid); eye.updateMatrixWorld(true);
-        renderer.render(c.full, eye); renderer.readRenderTargetPixels(target, 0, 0, W, H, px);
+        renderer.render(only, eye); renderer.readRenderTargetPixels(target, 0, 0, W, H, px);
         for (let i = 0; i < px.length; i += 4) { if (px[i] > 127) out[name].inside++; else if (px[i + 1] > 127) out[name].body++; }
       }
     }
-    c.full.material = paint; renderer.setRenderTarget(null); return out; })()`);
+    renderer.setRenderTarget(null); return out; })()`);
   assert.equal(Object.keys(seen).length, Object.keys(POSES).length);
   for (const [name, { body, inside }] of Object.entries(seen)) {
     assert.ok(body > 20000, `${name}: only ${body} pixels of the body were drawn`);

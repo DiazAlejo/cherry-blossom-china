@@ -37,7 +37,7 @@ function reach(B,b,sd,c,at,turn,up,pr,fw,free){const left=sd<0;K.a.set(sd*.196-(
 function poseChar(c,dt){const B=c.bones,sy=sin(c.yaw),cy=cos(c.yaw),lf=-(c.vx*sy+c.vz*cy),lr=c.vx*cy-c.vz*sy,sp=hypot(lf,lr);c.spd=damp(c.spd,sp,10,dt);
   const s=c.spd,sl=c.slide,air=c.air,cr=c.crouch*(1-air),pr=c.prone,w=min(1,s/.7)*(1-sl)*(1-air),kn=c.kneel*cr*(1-pr)*(1-w),D=(.85+.33*s)*(1-.35*cr)*(1-.5*pr);c.ph+=TAU*s*dt/D*(1-air);const mx=sp>.1?lr/sp:0,mz=sp>.1?-lf/sp:-1;
   const run=ss(2.2,5.5,s)*(1-cr)*(1-pr),bob=abs(sin(c.ph))*.045*w*(1-pr),py=mix(mix(mix(.945-.05*w-.03*run,mix(.53,.55,kn),cr),.34,sl),.155,pr)+bob-.14*c.land*(1-cr)*(1-pr);
-  K.pp.set(c.lean*.2,py,mix(.04*cr,.35,pr));const tl=mix(mix(mix(mix(.1+.26*run,.42,cr),.12,kn),-.3,sl)+.22*c.land,1.25,pr);
+  K.pp.set(c.lean*.2,py,mix(.04*cr,.35,pr));const tl=mix(mix(mix(mix(.1+.26*run,.42,cr),.12,kn),-.3,sl)+.22*c.land,1.32,pr);
   // blaster state: up 0 carried .. 1 shouldered, rc cross-body run carry, rl reload
   const out=c.outT,up=ss(.15,.85,c.ready)*(1-out),rc=run*(1-up),R=c===game.you?gun.rel:c.rel>0?1-c.rel:0,rl=ss(0,.15,R)*(1-ss(.78,1,R)),kk=c.kick*up,pt=c.pitch*.9;
   K.qS.setFromAxisAngle(AZ,-c.lean*.42).multiply(K.qT.setFromAxisAngle(AX,-mix(tl,mix(1.05,HOLD.proneTl,up),pr)));K.qP.setFromAxisAngle(AZ,-c.lean*.16+sin(c.ph)*.04*w).multiply(K.qT.setFromAxisAngle(AX,-tl*mix(.55,1,pr)));
