@@ -130,12 +130,12 @@ const BK={
     for(let i=0;i<46;i++){const a=i*2.4,x=-1.35+(i*.37)%2.7;B.add('wood',box(.34,.02,.035),x,.48+cos(a)*.265,sin(a)*.265,0x8a6448,a)}},
   hit:[{d:[.275,1.56,.48]},{b:[0,.12,0,1.4,.12,.15]}],solid:b=>[cBoxW(b,1.56,.27)]},
  bamboo:{cls:'tall',h:2.3,rad:1.15,off:.9,side:1.2,
-  build(B){B.add('stone',rbox(.52,.3,2.02,.03,1),0,.15,0,STONE);for(const s of[-1,1]){panel(B,1.8,.2,s*.262,.15,0,s*PI/2);panel(B,.34,.2,0,.15,s*1.012,s>0?0:PI)}B.add('stone',rbox(.58,.07,2.08,.02,1),0,.33,0,SLATE);B.add('lacq',box(.07,1.8,1.86),0,1.26,0,0x39561f);
-    for(const[row,x,n]of[[0,-.07,13],[1,.07,12]])for(let i=0;i<n;i++){const z=(i-(n-1)/2)*.145,h=2.3-((i*5+row*3)%4)*.06,c=(i+row)%3?CANE:0x88a846,H=h-.34;B.add('lacq',cyl(.068,.075,H,14),x,.34+H/2,z,c);
+  build(B){B.add('stone',rbox(.52,.3,2.02,.03,1),0,.15,0,STONE);for(const s of[-1,1]){panel(B,1.8,.2,s*.262,.15,0,s*PI/2);panel(B,.34,.2,0,.15,s*1.012,s>0?0:PI)}B.add('stone',rbox(.58,.07,2.08,.02,1),0,.33,0,SLATE);B.add('lacq',box(.07,1.8,2.08),0,1.26,0,0x39561f);
+    for(const[row,x,n]of[[0,-.07,13],[1,.07,12]])for(let i=0;i<n;i++){const z=(i-(n-1)/2)*.161,h=2.3-((i*5+row*3)%4)*.06,c=(i+row)%3?CANE:0x88a846,H=h-.34;B.add('lacq',cyl(.068,.075,H,14),x,.34+H/2,z,c);
       for(let k=1;k<5;k++){const y=.34+k*.4+(i%3)*.04;if(y<h)B.add('lacq',new THREE.TorusGeometry(.072,.011,6,16),x,y,z,0xb9a758,PI/2)}B.add('wood',cyl(.05,.05,.012,12),x,h,z,0xe9d9a8)}
-    for(const y of[.72,1.78]){for(const x of[-.16,.16])B.bar('lacq',[x,y,-.98],[x,y,.98],.034,.034,DRED,10);for(const s of[-1,1])for(const z of[-.92,-.46,0,.46,.92]){B.add('wood',new THREE.TorusGeometry(.043,.012,5,10),s*.16,y,z,0xcaa86a)}}
+    for(const y of[.72,1.78]){for(const x of[-.16,.16])B.bar('lacq',[x,y,-1.04],[x,y,1.04],.034,.034,DRED,10);for(const s of[-1,1])for(const z of[-.92,-.46,0,.46,.92]){B.add('wood',new THREE.TorusGeometry(.043,.012,5,10),s*.16,y,z,0xcaa86a)}}
     for(let i=0;i<34;i++){const s=i&1?1:-1,z=((i*7)%15-7)*.128,y=1.1+((i*11)%17)*.062,a=((i*5)%9-4)*.22;B.add('paint',sph(.5,6,4),s*.155,y,z,i%3?0x4f7d2e:0x76a040,a,0,s*.5,[.035,.3,.09])}},
-  hit:[{b:[0,.18,0,.29,.18,1.04]},{b:[0,1.27,0,.155,.91,.93]}],solid:b=>[cBoxW(b,.29,1.04)]},
+  hit:[{b:[0,.18,0,.29,.18,1.04]},{b:[0,1.27,0,.155,.91,1.04]}],solid:b=>[cBoxW(b,.29,1.04)]},
  planter:{cls:'crouch',h:1.1,rad:1.95,
   arms:[0,PI/2],
   build(B){for(const r of this.arms){const c=cos(r),s=-sin(r),at=(u,o)=>[c*u+sin(r)*o,s*u+cos(r)*o];

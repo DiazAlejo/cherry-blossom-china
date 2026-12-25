@@ -1,7 +1,8 @@
 'use strict';
 /* ================= paths and cover for the bots ================= */
+// corners are rounded as pushOut rounds them; a squared margin reaches further and closes lanes a walker can use
 const NC=.6,NW=Math.ceil(FX*2/NC),NHh=Math.ceil(FZ*2/NC),blocked=new Uint8Array(NW*NHh);
-for(let j=0;j<NHh;j++)for(let i=0;i<NW;i++){const p={x:-FX+(i+.5)*NC,z:-FZ+(j+.5)*NC},q={...p};for(const b of bunkers)for(const s of b.solids){const dx=p.x-s.x,dz=p.z-s.z;if(s.r!==undefined?hypot(dx,dz)<s.r+.4:abs(dx*s.c-dz*s.s)<s.hx+.4&&abs(dx*s.s+dz*s.c)<s.hz+.4)blocked[j*NW+i]=1}void q}
+for(let j=0;j<NHh;j++)for(let i=0;i<NW;i++){const p={x:-FX+(i+.5)*NC,z:-FZ+(j+.5)*NC},q={...p};for(const b of bunkers)for(const s of b.solids){const dx=p.x-s.x,dz=p.z-s.z;if(s.r!==undefined?hypot(dx,dz)<s.r+.4:hypot(max(abs(dx*s.c-dz*s.s)-s.hx,0),max(abs(dx*s.s+dz*s.c)-s.hz,0))<.4)blocked[j*NW+i]=1}void q}
 const cellOf=(x,z)=>[clamp(floor((x+FX)/NC),0,NW-1),clamp(floor((z+FZ)/NC),0,NHh-1)];
 // A point beside a piece sits in a blocked cell, and the nearest free cell can lie across a thin piece, which a walker
 // would push against for good; only a cell in a straight line clear of solids will do.

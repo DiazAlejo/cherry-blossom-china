@@ -32,7 +32,7 @@ let gate,netFrame; // posts, ropes and skirt, kept so that darts can stick to th
   const sg=(x,z,r)=>{const m=new THREE.Mesh(sG,sM);m.position.set(x,1.02,z);m.rotation.y=r;const back=new THREE.Mesh(m.geometry,m.material);back.rotation.y=PI;back.position.z=-.012;m.add(back);scene.add(m)};
   sg(-12,-NZ+.06,0);sg(12,-NZ+.06,0);sg(-12,NZ+.06,0);sg(12,NZ+.06,0);sg(-NX+.06,9,PI/2);sg(NX-.06,-9,-PI/2)}
 
-/* cover: the park's own carved stone, glazed tile, lacquer, grained wood and porcelain. Darts test the simple shapes in each piece's `hit`, then stick to its mesh */
+/* cover: the park's own carved stone, glazed tile, lacquer, grained wood and straw-wrapped casks. Darts test the simple shapes in each piece's `hit`, then stick to its mesh */
 const wrapD=(a,n)=>{a=((a%n)+n)%n;return a>n/2?a-n:a};
 // Ruyi cloud scrolls in low relief, and the overlapping scales of a glazed tile dragon
 const [carveTex,carveNor]=(()=>{const n=256,[c,x]=cv(n);x.fillStyle='#000';x.fillRect(0,0,n,n);x.strokeStyle='#fff';x.lineCap='round';x.filter='blur(2px)';
@@ -70,7 +70,7 @@ const HALF=[['fuji',12.69,8.97,-PI/2],['fujiS',9.16,10.34,0],['fuji',6.11,11.46,
   ['keep',5.56,7.82,0],['keep',10.42,2.4,0],['keep',15.34,-5.4,0],['keep',12.84,-7.1,0],
   ['casks',15.37,6.06,0],['casks',3.68,2.88,0],['barrel',.8,2.2,0],
   ['tansu',14.6,0,PI/2],['tansu',8.94,-11.55,PI/2],['shrine',4.32,-3.47,PI/2],['byobu',8.31,-2.44,PI/2],['byobu',1.49,-11.55,PI/2],
-  ['log',7.34,-4.22,2.17],['log',5.94,-6.25,2.167],['log',2.6,-8.53,2.518],['taiko',4.56,-7.3,0],['planter',5.12,-11.7,PI/4]];
+  ['log',7.34,-4.22,2.17],['log',5.94,-6.25,2.167],['log',2.6,-8.53,2.518],['taiko',4.56,-7.3,0],['planter',5.12,-12.2,PI/4]];
 const MIDDLE=[['barrel',0,7.73,0],['cart',0,4.85,PI/2],['cart',0,-1.19,PI/2],['barrel',0,-6.9,0],['dragon',0,-9.56,0]];
 for(const[t,x,z,r]of MIDDLE)bunker(t,x,z,r);
 for(const s of[1,-1]){for(const[t,x,z,r]of HALF)bunker(t,s*x,z,s*r);

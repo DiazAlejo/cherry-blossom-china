@@ -13,7 +13,7 @@ const load = async (file: string) => import(`../server/${file}.ts`);
 const { MatchRoom } = await load('match');
 
 type Spot = [x: number, z: number];
-// An open lane across the field, and a line past the tansu chest that stands at (14.6, 0).
+// A lane whose shots pass over the log at z -5.75, and a line past the tansu chest that stands at (14.6, 0).
 const SHOOTER: Spot = [-8, -5.75], TARGET: Spot = [0, -5.75], ASIDE: Spot = [0, -4.55];
 const BY_TANSU: Spot = [7, 0], IN_VIEW: Spot = [16, 2.5], BEHIND_TANSU: Spot = [16, 0];
 
