@@ -32,7 +32,10 @@ export async function launch(listen = () => {}) {
     const ws = new WebSocket(address), waiting = new Map(); let id = 0;
     await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('no connection to Chrome')); });
     ws.onmessage = ({ data }) => { const m = JSON.parse(data), w = waiting.get(m.id); if (w) { waiting.delete(m.id); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result); } else if (m.method) listen(m); };
-    const send = (method, params = {}, sessionId) => new Promise((ok, no) => { waiting.set(++id, { ok, no }); ws.send(JSON.stringify({ id, method, params, sessionId })); });
+    // A browser that dies answers nothing more, so whoever is waiting is told rather than left waiting for good.
+    let lost;
+    ws.onclose = () => { lost = new Error('the connection to Chrome closed'); for (const w of waiting.values()) w.no(lost); waiting.clear(); };
+    const send = (method, params = {}, sessionId) => new Promise((ok, no) => { if (lost) return no(lost); waiting.set(++id, { ok, no }); ws.send(JSON.stringify({ id, method, params, sessionId })); });
     return { send, close: async () => { await send('Browser.close').catch(() => {}); await stop(); } };
   } catch (e) { await stop(); throw e; }
 }
