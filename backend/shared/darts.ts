@@ -16,9 +16,9 @@ const DRAG = (0.5 * 1.225 * DART.cd * PI * DART.r ** 2) / DART.m;
 
 /** v: muzzle speed. back + fwd: the bolt's cycle. stab and reload mirror the game blasters. */
 export const BLASTERS = [
-  { v: 39.6, back: 0.15, fwd: 0.15, zero: 12, stab: 1, reload: 1.75, mags: 5 },
-  { v: 29, back: 0.1, fwd: 0.09, zero: 9, stab: 1.15, reload: 1.15, mags: 4 },
-  { v: 50.3, back: 0.26, fwd: 0.24, zero: 18, stab: 0.55, reload: 2.05, mags: 4 },
+  { v: 65, back: 0.15, fwd: 0.15, zero: 12, stab: 1, reload: 1.75, mags: 5 },
+  { v: 55, back: 0.1, fwd: 0.09, zero: 9, stab: 1.15, reload: 1.15, mags: 4 },
+  { v: 75, back: 0.26, fwd: 0.24, zero: 18, stab: 0.55, reload: 2.05, mags: 4 },
 ];
 
 export interface Vec { x: number; y: number; z: number }
@@ -56,6 +56,15 @@ export function rollDart(stab: number, next: () => number): Omit<DartHook, 't' |
   return { c, a, sp };
 }
 
+/** Aim spread matching `gun.spread`: hip .004, scoped .0025, crouch .85, prone .8, move .0015 from 1 m/s. Jump is not on the server yet. */
+export function aimSpread(blaster: number, ads: number, groundSpeed: number, stance: number): number {
+  let sp = mix(0.004, 0.0025, ads);
+  if (stance === 1) sp *= 0.85;
+  else if (stance === 2) sp *= 0.8;
+  if (groundSpeed >= 1) sp += 0.0015;
+  return sp * (blaster === 2 ? 0.6 : 1);
+}
+
 /** Aim spread and muzzle-speed jitter from look angles; matches `gun.fire` without muzzle occlusion. */
 export function velocityFromLook(
   blaster: number,
@@ -64,11 +73,12 @@ export function velocityFromLook(
   ads: number,
   groundSpeed: number,
   next: () => number,
+  stance = 0,
 ): Vec {
   let x = -sin(yaw) * cos(pitch);
   let z = -cos(yaw) * cos(pitch);
   let y = sin(pitch) + LIFT[blaster] * hypot(x, z);
-  const sp = mix(0.011, 0.003, ads) * (1 + groundSpeed * 0.25) * (blaster === 2 ? 0.6 : 1);
+  const sp = aimSpread(blaster, ads, groundSpeed, stance);
   x += gauss(next) * sp;
   y += gauss(next) * sp;
   z += gauss(next) * sp;
