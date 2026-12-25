@@ -28,8 +28,7 @@ jobs:
 
   browser:
     runs-on: ubuntu-latest
-    # Game suite plus live-match budget sampling on SwiftShader can exceed 15 minutes.
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 

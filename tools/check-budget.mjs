@@ -28,9 +28,33 @@ try {
     const tag = OTB.game.hitChar.bind(OTB.game);
     OTB.game.hitChar = (c, d) => { if (c === OTB.game.you) return; tag(c, d); };
     const samples = [];
+    // Step the full countdown without drawing; sample ~20 drawn live frames in short bursts.
+    const burstLen = 5;
+    const bursts = 4;
+    const gap = 105;
+    let liveStep = 0;
+    let burstLeft = 0;
+    let burstsDone = 0;
     for (let i = 0; i < 720; i++) {
-      OTB.step(1 / 60, true);
-      if (OTB.game.phase === 'live') samples.push([OTB.renderer.info.render.calls, OTB.renderer.info.render.triangles]);
+      const live = OTB.game.phase === 'live';
+      let drawFrame = false;
+      if (live) {
+        liveStep++;
+        if (burstsDone < bursts) {
+          if (burstLeft > 0) {
+            drawFrame = true;
+            burstLeft--;
+            if (burstLeft === 0) burstsDone++;
+          } else if (liveStep === 1 || (liveStep - 1) % gap === 0) {
+            drawFrame = true;
+            burstLeft = burstLen - 1;
+          }
+        }
+      }
+      OTB.step(1 / 60, drawFrame);
+      if (drawFrame) {
+        samples.push([OTB.renderer.info.render.calls, OTB.renderer.info.render.triangles]);
+      }
     }
     if (!samples.length) throw new Error('match phase ' + OTB.game.phase);
     const median = (arr) => {
