@@ -26,7 +26,7 @@ beforeEach(async () => {
   errors.length = 0;
   await page.open();
   await page.until(`!!window.OTB && !document.querySelector('#play').disabled`);
-  await value(`OTB.hold(true); OTB.brain.tick = () => {}; document.querySelector('#toggle [data-m=game]').click(); document.querySelector('#play').click()`);
+  await value(`OTB.hold(true); OTB.brain.tick = () => {}; document.querySelector('#play').click()`);
   await play(6);
   assert.equal((await state()).phase, 'live');
 });
@@ -130,23 +130,21 @@ test('both sides out together gives no point', async () => {
   assert.deepEqual([after.phase, after.score], ['won', [0, 0]]);
 });
 
-const newMatchTip = 'Press Enter for a new match';
+const resultScreen = () => value(`[OTB.game.phase, OTB.app.screen, document.querySelector('#verdict').textContent]`);
 
-test('winning the match by your own ring keeps the way to a new match on screen', async () => {
+test('winning the match by your own ring ends on the result screen', async () => {
   await value('OTB.game.score[0] = 3');
   await goToTheirLadder();
   await hold('keydown');
-  await play(5);
-  const after = await state();
-  assert.deepEqual([after.phase, after.tip], ['over', newMatchTip]);
+  await play(7);
+  assert.deepEqual(await resultScreen(), ['over', 'result', 'Victory']);
 });
 
-test('winning the match by the cut scene keeps the way to a new match on screen', async () => {
+test('winning the match by the cut scene ends on the result screen', async () => {
   await value('OTB.game.score[0] = 3');
   await tag(1);
-  await play(27);
-  const after = await state();
-  assert.deepEqual([after.phase, after.tip], ['over', newMatchTip]);
+  await play(29);
+  assert.deepEqual(await resultScreen(), ['over', 'result', 'Victory']);
 });
 
 test('a teammate who is climbing when the countdown ends is the one the cut scene shows', async () => {
