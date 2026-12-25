@@ -23,7 +23,6 @@ try {
   const draw = await page.value(`(() => {
     OTB.hold(true);
     OTB.quality.choose('low');
-    document.querySelector('#toggle [data-m=game]').click();
     document.querySelector('#play').click();
     const tag = OTB.game.hitChar.bind(OTB.game);
     OTB.game.hitChar = (c, d) => { if (c === OTB.game.you) return; tag(c, d); };
