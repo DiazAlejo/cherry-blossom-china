@@ -103,10 +103,10 @@ const addFingerGaps = () => {
     magazine: faces(parts(['mag', 'smoke']).translate(-MAGC.x, -MAGC.y, -MAGC.z)),
   };
   const skin = (piece, first) => {
-    const g = model(piece, true), p = g.attributes.position, bone = g.attributes.aS, fingers = [[], [], [], [], []];
+    const { position: p, skinIndex: bone, skinWeight: pull } = model(piece, true).attributes, fingers = [[], [], [], [], []];
     for (let i = 0; i < p.count; i++) {
-      const j = bone.getY(i) - first;
-      if (j >= 0 && j < 15 && j % 3) fingers[Math.floor(j / 3)].push([new V3().fromBufferAttribute(p, i), first + j]);
+      const j = bone.getX(i) - first;
+      if (j >= 0 && j < 15 && j % 3) fingers[Math.floor(j / 3)].push([new V3().fromBufferAttribute(p, i), [0, 1, 2, 3].map((k) => [bone.getComponent(i, k), pull.getComponent(i, k)]).filter(([, w]) => w)]);
     }
     return fingers;
   };
@@ -115,7 +115,7 @@ const addFingerGaps = () => {
     skeleton.update();
     const back = solid.matrixWorld.clone().invert(), bones = skeleton.bones.map((_, i) => back.clone().multiply(new M4().fromArray(skeleton.boneMatrices, i * 16)));
     return fingers.map((points) => {
-      const P = points.map(([v, b]) => v.clone().applyMatrix4(bones[b])), hull = new THREE.Sphere().setFromPoints(P);
+      const P = points.map(([v, pulls]) => pulls.reduce((sum, [b, w]) => sum.addScaledVector(near.copy(v).applyMatrix4(bones[b]), w), new V3())), hull = new THREE.Sphere().setFromPoints(P);
       let best = 0.2;
       for (const [t, s] of solids[what]) {
         if (s.center.distanceTo(hull.center) - s.radius - hull.radius >= best) continue;
@@ -129,7 +129,7 @@ const addFingerGaps = () => {
     third(c, k, what = 'blaster') { c.root.updateMatrixWorld(true); return measure(third[k], c.skel, what === 'magazine' ? c.magazine : c.gun, what); },
   };
 };
-const TOUCHING = 6; // millimetres: the grips are fitted to within 5
+const TOUCHING = 4; // millimetres: the grips are fitted to within 3
 
 // Intent: players said the hands holding the blaster looked horrible, so every finger rests on it in both views.
 test('keeps every finger on the blaster in both views', async () => {
@@ -149,6 +149,45 @@ test('keeps every finger on the blaster in both views', async () => {
   assert.equal(Object.keys(seen).length, 30);
   for (const [name, gaps] of Object.entries(seen)) assert.ok(Math.max(...gaps) < TOUCHING, `${name}: ${gaps} mm away`);
   assert.deepEqual(page.errors, []);
+});
+
+// Intent: the same feedback asked for the left hand to hold the blaster under the barrel, the way people hold a real one.
+test('holds the blaster from under the barrel in both views', async () => {
+  await match();
+  const seen = await value(`(() => {
+    for (let i = 0; i < 60; i++) OTB.step(1 / 60, false);
+    gun.draw(1 / 60); vmScene.updateMatrixWorld(true);
+    const c = game.chars[1]; Object.assign(c, { x: -10, z: 9, vx: 0, vz: 0, ready: 1, rel: 0 });
+    for (let i = 0; i < 60; i++) c.pose(1 / 60);
+    c.root.updateMatrixWorld(true);
+    const guard = new THREE.Box3().setFromArray(model('gun_body').attributes.position.array.filter((_, i, a) => { const z = a[i - i % 3 + 2]; return z > -0.2 && z < -0.14; }));
+    const at = (joints, solid) => joints.map((o) => new V3().setFromMatrixPosition(solid.matrixWorld.clone().invert().multiply(o.matrixWorld)).toArray());
+    return { guard: [guard.min.toArray(), guard.max.toArray()], views: { 'first person': at(hands.L.joints, vmG[gun.id].g), 'third person': at(c.fingers.L, c.gun) } }; })()`);
+  const [[left, under]] = seen.guard, right = seen.guard[1][0];
+  for (const [view, joints] of Object.entries(seen.views)) {
+    for (const finger of [0, 3, 6, 9]) {
+      const knuckle = joints[finger], tip = joints[finger + 2];
+      assert.ok(knuckle[1] < under, `${view}: knuckle ${finger / 3} is at ${knuckle}, the barrel's sleeve ends at ${under}`);
+      assert.ok(tip[0] > right - 0.012 && tip[1] > under, `${view}: finger ${finger / 3} ends at ${tip}, not up the right side at ${right}`);
+    }
+    assert.ok(joints[14][0] < left && joints[14][1] > under, `${view}: the thumb ends at ${joints[14]}, not up the left side at ${left}`);
+  }
+  assert.deepEqual(errors, []);
+});
+
+// Intent: players said the hands looked like an octopus, so a hand is one skin from the forearm to every fingertip, not tubes set side by side.
+test('gives each hand one unbroken skin', async () => {
+  await open();
+  await until(ready);
+  const pieces = await value(`Object.fromEntries(['L', 'R'].map((k) => {
+    const g = model('hand' + k, true), p = g.attributes.position, I = g.index.array, bone = g.attributes.skinIndex, ids = new Map(), up = [];
+    const point = Array.from({ length: p.count }, (_, i) => { const at = [p.getX(i), p.getY(i), p.getZ(i)].map((x) => Math.round(x * 2e4)).join(); if (!ids.has(at)) { ids.set(at, up.length); up.push(up.length); } return ids.get(at); });
+    const root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    for (let i = 0; i < I.length; i += 3) for (const j of [1, 2]) up[root(point[I[i + j]])] = root(point[I[i]]);
+    return [k, { skins: new Set(point.map(root)).size, joints: new Set(Array.from({ length: p.count }, (_, i) => bone.getX(i))).size }];
+  }))`);
+  assert.deepEqual(pieces, { L: { skins: 1, joints: 17 }, R: { skins: 1, joints: 17 } }); // the palm, three joints in each of five fingers and the forearm
+  assert.deepEqual(errors, []);
 });
 
 // Intent: the same feedback asked for a better reload. Both hands stay in the picture, the left one never jumps, and a

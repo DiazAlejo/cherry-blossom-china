@@ -1,7 +1,7 @@
 'use strict';
 /* first-person arms: the same plastic hands and forearms the soldiers have */
 const armPaint={c:{value:null},m:{value:null}},armMat=paintMat(armPaint),handMat=paintMat(armPaint,{skin:true});
-const hands=Object.fromEntries(['R','L'].map(k=>{const wrist=new THREE.Bone(),joints=fingerBones(k,wrist),g=new THREE.SkinnedMesh(model('hand'+k,true),handMat),arm=new THREE.Mesh(model('fore'+k),armMat);g.bind(new THREE.Skeleton([wrist,...joints],[new M4(),...fingerInverse(k,new V3())]),new M4());for(const o of[g,arm]){o.visible=o.frustumCulled=false;vmScene.add(o)}vmScene.add(wrist);return[k,{g,arm,wrist,joints}]}));
+const hands=Object.fromEntries(['R','L'].map(k=>{const wrist=new THREE.Bone(),joints=fingerBones(k,wrist),g=new THREE.SkinnedMesh(model('hand'+k,true),handMat),arm=new THREE.Mesh(model('fore'+k),armMat);g.bind(new THREE.Skeleton([wrist,...joints,arm],[new M4(),...fingerInverse(k,new V3()),new M4()]),new M4());for(const o of[g,arm]){o.visible=o.frustumCulled=false;vmScene.add(o)}vmScene.add(wrist);return[k,{g,arm,wrist,joints}]}));
 // Only the forearm is drawn, so each shoulder trails its hand by BEHIND: from a fixed one the elbow folds when the hand is near, and the forearm drops out from behind the wrist
 const BEHIND=.48,SHOULDER={R:new V3(.26,-.34,0),L:new V3(-.15,-.27,0)},ELBOW={R:new V3(.45,-1,.1),L:new V3(-.6,-1,.1)},upperArm=new THREE.Object3D(),foreArm=new THREE.Object3D(),_h=new V3(),_hq=new Q4();
 const spentMag={g:null,v:new V3(),t:9};for(const P of vmG){P.spent=P.mag.clone();P.spent.visible=false;vmScene.add(P.spent)}
@@ -47,6 +47,6 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
   const old=R0>=MAG.out&&R0<MAG.drop,fresh=R0>=MAG.fresh&&R0<MAG.home;P.mag.visible=!(R0>=MAG.drop&&R0<MAG.fresh);P.showDarts(old?this.old:fresh?LOAD-s.chamber:max(0,s.mag-(loading?1:0)),fresh||old?1:rise,you.team);
   if(old||fresh)carryMag(_h,_hq,P.mag.position,P.mag.quaternion);else{P.mag.position.copy(MAGC);P.mag.quaternion.identity()}P.g.updateMatrixWorld(true);
   this.off=damp(this.off,R0||r>.3||sw?1:0,16,dt);bend(rh.joints,GRIP.trigger.F,this.off>.02?ALONG:SQUEEZE,this.off>.02?this.off:this.trig);
-  const hold=(k,at,turn)=>{const h=hands[k];h.wrist.quaternion.copy(P.g.quaternion).multiply(turn);h.wrist.position.copy(at).applyMatrix4(P.g.matrixWorld);_v2.copy(h.wrist.position);SHOULDER[k].z=_v2.z+BEHIND;ik(upperArm,foreArm,SHOULDER[k],_v2,ARM[0],ARM[1],ELBOW[k],-1);h.arm.position.copy(h.wrist.position);h.arm.quaternion.copy(foreArm.quaternion)};
+  const hold=(k,at,turn)=>{const h=hands[k];h.wrist.quaternion.copy(P.g.quaternion).multiply(turn);h.wrist.position.copy(at).applyMatrix4(P.g.matrixWorld);_v2.copy(h.wrist.position);SHOULDER[k].z=_v2.z+BEHIND;ik(upperArm,foreArm,SHOULDER[k],_v2,ARM[0],ARM[1],ELBOW[k],-1);h.arm.position.copy(h.wrist.position);rollArm(h.arm.quaternion,foreArm.quaternion,h.wrist.quaternion)};
   hold('R',GRIP.trigger.at,GRIP.trigger.turn);hold('L',_h,_hq);
   if(spentMag.g){spentMag.t+=dt;spentMag.v.y-=AIR.g*dt;spentMag.g.position.addScaledVector(spentMag.v,dt);spentMag.g.rotation.x+=dt*2.2;spentMag.g.visible=spentMag.t<.7}}};

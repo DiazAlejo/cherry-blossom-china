@@ -7,20 +7,23 @@ function fingerBones(k,hand){const L=[];RIG[k].forEach((r,i)=>{const b=new THREE
 const fingerInverse=(k,wrist)=>RIG[k].map(r=>new M4().compose(r.p.clone().add(wrist),r.q,new V3(1,1,1)).invert());
 // Where the fingers point, then where the thumb does
 const handQ=(f,t)=>{const y=new V3(...f).normalize().negate(),z=new V3(...t);z.addScaledVector(y,-z.dot(y)).normalize().negate();return new Q4().setFromRotationMatrix(new M4().makeBasis(new V3().crossVectors(y,z),y,z))};
-/* A shape is five fingers in degrees: how far each joint bends, then how far the knuckle leans toward the thumb. The thumb's knuckle swings, twists and closes, its two joints bend, and last it rolls about its own length to face what it holds */
+/* A shape is five fingers in degrees from a flat hand: how far the knuckle closes and the two joints past it bend, then how far the finger leans toward the thumb and rolls about its own length */
 function shape(k,...F){const s=k==='L'?1:-1,D=PI/180,q=(x,y,z)=>new Q4().setFromEuler(new Euler(-x*D,y*s*D,-z*s*D,'YXZ')),out=[];
-  F.forEach((f,i)=>{const r=FIG.knuckles[i];if(i<4)out.push(q(r[0]-(f[3]??0),r[1],r[2]-f[0]),q(0,0,-f[1]),q(0,0,-f[2]));else out.push(q(r[0]+f[0],r[1]+f[1],r[2]-f[2]).multiply(q(0,f[5]??0,0)),q(f[3]*.59,0,-f[3]),q(f[4]*.22,0,-f[4]))});return out}
+  F.forEach(([a,b,c,lean=0,roll=0],i)=>out.push(q(...FIG.knuckles[i]).multiply(q(-lean,roll,-a)),q(0,0,-b),q(0,0,-c)));return out}
 const bend=(L,a,b=a,t=0)=>{for(let i=0;i<15;i++)t?L[i].quaternion.copy(a[i]).slerp(b[i],t):L[i].quaternion.copy(a[i])};
+// The two bones of a forearm cross as the hand turns over, so a forearm rolls about its own length with the hand and only bends at the wrist. `out` is `arm` rolled as far as `hand`, or half as far
+const _roll=new Q4();
+function rollArm(out,arm,hand,half=false){_roll.copy(arm).invert().multiply(hand);_roll.x=_roll.z=0;if(_roll.w<0)_roll.y*=-1,_roll.w*=-1;_roll.normalize();if(half){_roll.w+=1;_roll.normalize()}out.copy(arm).multiply(_roll)}
 /* The grips, in blaster space: where the wrist is, how the hand is turned, and the shape it closes into. Every finger was closed until it met the blaster's own mesh, so moving a wrist means fitting its fingers again */
-const leftGrip=(at,turn,...F)=>({at:new V3(...at),turn:new Q4(...turn).normalize(),F:shape('L',...F)});
-const pistol=(...index)=>shape('R',index,[80,28,71],[80,10,71],[70,8,71],[19,-28,60,50,9,-172]);
+const grip=(k,at,turn,...F)=>({at:new V3(...at),turn:new Q4(...turn).normalize(),F:shape(k,...F)});
+const HOLDING=[[57,71,48],[50,63,42],[40,48,28],[7,29,19,23,-32]];  // the three fingers and the thumb round the pistol grip, whatever the first finger does
 const GRIP={
-  trigger:{at:new V3(.0014,-.0608,.1376),turn:handQ([.42,-.26,-.87],[0,.94,-.33]),F:pistol(20,62,9,16)},
-  fore:leftGrip([-.0522,-.0454,-.1008],[.446,.1848,.3351,.8091],[66,4,15,4],[92,16,11],[92,58,3,-2],[92,70,5,-6],[-37,-34,-25,49,51,-51]),
-  mag:leftGrip([-.0542,-.2006,-.0429],[.8824,-.0421,.209,.4194],[58,10,67,4],[80,14,71],[92,14,71,-2],[92,34,55,-6],[15,7,85,75,59,174]),
-  charge:leftGrip([-.093,-.0076,.1084],[.7661,-.1761,-.0739,.6137],[7,36,30,-10],[-7,81,0,-10],[84,95,60],[84,95,60],[35,-36,-3,15,0,-28])};
-const SQUEEZE=pistol(20,72,20,16),ALONG=pistol(31,4,4,36);  // the trigger finger pressing, and laid along the frame when no shot is meant
-const OPEN=shape('L',[16,20,12,6],[18,24,14,1],[22,28,16,-3],[28,32,18,-8],[4,0,14,16,12,-60]);
+  trigger:grip('R',[.0145,-.0383,.1258],[.6134,-.0628,.1114,.7793],[19,45,30,5],...HOLDING),
+  fore:grip('L',[-.0472,-.0729,-.1077],[.4031,.1577,.6888,.5815],[17,56,34,-3],[50,51,31,1],[65,39,21,1],[74,31,19],[12,9,2,6,-5]),
+  mag:grip('L',[-.0465,-.1593,.0053],[.8114,-.0869,.0518,.5757],[19,83,50],[28,90,56],[25,82,54],[17,61,33],[33,49,23,29,-22]),
+  charge:grip('L',[-.0578,-.0141,.0872],[.73,.0111,-.0718,.6796],[14,80,49,-2],[18,87,55,3],[52,95,59],[55,96,60],[10,25,14,-1,1])};
+const SQUEEZE=shape('R',[18,50,32,4],...HOLDING),ALONG=shape('R',[12,10,7,20],...HOLDING);  // the trigger finger pressing, and laid along the frame when no shot is meant
+const OPEN=shape('L',[6,20,12,2],[9,23,14],[13,26,16,-2],[17,28,17,-5],[4,12,10,6]);
 /* A magazine change, as fractions of its length. The left hand leaves the fore grip, strips the magazine and lets it fall, fetches a full one from a pouch, seats it, and goes back or on to the charging handle */
 const MAG={out:.18,drop:.31,fresh:.43,held:.47,home:.68};
 const CHANGE=(()=>{const G=GRIP,key=(t,g,d=[0,0,0],r=[0,0,0],F=g.F,stop=false)=>({t,at:g.at.clone().add(new V3(...d)),turn:new Q4().setFromEuler(new Euler(...r)).multiply(g.turn),F,stop});
