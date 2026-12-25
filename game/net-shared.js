@@ -505,9 +505,9 @@ var NetShared = (() => {
   var DART = { m: 102e-5, r: 64e-4, cd: 0.67, g: 0.35 * 9.81 };
   var DRAG = 0.5 * 1.225 * DART.cd * PI4 * DART.r ** 2 / DART.m;
   var BLASTERS = [
-    { v: 39.6, back: 0.15, fwd: 0.15, zero: 12, stab: 1, reload: 1.75, mags: 5 },
-    { v: 29, back: 0.1, fwd: 0.09, zero: 9, stab: 1.15, reload: 1.15, mags: 4 },
-    { v: 50.3, back: 0.26, fwd: 0.24, zero: 18, stab: 0.55, reload: 2.05, mags: 4 }
+    { v: 65, back: 0.15, fwd: 0.15, zero: 12, stab: 1, reload: 1.75, mags: 5 },
+    { v: 55, back: 0.1, fwd: 0.09, zero: 9, stab: 1.15, reload: 1.15, mags: 4 },
+    { v: 75, back: 0.26, fwd: 0.24, zero: 18, stab: 0.55, reload: 2.05, mags: 4 }
   ];
   function solve(r, v0) {
     let a = 0;
