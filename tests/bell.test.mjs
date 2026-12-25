@@ -185,3 +185,28 @@ test('the fingers of both hands close round the rail, the top rung and then the 
     }
   }
 });
+
+// Intent: the user's words "i should see the full body connecte no matter what": their own body shows in first person,
+// with each arm joined from the shoulder down, not only hands and forearms.
+const ownBones = () => value(`(() => { const own = OTB.game.you.own, bone = own.geometry.attributes.skinIndex, I = own.geometry.index;
+  return own.visible ? [...new Set(Array.from({ length: I.count }, (_, i) => bone.getX(I.getX(i))))] : []; })()`);
+// metres between the nearest points of the upper arm and the forearm drawn with the blaster
+const elbowGap = (side) => value(`(() => { const points = (mesh) => { mesh.updateWorldMatrix(true, false); const at = mesh.geometry.attributes.position;
+    return Array.from({ length: at.count }, (_, i) => new OTB.THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld)); };
+  const { upper, arm } = OTB.hands.${side}, fore = points(arm);
+  return upper.visible ? Math.min(...points(upper).map((a) => Math.min(...fore.map((b) => a.distanceTo(b))))) : 9; })()`);
+const has = (bones, wanted) => wanted.filter((b) => bones.includes(b));
+
+test('in first person you see your own torso, legs and feet, and whole arms on the blaster and the ladder', async () => {
+  await play(0.5);
+  // body bones: 1 chest, 2 head, 3 and 6 upper arms, 4 and 7 forearms, 11 and 14 feet
+  assert.deepEqual(has(await ownBones(), [1, 2, 11, 14]), [1, 11, 14]);
+  for (const side of ['L', 'R']) {
+    const gap = await elbowGap(side);
+    assert.ok(gap < 0.04, `${side} upper arm ${gap.toFixed(2)} m from its forearm`);
+  }
+  await goToTheirLadder();
+  await hold('keydown');
+  await play(1);
+  assert.deepEqual(has(await ownBones(), [1, 2, 3, 4, 6, 7, 11, 14]), [1, 3, 4, 6, 7, 11, 14]);
+});

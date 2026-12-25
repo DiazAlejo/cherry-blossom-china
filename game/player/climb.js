@@ -13,7 +13,7 @@ function poseClimb(c){const B=c.bones,t=c.climb,{k,f,lead,reach,pull,cheer,wobbl
   const stepZ=y=>-.18-.48*y/1.5+.02,h0=RUNG*k,h1=RUNG*(k+1),foot={},rise=climbRise(t);
   // lead foot, body, trail foot
   for(const sd of[-1,1]){const u=sd===lead?ss(0,.45,f):ss(.55,1,f);foot[sd]=new V3(sd*.14,mix(h0,h1,u)+sin(u*PI)*.14+FOOT,mix(k?stepZ(h0):.05,stepZ(h1),u)+sin(u*PI)*.1)}
-  const pz=rise<RUNG?mix(.12,stepZ(RUNG)+.14,rise/RUNG):stepZ(rise)+.14,py=.9+rise-.05*sin(clamp((f-.25)/.6)*PI)*(1-reach)-.03*(1-reach);
+  const pz=(rise<RUNG?mix(.12,stepZ(RUNG)+.14,rise/RUNG):stepZ(rise)+.14)+.2*reach,py=.9+rise-.05*sin(clamp((f-.25)/.6)*PI)*(1-reach)-.03*(1-reach);
   K.pp.set(wobble,py,pz);K.qP.setFromAxisAngle(AZ,-wobble*.5);K.qS.copy(K.qP).multiply(K.qT.setFromAxisAngle(AX,mix(-.28,.02,reach)));
   B[0].position.copy(K.pp);B[0].quaternion.copy(K.qP);K.cp.set(0,.305,0).applyQuaternion(K.qS).add(K.pp);B[1].position.copy(K.cp);B[1].quaternion.copy(K.qS);
   B[15].position.set(0,.1,0).applyQuaternion(K.qP).add(K.pp);B[15].quaternion.copy(K.qP).slerp(K.qS,.5);

@@ -3,6 +3,12 @@
 const BN=18,BIND=(b=>[b.pelvis,[0,1.28,0],[0,b.neck[1],0],b.upperArmL,b.foreArmL,b.handL,b.upperArmR,b.foreArmR,b.handR,b.thighL,b.shinL,b.footL,b.thighR,b.shinR,b.footR,b.waist,b.shinL,b.shinR])(FIG.bind); // 0 hips, 1 chest, 2 head, arms, legs, then the waist and kneecaps, which turn half as far as what they join
 const INV=[...BIND.map(b=>new M4().makeTranslation(-b[0],-b[1],-b[2])),...fingerInverse('L',new V3(...BIND[5])),...fingerInverse('R',new V3(...BIND[8])),...[4,4,7,7,3,6].map(i=>new M4().makeTranslation(-BIND[i][0],-BIND[i][1],-BIND[i][2]))]; // after the 18 body bones come the finger joints, the two rolls of each sleeve, half the hand's and all of it, and the shoulders, which slide with the arm but turn with the chest, left side first
 const bodyGeo=model('body',true),bodyFar=model('bodyFar',true);
+// built on first use: the arm bones are 3 to 8, the finger joints and sleeve rolls follow BN, and the two shoulders come last
+const lazy=f=>{let g;return()=>g??=f()},OWN={climb:lazy(()=>bodyPart(b=>b!==2)),stand:lazy(()=>bodyPart(b=>b!==2&&!(b>=3&&b<=8)&&(b<BN||b>=INV.length-2)))};
+// the triangles of the body that move with the bones `keep` accepts
+function bodyPart(keep){const bone=bodyGeo.attributes.skinIndex,I=bodyGeo.index,n=I?I.count:bone.count,at=i=>I?I.getX(i):i,out=[];for(let i=0;i<n;i+=3){const t=[at(i),at(i+1),at(i+2)];if(t.every(v=>keep(bone.getX(v))))out.push(...t)}
+  const g=new THREE.BufferGeometry();for(const[k,a]of Object.entries(bodyGeo.attributes))g.setAttribute(k,a);g.setIndex(out);return g}
+const BACK=.3;  // metres your own body stands behind the camera, so looking down shows chest, legs and feet instead of the inside of the collar
 const numberTex=n=>{const[c,x]=cv(256,200);x.fillStyle='#000';x.fillRect(0,0,256,200);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font=`800 190px ${COND}`;x.fillText(n,128,108,236);x.fillStyle='#000';x.translate(128,100);x.rotate(-.16);x.fillRect(-160,10,320,6);return ctex(c,{colorSpace:THREE.NoColorSpace})};
 // name, number, vest and blaster colorway. The plastic is the team's; the vest is the player's own, and yours is picked in the menu
 const SIDE=3,ROSTER=[[['You','07','orange','lantern'],['Ines','14','arctic','sakura'],['Bao','22','sakura','moss']],[['Dov','09','teal','heron'],['Lian','18','volt','arctic'],['Otis','41','midnight','volt']]]; // three a side, never more
@@ -15,13 +21,16 @@ class Char{constructor(team,i){const[name,num,vest,way]=ROSTER[team][i];Object.a
     this.full=add(bodyGeo,mat,false);this.far=add(bodyFar,mat,true);this.fullGun=add(nearGun,gunMats[way],false);this.gun=add(farGun,gunMats[way],true);this.magazine=add(handMag,gunMats[way],true);scene.add(this.root);
     this.J=BIND.map(J);this.grip=J();this.eye=J();this.muz=J();const A=this.J;this.hd=J();this.hd2=J();this.hit=[[this.hd,this.hd2,.112],[A[0],A[1],.165],[A[1],A[2],.17],[A[3],A[4],.055],[A[4],A[5],.048],[A[6],A[7],.055],[A[7],A[8],.048],[A[9],A[10],.085],[A[10],A[11],.064],[A[12],A[13],.085],[A[13],A[14],.064],[this.grip,this.muz,.025]]}
   wear(vest){const v=FIG.vests[vest]??FIG.vests.orange;FIG.vestSlots.forEach((s,i)=>dab(this.paint,s,v.colors[i],FIG.slots[s]));this.ink.setRGB(...v.ink)}
-  detail(){const n=this.near&&!this.hid;this.full.visible=this.fullGun.visible=n;this.far.layers.set(n||this.hid?2:1);this.gun.layers.set(n||this.hid?2:1);this.magazine.layers.set(this.hid?2:1)}  // layer 2 is drawn into the shadow map only: the first-person player still casts a shadow
-  ghost(on){this.hid=on;this.detail()}
+  detail(){if(this.own)this.own.visible=!!this.hid&&this.root.visible;const n=this.near&&!this.hid;this.full.visible=this.fullGun.visible=n;this.far.layers.set(n||this.hid?2:1);this.gun.layers.set(n||this.hid?2:1);this.magazine.layers.set(this.hid?2:1)}  // layer 2 is drawn into the shadow map only: the first-person player still casts a shadow
+  // In first person you see your own body, without the head the camera sits in. Off the ladder your arms are the view's, so they come off too.
+  // The mesh is detached and outside root, so it can be set back from the bones.
+  // The scene does not update matrices by itself, so pose() updates this one
+  ghost(on){if(on&&!this.own){const m=this.own=new THREE.SkinnedMesh(OWN.stand(),this.full.material);m.frustumCulled=false;m.receiveShadow=true;m.bindMode='detached';m.bind(this.skel,new M4());scene.add(m)}this.hid=on;this.detail()}
   // shown is what the match asks for, and a menu sets the figure aside without forgetting it: an online room changes seats while you are paused
-  show(v){this.shown=v;this.root.visible=v&&!this.aside}
+  show(v){this.shown=v;this.root.visible=v&&!this.aside;this.detail()}
   setAside(on){this.aside=on;this.show(this.shown)}
-  pose(dt){this.climb!=null?poseClimb(this):poseChar(this,dt);const d=hypot(this.x-cam.position.x,this.z-cam.position.z)*cam.fov/70,n=d<(this.near?GFX.charNear+1:GFX.charNear);  // metres; a player closer than this is drawn in full detail
-   if(n!==this.near){this.near=n;this.detail()}}}
+  // your own body stands BACK of the camera, except on the ladder, where its hands must stay on what they hold
+  pose(dt){this.climb!=null?poseClimb(this):poseChar(this,dt);if(this.hid){const up=this.climb!=null,k=up?0:BACK;this.own.geometry=up?OWN.climb():OWN.stand();this.own.position.set(sin(this.yaw)*k,0,cos(this.yaw)*k);this.own.updateMatrixWorld()}const d=hypot(this.x-cam.position.x,this.z-cam.position.z)*cam.fov/70,n=d<(this.near?GFX.charNear+1:GFX.charNear);if(n!==this.near){this.near=n;this.detail()}}}
 const K={pp:J(),cp:J(),hp:J(),a:J(),b:J(),d:J(),e:J(),f:J(),h:J(),x:J(),y:J(),z:J(),t:J(),g:J(),w:J(),pole:J(),swap:J(),free:J(),qP:new Q4(),qS:new Q4(),qG:new Q4(),qT:new Q4(),qH:new Q4(),m:new M4()};
 function aimBone(b,pos,dir,front){K.y.copy(dir).negate();K.z.copy(front).addScaledVector(K.y,-front.dot(K.y)).normalize().negate();K.x.crossVectors(K.y,K.z);K.m.makeBasis(K.x,K.y,K.z);b.position.copy(pos);b.quaternion.setFromRotationMatrix(K.m)}
 // A toy joint is a hinge: both bones turn so their front lies in the plane of the bend. bend is -1 for an elbow, which points back, and 1 for a knee
