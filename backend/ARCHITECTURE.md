@@ -42,7 +42,7 @@ The browser asks for a dart: which blaster, which way, whether sights are up, an
 - A view older than the history, after a long freeze, or one from the future is judged on the newest positions.
 - A hit on a past position is refused when cover now stands in the way: the dart's path, bent to end on the same part of the target where they are now, must still be clear. The cover is in `shared/cover.ts`.
 
-Not decided here yet: wind, jump spread, hits on walkers in the hub, and the bodies of jumping, sliding or leaning players. A match walks with the game's pace, jump, slide, kneel, lean and cover. The hub still uses the earlier two-dimensional walk.
+Not decided here yet: wind, hits on walkers in the hub, and the bodies of jumping, sliding or leaning players. A match walks with the game's pace, jump, slide, kneel, lean and cover. The hub still uses the earlier two-dimensional walk.
 
 The messages are at protocol version 6, whose welcome names the room's field. Snapshots carry hop, vertical speed, slide, lean and the buttons last applied. The game's online mode (`game/online.js`) walks in a match on them; it does not yet send shots or show the server's hits.
 

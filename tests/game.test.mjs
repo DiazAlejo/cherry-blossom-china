@@ -889,7 +889,7 @@ test('binds an action to the wheel and a side button', async () => {
 const still = async () => {
   await match();
   await value(`game.chars.forEach((c) => { if (c !== game.you) c.out = true; });
-    me.x = 0; me.z = 8; me.y = groundY(0, 8); me.vx = me.vz = 0; me.yaw = Math.PI; me.pitch = 0;
+    me.x = 0; me.z = 10.5; me.y = groundY(0, 10.5); me.vx = me.vz = 0; me.yaw = Math.PI; me.pitch = 0;
     stance.reset(); gun.refill(); gun.id = 0; gun.ads = 0; gun.run = 0; gun.cy = 9; app.active = true; app.mode = 'game';
     for (let i = 0; i < 8; i++) OTB.step(1 / 60, false); 0`);
 };
@@ -926,7 +926,7 @@ test('sends a hip dart toward the look line and past own cover', async () => {
   const seen = await value(`(() => {
     const spread = gun.spread.bind(gun);
     gun.spread = () => 0;
-    me.x = -12; me.z = 3; me.y = groundY(-12, 3); me.vx = me.vz = 0; me.yaw = -Math.PI / 2; me.pitch = 0;
+    me.x = -12; me.z = 5; me.y = groundY(-12, 5); me.vx = me.vz = 0; me.yaw = -Math.PI / 2; me.pitch = 0;
     stance.reset(); gun.refill(); gun.id = 0; gun.ads = 0; gun.cy = 9; gun.run = 0;
     for (let i = 0; i < 8; i++) OTB.step(1 / 60, false);
     gun.draw(1 / 60); cam.updateMatrixWorld(true);
@@ -938,7 +938,8 @@ test('sends a hip dart toward the look line and past own cover', async () => {
     const lookPastMate = firstLook(eye, dir).distanceTo(eye);
     mate.out = true;
     const foe = game.chars.find((c) => c.team !== game.you.team);
-    Object.assign(foe, { out: false, x: far.x, z: far.z, y: 0, vx: 0, vz: 0 });
+    // A look at eye height misses a soldier facing along the lane: the head sits off the body line and the chest sits below the look.
+    Object.assign(foe, { out: false, x: far.x, z: far.z, y: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, air: 0, lean: 0, ready: 1 });
     foe.pose(1 / 60);
     const lookFar = firstLook(eye, dir).distanceTo(eye);
     clearDarts(); gun.refill(); gun.cy = 9;
@@ -972,30 +973,31 @@ test('sends a hip dart toward the look line and past own cover', async () => {
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: a muzzle that pokes through the thin start-station screen still starts on the near side, from the hip and scoped.
-test('keeps a hip or scoped dart behind the start-station screen', async () => {
+// Intent: a muzzle that pokes through the thin start-station bamboo still starts on the near side, from the hip and scoped.
+test('keeps a hip or scoped dart behind the start-station bamboo', async () => {
   await still();
   const seen = await value(`(() => {
-    const screen = bunkers.find((b) => b.type === 'screen' && b.x < 0);
-    const face = screen.x + 0.06, rows = [];
-    for (const ads of [0, 1]) for (const dist of [0.5, 0.56, 0.58]) {
-      me.x = face + dist; me.z = 0; me.y = groundY(me.x, me.z); me.vx = me.vz = 0; me.yaw = Math.PI / 2; me.pitch = 0;
+    const wall = bunkers.find((b) => b.type === 'bamboo' && b.x < 0 && b.z > 0);
+    const face = wall.x + 0.29, rows = [];
+    for (const ads of [0, 1]) for (const dist of [0.38, 0.42, 0.46]) {
+      me.x = face + dist; me.z = wall.z; me.y = groundY(me.x, me.z); me.vx = me.vz = 0; me.yaw = Math.PI / 2; me.pitch = 0;
       stance.reset(); gun.refill(); gun.id = 0; gun.ads = ads; gun.run = 0; gun.cy = 9; app.mouse = ads ? 4 : 0;
       for (let i = 0; i < 12; i++) OTB.step(1 / 60, false);
-      me.x = face + dist; me.z = 0; me.y = groundY(me.x, me.z);
+      me.x = face + dist; me.z = wall.z; me.y = groundY(me.x, me.z);
       gun.draw(1 / 60); cam.updateMatrixWorld(true);
       const dir = cam.getWorldDirection(new V3());
       clearDarts(); gun.refill(); gun.cy = 9; gun.fire();
       const dart = darts.find((d) => d.st === 1);
       const shot = dart ? dart.v.clone().normalize() : null;
-      rows.push({ ads, dist, past: dart ? dart.p.x < screen.x - 0.06 : true, along: shot ? shot.dot(dir) : -1, fromEye: dart ? dart.p.distanceTo(cam.position) : 99 });
+      rows.push({ ads, dist, past: dart ? dart.p.x < wall.x - 0.29 : true, along: shot ? shot.dot(dir) : -1, fromEye: dart ? dart.p.distanceTo(cam.position) : 99 });
     }
-    app.mouse = 0; return { rows, screenX: screen.x };
+    app.mouse = 0; return { rows, wallX: wall.x };
   })()`);
   for (const row of seen.rows) {
-    assert.equal(row.past, false, `ads ${row.ads} at ${row.dist} m started past the screen`);
+    assert.equal(row.past, false, `ads ${row.ads} at ${row.dist} m started past the bamboo`);
     assert.ok(row.along > 0.9, `ads ${row.ads} at ${row.dist} m aimed along ${row.along}`);
   }
+  assert.ok(seen.rows.some((row) => row.fromEye < 0.2), 'no shot started from the eye, so the muzzle never poked through the bamboo');
   assert.deepEqual(page.errors, []);
 });
 

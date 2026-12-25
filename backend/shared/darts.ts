@@ -56,12 +56,13 @@ export function rollDart(stab: number, next: () => number): Omit<DartHook, 't' |
   return { c, a, sp };
 }
 
-/** Aim spread matching `gun.spread`: hip .004, scoped .0025, crouch .85, prone .8, move .0015 from 1 m/s. Jump is not on the server yet. */
-export function aimSpread(blaster: number, ads: number, groundSpeed: number, stance: number): number {
+/** Aim spread matching `gun.spread`: hip .004, scoped .0025, crouch and kneel .85, prone .8, move .0015 from 1 m/s, jump .01. */
+export function aimSpread(blaster: number, ads: number, groundSpeed: number, stance: number, air = false): number {
   let sp = mix(0.004, 0.0025, ads);
-  if (stance === 1) sp *= 0.85;
+  if (stance === 1 || stance === 3) sp *= 0.85;
   else if (stance === 2) sp *= 0.8;
   if (groundSpeed >= 1) sp += 0.0015;
+  if (air) sp += 0.01;
   return sp * (blaster === 2 ? 0.6 : 1);
 }
 
@@ -74,11 +75,12 @@ export function velocityFromLook(
   groundSpeed: number,
   next: () => number,
   stance = 0,
+  air = false,
 ): Vec {
   let x = -sin(yaw) * cos(pitch);
   let z = -cos(yaw) * cos(pitch);
   let y = sin(pitch) + LIFT[blaster] * hypot(x, z);
-  const sp = aimSpread(blaster, ads, groundSpeed, stance);
+  const sp = aimSpread(blaster, ads, groundSpeed, stance, air);
   x += gauss(next) * sp;
   y += gauss(next) * sp;
   z += gauss(next) * sp;

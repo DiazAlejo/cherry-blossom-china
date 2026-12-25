@@ -22,7 +22,7 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
  fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+.1||this.rel||this.swapT>0||this.run>.5)return;if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
   // a step can fire before the frame draws, and the muzzle is stored in camera space
   cam.updateMatrixWorld(true);const mz=vmG[this.id].g.localToWorld(AT.muzzle.clone());mz.applyMatrix4(cam.matrixWorld);const eye=cam.position,L=mz.clone().sub(eye),D=L.length();L.divideScalar(D);
-  // a thin screen or a hub wall can sit between the eye and a muzzle that has already poked out the far side; bunkerHit sees both, and a hip dart then leaves from the eye so it still follows the look
+  // thin cover or a hub wall can sit between the eye and a muzzle that has already poked out the far side; bunkerHit sees both, and a hip dart then leaves from the eye so it still follows the look
   let through=false;for(let k=.1;k<D;k+=.05){_v3.copy(eye).addScaledVector(L,k);if(bunkerHit(_v3.x,_v3.y,_v3.z)){through=true;break}}
   const dir=cam.getWorldDirection(new V3()),look=firstLook(eye,dir);
   if(through||bunkerHit(mz.x,mz.y,mz.z)||!segClear(mz,look))mz.copy(eye);

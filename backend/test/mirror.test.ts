@@ -52,20 +52,22 @@ test('the darts, blasters, sight lift and eye heights are the game page’s', ()
 
 test('aim spread on the server is the game page’s', () => {
   const spread = /spread\(\)\{([^}]+)\}/.exec(page)![1];
-  const read = (ads: number, stance: string, speed: number, id: number) => run(
-    { mix, hypot: Math.hypot, stance: { st: stance, air: false }, me: { vx: speed, vz: 0 } },
+  const read = (ads: number, stance: string, speed: number, id: number, air = false) => run(
+    { mix, hypot: Math.hypot, stance: { st: stance, air }, me: { vx: speed, vz: 0 } },
     `const gun={ads:${ads},id:${id},spread(){${spread}}}; return gun.spread()`,
   );
-  for (const [ads, stance, speed, id, serverStance] of [
-    [0, 'stand', 0, 0, 0],
-    [1, 'stand', 0, 0, 0],
-    [0, 'stand', 3.9, 0, 0],
-    [0, 'crouch', 0, 0, 1],
-    [0, 'prone', 0, 0, 2],
-    [0, 'stand', 0, 2, 0],
-    [0, 'stand', 3.9, 2, 0],
+  for (const [ads, stance, speed, id, serverStance, air] of [
+    [0, 'stand', 0, 0, 0, false],
+    [1, 'stand', 0, 0, 0, false],
+    [0, 'stand', 3.9, 0, 0, false],
+    [0, 'crouch', 0, 0, 1, false],
+    [0, 'kneel', 0, 0, 3, false],
+    [0, 'prone', 0, 0, 2, false],
+    [0, 'stand', 0, 0, 0, true],
+    [0, 'stand', 0, 2, 0, false],
+    [0, 'stand', 3.9, 2, 0, false],
   ] as const) {
-    assert.equal(aimSpread(id, ads, speed, serverStance), read(ads, stance, speed, id));
+    assert.equal(aimSpread(id, ads, speed, serverStance, air), read(ads, stance, speed, id, air));
   }
 });
 
