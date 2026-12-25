@@ -22,9 +22,13 @@ const bundledChromium = () => {
 };
 
 // send(method, params, sessionId) calls the protocol, listen receives its events, close stops the browser and removes its profile
+const software = ['1', 'true'].includes(process.env.CHROMIUM_SOFTWARE) || ['1', 'true'].includes(process.env.CI);
+const gpu = software
+  ? ['--disable-gpu', '--use-gl=angle', '--use-angle=swiftshader']
+  : ['--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])];
 export async function launch(listen = () => {}) {
   const profile = mkdtempSync(join(tmpdir(), 'chromium-'));
-  const chrome = spawn(process.env.CHROME ?? bundledChromium(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const chrome = spawn(process.env.CHROME ?? bundledChromium(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', ...gpu, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const gone = new Promise((k) => chrome.once('exit', k));
   const stop = async () => { chrome.kill(); await gone; rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); };
   try {

@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install Playwright Chromium
+        run: npx playwright@1.49.1 install chromium --with-deps
+
+      - name: Backend check
+        working-directory: backend
+        run: npm ci && npm run check
+
+      - name: Game browser tests
+        run: node --test tests/game.test.mjs
+
+      - name: Match draw and models size budget
+        run: node tools/check-budget.mjs
