@@ -1,5 +1,6 @@
-// Intent: CHB2-59 part 3 — gate draw calls, triangles and models.js size from ci/budget.json.
-// Run: node tools/check-budget.mjs. Needs Playwright's Chromium and the internet, for Three.js.
+// Intent: gate match draw calls, triangles and models.js size against ci/budget.json on Low graphics.
+// Run: node tools/check-budget.mjs. Needs Playwright Chromium and network for Three.js.
+// Re-measure medians on Low at 1440×900@2x before raising any limit in ci/budget.json.
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -15,7 +16,7 @@ assert.ok(
   `models.js is ${modelsBytes} bytes, over the ${budget.max.modelsJsBytes} byte limit`,
 );
 
-const page = await openPage('index.html');
+const page = await openPage('index.html', { viewport: { width: 1440, height: 900, deviceScaleFactor: 2 } });
 try {
   await page.open();
   await page.until('!!window.OTB && !document.querySelector("#play").disabled');
@@ -32,13 +33,13 @@ try {
       if (OTB.game.phase === 'live') samples.push([OTB.renderer.info.render.calls, OTB.renderer.info.render.triangles]);
     }
     if (!samples.length) throw new Error('match phase ' + OTB.game.phase);
-    const q = (arr, p) => {
+    const median = (arr) => {
       const a = [...arr].sort((x, y) => x - y);
-      return a[Math.min(a.length - 1, Math.floor(a.length * p))];
+      return a[Math.floor(a.length * 0.5)];
     };
     return {
-      calls: q(samples.map((s) => s[0]), 0.5),
-      triangles: q(samples.map((s) => s[1]), 0.5),
+      calls: median(samples.map((s) => s[0])),
+      triangles: median(samples.map((s) => s[1])),
       frames: samples.length,
       px: [OTB.renderer.domElement.width, OTB.renderer.domElement.height],
     };

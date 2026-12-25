@@ -21,11 +21,12 @@ const bundledChromium = () => {
   throw new Error(`No Playwright Chromium under ${BROWSERS}. Run: npx playwright install chromium (or set CHROME)`);
 };
 
-// send(method, params, sessionId) calls the protocol, listen receives its events, close stops the browser and removes its profile
-const software = ['1', 'true'].includes(process.env.CHROMIUM_SOFTWARE) || ['1', 'true'].includes(process.env.CI);
+const software = ['1', 'true'].includes(process.env.CI);
 const gpu = software
   ? ['--disable-gpu', '--use-gl=angle', '--use-angle=swiftshader']
   : ['--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])];
+
+// send(method, params, sessionId) calls the protocol, listen receives its events, close stops the browser and removes its profile
 export async function launch(listen = () => {}) {
   const profile = mkdtempSync(join(tmpdir(), 'chromium-'));
   const chrome = spawn(process.env.CHROME ?? bundledChromium(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', ...gpu, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
