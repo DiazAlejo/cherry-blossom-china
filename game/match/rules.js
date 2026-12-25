@@ -29,9 +29,9 @@ const game={on:false,skill:1,chars:[],you:null,phase:'idle',t:0,clock:180,score:
  // three pulls on the rope, .4 s apart
  ring(c,was){for(let i=0;i<3;i++){const at=CLIMB+.4*i;if(was<at&&c.climb>=at-1e-9)audio?.bell(_v3.set(TEAM[c.team].dir*BELL_X,3,0))}},
  // the winners of the field did not ring in time: the game shows one of them doing it
- cutscene(team){const c=this.you.team===team&&!this.you.out?this.you:this.chars.find(c=>c.team===team&&!c.out),up=climberOf(this.chars,team);if(up&&up!==c)this.drop(up);
+ cutscene(team){const c=climberOf(this.chars,team)??(this.you.team===team&&!this.you.out?this.you:this.chars.find(c=>c.team===team&&!c.out));
   if(c.climb==null){const f=ladderFoot(team);Object.assign(c,{x:f.x,z:f.z});this.climb(c)}
-  c.climb=0;this.phase='scene';this.t=5;this.cleared=null;this.filmed=true;this.filmDir=TEAM[team].dir;this.you.ghost(false);tip('');big(`${TEAM[team].name} ring it in`,'Time to ring ran out');clearTimeout(big.t);big.t=setTimeout(()=>big(''),1400);audio?.horn(.7)},
+  c.climb=0;this.phase='scene';this.t=5;this.cleared=null;this.filmed=true;this.filmDir=TEAM[team].dir;this.you.ghost(false);tip('');big(`${TEAM[team].name.split(' ')[1]} ring it in`,'Time to ring ran out');clearTimeout(big.t);big.t=setTimeout(()=>big(''),1400);audio?.horn(.7)},
  hitChar(c,d){if(net||c.out||this.phase!=='live')return;if(c.climb!=null)this.drop(c);c.out=true;c.mode='off';c.offT=0;const by=d.by,dist=hypot(d.from.x-c.x,d.from.z-c.z);
   feed(`${by.name} tagged ${c.name} from ${dist.toFixed(0)} m`,by.team);if(by===this.you){hitMark();audio?.ui(1320,.09,.28);audio?.ui(1760,.14,.22);this.tags=(this.tags||0)+1}
   if(c===this.you){big('You are out',`${by.name} got you from ${dist.toFixed(0)} m`);$('#out').style.opacity=1;this.downT=1.7;gun.lower=1;gun.q=0}hud()},

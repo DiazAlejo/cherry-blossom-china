@@ -43,9 +43,9 @@ const brain={
   const s=c.spot,shootNow=()=>{if(c.seen&&c.react<0&&c.pump<0&&c.mag>0&&!c.rel){const e=c.seen,yy=atan2(-(e.x-c.x),-(e.z-c.z));if(abs(angDiff(c.yaw,yy))<.22&&segClear(c.muz,segClear(c.muz,e.J[1])?e.J[1]:e.hd)){this.shoot(c,e,sk);c.shots++}}};
   if(c.seen){const e=c.seen;wy=atan2(-(e.x-c.x),-(e.z-c.z));wp=c.aimP}else if(c.last)wy=atan2(-(c.last.x-c.x),-(c.last.z-c.z));
   // someone on our ladder: turn on them, and come back if they are out of sight
-  const thief=climberOf(game.chars,1-c.team);if(!thief)c.alarm=false;else if(!c.seen){(c.last??={}).x=thief.x;c.last.z=thief.z;if(!c.alarm&&c.mode!=='ring'){c.alarm=true;c.mode='go';c.path=findPath(c,{x:thief.x+d*7,z:rr(-2,2)})}}
+  const thief=climberOf(game.chars,1-c.team);if(!thief){if(c.alarm){c.alarm=false;if(c.mode!=='ring')this.go(c,c.spot)}}else if(!c.seen){(c.last??={}).x=thief.x;c.last.z=thief.z;if(!c.alarm&&c.mode!=='ring'){c.alarm=true;c.mode='go';c.path=findPath(c,{x:thief.x+d*7,z:rr(-2,2)})}}
   // a cleared field sends one to the bell; a standing player gets the first six seconds to themselves
-  const won=game.cleared?.team===c.team&&(game.you.team!==c.team||game.you.out||game.cleared.t<RING_TIME-6);
+  const won=game.cleared?.team===c.team&&!climberOf(game.chars,c.team)&&(game.you.team!==c.team||game.you.out||game.cleared.t<RING_TIME-6);
   if(won&&c.mode!=='ring'&&!this.ringing(c))this.ring(c);
   if(c.mode==='ring'){if(climberOf(game.chars,c.team))this.go(c,c.spot);else if(atLadder(c)){if(game.climb(c))return}else if(!c.path?.length)c.path=findPath(c,ladderFoot(c.team))}
   // a dodge can push a walker off its path and leave a piece between it and the next waypoint, so a stalled one plans again
@@ -57,6 +57,6 @@ const brain={
     if(c.mode==='hide'){if(c.tm>c.wait&&!c.rel){c.mode='peek';c.tm=0;c.shots=0;c.lim=1+floor(Math.random()*3.4);const ez=e?e.z:s.z+(Math.random()-.5)*8;c.sd=Math.random()<.82?(ez>s.z?1:-1):(ez>s.z?-1:1);if(abs(s.z+c.sd*1.2)>FZ-.5)c.sd*=-1}}
     if(c.mode==='peek'){if(s.up){pr=0;cr=.92}else{hz=s.z+c.sd*s.side*.82;ln=c.sd*d*.9;cr=s.st==='stand'?.1:.8}if(c.tm>.18)shootNow();if(c.shots>=c.lim||c.tm>2.6||c.duck>0){c.mode='hide';c.tm=0;c.wait=(.5+Math.random()*1.5)/sk.agg;c.cy++;if(!c.seen&&c.tm>2)c.last=null}}
     c.adv-=dt;if(c.adv<0&&c.mode==='hide'){const odds=game.alive(c.team)-game.alive(1-c.team);c.adv=rr(7,15)/(1+max(0,odds)*.8)/sk.agg;if((odds>=1||game.clock<120)&&s.depth>.25&&!this.ringing(c)&&!climberOf(game.chars,c.team)&&Math.random()<.5)this.ring(c);else if(Math.random()<.45+.3*max(0,odds))this.advance(c)}
-    if(c.mode!=='ring'&&!c.path){const dx=hx-c.x,dz=hz-c.z,l=hypot(dx,dz);if(l>.06){sp=min(2.6,l*7);mx=dx/l;mz=dz/l}}}
+    if(c.mode!=='ring'&&!c.path&&!c.alarm){const dx=hx-c.x,dz=hz-c.z,l=hypot(dx,dz);if(l>.06){sp=min(2.6,l*7);mx=dx/l;mz=dz/l}}}
   if(c.duck>0){if(c.path?.length||c.mode==='ring'){mx+=-sin(c.yaw+PI/2)*c.dside*.9;mz+=-cos(c.yaw+PI/2)*c.dside*.9;cr=max(cr,.6)}else{cr=1;if(s?.st==='prone')pr=1}}
   c.vx=damp(c.vx,mx*sp,9,dt);c.vz=damp(c.vz,mz*sp,9,dt);step2(c,dt);c.yaw+=clamp(angDiff(c.yaw,wy)*min(1,dt*11),-9*dt,9*dt);c.pitch=damp(c.pitch,wp,9,dt);c.crouch=damp(c.crouch,cr,8,dt);c.kneel=damp(c.kneel,cr>.7&&!pr&&sp<.4?1:0,6,dt);c.prone=damp(c.prone,pr,7,dt);c.lean=damp(c.lean,ln,8,dt);c.ready=damp(c.ready,rd,9,dt)}};

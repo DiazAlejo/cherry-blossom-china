@@ -4,27 +4,16 @@
 // Run: node --test tests/bell.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { pathToFileURL, fileURLToPath } from 'node:url';
-import { launch } from '../tools/chromium.mjs';
+import { openPage } from './page.mjs';
 
-const PAGE = pathToFileURL(fileURLToPath(new URL('../index.html', import.meta.url))).href + '#debug';
-const errors = [];
-let browser, send;
+let page, value, errors;
 
 before(async () => {
-  browser = await launch((m) => { if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); });
-  const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
-  send = (method, params) => browser.send(method, params, sessionId);
-  await send('Runtime.enable');
+  page = await openPage('index.html');
+  ({ value, errors } = page);
 });
-after(() => browser.close());
+after(() => page.close());
 
-const value = async (expression) => {
-  const r = await send('Runtime.evaluate', { expression, returnByValue: true });
-  assert.ok(!r.exceptionDetails, r.exceptionDetails?.exception?.description);
-  return r.result.value;
-};
 // The test stops the drawing loop and advances the game itself, so the computer's speed does not change what happens.
 const play = (seconds) => value(`for (let i = 0; i < ${Math.round(seconds * 60)}; i++) OTB.step(1 / 60, false)`);
 const hold = (type) => value(`dispatchEvent(new KeyboardEvent('${type}', { code: 'KeyF' }))`);
@@ -35,12 +24,8 @@ const tag = (team) => value(`for (const c of OTB.game.chars) if (c.team === ${te
 // A live match in which the bots stand still, so the test alone decides who does what.
 beforeEach(async () => {
   errors.length = 0;
-  await send('Page.navigate', { url: 'about:blank' });
-  await send('Page.navigate', { url: PAGE });
-  for (let i = 0; !(await value(`!!window.OTB && !document.querySelector('#play').disabled`).catch(() => false)); i++) {
-    assert.ok(i < 600, `the game never loaded\n${errors.join('\n')}`);
-    await new Promise((r) => setTimeout(r, 100));
-  }
+  await page.open();
+  await page.until(`!!window.OTB && !document.querySelector('#play').disabled`);
   await value(`OTB.hold(true); OTB.brain.tick = () => {}; document.querySelector('#toggle [data-m=game]').click(); document.querySelector('#play').click()`);
   await play(6);
   assert.equal((await state()).phase, 'live');
@@ -122,7 +107,9 @@ test('a cleared field gives no point until the countdown ends in a cut scene of 
 
 test('the side that was cleared out sees the other side ring it in', async () => {
   await tag(0);
-  await play(26.5);
+  await play(3);
+  assert.equal((await state()).tip, 'Your side is out  18 s');
+  await play(23.5);
   assert.deepEqual((await state()).score, [0, 1]);
   assert.deepEqual(errors, []);
 });
@@ -141,4 +128,32 @@ test('both sides out together gives no point', async () => {
   await play(0.1);
   const after = await state();
   assert.deepEqual([after.phase, after.score], ['won', [0, 0]]);
+});
+
+const newMatchTip = 'Press Enter for a new match';
+
+test('winning the match by your own ring keeps the way to a new match on screen', async () => {
+  await value('OTB.game.score[0] = 3');
+  await goToTheirLadder();
+  await hold('keydown');
+  await play(5);
+  const after = await state();
+  assert.deepEqual([after.phase, after.tip], ['over', newMatchTip]);
+});
+
+test('winning the match by the cut scene keeps the way to a new match on screen', async () => {
+  await value('OTB.game.score[0] = 3');
+  await tag(1);
+  await play(27);
+  const after = await state();
+  assert.deepEqual([after.phase, after.tip], ['over', newMatchTip]);
+});
+
+test('a teammate who is climbing when the countdown ends is the one the cut scene shows', async () => {
+  await tag(1);
+  await play(18);
+  await value(`const b = OTB.game.chars[1]; Object.assign(b, OTB.ladderFoot(0)); OTB.game.climb(b)`);
+  await play(2.5);
+  assert.equal((await state()).phase, 'scene');
+  assert.deepEqual(await value('OTB.game.chars.map((c) => c.climb != null)'), [false, true, false, false, false, false]);
 });
