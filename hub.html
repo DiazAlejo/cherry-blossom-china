@@ -20,6 +20,8 @@
   button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
   #views { position: fixed; top: var(--pad); left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; max-width: calc(100vw - 2 * var(--pad)); overflow-x: auto; }
+  #views a { display: grid; place-items: center; height: 34px; padding: 0 14px; border-radius: 5px; color: var(--accent); font-weight: 600; white-space: nowrap; text-decoration: none; }
+  #views a:hover { background: rgba(255,246,242,.08); } #views a:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
   #views button { height: 34px; padding: 0 14px; border-radius: 5px; color: var(--ink-2); font-weight: 600; white-space: nowrap; }
   #views button:hover { color: var(--ink); background: rgba(255,246,242,.08); }
   #views button[aria-pressed=true] { background: var(--ink); color: #1d1418; }
@@ -51,6 +53,7 @@
 <canvas id="stage" tabindex="0" aria-label="3D view of the hub"></canvas>
 <div id="tags" hidden></div>
 <nav id="views" class="panel" aria-label="Views">
+  <a href="index.html">Back to the game</a>
   <button data-view="walk" aria-pressed="false">Walk</button>
   <button data-view="hub" aria-pressed="true">Hub</button>
   <button data-view="above" aria-pressed="false">Above</button>
@@ -1635,7 +1638,7 @@ function frame(now) {
   renderer.render(scene, camera);
   if (held) { vmSun.position.copy(SUN.dir).applyQuaternion(sunTurn.copy(camera.quaternion).invert()); renderer.autoClear = false; renderer.clearDepth(); renderer.render(vmScene, vmCam); renderer.autoClear = true; }
 }
-show('hub'); { const t = performance.now(); await renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); } timed('firstFrame', () => { renderer.render(scene, camera); stampShadows(); }); $('veil').classList.add('gone'); requestAnimationFrame(frame);
+show(location.hash === '#walk' ? 'walk' : 'hub'); if (view === 'walk') lookOut(); { const t = performance.now(); await renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); } timed('firstFrame', () => { renderer.render(scene, camera); stampShadows(); }); $('veil').classList.add('gone'); requestAnimationFrame(frame);
 renderer.compileAsync(vmScene, vmCam).catch(() => {}); // behind the open page, so the blaster does not hold it up
 if (location.hash === '#debug') window.HUB = { THREE, U, renderer, scene, camera, orbit, hub, parts, me, keys, solids, decks, show, step, pushOut, floorAt, zoneAt, TARGETS, SPOTS, MAP, RUNNERS, SWITCHES, PIECES, darts, gun, app, bunkers, WALLS, dartI, solve, BL, pull, putAway, shoot, inArea, fireDart, get held() { return held; }, setMoving, runTargets, lookOut, took, get moving() { return moving; }, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
 </script>
