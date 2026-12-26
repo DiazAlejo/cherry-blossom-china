@@ -61,11 +61,11 @@ Three Shrike S9, 25 darts loaded, one dart per press. The tables in `game/blaste
 
 | Blaster | Dart speed (m/s) | Magazines | Reload (s) |
 |---|---|---|---|
-| Lantern | 39.6 | 5 | 1.75 |
-| Carbon | 29 | 4 | 1.15 |
-| Midnight | 50.3 | 4 | 2.05 |
+| Lantern | 65 | 5 | 1.75 |
+| Carbon | 55 | 4 | 1.15 |
+| Midnight | 75 | 4 | 2.05 |
 
-**Planned:** shots go where the dot points while running, sidestepping, leaning and popping from cover, with a small steady penalty for moving; aiming down the scope stays optional; the scope loses its 15/20/25 markers; darts fly faster, a little under paintball speed.
+Hip fire is the normal way to shoot, and the scope is optional. A hip shot goes toward what the dot covers, and leaves from the eye when your own cover is between the muzzle and that point. Spread is .004 from the hip and .0025 scoped. Crouch and kneel take 0.85 of it and prone 0.8. Moving adds .0015 and a jump adds .01; leaning and popping up add nothing. Midnight takes 0.6 of the total. Sprinting blocks fire. The scope has no range marks except Midnight's 30 m mark.
 
 ## Bots
 

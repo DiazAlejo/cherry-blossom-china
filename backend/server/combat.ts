@@ -157,7 +157,8 @@ export class Combat {
     const { back, fwd, stab } = BLASTERS[shot.blaster];
     const groundSpeed = Math.hypot(shooter.state.vx, shooter.state.vz);
     const rng = shotRng(shooter.slot, ammo.shots);
-    const velocity = velocityFromLook(shot.blaster, shot.yaw, shot.pitch, shot.ads ?? 0, groundSpeed, rng);
+    const air = shooter.state.hop > 0 || shooter.state.vy > 0;
+    const velocity = velocityFromLook(shot.blaster, shot.yaw, shot.pitch, shot.ads ?? 0, groundSpeed, rng, shooter.state.stance, air);
     const hookRoll = rollDart(stab, rng);
     const hook: DartHook = { ...hookRoll, t: 0, live: true };
 

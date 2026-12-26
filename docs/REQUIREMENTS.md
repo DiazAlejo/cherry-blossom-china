@@ -44,6 +44,7 @@
 | GAME-08 | Offline matches against bots at three skill levels | Built |
 | GAME-09 | Four fields in the same Japanese cover (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the title screen; online rooms take them in turn |
 | GAME-10 | Raw mouse on by default, with a fallback lock if the browser refuses it, and rebindable keys, mouse buttons and the wheel in the park and the offline match | Built |
+| GAME-11 | Run-and-gun hip fire that follows the dot and clears your own cover, an optional scope, and faster darts | Built offline; the server uses the same speeds and spread |
 
 ## Server and data
 
@@ -55,10 +56,6 @@
 | NET-04 | Matchmaking and match rooms in US East, delay measured | Partly: placement hint, unmeasured |
 | DATA-01 | Keep accounts, owned and equipped items, matches, players, scores and completion | Partly: accounts, matches and players |
 | ACC-01 | Guests get walking and bots; signed-in players get everything | Built (server); sign-in is a local stand-in |
-
-## Approved additions, not on main
-
-- Run-and-gun hip fire with an optional scope, and faster darts.
 
 ## Filed ideas, not yet approved to build here
 

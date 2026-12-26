@@ -11,6 +11,8 @@ const spentMag={g:null,v:new V3(),t:9};for(const P of vmG){P.spent=P.mag.clone()
 const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,lower:0,swapT:0,next:0,state:[],ly:0,lp:0,trig:0,q:0,sway:0,rack:0,off:0,old:0,
  // sights are zeroed at one range, so the barrel points a little above the line of sight
  lift:b=>Math.tan(b.lift??=solve(b.zero,0,b.v)[0]),
+ // lean and popping up add nothing: spread reads stance, speed and air, not lean
+ spread(){let sp=mix(.004,.0025,this.ads);const st=stance.st;if(st==='crouch'||st==='kneel')sp*=.85;else if(st==='prone')sp*=.8;if(hypot(me.vx,me.vz)>=1)sp+=.0015;if(stance.air)sp+=.01;return sp*(this.id===2?.6:1)},
  refill(){this.state=BL.map(b=>({mag:LOAD-1,spare:b.mags,chamber:true}));this.rel=this.swapT=this.q=this.rack=0;this.cy=9;this.lower=0;this.primed=true;this.kickZ=this.kickP=0},
  get s(){return this.state[this.id]},
  // a press asks for one dart. It waits at most .15 s for the blaster to be ready, and holding the button asks for nothing more
@@ -18,8 +20,13 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
  swap(i){if(i===this.id||this.swapT>0||this.rel)return;this.next=i;this.q=0;this.swapT=.5;this.swapped=false;audio?.mag(2)},
  reload(){const b=BL[this.id],s=this.s;if(this.rel||s.spare<=0||s.mag+s.chamber>=LOAD||this.swapT>0)return;this.rel=1e-4;this.q=0},
  fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+.1||this.rel||this.swapT>0||this.run>.5)return;if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
-  const mz=vmG[this.id].g.localToWorld(AT.muzzle.clone());mz.applyMatrix4(cam.matrixWorld);const eye=cam.position,L=mz.clone().sub(eye),D=L.length();L.divideScalar(D);for(let k=.1;k<D;k+=.05){_v3.copy(eye).addScaledVector(L,k);if(bunkerHit(_v3.x,_v3.y,_v3.z)){mz.copy(eye).addScaledVector(L,k-.08);break}}
-  const dir=cam.getWorldDirection(new V3()),aim=eye.clone().addScaledVector(dir,b.zero).sub(mz).normalize(),sp=mix(.011,.003,this.ads)*(1+hypot(me.vx,me.vz)*.25)*(this.id===2?.6:1);aim.y+=this.lift(b)*hypot(aim.x,aim.z);aim.x+=gauss()*sp;aim.y+=gauss()*sp;aim.z+=gauss()*sp;aim.normalize();
+  // a step can fire before the frame draws, and the muzzle is stored in camera space
+  cam.updateMatrixWorld(true);const mz=vmG[this.id].g.localToWorld(AT.muzzle.clone());mz.applyMatrix4(cam.matrixWorld);const eye=cam.position,L=mz.clone().sub(eye),D=L.length();L.divideScalar(D);
+  // thin cover or a hub wall can sit between the eye and a muzzle that has already poked out the far side; bunkerHit sees both, and a hip dart then leaves from the eye so it still follows the look
+  let through=false;for(let k=.1;k<D;k+=.05){_v3.copy(eye).addScaledVector(L,k);if(bunkerHit(_v3.x,_v3.y,_v3.z)){through=true;break}}
+  const dir=cam.getWorldDirection(new V3()),look=firstLook(eye,dir);
+  if(through||bunkerHit(mz.x,mz.y,mz.z)||!segClear(mz,look,.05))mz.copy(eye);
+  const aim=(this.ads>.5?eye.clone().addScaledVector(dir,b.zero):look.clone()).sub(mz).normalize(),sp=this.spread();aim.y+=this.lift(b)*hypot(aim.x,aim.z);aim.x+=gauss()*sp;aim.y+=gauss()*sp;aim.z+=gauss()*sp;aim.normalize();
   const v=b.v*(1+gauss()*.025);fireDart(mz,aim,v,game.you.team,game.you,b.stab);s.chamber=false;this.cy=0;this.primed=false;this.pk=0;this.trig=1;this.kickZ=1;this.kickP=1;game.you.kick=1;audio?.fire(this.id);return true},
  tick(dt,can){const b=BL[this.id],s=this.s,P=vmG[this.id];this.cy+=dt;
   // after the shot the bolt runs back against its spring, then home with the next dart. An empty chamber is loaded by hand, with the charging handle, over the same two strokes

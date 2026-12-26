@@ -44,6 +44,26 @@ test('lets the blaster out only inside the shooting area', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: "Scope stays hold right click": the hub's controls are fixed, whatever aim key the park saved.
+test('scopes with a held right button when the park saved another aim key', async (t) => {
+  await page.open();
+  await page.until('!!window.HUB');
+  await page.value(`localStorage.setItem('park-binds', JSON.stringify({ aim: ['KeyV'] }))`);
+  t.after(() => page.value(`localStorage.removeItem('park-binds')`));
+  await page.open();
+  await page.until('!!window.HUB');
+  const ads = await page.value(`(() => {
+    window.requestAnimationFrame = () => 0; HUB.show('walk');
+    Object.assign(HUB.me, { x: 29, z: 14.7 }); HUB.pull();
+    const play = (seconds) => { for (let i = 0; i < seconds * 60; i++) HUB.shoot(1 / 60); };
+    play(1); HUB.app.mouse = 4; play(1);
+    const scoped = HUB.gun.ads; HUB.app.mouse = 0;
+    return scoped;
+  })()`);
+  assert.ok(ads > 0.9, `held right button scoped to ${ads}`);
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: the targets on the range react to darts, and are ready again for the next shot.
 test('makes each kind of target react to a dart and then recover', async () => {
   await page.open();
@@ -54,7 +74,7 @@ test('makes each kind of target react to a dart and then recover', async () => {
     // From 2 m in front, at the middle of one piece: [kind, which piece, its place from the target's foot].
     return [['post', 0, 0, 1.75], ['gong', 0, 0, 1.3], ['plates', 1, -0.405, 1.1], ['daruma', 2, 0.195, 1.15], ['round', 0, 0, 0.42]].map(([kind, n, x, y]) => {
       const { group, parts } = TARGETS.find((t) => t.kind === kind), at = group.position;
-      fireDart(new THREE.Vector3(at.x + x, at.y + (kind === 'post' ? 0.15 : 0) + y, at.z + 2), new THREE.Vector3(0, 0, -1), 39.6, 0, HUB);
+      fireDart(new THREE.Vector3(at.x + x, at.y + (kind === 'post' ? 0.15 : 0) + y, at.z + 2), new THREE.Vector3(0, 0, -1), HUB.BL[0].v, 0, HUB);
       let most = 0; for (let i = 0; i < 60; i++) { play(1 / 60); most = Math.max(most, Math.abs(parts[n].a)); }
       const down = parts.flatMap((p, i) => p.down ? [i] : []); play(12);
       return [kind, down, most > 0.01, parts.every((p) => !p.down && p.a === 0 && p.at.equals(p.home))];
@@ -65,11 +85,63 @@ test('makes each kind of target react to a dart and then recover', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: a muzzle that pokes through a range-hall wall still starts on the near side, from the hip and scoped, and a shot down the hall stays within 0.04 m of a known point on the look line.
+test('keeps a hip or scoped hub dart behind a range-hall wall', async () => {
+  await page.open();
+  await page.until('!!window.HUB');
+  const seen = await page.value(`(() => {
+    window.requestAnimationFrame = () => 0; HUB.show('walk');
+    const { me, gun, camera, MAP, solids, darts, pull, lookOut, shoot } = HUB;
+    const missAt = (dart, eye, dir, range) => {
+      if (!dart) return 99;
+      const far = eye.clone().addScaledVector(dir, range);
+      const shot = dart.v.clone().setY(0).normalize(), toFar = far.clone().sub(dart.p).setY(0).normalize();
+      return toFar.cross(shot).length() * range;
+    };
+    const wall = solids.find((o) => o.hz === 0.12 && o.hx > 5 && Math.abs(o.z - (MAP.range.back - 0.06)) < 0.02);
+    const face = wall.z - wall.hz, rows = [];
+    Object.assign(me, { x: (MAP.range.x0 + MAP.range.x1) / 2, z: face - 0.34, y: 0.12, vx: 0, vz: 0, yaw: Math.PI, pitch: 0, lean: 0 });
+    pull(); gun.swapT = 0; gun.cy = 9; gun.run = 0;
+    const spread = gun.spread.bind(gun); gun.spread = () => 0;
+    for (const ads of [0, 1]) {
+      gun.ads = ads; HUB.app.mouse = ads ? 4 : 0;
+      for (let i = 0; i < 12; i++) { lookOut(); gun.draw(1 / 60); shoot(1 / 60); }
+      lookOut(); gun.draw(1 / 60); camera.updateMatrixWorld(true);
+      const eye = camera.position.clone(), dir = camera.getWorldDirection(new HUB.THREE.Vector3());
+      for (const d of darts) d.id = d.st = 0;
+      gun.refill(); gun.cy = 9; gun.fire();
+      const dart = darts.find((d) => d.st === 1);
+      rows.push({ ads, past: dart ? dart.p.z > wall.z + wall.hz : true, miss: missAt(dart, eye, dir, 2) });
+    }
+    // Face the targets and fire down the hall. Hip meets the look at 20 m; scoped meets it at Lantern's 12 m zero.
+    Object.assign(me, { x: (MAP.range.x0 + MAP.range.x1) / 2, z: 14.7, yaw: 0, pitch: 0 });
+    const down = [];
+    for (const ads of [0, 1]) {
+      gun.ads = ads; HUB.app.mouse = ads ? 4 : 0;
+      for (let i = 0; i < 12; i++) { lookOut(); gun.draw(1 / 60); shoot(1 / 60); }
+      lookOut(); gun.draw(1 / 60); camera.updateMatrixWorld(true);
+      const eye = camera.position.clone(), dir = camera.getWorldDirection(new HUB.THREE.Vector3());
+      for (const d of darts) d.id = d.st = 0;
+      gun.refill(); gun.cy = 9; gun.fire();
+      const dart = darts.find((d) => d.st === 1);
+      down.push({ ads, miss: missAt(dart, eye, dir, ads ? 12 : 20) });
+    }
+    gun.spread = spread; HUB.app.mouse = 0;
+    return { rows, down, face, far: wall.z + wall.hz };
+  })()`);
+  for (const row of seen.rows) {
+    assert.equal(row.past, false, `ads ${row.ads} started past the range-hall wall`);
+    assert.ok(row.miss < 0.04, `ads ${row.ads} at the wall missed the look line by ${row.miss} m`);
+  }
+  for (const row of seen.down) assert.ok(row.miss < 0.04, `ads ${row.ads} down the hall missed the look line by ${row.miss} m`);
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: darts can be seen. Their shader stopped compiling when Three.js gave vertex colors a fourth channel, which throws no error.
 test('draws the darts', async () => {
   await page.open();
   await page.until(`document.querySelector('#veil').classList.contains('gone')`);
-  await page.value(`HUB.fireDart(new HUB.THREE.Vector3(29, 1.6, 8), new HUB.THREE.Vector3(0, 0, -1), 39.6, 0, HUB); 0`);
+  await page.value(`HUB.fireDart(new HUB.THREE.Vector3(29, 1.6, 8), new HUB.THREE.Vector3(0, 0, -1), HUB.BL[0].v, 0, HUB); 0`);
   const drawn = `HUB.renderer.info.programs.filter((p) => p.cacheKey.includes('game dartw'))`;
   await page.until(`${drawn}.length > 0`);
   assert.deepEqual(await page.value(`${drawn}.map((p) => p.diagnostics?.runnable ?? true)`), [true]);
