@@ -53,7 +53,7 @@ const quality={chip,auto:chip.level,level:'low',step:0,slow:false,next:null,calm
     // late soon after sharpening: that step is too much here, so the next try waits about a minute, then two
     if(raised){this.raised=0;this.tries+=3}
     // fewer pixels brought no more frames: the screen or the processor sets the pace, so give them back
-    if(this.was&&n<this.was*1.05){this.was=0;this.flat=40*++this.tries;this.sharpen(this.back)}
+    if(this.was&&n<this.was*1.05){this.was=0;this.flat=40;this.sharpen(this.back)}
     if(auto&&!this.flat&&this.step<LEVELS[this.level].px.length-1){if(!this.was)this.back=this.step;this.was=n;this.sharpen(min(LEVELS[this.level].px.length-1,this.step+(n<24?2:1)));return}
     this.was=0;
     if(settings.speed==='auto'&&this.target()>60){this.slow=true;this.flat=0;this.rest=2}

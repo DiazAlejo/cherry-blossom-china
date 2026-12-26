@@ -148,6 +148,29 @@ test('cuts sharpness again some time after a cut that did not help', async () =>
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: the same ask: steps that proved too sharp must not make Auto slower to cut when the computer falls behind later.
+test('holds off cuts for only about twenty seconds after sharper steps have failed', async () => {
+  await computer(M1);
+  await windows(4, 30, 0);
+  await windows(1, 20, 20);
+  // Twice: calm until it sharpens a step, then that step runs late. The second wait is about a minute.
+  for (const wait of [17, 129]) {
+    await windows(wait, 30, 0);
+    await windows(2, 25, 25);
+  }
+  const soft = await pixels();
+  // The last cut brought no more frames, so it is given back.
+  await windows(2, 25, 25);
+  const given = await pixels();
+  assert.ok(given > soft);
+  await windows(35, 20, 20);
+  assert.equal(await pixels(), given);
+  // The hold is over on the forty-first window after it began.
+  await windows(6, 20, 20);
+  assert.ok(await pixels() < given);
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: "it should support up to 120 obvioslly ina goof pc but ina mac or low rang pc 60 or add the seeting and low auto puts it at 60".
 // No 120 or 144 Hz screen is here, so the frames' screen times stand in for one.
 test('draws 60 on Low and up to 120 on High, evenly on a faster screen, as the speed setting says', async () => {
