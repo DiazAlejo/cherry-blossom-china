@@ -1000,15 +1000,16 @@ test('keeps a hip or scoped dart behind the folding screen', async () => {
         const lookFar = look.distanceTo(eye);
         const mzHit = !!bunkerHit(mz.x, mz.y, mz.z);
         const through = !segClear(eye, mz, 0.05);
-        const over = st === 'kneel' && lookFar > 2 && look.y > 1.05 && mz.y < 1.1;
-        const missed01 = segClear(mz, look, 0.1) && !segClear(mz, look, 0.05);
-        if (!(mzHit || through || over || missed01)) continue;
+        // the look point sits just inside what it hit, so the path stops short of it
+        const short = look.clone().lerp(mz, Math.min(1, 0.1 / look.distanceTo(mz)));
+        const blocked = !segClear(mz, short, 0.01);
+        if (!(mzHit || through || blocked)) continue;
         clearDarts(); gun.refill(); gun.cy = 9; gun.fire();
         const dart = darts.find((d) => d.st === 1);
         const fromEye = dart ? dart.p.distanceTo(eye) : 99;
         const shot = dart ? dart.v.clone().normalize() : null;
         rows.push({
-          st, ads, dist, mzHit, through, over, missed01, lookFar, fromEye,
+          st, ads, dist, mzHit, through, blocked, fromEye,
           past: !dart || (fromEye > 0.2 && !segClear(eye, dart.p, 0.05)),
           along: shot ? shot.dot(dir) : -1,
         });
@@ -1022,12 +1023,12 @@ test('keeps a hip or scoped dart behind the folding screen', async () => {
   for (const row of seen.rows) {
     assert.equal(row.past, false, `${row.st} ads ${row.ads} at ${row.dist} m started past the folding screen`);
     assert.ok(row.along > 0.9, `${row.st} ads ${row.ads} at ${row.dist} m aimed along ${row.along}`);
-    if (row.mzHit || row.through || row.over) {
+    if (row.mzHit || row.through || row.blocked) {
       assert.ok(row.fromEye < 0.2, `${row.st} ads ${row.ads} at ${row.dist} m left ${row.fromEye} m from the eye`);
     }
   }
   assert.ok(seen.rows.some((row) => row.fromEye < 0.2), 'no shot started from the eye, so the muzzle never poked through a folding-screen leaf');
-  assert.ok(seen.rows.some((row) => row.over), 'no kneeling look saw over the folding screen while the muzzle sat below its top');
+  assert.ok(seen.rows.some((row) => row.blocked && !row.mzHit && !row.through), 'no pose had a clear muzzle behind a leaf that stood in the way of the look');
   assert.deepEqual(page.errors, []);
 });
 
