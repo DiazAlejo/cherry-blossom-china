@@ -10,7 +10,7 @@ before(async () => { page = await openPage('index.html'); });
 beforeEach(() => { page.errors.length = 0; });
 after(() => page.close());
 
-const value = (expression) => page.value(expression), until = (expression) => page.until(expression), open = (root, hash) => page.open(root, hash), send = (method, params) => page.send(method, params);
+const value = (expression) => page.value(expression), until = (expression) => page.until(expression), open = (root, hash, how = { drawLoad: false }) => page.open(root, hash, how), send = (method, params) => page.send(method, params);
 // Hold stops the RAF draw loop once the title is ready, so software CI does not paint while tests wait.
 const ready = `!!window.OTB && !document.querySelector('#play').disabled && (OTB.hold(true), true)`;
 // The test stops the drawing loop and advances the game itself, so the computer's speed does not change what happens.
@@ -26,9 +26,9 @@ const press = async (code) => {
 const screen = () => value('OTB.app.screen');
 const shown = (selector) => value(`document.querySelector('${selector}').checkVisibility()`);
 const focused = () => value('document.activeElement.textContent.trim()');
-const fresh = async () => {
+const fresh = async (how) => {
   await value('localStorage.clear()').catch(() => {});
-  await open();
+  await open(undefined, undefined, how);
   await until(ready);
 };
 const FIELDS = ['tournament', 'shoothouse', 'shipment', 'dallas'];
@@ -43,7 +43,7 @@ const openField = async (id) => {
 
 // Intent: "a beeter start menue for all the game park and nerf game": one title screen leads to both.
 test('walks the park, then plays a match from the one title screen', async () => {
-  await fresh();
+  await fresh({ drawLoad: true }); // the page exactly as a player loads it
   await value('OTB.hold(true)');
   assert.equal(await screen(), 'title');
   assert.equal(await focused(), 'Play match');
@@ -157,7 +157,7 @@ test('reaches the title screen when the browser refuses storage', async (t) => {
 
 // Intent: the park's lanterns and the darts went missing with a new Three.js, because their shaders no longer compiled and no test noticed.
 test('compiles every shader of the park and of a match', async () => {
-  await open();
+  await open(undefined, undefined, { drawLoad: true }); // some drivers finish a shader only when it first draws
   await until(ready);
   // compile() reaches hidden objects too, but Three.js reports a broken program only when its uniforms are first read.
   await value(`(() => {
