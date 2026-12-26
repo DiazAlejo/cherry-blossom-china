@@ -979,6 +979,58 @@ test('keeps a hip or scoped dart behind the folding screen', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: bots cannot see or shoot through the thin folding screen, and no dart passes through it.
+// Every line here crosses the screen below its top and at least 0.2 m in from its ends.
+test('stops a bot\'s sight, its shots and every dart at the folding screen', async () => {
+  await still();
+  const seen = await value(`(() => {
+    const bot = game.chars.find((c) => c.team !== game.you.team), you = game.you;
+    bot.out = you.out = false; bot.climb = you.climb = null;
+    const out = { lines: 0, saw: [], flew: [], sawOver: 0 };
+    for (const wall of bunkers.filter((b) => b.type === 'byobu')) for (const side of [1, -1]) for (let along = -.8; along <= .8; along += .023) for (const deg of [-40, 0, 40]) {
+      const turn = wall.r + deg * Math.PI / 180 + (side > 0 ? 0 : Math.PI), dir = new V3(Math.sin(turn), 0, Math.cos(turn));
+      const at = (s, y) => new V3(wall.x + Math.cos(wall.r) * along + dir.x * s, y, wall.z - Math.sin(wall.r) * along + dir.z * s);
+      const row = [wall.x, side, +along.toFixed(3), deg];
+      const near = at(-.7, 0), far = at(.7, 0);
+      bot.x = near.x; bot.z = near.z; you.x = far.x; you.z = far.z; bot.yaw = Math.atan2(-dir.x, -dir.z);
+      you.hd.copy(at(.7, .9)); you.J[1].copy(at(.7, .6));
+      bot.eye.copy(at(-.7, .9)); out.lines++;
+      if (brain.see(bot)) out.saw.push(row);
+      bot.eye.copy(at(-.7, 1.6)); you.hd.copy(at(.7, 1.5));
+      if (brain.see(bot) === you) out.sawOver++;
+      for (const speed of [65, 50, 35]) {
+        clearDarts();
+        const dart = fireDart(at(-.7, .7), dir, speed, bot.team, bot, 0);
+        you.out = true;
+        for (let i = 0; i < 30 && dart.st === 1; i++) stepDarts(1 / 120);
+        you.out = false;
+        if (dart.p.distanceTo(at(-.7, .7)) > 1) out.flew.push([...row, speed]); // the leaves end 0.94 m along
+      }
+    }
+    // a bot that sees you over the screen, with its muzzle short of a leaf, in it and past it
+    const wall = bunkers.find((b) => b.type === 'byobu'), dir = new V3(Math.sin(wall.r), 0, Math.cos(wall.r));
+    const at = (s, y) => new V3(wall.x + Math.cos(wall.r) * .256 + dir.x * s, y, wall.z - Math.sin(wall.r) * .256 + dir.z * s);
+    out.fired = [[-.4, 1.2], [0, .9], [.4, .8]].map(([s, y]) => {
+      clearDarts();
+      const near = at(-.6, 0), far = at(4, 0);
+      Object.assign(bot, { x: near.x, z: near.z, yaw: Math.atan2(-dir.x, -dir.z), seen: you, react: -1, pump: -1, think: 9, mag: 9, rel: 0, duck: 0, alarm: false, mode: 'peek', tm: 1, shots: 0, lim: 9, adv: 9, path: null, spot: COVER[bot.team][0] });
+      you.x = far.x; you.z = far.z; you.hd.copy(at(4, 1.5)); you.J[1].copy(at(4, 1.3));
+      bot.eye.copy(at(-.6, 1.3)); bot.muz.copy(at(s, y));
+      game.phase = 'live';
+      brain.tick(bot, 1 / 60);
+      return darts.filter((d) => d.st && d.by === bot).length;
+    });
+    clearDarts();
+    return out;
+  })()`);
+  assert.ok(seen.lines > 500, `only ${seen.lines} lines crossed a folding screen`);
+  assert.deepEqual(seen.saw.slice(0, 5), [], `a bot saw through the screen on ${seen.saw.length} of ${seen.lines} lines`);
+  assert.equal(seen.sawOver, seen.lines, 'a bot did not see over the screen');
+  assert.deepEqual(seen.flew.slice(0, 5), [], `${seen.flew.length} darts flew through the screen`);
+  assert.deepEqual(seen.fired, [1, 0, 0], 'darts fired with the muzzle over the screen, in a leaf and past it');
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: the scope keeps its zoom and walk speed without the 15, 20 and 25 m marks; one press fires one dart from a load of 25.
 test('keeps today\'s scope, drops the 15 20 25 marks, and fires one dart a press', async () => {
   await still();

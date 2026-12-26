@@ -39,7 +39,8 @@ const brain={
     // darts in the air: work out the nearest pass and drop if it is close
     if(c.duck<=0)for(const q of darts){if(!q.live||q.team===c.team||q.dk>>c.i+c.team*SIDE&1)continue;const rx=c.x-q.p.x,rz=c.z-q.p.z,vv=q.v.x**2+q.v.z**2,t=(rx*q.v.x+rz*q.v.z)/vv;if(t<.16||t>1)continue;if(hypot(rx-q.v.x*t,rz-q.v.z*t)<.75){q.dk|=1<<c.i+c.team*SIDE;if(Math.random()<sk.dodge*(t>.32?1.35:.6)){c.duck=.75;c.dside=Math.random()<.5?-1:1}}}}
   c.react-=dt;if(c.rel>0){c.rel-=dt/2;if(c.rel<=0){c.rel=0;c.mag=LOAD}}
-  const s=c.spot,shootNow=()=>{if(c.seen&&c.react<0&&c.pump<0&&c.mag>0&&!c.rel){const e=c.seen,yy=atan2(-(e.x-c.x),-(e.z-c.z));if(abs(angDiff(c.yaw,yy))<.22&&segClear(c.muz,segClear(c.muz,e.J[1])?e.J[1]:e.hd)){this.shoot(c,e,sk);c.shots++}}};
+  // the muzzle reaches through a thin piece the bot stands against, and a dart fired there would start past its own cover
+  const s=c.spot,shootNow=()=>{if(c.seen&&c.react<0&&c.pump<0&&c.mag>0&&!c.rel){const e=c.seen,yy=atan2(-(e.x-c.x),-(e.z-c.z));if(abs(angDiff(c.yaw,yy))<.22&&!bunkerHit(c.muz.x,c.muz.y,c.muz.z)&&segClear(c.eye,c.muz)&&segClear(c.muz,segClear(c.muz,e.J[1])?e.J[1]:e.hd)){this.shoot(c,e,sk);c.shots++}}};
   if(c.seen){const e=c.seen;wy=atan2(-(e.x-c.x),-(e.z-c.z));wp=c.aimP}else if(c.last)wy=atan2(-(c.last.x-c.x),-(c.last.z-c.z));
   // someone on our ladder: turn on them, and come back if they are out of sight
   const thief=climberOf(game.chars,1-c.team);if(!thief){if(c.alarm){c.alarm=false;if(c.mode!=='ring')this.go(c,c.spot)}}else if(!c.seen){(c.last??={}).x=thief.x;c.last.z=thief.z;if(!c.alarm&&c.mode!=='ring'){c.alarm=true;c.mode='go';c.path=findPath(c,{x:thief.x+d*7,z:rr(-2,2)})}}

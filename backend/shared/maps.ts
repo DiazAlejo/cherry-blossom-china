@@ -79,7 +79,7 @@ export const MAPS: MapData[] = [
   },
   {
     id: 'dallas', name: 'PSP Dallas', ...LARGE, menu: [0, 0],
-    once: [['keep', 0, -2.04], ['tansu', 0, -0.62, Q], ['tansu', 0, 0.62, Q], ['keep', 0, 2.04], // the wide beam on the halfway line
+    once: [['keep', 0, -0.7 - JOIN], ['tansu', 0, -0.7, Q], ['tansu', 0, 0.7, Q], ['keep', 0, 0.7 + JOIN], // the wide beam on the halfway line
       ['dragon', 0, -13.2], ['fujiS', 0, 14.3]],
     half: [
       ['casks', 19.2, -15.7], ['casks', 19.2, 5.5], // C, cans

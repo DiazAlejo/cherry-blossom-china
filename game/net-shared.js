@@ -158,10 +158,10 @@ var NetShared = (() => {
       ...LARGE,
       menu: [0, 0],
       once: [
-        ["keep", 0, -2.04],
-        ["tansu", 0, -0.62, Q],
-        ["tansu", 0, 0.62, Q],
-        ["keep", 0, 2.04],
+        ["keep", 0, -0.7 - JOIN],
+        ["tansu", 0, -0.7, Q],
+        ["tansu", 0, 0.7, Q],
+        ["keep", 0, 0.7 + JOIN],
         // the wide beam on the halfway line
         ["dragon", 0, -13.2],
         ["fujiS", 0, 14.3]

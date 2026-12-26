@@ -3,6 +3,7 @@
 const AIR={rho:1.225,g:9.81},DART={m:.00102,r:.0064,len:.072,cd:.67,g:.35*9.81}; // darts fall at 35% of true gravity: under all of it a Lantern dart drops 1.1 m on its way to a target 20 m off, now 0.39 m
 DART.k=.5*AIR.rho*DART.cd*PI*DART.r**2/DART.m; // per metre
 const FPS=3.28084,DMAX=200,DKEEP=40,DKS=1/240,LEAN=.68; // LEAN is the sine of the flattest angle a stuck dart may make with its surface, 42.8 degrees
+const THIN=.05; // metres between the points tried along a line or a flight. The folding screen's leaves are .06 thick, and a longer step can cross one unseen
 const FOAM=TEAM.map(t=>new Col(t.hex).multiplyScalar(2.5)); // the team's own colour, lifted: at 1 the low sun and the tone curve turn orange foam red and sink teal into the grass
 // Origin at the centre of the cup's rim, body behind it on +Z. uv.x is 1 on foam, so the team colour skips the rubber and the hollow.
 const dartGeo=(()=>{const o={p:[],n:[],u:[],c:[],i:[]},N=10,sec=(hex,foam,P)=>{const b=o.p.length/3,k=new Col(hex);P.forEach(([r,z,nr,nz],j)=>{const l=hypot(nr,nz);for(let i=0;i<=N;i++){const a=i/N*TAU,c=cos(a),s=sin(a),q=b+(j-1)*(N+1)+i;o.p.push(c*r,s*r,z);o.n.push(c*nr/l,s*nr/l,nz/l);o.u.push(foam,0);o.c.push(k.r,k.g,k.b);if(j&&i<N){if(P[j-1][0])o.i.push(q,q+1,q+N+1);if(r)o.i.push(q+1,q+N+2,q+N+1)}}})};
@@ -35,11 +36,11 @@ function dartForces(d,h){ // one step of flight: quadratic drag against the movi
   d.v.x+=ax*h;d.v.y+=ay*h;d.v.z+=az*h}
 function bunkerHit(x,y,z){if(y>2.8)return null;for(const b of bunkers){const dx=x-b.x,dz=z-b.z;if(dx*dx+dz*dz>b.rad*b.rad*1.1||y>b.h+.05)continue;const n=b.inside(dx*b.c-dz*b.s,y,dx*b.s+dz*b.c);if(n)return[b,n[0]*b.c+n[2]*b.s,n[1],-n[0]*b.s+n[2]*b.c]}return null}
 // What the hip dot covers: first cover, an opponent's body or ground along the look, else a far point on that line
-function firstLook(eye,dir,far=80){let best=far;const n=Math.ceil(far/.05);for(let i=1;i<=n;i++){const t=i/n*far,x=eye.x+dir.x*t,y=eye.y+dir.y*t,z=eye.z+dir.z*t;if(y<groundY(x,z)||bunkerHit(x,y,z)){best=t;break}}
+function firstLook(eye,dir,far=80){let best=far;const n=Math.ceil(far/THIN);for(let i=1;i<=n;i++){const t=i/n*far,x=eye.x+dir.x*t,y=eye.y+dir.y*t,z=eye.z+dir.z*t;if(y<groundY(x,z)||bunkerHit(x,y,z)){best=t;break}}
   if(game.on){const end=_v3.set(eye.x+dir.x*best,eye.y+dir.y*best,eye.z+dir.z*best);for(const c of game.chars){if(c.out||c.team===game.you.team)continue;for(const s of c.hit){const R=s[2]+DART.r;if(segSeg(eye,end,s[0],s[1])>=R)continue;const t=segS[0]*best;if(t>.05&&t<best){best=t;end.set(eye.x+dir.x*best,eye.y+dir.y*best,eye.z+dir.z*best)}}}}
   return eye.clone().addScaledVector(dir,best)}
 const inWay=[];
-function segClear(a,b,step=.1){const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,l=hypot(dx,dy,dz),n=Math.ceil(l/step),list=inWay;list.length=0;for(const k of bunkers){const t=clamp(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz+1e-6)),ex=a.x+dx*t-k.x,ez=a.z+dz*t-k.z;if(ex*ex+ez*ez<k.rad*k.rad*1.1)list.push(k)}if(!list.length)return true;
+function segClear(a,b,step=THIN){const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,l=hypot(dx,dy,dz),n=Math.ceil(l/step),list=inWay;list.length=0;for(const k of bunkers){const t=clamp(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz+1e-6)),ex=a.x+dx*t-k.x,ez=a.z+dz*t-k.z;if(ex*ex+ez*ez<k.rad*k.rad*1.1)list.push(k)}if(!list.length)return true;
   for(let i=1;i<n;i++){const t=i/n,x=a.x+dx*t,y=a.y+dy*t,z=a.z+dz*t;for(const k of list){if(y>k.h+.05)continue;const ex=x-k.x,ez=z-k.z;if(k.inside(ex*k.c-ez*k.s,y,ex*k.s+ez*k.c))return false}}return true}
 const segS=new Float64Array(1); // where on pq the last segSeg came closest
 function segSeg(p,q,a,b){ // closest distance between segments pq and ab
@@ -91,7 +92,7 @@ function outside(d,len){ // trunks and buildings beyond the net: the collision s
   return 9}
 function flyDart(d,h){d.t+=h;_pp.copy(d.p);dartForces(d,h);d.p.addScaledVector(d.v,h);_sg.copy(d.p).sub(_pp);const p=d.p,len=_sg.length(),field=abs(_pp.x)<NX&&abs(_pp.z)<NZ;_f.copy(_sg).divideScalar(len);
   let T=9,K=0,X=null,Y=null,nx=0; // earliest contact as a fraction of this substep, and what it is
-  for(let j=0;j<nB;j++){const b=nearB[j],m=Math.ceil(len/.07);for(let i=1;i<=m&&i/m<T;i++){let a=insideAt(b,i/m);if(!a)continue;let lo=(i-1)/m,hi=i/m;for(let e=0;e<5;e++){const c=(lo+hi)/2,q=insideAt(b,c);if(q){hi=c;a=q}else lo=c}T=hi;K=1;X=b;Y=a}}
+  for(let j=0;j<nB;j++){const b=nearB[j],m=Math.ceil(len/THIN);for(let i=1;i<=m&&i/m<T;i++){let a=insideAt(b,i/m);if(!a)continue;let lo=(i-1)/m,hi=i/m;for(let e=0;e<5;e++){const c=(lo+hi)/2,q=insideAt(b,c);if(q){hi=c;a=q}else lo=c}T=hi;K=1;X=b;Y=a}}
   const g=groundAt(p.x,p.z);if(p.y<g){const q=max(0,_pp.y-groundAt(_pp.x,_pp.z)),t=q/(q+g-p.y);if(t<T){T=t;K=2}}
   if(field){const x=abs(p.x)-NX+netOff(true,p),z=abs(p.z)-NZ+netOff(false,p),ex=abs(p.x)-abs(_pp.x),ez=abs(p.z)-abs(_pp.z);
     if(x>0&&ex>0){const t=clamp(1-x/ex);if(t<T&&_pp.y+_sg.y*t<NH){T=t;K=3;nx=-Math.sign(p.x)}}if(z>0&&ez>0){const t=clamp(1-z/ez);if(t<T&&_pp.y+_sg.y*t<NH){T=t;K=3;nx=0}}
