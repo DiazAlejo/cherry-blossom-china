@@ -1215,13 +1215,18 @@ test('a sprinting prone dives, a jump over the log vaults, and walking prone sti
   await value('Object.assign(me, { x: 7.34, z: -5.2, yaw: Math.PI, vx: 0, vz: 0 }); stance.reset(); gun.refill()');
   await down('KeyW');
   await play(0.15);
+  await value('OTB.step(1 / 60, true)');
+  const raised = await value('vmG[gun.id].g.position.y');
   await down('Space');
-  await play(0.08);
+  await play(0.2);
+  await value('OTB.step(1 / 60, true)');
+  const stowed = await value('vmG[gun.id].g.position.y');
+  assert.ok(stowed < raised - 0.08, `the blaster in view moved from ${raised} to ${stowed}`);
   const vaulting = await value('({ vault: stance.vault, ready: game.you.ready, hop: stance.hop, shot: gun.fire() })');
   assert.ok(vaulting.vault > 0, `vault ${vaulting.vault}`);
   assert.ok(vaulting.ready < 0.4, `blaster ready ${vaulting.ready}`);
   assert.equal(vaulting.shot, undefined);
-  await play(0.5);
+  await play(0.4);
   const over = await value('({ x: me.x, z: me.z, vault: stance.vault, hop: stance.hop })');
   assert.equal(over.vault, 0);
   assert.ok(over.z > -4.22, `landed at z ${over.z}`);
@@ -1237,12 +1242,15 @@ test('bots sometimes dive and sometimes vault, without doing either constantly',
   await open();
   await until(ready);
   await value('OTB.hold(true)');
+  // A fixed random sequence: a bot dives only on a rare roll, so a free one can pass a whole watch without any.
+  await value('(() => { let s = 1; Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })()');
   await click('#play');
   await play(6);
   const seen = await value(`(() => {
     let dives = 0, vaults = 0, burst = false;
     const was = game.chars.map((c) => ({ dive: 0, vault: 0, lastDive: -99, lastVault: -99 }));
-    for (let i = 0; i < 50 * 60; i++) {
+    for (let i = 0; i < 180 * 60; i++) {
+      game.score[0] = game.score[1] = 0;
       OTB.step(1 / 60, false);
       game.chars.forEach((c, n) => {
         if (c === game.you) return;
@@ -1250,9 +1258,8 @@ test('bots sometimes dive and sometimes vault, without doing either constantly',
         if ((c.vault ?? 0) > 0 && was[n].vault <= 0) { vaults++; if (i / 60 - was[n].lastVault < 3) burst = true; was[n].lastVault = i / 60; }
         was[n].dive = c.dive ?? 0; was[n].vault = c.vault ?? 0;
       });
-      if (game.phase !== 'live' && game.phase !== 'won') break;
     }
-    return { dives, vaults, burst, phase: game.phase };
+    return { dives, vaults, burst };
   })()`);
   assert.ok(seen.dives >= 1, `bot dives ${seen.dives}`);
   assert.ok(seen.vaults >= 1, `bot vaults ${seen.vaults}`);

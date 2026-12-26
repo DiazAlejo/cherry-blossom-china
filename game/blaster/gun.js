@@ -8,12 +8,12 @@ for(const[k,b]of[['L',3],['R',6]]){const g=bodyPart(i=>i===b).clone().applyMatri
 // Each shoulder trails its hand by BEHIND: from a fixed one the elbow folds when the hand is near, and the forearm drops out from behind the wrist
 const BEHIND=.48,SHOULDER={R:new V3(.26,-.34,0),L:new V3(-.15,-.27,0)},ELBOW={R:new V3(.45,-1,.1),L:new V3(-.6,-1,.1)},upperArm=new THREE.Object3D(),foreArm=new THREE.Object3D(),_h=new V3(),_hq=new Q4();
 const spentMag={g:null,v:new V3(),t:9};for(const P of vmG){P.spent=P.mag.clone();P.spent.visible=false;vmScene.add(P.spent)}
-const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,lower:0,swapT:0,next:0,state:[],ly:0,lp:0,trig:0,q:0,sway:0,rack:0,off:0,old:0,
+const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,lower:0,stow:0,swapT:0,next:0,state:[],ly:0,lp:0,trig:0,q:0,sway:0,rack:0,off:0,old:0,
  // sights are zeroed at one range, so the barrel points a little above the line of sight
  lift:b=>Math.tan(b.lift??=solve(b.zero,0,b.v)[0]),
  // lean and popping up add nothing: spread reads stance, speed and air, not lean
  spread(){let sp=mix(.004,.0025,this.ads);const st=stance.st;if(st==='crouch'||st==='kneel')sp*=.85;else if(st==='prone')sp*=.8;if(hypot(me.vx,me.vz)>=1)sp+=.0015;if(stance.air)sp+=.01;return sp*(this.id===2?.6:1)},
- refill(){this.state=BL.map(b=>({mag:LOAD-1,spare:b.mags,chamber:true}));this.rel=this.swapT=this.q=this.rack=0;this.cy=9;this.lower=0;this.primed=true;this.kickZ=this.kickP=0},
+ refill(){this.state=BL.map(b=>({mag:LOAD-1,spare:b.mags,chamber:true}));this.rel=this.swapT=this.q=this.rack=0;this.cy=9;this.lower=this.stow=0;this.primed=true;this.kickZ=this.kickP=0},
  get s(){return this.state[this.id]},
  // a press asks for one dart. It waits at most .15 s for the blaster to be ready, and holding the button asks for nothing more
  press(){if(app.active&&app.mode==='game'&&!game.you.out&&game.you.climb==null&&(game.phase==='live'||game.phase==='won'))this.q=.15},
@@ -41,13 +41,14 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
   armPaint.c.value=you.paint.c.value;armPaint.m.value=you.paint.m.value;vmCam.aspect=cam.aspect;vmCam.fov=mix(58,44,this.ads);vmCam.updateProjectionMatrix();
   const dy=angDiff(this.ly,me.yaw),dp=me.pitch-this.lp;this.ly=me.yaw;this.lp=me.pitch;this.sx=damp(this.sx+clamp(dy,-.1,.1)*.5,0,9,dt);this.sy=damp(this.sy+clamp(dp,-.1,.1)*.5,0,9,dt);this.kickZ=damp(this.kickZ,0,15,dt);this.kickP=damp(this.kickP,0,11,dt);this.trig=damp(this.trig,held('fire')?.8:0,24,dt);
   this.sway=damp(this.sway,clamp((me.vx*cos(me.yaw)-me.vz*sin(me.yaw))/4,-1,1),7,dt);
+  this.stow=damp(this.stow,stance.vault>0||stance.dive>0?1:0,14,dt);
   const a=this.ads,r=this.run,R0=this.rel,rt=R0?ss(0,.17,R0)*(1-ss(.78,1,R0)):0,rk=min(1,this.rack*1.2),sw=this.swapT>0?sin(PI*clamp(this.swapT/.5)):0,bb=me.bob*PI,bA=me.bobA*(1-a*.85),br=sin(U.uTime.value*1.7)*.0016*(1-a*.6),L=stance.lean,hip=1-a*.8;
   // going up the blaster lags behind, coming down it sinks into the arms, and a sidestep rolls it a little
   const heft=clamp(stance.vy*.008,-.03,.03)*hip+.035*stance.land*hip;
   // the change tugs the blaster down as the magazine leaves and knocks it up as the full one seats
   const near=(t,w)=>R0?exp(-(((R0-t)/w)**2)):0,tug=near(.215,.035),knock=near(MAG.home+.012,.028);
-  P.g.position.set(mix(.115,0,a)+this.sx*.32+cos(bb)*.009*bA-r*.03-rt*.03-this.sway*.006*hip,mix(-.135,-SIGHT,a)+br+this.sy*-.28-abs(sin(bb))*.009*bA-r*.05-sw*.28+rt*.06-tug*.012+knock*.014-heft-.06*this.lower,mix(-.42,-.36,a)+this.kickZ*.028+r*.03-rt*.02);
-  P.g.rotation.set(this.kickP*.045*(1-a*.5)-r*.42-this.sy*.6+rt*.22-tug*.05+knock*.06-sw*.6+rk*.06,this.sx*.9+r*.62+rt*.12,-r*.28-rt*.75-rk*.22-L*.05+this.sx*.6-this.sway*.045*hip,'YXZ');
+  P.g.position.set(mix(.115,0,a)+this.sx*.32+cos(bb)*.009*bA-r*.03-rt*.03-this.sway*.006*hip,mix(-.135,-SIGHT,a)+br+this.sy*-.28-abs(sin(bb))*.009*bA-r*.05-sw*.28+rt*.06-tug*.012+knock*.014-heft-.06*this.lower-.16*this.stow,mix(-.42,-.36,a)+this.kickZ*.028+r*.03-rt*.02);
+  P.g.rotation.set(this.kickP*.045*(1-a*.5)-r*.42-this.sy*.6+rt*.22-tug*.05+knock*.06-sw*.6+rk*.06-this.stow*.7,this.sx*.9+r*.62+rt*.12,-r*.28-rt*.75-rk*.22-L*.05+this.sx*.6-this.sway*.045*hip,'YXZ');
   const c=this.cy-.1;let pull=0;if(!this.primed&&!R0&&c>0)pull=c<b.back?ss(0,b.back,c):1-ss(b.back,b.back+b.fwd,c);
   P.bolt.position.z=pull*ARMS.travel.bolt;P.charge.position.z=this.rack===1?pull*ARMS.travel.charge:0;P.trigger.position.z=this.trig*.004;
   // the chambered dart shows in the ejection port, and the column climbs as the bolt comes home
