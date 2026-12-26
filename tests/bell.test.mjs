@@ -213,6 +213,7 @@ const elbowGap = (side) => value(`(() => { const points = (mesh) => { mesh.updat
 const has = (bones, wanted) => wanted.filter((b) => bones.includes(b));
 
 test('in first person you see your own torso, legs and feet, and whole arms on the blaster and the ladder', async () => {
+  await value('OTB.me.pitch = -1.2');
   await play(0.5);
   // body bones: 1 chest, 2 head, 3 and 6 upper arms, 4 and 7 forearms, 11 and 14 feet
   assert.deepEqual(has(await ownBones(), [1, 2, 11, 14]), [1, 11, 14]);

@@ -11,6 +11,9 @@ const lazy=f=>{let g;return()=>g??=f()},OWN={climb:lazy(()=>bodyPart((b,y)=>b!==
 function bodyPart(keep){const bone=bodyGeo.attributes.skinIndex,rest=bodyGeo.attributes.position,I=bodyGeo.index,n=I?I.count:bone.count,at=i=>I?I.getX(i):i,out=[];for(let i=0;i<n;i+=3){const t=[at(i),at(i+1),at(i+2)];if(t.every(v=>keep(bone.getX(v),rest.getY(v))))out.push(...t)}
   const g=new THREE.BufferGeometry();for(const[k,a]of Object.entries(bodyGeo.attributes))g.setAttribute(k,a);g.setIndex(out);return g}
 const BACK=.3;  // metres your own body stands behind the camera, so looking down shows chest, legs and feet instead of the inside of the collar
+// Your own body is out of the picture until the bottom edge of the view points this many radians below level, standing, crouched, kneeling or leaning.
+// Hiding it until then keeps a match's first views inside the draw budget
+const OWN_SEEN=-1.15;
 const numberTex=n=>{const[c,x]=cv(256,200);x.fillStyle='#000';x.fillRect(0,0,256,200);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font=`800 190px ${COND}`;x.fillText(n,128,108,236);x.fillStyle='#000';x.translate(128,100);x.rotate(-.16);x.fillRect(-160,10,320,6);return ctex(c,{colorSpace:THREE.NoColorSpace})};
 // name, number, vest and blaster colorway. The plastic is the team's; the vest is the player's own, and yours is picked in the menu
 const SIDE=3,ROSTER=[[['You','07','orange','lantern'],['Ines','14','arctic','sakura'],['Bao','22','sakura','moss']],[['Dov','09','teal','heron'],['Lian','18','volt','arctic'],['Otis','41','midnight','volt']]]; // three a side, never more
@@ -32,7 +35,8 @@ class Char{constructor(team,i){const[name,num,vest,way]=ROSTER[team][i];Object.a
   show(v){this.shown=v;this.root.visible=v&&!this.aside;this.detail()}
   setAside(on){this.aside=on;this.show(this.shown)}
   // your own body stands BACK of the camera, except on the ladder, where its hands must stay on what they hold
-  pose(dt){this.climb!=null?poseClimb(this):poseChar(this,dt);if(this.hid){const up=this.climb!=null,k=up?0:BACK;this.own.geometry=up?OWN.climb():OWN.stand();this.own.position.set(sin(this.yaw)*k,0,cos(this.yaw)*k);this.own.updateMatrixWorld()}const d=hypot(this.x-cam.position.x,this.z-cam.position.z)*cam.fov/70,n=d<(this.near?GFX.charNear+1:GFX.charNear);if(n!==this.near){this.near=n;this.detail()}}}
+  pose(dt){this.climb!=null?poseClimb(this):poseChar(this,dt);if(this.hid){const up=this.climb!=null,k=up?0:BACK;this.own.geometry=up?OWN.climb():OWN.stand();this.own.position.set(sin(this.yaw)*k,0,cos(this.yaw)*k);this.own.updateMatrixWorld()}const d=hypot(this.x-cam.position.x,this.z-cam.position.z)*cam.fov/70,n=d<(this.near?GFX.charNear+1:GFX.charNear);  // metres; a player closer than this is drawn in full detail
+   if(n!==this.near){this.near=n;this.detail()}if(this.hid)this.own.visible=this.root.visible&&(this.climb!=null||this.pitch-cam.fov*PI/360<OWN_SEEN)}}
 const K={pp:J(),cp:J(),hp:J(),a:J(),b:J(),d:J(),e:J(),f:J(),h:J(),x:J(),y:J(),z:J(),t:J(),g:J(),w:J(),pole:J(),swap:J(),free:J(),qP:new Q4(),qS:new Q4(),qG:new Q4(),qT:new Q4(),qH:new Q4(),m:new M4()};
 function aimBone(b,pos,dir,front){K.y.copy(dir).negate();K.z.copy(front).addScaledVector(K.y,-front.dot(K.y)).normalize().negate();K.x.crossVectors(K.y,K.z);K.m.makeBasis(K.x,K.y,K.z);b.position.copy(pos);b.quaternion.setFromRotationMatrix(K.m)}
 // A toy joint is a hinge: both bones turn so their front lies in the plane of the bend. bend is -1 for an elbow, which points back, and 1 for a knee
