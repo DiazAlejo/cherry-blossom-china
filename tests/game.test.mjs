@@ -316,9 +316,9 @@ test('stops at the message when models.js is missing', async (t) => {
 });
 
 // Loads a match with everyone standing still, so a test decides who moves and when.
+// Cleared first, because a test that rebinds keys saves them and a later match would read them.
 const match = async () => {
-  await open();
-  await until(ready);
+  await fresh();
   await value('OTB.hold(true)');
   await click('#play');
   await play(6);
