@@ -31,6 +31,19 @@ const infoTex=(()=>{const n=GN+1,d=new Float32Array(n*n*4);for(let j=0;j<n;j++)f
   const t=new THREE.DataTexture(d,n,n,THREE.RGBAFormat,THREE.FloatType);const half=new Uint16Array(d.length);for(let i=0;i<d.length;i++)half[i]=THREE.DataUtils.toHalfFloat(d[i]);
   const T=new THREE.DataTexture(half,n,n,THREE.RGBAFormat,THREE.HalfFloatType);T.minFilter=T.magFilter=THREE.LinearFilter;T.needsUpdate=true;t.dispose();return T})();
 U.uInfo.value=infoTex;
+// Soft shade where trunks, posts, rocks, walls and stone bases stand on the ground, painted into the path picture's green
+// channel so the ground shader needs no extra lookup. Called once, when every solid and deck exists and before the first frame uploads the picture
+function shadeBases(){const k=PX/GS,soft=1.1;sp.save();sp.filter='none';sp.globalCompositeOperation='lighter';sp.shadowColor='#0f0';sp.shadowBlur=soft*k;sp.shadowOffsetX=PX;sp.fillStyle='#0f0';
+  // a thin post shades a small patch, a trunk or a round base a wider one
+  const spot=(x,z,r,soft=min(1.1,.4+r))=>{const X=px(x),Z=pz(z),g=sp.createRadialGradient(X,Z,r*k*.6,X,Z,(r+soft)*k);g.addColorStop(0,'#0f0');g.addColorStop(1,'rgba(0,255,0,0)');sp.shadowColor='transparent';sp.fillStyle=g;sp.beginPath();sp.arc(X,Z,(r+soft)*k,0,TAU);sp.fill();sp.shadowColor='#0f0';sp.fillStyle='#0f0'};
+  // a shape drawn one picture's width to the left, so only its blurred shadow lands. Not every browser filters a canvas
+  const slab=(x,z,hx,hz,c,s)=>{sp.save();sp.setTransform(1,0,0,1,px(x)-PX,pz(z));sp.rotate(-atan2(s,c));sp.fillRect(-hx*k,-hz*k,hx*2*k,hz*2*k);sp.restore()};
+  const field=(x,z)=>abs(x)<FX+3&&abs(z)<FZ+3;  // the turf there carries its own shade under the cover
+  for(const o of solids){const g=groundY(o.x,o.z);if(field(o.x,o.z)||o.y0>g+.3||o.y1<g+.2)continue;
+    if(o.r===undefined)slab(o.x,o.z,o.hx+.35,o.hz+.35,o.c,o.s);else if(o.r<=2)spot(o.x,o.z,o.r+min(o.r,.3))}
+  // a square deck is the top of a round or many-sided base
+  for(const d of decks){if(d.kind!=='stone'||d.f(0,0)-groundY(d.x,d.z)>1.2)continue;if(d.hx===d.hz)spot(d.x,d.z,d.hx+.8);else slab(d.x,d.z,d.hx+.5,d.hz+.5,d.c,d.s)}
+  sp.restore()}
 const INFO=`uniform sampler2D uInfo;uniform sampler2D uNoise;uniform float uTime;uniform vec3 uWind;
 vec4 info(vec2 p){return texture2D(uInfo,((p-vec2(${GX}.,${GZ}.))/${GC.toFixed(4)}+.5)/${GN+1}.);}`;
 
@@ -45,7 +58,7 @@ const groundMat=Std({color:0xffffff,roughness:.95},'ground',s=>{Object.assign(s.
   .replace('#include <map_fragment>',`vec2 w=vFogW.xz;float n1=texture2D(uNoise,w*.013).r,n2=texture2D(uNoise,w*.11).g,n3=texture2D(uNoise,w*.6).a;
   float camD=distance(vFogW,cameraPosition);
   float inside=step(abs(w.x-${GX+GS/2}.),${GS/2-2}.)*step(abs(w.y),${GS/2-2}.);
-  float p=texture2D(tS,(w-vec2(${GX}.,${GZ}.))/${GS}.).r*inside;p=smoothstep(.38,.62,p+(n3-.5)*.34);
+  vec2 splat=texture2D(tS,(w-vec2(${GX}.,${GZ}.))/${GS}.).rg*inside;float p=smoothstep(.38,.62,splat.r+(n3-.5)*.34+(n2-.5)*.3*step(.02,splat.r));
   vec4 st=texture2D(tSt,w*.19),g1=texture2D(tG,w*.31),g2=texture2D(tG,w*.071+.3);
   vec3 gc=mix(g1.rgb,g2.rgb,.45)*(1.35+1.1*n1);gc=mix(gc,vec3(.26,.155,.085)*(.6+n2),smoothstep(.56,.75,n2)*.5);
   gc=mix(gc,vec3(.075,.12,.045)*(.7+n1),smoothstep(90.,260.,camD)*.8);
@@ -55,7 +68,8 @@ const groundMat=Std({color:0xffffff,roughness:.95},'ground',s=>{Object.assign(s.
   vec3 sc=st.rgb*(.72+.6*n1)*vec3(1.05,.99,.93);
   float wet=smoothstep(${(WY+.75).toFixed(2)},${(WY+.05).toFixed(2)},vFogW.y);gc=mix(gc,vec3(.25,.2,.14)*(.6+.7*n2),wet);
   float slope=smoothstep(.82,.6,normalize(vNw).y);gc=mix(gc,vec3(.2,.19,.18)*(.5+n2+.5*n1),slope*smoothstep(8.,60.,vFogW.y));
-  diffuseColor.rgb=mix(gc,sc,p);
+  // the edge of a path sinks a little into the grass, and what stands on the ground shades it, both broken up by the noise
+  diffuseColor.rgb=mix(gc,sc,p)*(1.-.2*p*(1.-p)*4.)*(1.-.55*min(1.,splat.g*(.7+1.8*n3*n2)));
   vec2 sn=texture2D(tSn,w*.19).xy*2.-1.,gn=(texture2D(tGn,w*.31).xy*2.-1.)*.7;float nf=1.-smoothstep(25.,80.,camD);
   gN=vec3(mix(gn,sn,p)*nf,0.).xzy;gR=mix(mix(.97,.5,wet),.62+.3*n3,p);`)
   .replace('#include <roughnessmap_fragment>','float roughnessFactor=gR;')
