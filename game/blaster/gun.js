@@ -32,7 +32,7 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
   // after the shot the bolt runs back against its spring, then home with the next dart. An empty chamber is loaded by hand, with the charging handle, over the same two strokes
   if(!this.primed&&!this.rel){const t=this.cy-.1;if(t>0&&!this.pk){this.pk=1;audio?.prime(this.id,0)}if(t>b.back&&this.pk===1){this.pk=2;audio?.prime(this.id,1)}if(t>b.back+b.fwd){this.primed=true;if(this.rack===1)this.rack=.999;if(s.mag>0){s.mag--;s.chamber=true}}}
   if(this.rel){const r0=this.rel;this.rel+=dt/b.reload;const at=q=>r0<q&&this.rel>=q;if(at(MAG.out)){audio?.mag(0);this.old=s.mag;s.mag=0}if(at(MAG.drop))this.drop(P,this.old);if(at(MAG.home)){audio?.mag(1);s.mag=LOAD-s.chamber;s.spare--}if(this.rel>=1){this.rel=0;if(!s.chamber){this.primed=false;this.cy=.1;this.pk=0;this.rack=1}}}
-  if(this.rack&&this.rack<1)this.rack=max(0,this.rack-dt*4);
+  if(this.rack&&this.rack<1)this.rack=max(0,this.rack-dt*3);
   if(this.swapT>0){this.swapT-=dt;if(this.swapT<.25&&!this.swapped){this.swapped=true;this.rack=0;this.id=this.next;this.primed=this.s.chamber||!this.s.mag;this.cy=this.primed?9:.1;this.pk=0}}
   if(this.q>0){if(can&&this.fire())this.q=0;else this.q-=dt}
   const wantAds=held('aim')&&!this.rel&&this.swapT<=0&&can;this.ads=damp(this.ads,wantAds?1:0,13,dt);this.run=damp(this.run,this.sprint?1:0,10,dt)},
@@ -53,8 +53,8 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
   P.bolt.position.z=pull*ARMS.travel.bolt;P.charge.position.z=this.rack===1?pull*ARMS.travel.charge:0;P.trigger.position.z=this.trig*.004;
   // the chambered dart shows in the ejection port, and the column climbs as the bolt comes home
   const loading=!this.primed&&!R0&&c>b.back&&s.mag>0,rise=loading?ss(b.back,b.back+b.fwd*.7,c):1;P.round.visible=s.chamber||loading;P.round.position.set(0,loading?-.012*(1-rise):0,AT.dart_feed.z-SHORT/2+pull*.02);
-  // the left hand holds the fore grip, does the change, or pulls the charging handle back, lets the spring take it and returns
-  const lh=hands.L,rh=hands.R,k=ss(0,1,this.rack),back=this.rack===1?(c<b.back?pull:1):k;if(R0)changeHand(R0,!s.chamber,_h,_hq,lh.joints);else{_h.copy(GRIP.fore.at).lerp(GRIP.charge.at,k);_h.x-=.05*k*(1-k)*4;_h.z+=back*k*ARMS.travel.charge;_hq.copy(GRIP.fore.turn).slerp(GRIP.charge.turn,k);bend(lh.joints,GRIP.fore.F,GRIP.charge.F,k)}
+  // the left hand holds the foregrip, does the change, or pulls the charging handle back, lets the spring take it and returns
+  const lh=hands.L,rh=hands.R,k=ss(0,1,this.rack),back=this.rack===1?(c<b.back?pull:1):k;if(R0)moveHand(CHANGE[+!s.chamber],R0,_h,_hq,lh.joints);else{moveHand(RACK,this.rack,_h,_hq,lh.joints);_h.z+=back*k*ARMS.travel.charge}
   const old=R0>=MAG.out&&R0<MAG.drop,fresh=R0>=MAG.fresh&&R0<MAG.home;P.mag.visible=!(R0>=MAG.drop&&R0<MAG.fresh);P.showDarts(old?this.old:fresh?LOAD-s.chamber:max(0,s.mag-(loading?1:0)),fresh||old?1:rise,you.team);
   if(old||fresh)carryMag(_h,_hq,P.mag.position,P.mag.quaternion);else{P.mag.position.copy(MAGC);P.mag.quaternion.identity()}P.g.updateMatrixWorld(true);
   this.off=damp(this.off,R0||r>.3||sw?1:0,16,dt);bend(rh.joints,GRIP.trigger.F,this.off>.02?ALONG:SQUEEZE,this.off>.02?this.off:this.trig);

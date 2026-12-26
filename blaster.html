@@ -676,7 +676,7 @@ const lin = (r, g = r, b = r) => new THREE.Color().setRGB(r, g, b, THREE.LinearS
 
 /* Areas a colorway paints on their own, and the material each is moulded in. What
    is left of a material keeps its own key: `polymer` is the trim (muzzle shroud,
-   palm rest, stock collar), `nylon` the barrel sleeve. The crown is apart from the
+   grip caps, stock collar), `nylon` the barrel sleeve. The crown is apart from the
    accents so the dart exit stays orange in every colorway. */
 const ZONES = { shell: 'polymer', armour: 'nylon', guard: 'nylon', lower: 'nylon', stock: 'nylon', crown: 'accent' };
 
@@ -911,6 +911,7 @@ const ST = {
   boltRest: 34, boltTravel: 47, chargeX: 18, chargeTravel: 44,
   triggerX: 11, triggerY: -28, selectorX: -44, selectorY: -24, releaseX: 22.5, releaseY: -27,
   gripTop: -35, gripBottom: -136,
+  foregripX: 184, foregripTop: -32, foregripBottom: -128, foregripDepth: 17.5, foregripHalf: 14.8,
   tubeY: 1, tubeEnd: -194, stockFront: -122, butt: -262,
   capacity: 25, countMarks: [25, 20, 15, 10], dartLength: 36, dartRadius: 6.35,
 };
@@ -1010,7 +1011,7 @@ function buildBarrel() {
   return c;
 }
 function buildHandguard() {
-  const c = new Component('handguard', { name: 'Vented handguard', zones: { nylon: 'guard' }, material: 'Glass-filled nylon, 2.6 mm wall', note: 'Raked ports lighten the front end. The octagonal section indexes the support hand.' });
+  const c = new Component('handguard', { name: 'Vented handguard', zones: { nylon: 'guard' }, material: 'Glass-filled nylon, 2.6 mm wall', note: 'Raked ports lighten the front end. The octagonal section keeps the thin wall stiff.' });
   const S = SEC.guard, u = (y, z) => S.near(y, z), L = S.length, r = ST.handguardRear;
   const outline = [[r, 0.05], [221, 0.05], [223, u(-27, 10)], [226.5, u(-16, 21)], [ST.handguardFront - 0.5, u(10, 21)], [ST.handguardFront, u(30, 11)], [ST.handguardFront, L - 0.05], [r, L - 0.05]];
   const holes = [], yMid = u(3.2, 21), cMid = (u(11.5, 21) + u(30, 10.6)) / 2;
@@ -1029,11 +1030,31 @@ function buildHandguard() {
   c.mark(mark('motto', 160, -9.2, 21), mark('motto', 160, -9.2, 21, { side: -1 }));
   return c;
 }
-function buildPalmRest() {
-  const c = new Component('palmRest', { name: 'Palm rest', material: 'PA12-GF core, TPE ribs', note: 'Low and flat, so the open hand lies under the barrel and the fingers close round the handguard.' });
-  c.add('polymer', slab(fillet([[112, -26.4, 0.5], [220, -26.4, 0.5], [214, -30.4, 3], [118, -30.4, 3]]), 20, 1.4, { segs: 4 }));
-  const ribs = new Geo(); for (let k = 0; k < 17; k++) ribs.add(slab(rect(2.6, 1.8, 0.7, 126 + k * 5, -30.6), 16.5, 0.6, { segs: 2 })); c.add('rubber', ribs);
-  c.add('anodised', across([[-10.4, -27.4], [10.4, -27.4], [8.6, -24.6], [-8.6, -24.6]], 113, 219, { bevel: 0.3, segs: 1 }));
+/* a: degrees round the foregrip, 0 = muzzle side, 90 = right.  v: 0 at the rail → 1 at the cap. Only the collar is
+   wider than the hand's part, so a closed hand stops under it and reads the same section from first finger to last. */
+function foregripPoint(a, v, off = 0) {
+  const y = lerp(ST.foregripTop, ST.foregripBottom, v), wide = smooth(0.24, 0.04, v), foot = 1.2 * smooth(0.95, 1, v);
+  const hd = ST.foregripDepth + 8 * wide + foot, hw = ST.foregripHalf - 2.2 * wide + foot, r = a * DEG, c = Math.cos(r), q = Math.sin(r), e = 2 / 2.5;
+  return [ST.foregripX + (hd + off) * Math.sign(c) * Math.abs(c) ** e, y, (hw + off) * Math.sign(q) * Math.abs(q) ** e];
+}
+function buildForegrip() {
+  const c = new Component('foregrip', { name: 'Vertical foregrip', zones: { nylon: 'lower' }, material: 'PA12-GF core, 60A rubber sleeve', note: 'Clamps to a rail under the handguard. The front hand closes round it, clear of the barrel, and stops against the collar.' });
+  /* under rail: a dovetail with the top rail's pitch */
+  const x0 = 114, x1 = 232;
+  c.add('anodised', across([[-10.4, -26], [-7.8, -26], [-7.8, -28.6], [-10.4, -30.8], [-10.4, -31.8], [10.4, -31.8], [10.4, -30.8], [7.8, -28.6], [7.8, -26], [10.4, -26], [8.6, -24.6], [-8.6, -24.6]].reverse(), x0, x1, { bevel: 0.4, segs: 1, chamfer: true }));
+  const tooth = across([[-10.4, -31.6], [-8.6, -34], [8.6, -34], [10.4, -31.6]], 0, 4.8, { bevel: 0.35, segs: 1, chamfer: true });
+  for (let x = x0 + 2.6; x < x1 - 4; x += ST.railPitch) if (Math.abs(x + 2.4 - ST.foregripX) > ST.foregripDepth + 10) c.add('anodised', tooth.clone().move(x));
+  /* clamp jaws, bolted through from both sides */
+  c.add('nylon', slab(fillet([[ST.foregripX - 25, -26.6, 1.5], [ST.foregripX + 25, -26.6, 1.5], [ST.foregripX + 25, -36, 4], [ST.foregripX - 25, -36, 4]]), 27, 1.6, { segs: 3 }));
+  const bolts = new Geo(); for (const k of [-1, 1]) bolts.add(seat(screw(6.4, 1.2), ST.foregripX + k * 12, -31, 13.4)); c.add('blackSteel', bolts.both());
+  c.add('nylon', surf((u, v) => foregripPoint(u * 360, v), 56, 36, { wrapU: true }));
+  /* rubber sleeve with shallow grooves between the fingers' pads */
+  const sleeve = [0.27, 0.95], groove = q => -0.6 * smooth(0.34, 0.46, Math.abs(((q * 11) % 1) - 0.5));
+  c.add('rubber', surf((u, q) => foregripPoint(u * 360, lerp(...sleeve, q), lerp(-0.6, 0.9, Math.min(smooth(0, 0.02, q), smooth(1, 0.98, q))) + groove(q)), 56, 132, { wrapU: true }));
+  /* base cap */
+  const cap = []; for (let k = 0; k < 56; k++) { const p = foregripPoint(k * 360 / 56, 1, 0.8); cap.push([p[0], -p[2]]); }
+  c.add('polymer', plate(cap, { z0: -4.4, z1: 1, bevel: 1.4, bevelBack: 2, segs: 3 }).alongY().move(0, ST.foregripBottom, 0));
+  c.add('blackSteel', screw(6, 1).rot('x', 90).move(ST.foregripX, ST.foregripBottom - 4.2, 0));
   return c;
 }
 
@@ -1494,7 +1515,7 @@ function reticleGlass(front) {
    design frame; +X is the firing direction at the muzzle. */
 const SOCKETS = {
   SOCKET_muzzle: [ST.muzzle, 0, 0], SOCKET_dart_feed: [ST.magX, 0, 0], SOCKET_magazine: [ST.magX, 0, 0],
-  SOCKET_grip_right_hand: [-44, -72, 0], SOCKET_support_left_hand: [150, -50, 0], SOCKET_trigger: [ST.triggerX + 4, -46, 0],
+  SOCKET_grip_right_hand: [-44, -72, 0], SOCKET_support_left_hand: [ST.foregripX, -90, 0], SOCKET_trigger: [ST.triggerX + 4, -46, 0],
   SOCKET_sight_axis: [ST.sightX, ST.sightAxis, 0], SOCKET_stock_shoulder: [ST.butt, -36, 0],
   SOCKET_camera_hip: [-214, 116, -92], SOCKET_camera_aim: [-168, ST.sightAxis, 0],
 };
@@ -1571,7 +1592,7 @@ class Paint {
 function buildBlaster() {
   const mats = makeMaterials(), markMat = markMaterial(markingTexture()), dartGeo = magazineParts().dart.clone(), glass = [reticleGlass(true), reticleGlass(false)];
   const list = [
-    buildSight(glass), buildRail(), buildMuzzle(), buildBarrel(), buildHandguard(), buildPalmRest(),
+    buildSight(glass), buildRail(), buildMuzzle(), buildBarrel(), buildHandguard(), buildForegrip(),
     buildUpper(-1), buildUpper(1), buildCharging(), buildBolt(),
     buildLower(), buildSelector(), buildMagRelease(), buildTrigger(), buildGrip(), buildTube(), buildStock(),
   ];

@@ -355,11 +355,14 @@ const addFingerGaps = () => {
     return fingers;
   };
   const first = { L: skin('handL', 1), R: skin('handR', 1) }, third = { L: skin('body', 18), R: skin('body', 33) }, near = new V3();
-  const measure = (fingers, skeleton, solid, what) => {
+  const placed = (fingers, skeleton, solid) => {
     skeleton.update();
     const back = solid.matrixWorld.clone().invert(), bones = skeleton.bones.map((_, i) => back.clone().multiply(new M4().fromArray(skeleton.boneMatrices, i * 16)));
-    return fingers.map((points) => {
-      const P = points.map(([v, pulls]) => pulls.reduce((sum, [b, w]) => sum.addScaledVector(near.copy(v).applyMatrix4(bones[b]), w), new V3())), hull = new THREE.Sphere().setFromPoints(P);
+    return fingers.map((points) => points.map(([v, pulls]) => pulls.reduce((sum, [b, w]) => sum.addScaledVector(near.copy(v).applyMatrix4(bones[b]), w), new V3())));
+  };
+  const measure = (fingers, skeleton, solid, what) => {
+    return placed(fingers, skeleton, solid).map((P) => {
+      const hull = new THREE.Sphere().setFromPoints(P);
       let best = 0.2;
       for (const [t, s] of solids[what]) {
         if (s.center.distanceTo(hull.center) - s.radius - hull.radius >= best) continue;
@@ -368,9 +371,23 @@ const addFingerGaps = () => {
       return Math.round(best * 1e4) / 10;
     });
   };
+  // How far the fingers are inside the foregrip. A sideways line from a point in there leaves through one more wall than it enters by.
+  const grip = faces(model('gun_body')).map(([t]) => t).filter((t) => [t.a, t.b, t.c].every((v) => v.y < -0.04 && v.z < -0.15)), box = new THREE.Box3().setFromPoints(grip.flatMap((t) => [t.a, t.b, t.c]));
+  const walls = grip.map((t) => [t, Math.sign(t.getNormal(new V3()).x)]).filter(([, way]) => way), line = new THREE.Ray(new V3(), new V3(1, 0, 0));
+  const sunk = (fingers, skeleton, solid) => {
+    let most = 0;
+    for (const p of placed(fingers, skeleton, solid).flat()) {
+      if (!box.containsPoint(p)) continue;
+      line.origin.copy(p);
+      if (walls.reduce((n, [t, way]) => n + (line.intersectTriangle(t.a, t.b, t.c, false, near) ? way : 0), 0) > 0) most = Math.max(most, Math.min(...grip.map((t) => t.closestPointToPoint(p, near).distanceTo(p))));
+    }
+    return Math.round(most * 1e4) / 10;
+  };
   window.fingerGaps = {
     first(k, what = 'blaster') { vmScene.updateMatrixWorld(true); const P = vmG[gun.id]; return measure(first[k], hands[k].g.skeleton, what === 'magazine' ? P.mag : P.g, what); },
     third(c, k, what = 'blaster') { c.root.updateMatrixWorld(true); return measure(third[k], c.skel, what === 'magazine' ? c.magazine : c.gun, what); },
+    firstSunk() { vmScene.updateMatrixWorld(true); return sunk(first.L, hands.L.g.skeleton, vmG[gun.id].g); },
+    thirdSunk(c) { c.root.updateMatrixWorld(true); return sunk(third.L, c.skel, c.gun); },
   };
 };
 const TOUCHING = 4; // millimetres: the grips are fitted to within 3
@@ -465,8 +482,8 @@ test('rests on the ground in every pose', async () => {
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: the same feedback asked for the left hand to hold the blaster under the barrel, the way people hold a real one.
-test('holds the blaster from under the barrel in both views', async () => {
+// Intent: the user asked for a grip under the barrel, held as in a photo: a closed fist, four fingers stacked down the front of the grip and the thumb round its far side.
+test('holds the foregrip in a closed fist in both views', async () => {
   await match();
   const seen = await value(`(() => {
     for (let i = 0; i < 60; i++) OTB.step(1 / 60, false);
@@ -474,17 +491,21 @@ test('holds the blaster from under the barrel in both views', async () => {
     const c = game.chars[1]; Object.assign(c, { x: -10, z: 9, vx: 0, vz: 0, ready: 1, rel: 0 });
     for (let i = 0; i < 60; i++) c.pose(1 / 60);
     c.root.updateMatrixWorld(true);
-    const guard = new THREE.Box3().setFromArray(model('gun_body').attributes.position.array.filter((_, i, a) => { const z = a[i - i % 3 + 2]; return z > -0.2 && z < -0.14; }));
-    const at = (joints, solid) => joints.map((o) => new V3().setFromMatrixPosition(solid.matrixWorld.clone().invert().multiply(o.matrixWorld)).toArray());
-    return { guard: [guard.min.toArray(), guard.max.toArray()], views: { 'first person': at(hands.L.joints, vmG[gun.id].g), 'third person': at(c.fingers.L, c.gun) } }; })()`);
-  const [[left, under]] = seen.guard, right = seen.guard[1][0];
+    const points = model('gun_body').attributes.position.array, box = (keep) => { const b = new THREE.Box3(), v = new V3(); for (let i = 0; i < points.length; i += 3) if (keep(v.fromArray(points, i))) b.expandByPoint(v); return b; };
+    const guard = box((v) => v.z < -0.2325 && v.z > -0.24), grip = box((v) => v.y < -0.04 && v.y > -0.125 && v.z < -0.11); // without its foot, which is wider
+    const at = (joints, solid) => joints.map((o) => new V3().setFromMatrixPosition(solid.matrixWorld.clone().invert().multiply(o.matrixWorld)));
+    return { under: guard.min.y, grip, views: { 'first person': at(hands.L.joints, vmG[gun.id].g), 'third person': at(c.fingers.L, c.gun) } }; })()`);
+  const { under, grip: { min, max } } = seen, mm = ({ x, y, z }) => [x, y, z].map((v) => Math.round(v * 1000)).join(', ');
+  assert.ok(under - min.y > 0.09, `the grip hangs ${under - min.y} m under the barrel's sleeve`);
   for (const [view, joints] of Object.entries(seen.views)) {
-    for (const finger of [0, 3, 6, 9]) {
-      const knuckle = joints[finger], tip = joints[finger + 2];
-      assert.ok(knuckle[1] < under, `${view}: knuckle ${finger / 3} is at ${knuckle}, the barrel's sleeve ends at ${under}`);
-      assert.ok(tip[0] > right - 0.012 && tip[1] > under, `${view}: finger ${finger / 3} ends at ${tip}, not up the right side at ${right}`);
+    for (const j of joints) assert.ok(j.y < under && j.y > min.y, `${view}: a joint at ${mm(j)} is not between the barrel's sleeve and the foot of the grip`);
+    for (const finger of [0, 1, 2, 3]) {
+      const [knuckle, middle, last] = joints.slice(finger * 3, finger * 3 + 3);
+      assert.ok(knuckle.x < min.x && middle.z < min.z && last.x > max.x, `${view}: finger ${finger} goes ${mm(knuckle)} to ${mm(middle)} to ${mm(last)}, not from the left round the front to the right`);
+      if (finger) assert.ok(middle.y < joints[finger * 3 - 2].y - 0.012, `${view}: finger ${finger} is not below the one before it`);
     }
-    assert.ok(joints[14][0] < left && joints[14][1] > under, `${view}: the thumb ends at ${joints[14]}, not up the left side at ${left}`);
+    const [root, middle, last] = joints.slice(12);
+    assert.ok(root.x < min.x && middle.z > max.z && last.x > max.x, `${view}: the thumb goes ${mm(root)} to ${mm(middle)} to ${mm(last)}, not from the left round the back to the right`);
   }
   assert.deepEqual(page.errors, []);
 });
@@ -505,19 +526,20 @@ test('gives each hand one unbroken skin', async () => {
 });
 
 // Intent: the same feedback asked for a better reload. Both hands stay in the picture, the left one never jumps, and a
-// magazine that is out of the blaster is in that hand.
+// magazine that is out of the blaster is in that hand. That hand holds the foregrip the user asked for later, and never passes through it on its way.
 test('changes the magazine by hand in both views', async () => {
   await match();
   await value(`(${addFingerGaps})()`);
   const seen = await value(`(() => {
     const from = (o, solid) => new V3().setFromMatrixPosition(solid.matrixWorld.clone().invert().multiply(o.matrixWorld)), out = {};
     // Fingers close on a fresh magazine in the first hundredths of a second after the hand finds it.
-    const watch = (name, change, step, shown, hand, solid, magazine, gaps) => {
-      const o = out[name] = { frames: 0, hidden: 0, fastest: 0, carried: 0, loosest: 0 };
+    const watch = (name, change, step, shown, hand, solid, magazine, gaps, sunk) => {
+      const o = out[name] = { frames: 0, hidden: 0, fastest: 0, carried: 0, loosest: 0, sunk: 0 };
       let last = null, run = 0;
       while (change() && o.frames < 300) {
         step(); o.frames++;
         if (!shown()) o.hidden++;
+        o.sunk = Math.max(o.sunk, sunk());
         const at = from(hand, solid);
         if (last) o.fastest = Math.max(o.fastest, at.distanceTo(last) * 60);
         last = at;
@@ -532,11 +554,11 @@ test('changes the magazine by hand in both views', async () => {
       s.mag = empty ? 0 : 9; if (empty) s.chamber = false;
       gun.reload();
       watch(BL[id].name + (empty ? ', empty' : ''), () => gun.rel || gun.rack, () => { OTB.step(1 / 60, false); gun.draw(1 / 60); vmScene.updateMatrixWorld(true); },
-        () => ['L', 'R'].every((k) => hands[k].g.visible && hands[k].arm.visible), hands.L.wrist, P.g, P.mag, () => fingerGaps.first('L', 'magazine'));
+        () => ['L', 'R'].every((k) => hands[k].g.visible && hands[k].arm.visible), hands.L.wrist, P.g, P.mag, () => fingerGaps.first('L', 'magazine'), fingerGaps.firstSunk);
       out[BL[id].name + (empty ? ', empty' : '')].darts = s.mag + s.chamber;
     }
     const c = game.chars[1]; Object.assign(c, { x: -10, z: 9, vx: 0, vz: 0, ready: 1, rel: 1 }); c.pose(1 / 60);
-    watch('third person', () => c.rel > 0, () => { c.rel = Math.max(0, c.rel - 1 / 105); c.pose(1 / 60); c.root.updateMatrixWorld(true); }, () => c.root.visible, c.bones[5], c.gun, c.magazine, () => fingerGaps.third(c, 'L', 'magazine'));
+    watch('third person', () => c.rel > 0, () => { c.rel = Math.max(0, c.rel - 1 / 105); c.pose(1 / 60); c.root.updateMatrixWorld(true); }, () => c.root.visible, c.bones[5], c.gun, c.magazine, () => fingerGaps.third(c, 'L', 'magazine'), () => fingerGaps.thirdSunk(c));
     return out; })()`);
   assert.equal(Object.keys(seen).length, 7);
   for (const [name, o] of Object.entries(seen)) {
@@ -544,6 +566,7 @@ test('changes the magazine by hand in both views', async () => {
     assert.ok(o.fastest < 3, `${name}: the left hand moves at ${o.fastest} m/s`);
     assert.ok(o.carried >= 15, `${name}: the hand carries a magazine for ${o.carried} frames`);
     assert.ok(o.loosest < TOUCHING, `${name}: the magazine is ${o.loosest} mm from the thumb and three fingers`);
+    assert.ok(o.sunk < 2, `${name}: a finger goes ${o.sunk} mm into the foregrip`);
     if (name !== 'third person') assert.equal(o.darts, 25, name);
   }
   assert.deepEqual(page.errors, []);
