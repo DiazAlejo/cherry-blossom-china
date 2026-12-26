@@ -1,4 +1,5 @@
-import { HUB_BOUNDS, type RoomKind } from '../../shared/config.ts';
+import type { RoomKind } from '../../shared/config.ts';
+import { HUB_BOUNDS } from '../../shared/hub.ts';
 import { BUTTON } from '../../shared/movement.ts';
 import { RoomClient } from '../../shared/netcode.ts';
 import { MAPS } from '../../shared/maps.ts';

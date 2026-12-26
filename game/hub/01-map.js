@@ -22,8 +22,8 @@ const ZONES = [
   { id: 'store', name: 'Blossom Mart', x0: -33.3, x1: -22.6, z0: -15, z1: 15 },
 ];
 const SPAWN = { x: 0, z: 1.1, yaw: 0 };
-// Same speeds as the game's player, so distances feel the same here.
-const MOVE = { walk: 3.9, sprint: 6.1, aim: 2.2, accel: 9, eye: 1.66, radius: 0.34, step: 0.55 };
+// The walk itself is shared with the server, in backend/shared/hub.ts.
+const MOVE = { ...NetShared.HUB_MOVE, aim: 2.2, eye: 1.66 };
 
 const RED = 0xdf4a1e, DEEP = 0xa82a14, WHITE = 0xf3eee2, CREAM = 0xf0dcae, GREEN = 0x2c6a52, GOLD = 0xdca540, BRONZE = 0x4b4a3f,
   TILE = 0x74849c, STONE = 0xbdb5a8, STONE2 = 0x9d968b, WOOD = 0xa06f45, DWOOD = 0x54331f, INK = 0x24262b,

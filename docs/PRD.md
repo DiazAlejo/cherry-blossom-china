@@ -15,7 +15,7 @@ A hub-first game, in the way Club Penguin is: you spawn in a social hub with oth
 | Area | Today |
 |---|---|
 | Offline match against bots | Built |
-| Hub | Models, layout, store shelves and shooting range built as a single-player walk in first person; the game starts there, under the title screen, and its arena door starts a match against bots |
+| Hub | Models, layout, store shelves and shooting range built as a walk in first person, with other players when joined through a local server; the game starts there, under the title screen, and its arena door starts a match against bots |
 | Online server | Sign-in stand-in, hub and match rooms, queue, movement and dart hits, run locally only |
 | Online play from the game | Two or more windows walk in one match; no shots or rounds yet |
 | Deployment | None |

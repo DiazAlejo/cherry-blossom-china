@@ -20,6 +20,7 @@ if (!VIEWER) {
   $('enter').onclick = () => menu.enter(); fieldRow(NetShared.mapOf(settings.field).id);
 }
 quality.apply(); applySettings(); app.ready = true;
+{ const room = /[#&]room=(wss?:[^&]+)/.exec(location.hash)?.[1]; if (room && !VIEWER) hub.others.join(room); } // before the shaders are ready, since a ticket lasts half a minute
 
 // The picture starts at up to 2.2 million pixels, gives some up after 3 slow seconds and takes them back after `calm`
 // steady ones. Each loss doubles that wait, so a machine at its limit does not swing between the two. When the smallest
@@ -40,10 +41,11 @@ addEventListener('resize', fit);
 let last = performance.now(), frames = 0, since = 0, slow = 0, good = 0, fps = 0; const tagAt = new V3(), sunTurn = new Q4();
 function frame(now) {
   requestAnimationFrame(frame); const gone = (now - last) / 1000, dt = min(gone, 0.05); last = now;
-  if (app.screen) menu.film(dt);
+  if (app.screen) { menu.film(dt); hub.others.rest(dt); }
   else if (hub.view === 'walk') { step(dt); lookOut(); hub.aimed = onButton(0, 0, 2.2, 0.3); hint(advise(now)); const z = zoneAt(me.x, me.z)?.name || ''; if (z !== hub.zone) { hub.zone = z; clearTimeout(hub.placeTimer); $('place').classList.toggle('on', !!z); if (z) { $('place').textContent = z; hub.placeTimer = setTimeout(() => $('place').classList.remove('on'), 3200); } } }
   else orbit.update();
   if (hub.view === 'map') for (const { e, p } of TAGS) { tagAt.copy(p).project(camera); e.style.transform = `translate(${(tagAt.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - tagAt.y * 0.5) * innerHeight}px) translate(-50%, -50%)`; }
+  hub.others.draw(dt);
   U.uTime.value += dt; globalThis.U.uTime.value += dt;
   for (let left = min(gone, 1); left > 1e-6; left -= 0.05) { const h = min(left, 0.05); runTargets(h); shoot(h); } // short steps, so a slow picture changes no shot
   if (hub.stamp) { hub.stamp = false; stampShadows(); } drawDarts();
@@ -61,5 +63,5 @@ function frame(now) {
 if (VIEWER) { $('views').hidden = $('fps').hidden = false; show('hub'); } else { fit(); show('walk'); menu.show('title'); menu.film(0); }
 { const t = performance.now(); await hub.renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); } timed('firstFrame', () => { hub.renderer.render(scene, camera); stampShadows(); }); $('veil').classList.add('gone'); requestAnimationFrame(frame);
 hub.renderer.compileAsync(vmScene, vmCam).catch(() => {}); // behind the open page, so the blaster does not hold it up
-if (FLAGS.includes('debug')) window.HUB = { THREE, U, renderer: hub.renderer, scene, camera, orbit, hub: hubGroup, parts, me, keys, solids, decks, show, step, pushOut, floorAt, zoneAt, TARGETS, SPOTS, MAP, RUNNERS, SWITCHES, PIECES, darts, gun, app, bunkers, WALLS, dartI, solve, BL, pull, putAway, shoot, inArea, fireDart, get held() { return hub.held; }, setMoving, runTargets, lookOut, took, get moving() { return hub.moving; }, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
+if (FLAGS.includes('debug')) window.HUB = { others: hub.others, THREE, U, renderer: hub.renderer, scene, camera, orbit, hub: hubGroup, parts, me, keys, solids, decks, show, step, pushOut, floorAt, zoneAt, TARGETS, SPOTS, MAP, RUNNERS, SWITCHES, PIECES, darts, gun, app, bunkers, WALLS, dartI, solve, BL, pull, putAway, shoot, inArea, fireDart, get held() { return hub.held; }, setMoving, runTargets, lookOut, took, get moving() { return hub.moving; }, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
 })();

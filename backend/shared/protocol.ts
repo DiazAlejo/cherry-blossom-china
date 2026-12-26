@@ -1,9 +1,9 @@
-import { MAX_INPUTS_PER_MESSAGE } from './config.ts';
+import { MAX_INPUTS_PER_MESSAGE, VESTS } from './config.ts';
 import { BLASTERS } from './darts.ts';
 import type { Input, MoveState } from './movement.ts';
 
 /** Bump whenever a layout below changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5 } as const;
 
@@ -14,7 +14,9 @@ export type ClientMessage =
   /** One dart. `viewTick` is the step, possibly between two, at which the shooter was drawing the others. */
   | { type: 'shot'; blaster: number; yaw: number; pitch: number; viewTick: number; ads?: number }
   /** A magazine change while the match is live. */
-  | { type: 'reload' };
+  | { type: 'reload' }
+  /** The vest this player wears, its index in VESTS. */
+  | { type: 'wear'; vest: number };
 
 export interface SnapshotPlayer extends MoveState { slot: number }
 
@@ -22,7 +24,8 @@ export type ServerMessage =
   /** `map` is the match's field, its index in maps.ts; a hub says 0. */
   | { type: 'welcome'; slot: number; team: number; map: number; tickHz: number; snapshotHz: number; inputHz: number; sendHz: number }
   | { type: 'snapshot'; tick: number; ackSeq: number; players: SnapshotPlayer[] }
-  | { type: 'joined'; slot: number; team: number; name: string }
+  /** Also sent again when a player who is already here changes vest. */
+  | { type: 'joined'; slot: number; team: number; vest: number; name: string }
   | { type: 'left'; slot: number }
   | { type: 'phase'; phase: number; remainingMs: number }
   | { type: 'pong'; time: number }
@@ -30,7 +33,7 @@ export type ServerMessage =
   /** `slot` was tagged by `by` and is out; also sent to whoever joins later. */
   | { type: 'hit'; by: number; slot: number; x: number; y: number; z: number };
 
-const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 } as const;
+const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, wear: 5, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 } as const;
 const HEADER = 2;
 const PLAYER_BYTES = 51;
 const INPUT_BYTES = 7;
@@ -65,6 +68,11 @@ export function encodeClient(message: ClientMessage): Uint8Array {
     return bytes;
   }
   if (message.type === 'reload') return frame(TYPE.reload, 0)[0];
+  if (message.type === 'wear') {
+    const [bytes, view] = frame(TYPE.wear, 1);
+    view.setUint8(2, message.vest);
+    return bytes;
+  }
   if (message.type === 'shot') {
     const [bytes, view] = frame(TYPE.shot, 14);
     view.setUint8(2, message.blaster);
@@ -125,11 +133,12 @@ export function encodeServer(message: ServerMessage): Uint8Array {
     }
     case 'joined': {
       const name = new TextEncoder().encode(message.name).slice(0, 255);
-      const [bytes, view] = frame(TYPE.joined, 3 + name.length);
+      const [bytes, view] = frame(TYPE.joined, 4 + name.length);
       view.setUint8(2, message.slot);
       view.setUint8(3, message.team);
-      view.setUint8(4, name.length);
-      bytes.set(name, 5);
+      view.setUint8(4, message.vest);
+      view.setUint8(5, name.length);
+      bytes.set(name, 6);
       return bytes;
     }
     case 'left': {
@@ -202,6 +211,12 @@ export function decodeClient(bytes: Uint8Array): ClientMessage {
     exact(view, 0);
     return { type: 'reload' };
   }
+  if (type === TYPE.wear) {
+    exact(view, 1);
+    const vest = view.getUint8(2);
+    if (vest >= VESTS.length) throw new Error('unknown vest');
+    return { type: 'wear', vest };
+  }
   if (type !== TYPE.input) throw new Error('unknown message type');
   if (view.byteLength < 7) throw new Error('wrong message length');
   const count = view.getUint8(6);
@@ -252,8 +267,8 @@ export function decodeServer(bytes: Uint8Array): ServerMessage {
     }
     case TYPE.joined:
       return {
-        type: 'joined', slot: view.getUint8(2), team: view.getUint8(3),
-        name: new TextDecoder().decode(bytes.subarray(5, 5 + view.getUint8(4))),
+        type: 'joined', slot: view.getUint8(2), team: view.getUint8(3), vest: view.getUint8(4),
+        name: new TextDecoder().decode(bytes.subarray(6, 6 + view.getUint8(5))),
       };
     case TYPE.left:
       exact(view, 1);

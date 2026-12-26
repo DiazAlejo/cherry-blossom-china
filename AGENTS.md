@@ -7,6 +7,7 @@
 ## Assets
 - character.html and blaster.html are the source of the models. After changing either, run tools/bake-models.mjs and commit models.js with it. Never edit models.js by hand.
 - Run the bake and browser tests with Playwright's Chromium, not the installed Google Chrome. The bake finds it in Playwright's cache by itself; CHROME overrides it.
+- After moving, adding or removing a wall or floor in game/hub/, run tools/bake-hub-shape.mjs, then npm run build:game in backend/, and commit both files: the server walks that shape.
 - All pages use one Three.js version. Upgrade them together.
 - Draw repeated things with instancing or merged geometry.
 

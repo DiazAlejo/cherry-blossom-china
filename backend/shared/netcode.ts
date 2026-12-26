@@ -1,4 +1,5 @@
-import { HUB_BOUNDS, MIN_VIEW_DELAY, type RoomKind } from './config.ts';
+import { FIRST_VEST, MIN_VIEW_DELAY, type RoomKind } from './config.ts';
+import { HUB_BOUNDS } from './hub.ts';
 import { MAPS } from './maps.ts';
 import { matchBounds } from './solids.ts';
 import { emptyMove, step, type Bounds, type Input, type MoveState } from './movement.ts';
@@ -50,7 +51,7 @@ export class Predictor {
     this.before.hop = state.hop;
     if (this.seq && !input.forward && !input.right && input.yaw === last.yaw && input.pitch === last.pitch
       && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4
-      && state.hop === 0 && state.vy === 0 && state.slide === 0 && Math.abs(state.lean) < 1e-3
+      && (state.hop === 0 || this.kind === 'hub') && state.vy === 0 && state.slide === 0 && Math.abs(state.lean) < 1e-3
       && state.dive === 0 && state.vault === 0 && state.recover === 0) return null;
     this.seq++;
     step(state, input, this.dt, this.bounds, state, this.kind);
@@ -153,7 +154,7 @@ export class Interpolator {
   }
 }
 
-export interface RosterEntry { team: number; name: string }
+export interface RosterEntry { team: number; name: string; vest: number }
 
 /**
  * One connection to one room, good for one ticket: once closed it stays closed. The caller drives `frame` as it
@@ -263,6 +264,11 @@ export class RoomClient {
     this.transport.send(encodeClient({ type: 'reload' }));
   }
 
+  /** Tells the room which vest this player wears, by its number in VESTS. */
+  wear(vest: number): void {
+    this.transport.send(encodeClient({ type: 'wear', vest }));
+  }
+
   remote(slot: number, out?: Pose): Pose | null {
     const time = this.viewTime();
     return time === null || slot === this.slot ? null : this.interpolator.sample(slot, time, out);
@@ -302,14 +308,14 @@ export class RoomClient {
         if (!message.tickHz || !message.snapshotHz || !message.inputHz || !message.sendHz) return this.refuse();
         if (!MAPS[message.map]) return this.refuse();
         ({ slot: this.slot, team: this.team, map: this.map, tickHz: this.tickHz, snapshotHz: this.snapshotHz, inputHz: this.inputHz, sendHz: this.sendHz } = message);
-        this.roster.set(message.slot, { team: message.team, name: '' });
+        this.roster.set(message.slot, { team: message.team, name: '', vest: FIRST_VEST });
         this.predictor = new Predictor(this.kind, message.inputHz, this.kind === 'hub' ? HUB_BOUNDS : matchBounds(MAPS[message.map]));
         this.onReady();
         // onReady may leave a room it did not want, and nothing is said after onClose.
         if (!this.closed) this.onRoster();
         break;
       case 'joined':
-        this.roster.set(message.slot, { team: message.team, name: message.name });
+        this.roster.set(message.slot, { team: message.team, name: message.name, vest: message.vest });
         this.onRoster();
         break;
       case 'left':

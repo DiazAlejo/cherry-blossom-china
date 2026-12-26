@@ -1,5 +1,5 @@
 // Simulated players against a running server:
-//   node tools/sim.ts --match 6 --hub 20 --seconds 30 [--url http://127.0.0.1:8787]
+//   node tools/sim.ts --match 6 --hub 15 --seconds 30 [--url http://127.0.0.1:8787]
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { RoomClient } from '../shared/netcode.ts';
@@ -93,7 +93,7 @@ if (import.meta.main) {
   const { values } = parseArgs({ options: { url: { type: 'string', default: 'http://127.0.0.1:8787' }, match: { type: 'string', default: '0' }, hub: { type: 'string', default: '0' }, seconds: { type: 'string', default: '30' } } });
   const key = process.env.DEV_SIGN_IN_KEY ?? localKey();
   const jobs = (['match', 'hub'] as const).filter((kind) => Number(values[kind]) > 0);
-  if (!jobs.length) throw new Error('ask for --match 6 and/or --hub 20');
+  if (!jobs.length) throw new Error('ask for --match 6 and/or --hub 15');
   const results = await Promise.all(jobs.map(async (kind) => [kind, await run(values.url, key, kind, Number(values[kind]), Number(values.seconds))] as const));
   console.log(JSON.stringify(Object.fromEntries(results), null, 2));
   process.exit(0);

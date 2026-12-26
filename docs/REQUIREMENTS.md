@@ -6,8 +6,8 @@
 
 | ID | Requirement | Status |
 |---|---|---|
-| HUB-01 | A hub holds about 10-15 players; arrivals go to the fullest one with room, per region | Partly: the server fills the fullest hub, limit 20 |
-| HUB-02 | Players see each other move, join and leave; hubs share no live state | Partly: server rooms, not shown in the game |
+| HUB-01 | A hub holds about 10-15 players; arrivals go to the fullest one with room, per region | Partly: the server fills the fullest hub, limit 15; one region, run locally only |
+| HUB-02 | Players see each other move, join and leave; hubs share no live state | Partly: shown in the game with name and vest; needs a local server until sign-in exists |
 | HUB-03 | The game spawns you in the hub, in third person | Partly: starts in the hub under the title screen, in first person |
 | HUB-04 | Preset quick chat and emotes; no free text or voice | Planned |
 | HUB-05 | View, equip and keep your soldier and vest; looks change no stats | Partly: vest choice kept in the browser |

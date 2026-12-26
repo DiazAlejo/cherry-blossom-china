@@ -1,4 +1,5 @@
 import { MOVE, type RoomKind } from './config.ts';
+import { clearSolids, floorAt, type HubDeck, type HubSolid } from './hub.ts';
 import { pushOut, vaultAhead, type WalkSolid } from './solids.ts';
 
 export const BUTTON = { sprint: 1, crouch: 2, prone: 4, kneel: 8, jump: 16, leanLeft: 32, leanRight: 64 } as const;
@@ -14,14 +15,15 @@ export interface Input {
   buttons: number;
 }
 
+/** In the hub `hop` is the height of the floor underfoot, since nobody jumps there. */
 export interface MoveState {
   x: number; z: number; vx: number; vz: number; yaw: number; pitch: number; stance: number;
   hop: number; vy: number; slide: number; lean: number; held: number;
   dive: number; vault: number; recover: number;
 }
 
-/** A walkable area, and in a match the cover standing in it. */
-export interface Bounds { x: number; z: number; walk?: WalkSolid[] }
+/** A walkable area: in a match with the cover standing in it, in the hub with its walls and raised floors. */
+export interface Bounds { x: number; z: number; walk?: WalkSolid[]; solids?: HubSolid[]; decks?: HubDeck[] }
 
 export const emptyMove = (): MoveState => ({
   x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, vy: 0, slide: 0, lean: 0, held: 0,
@@ -54,23 +56,31 @@ function wish(input: Input) {
 }
 
 function hubStep(state: MoveState, input: Input, dt: number, bounds: Bounds, out: MoveState): MoveState {
-  const { f, x: wx, z: wz } = wish(input);
+  const { x: wx, z: wz } = wish(input);
   const prone = pressed(input.buttons, BUTTON.prone);
-  const sprinting = pressed(input.buttons, BUTTON.sprint) && f > 0.3 && !prone;
+  // Unlike in a match, the hub lets a player run in any direction.
+  const sprinting = pressed(input.buttons, BUTTON.sprint) && !prone;
   // Sprinting stands a crouched player up, as in the game, so nobody runs at full speed while still low.
   const stance = prone ? 2 : pressed(input.buttons, BUTTON.crouch) && !sprinting ? 1 : 0;
   const speed = stance === 2 ? MOVE.prone : sprinting ? MOVE.sprint : stance === 1 ? MOVE.crouch : MOVE.walk;
-  let { x, z, vx, vz } = state;
+  let { x, z, vx, vz, hop } = state;
+  const at = { x, z };
   const parts = Math.max(1, Math.ceil(dt / SUBSTEP - 1e-6));
   const h = dt / parts;
   const blend = 1 - Math.exp(-MOVE.accel * h);
   for (let i = 0; i < parts; i++) {
     vx += (wx * speed - vx) * blend;
     vz += (wz * speed - vz) * blend;
-    x = clamp(x + vx * h, -bounds.x, bounds.x);
-    z = clamp(z + vz * h, -bounds.z, bounds.z);
+    at.x = x + vx * h;
+    at.z = z + vz * h;
+    clearSolids(at, hop, bounds.solids ?? []);
+    x = clamp(at.x, -bounds.x, bounds.x);
+    z = clamp(at.z, -bounds.z, bounds.z);
+    hop = floorAt(x, z, hop, bounds.decks ?? []);
   }
-  return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop: 0, vy: 0, slide: 0, lean: 0, held: input.buttons, dive: 0, vault: 0, recover: 0 });
+  const leanWanted = sprinting ? 0 : (pressed(input.buttons, BUTTON.leanRight) ? 1 : 0) - (pressed(input.buttons, BUTTON.leanLeft) ? 1 : 0);
+  const lean = state.lean + (leanWanted - state.lean) * (1 - Math.exp(-MOVE.lean * dt));
+  return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop, vy: 0, slide: 0, lean, held: input.buttons, dive: 0, vault: 0, recover: 0 });
 }
 
 /**
@@ -249,7 +259,7 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
 /**
  * The one movement function: the server decides with it and the browser predicts with it. `out` lets a prediction
  * reuse one object, and may be `state` itself; the server must not pass it, because its history keeps each state.
- * The hub keeps the earlier two-dimensional walk. A match uses the game's pace, jump, slide, kneel, lean, cover, dive and vault.
+ * The hub has a plain walk between its walls and over its floors. A match uses the game's pace, jump, slide, kneel, lean, cover, dive and vault.
  */
 export function step(state: MoveState, input: Input, dt: number, bounds: Bounds, out = emptyMove(), kind: RoomKind = 'match'): MoveState {
   return kind === 'hub' ? hubStep(state, input, dt, bounds, out) : matchStep(state, input, dt, bounds, out);
