@@ -25,6 +25,7 @@ $('#keys').insertAdjacentHTML('beforebegin',`<section class="screen" id="setting
 <div class="set choice" id="speed" data-row role="group" aria-labelledby="sp"><span id="sp">Frame rate limit</span><button data-v="auto">Auto</button><button data-v="60">60</button><button data-v="120">120</button></div>
 <label class="set" data-row data-help="How wide you see. Wider shows more and makes far things smaller."><span>Field of view</span><input type="range" data-s="fov" min="60" max="100" step="1"><output></output></label>
 <label class="set tick" data-row data-help="A small frames-per-second reading in the top left corner."><span>Show frame rate</span><input type="checkbox" data-s="frameRate"><output></output></label>
+<label class="set tick" data-row data-help="After you are tagged, watch the last four seconds from behind the shooter. Any key or click skips it."><span>Replay your tag</span><input type="checkbox" data-s="replay"><output></output></label>
   </div>
   <div role="tabpanel" data-panel="controls" hidden>
     <p class="bindwarn" id="bindwarn" hidden></p>

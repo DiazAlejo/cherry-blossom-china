@@ -37,6 +37,10 @@ After 3 minutes the side with more players standing wins the point; level sides,
 
 The camera follows a living teammate; click or Space moves to the next. Out players cannot move, fire or use objectives.
 
+Before that, an offline match replays your own tag: the last four seconds, seen from behind whoever hit you, with the dart's path marked. It starts 1.7 seconds after the hit. Any key or click ends it, and Replay your tag in Settings turns it off. The match runs on underneath, so the ring scene or the next point cuts the replay short. It draws on the last five seconds of all six players and the darts, sampled 30 times a second into a fixed buffer under 1 MB.
+
+**Planned:** online matches replay a tag from the positions already received, never showing where opponents are now.
+
 ## Controls
 
 The table is the default. The Controls tab edits one saved table; each action can take a key, a mouse button, or the wheel. Two actions on the same key show a warning. Restore defaults puts the table back. On-screen prompts name the chosen key. Raw mouse is on by default: the game asks for unadjusted pointer motion and still holds the pointer if the browser refuses it.

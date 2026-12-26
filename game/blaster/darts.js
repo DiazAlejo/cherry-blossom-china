@@ -13,7 +13,9 @@ const dartMat=Std({vertexColors:true,roughness:.85},'dart',foamTint); // magazin
 // In flight or stuck, a dart is drawn at 1.35 times its size or more, never under 3 pixels wide. aT tilts the cup flat to the surface while the body leans.
 const uDp={value:.5},DSC='float dS=clamp(uDp*-(modelViewMatrix*instanceMatrix[3]).z/projectionMatrix[1][1],1.35,6.);';
 const dartI=new THREE.InstancedMesh(dartGeo.clone(),Std({vertexColors:true,roughness:.85},'dartw',s=>{foamTint(s);s.uniforms.uDp=uDp;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 aT;uniform float uDp;').replace('#include <beginnormal_vertex>',DSC+'float dL=min(dS,3.2);vec3 objectNormal=vec3(normal.xy/dS,normal.z/dL);').replace('#include <begin_vertex>','vec3 transformed=vec3(position.xy*dS,position.z*dL);transformed.z+=dot(aT,transformed.xy)*(1.-smoothstep(0.,.0075,position.z));')}),DMAX);
-const trailI=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,.35,1,6,1,true).rotateX(-PI/2).translate(0,0,.5),Bas({transparent:true,opacity:.55,depthWrite:false},'trail',s=>{s.uniforms.uDp=uDp;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uDp;').replace('#include <begin_vertex>',DSC+'vec3 transformed=vec3(position.xy*dS,position.z);')}),DMAX);
+// a streak along a dart's way, `taper` of its width at the far end. Like a dart it is never drawn under 3 pixels wide
+const streak=(taper,opacity,n)=>new THREE.InstancedMesh(new THREE.CylinderGeometry(1,taper,1,6,1,true).rotateX(-PI/2).translate(0,0,.5),Bas({transparent:true,opacity,depthWrite:false},'trail',s=>{s.uniforms.uDp=uDp;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uDp;').replace('#include <begin_vertex>',DSC+'vec3 transformed=vec3(position.xy*dS,position.z);')}),n);
+const trailI=streak(.35,.55,DMAX);
 dartI.geometry.setAttribute('aT',new THREE.InstancedBufferAttribute(new Float32Array(DMAX*2),2));
 for(const m of[dartI,trailI]){m.frustumCulled=false;m.setColorAt(0,FOAM[0]);m.count=0;scene.add(m)}trailI.renderOrder=7;
 // one standing update range per buffer, stretched over the slots written since the last upload; addUpdateRange would allocate every frame
@@ -108,13 +110,17 @@ function stepDarts(dt){const n=max(1,Math.round(dt/DKS)),h=dt/n;for(let i=0;i<dT
   // only bunkers this frame's path can reach; the slack covers gravity and the strongest curve
   nB=0;const dx=d.v.x*dt,dz=d.v.z*dt,l=dx*dx+dz*dz+1e-9;for(let j=0;j<bunkers.length;j++){const b=bunkers[j],x=b.x-d.p.x,z=b.z-d.p.z,t=clamp((x*dx+z*dz)/l),r=b.rad*1.05+.05+75*dt*dt;if((x-dx*t)**2+(z-dz*t)**2<r*r)nearB[nB++]=b}
   for(let k=0;k<n&&d.st===1;k++)flyDart(d,h)}}
-function drawDarts(){uDp.value=3/(DART.r*innerHeight);const M=dartI.instanceMatrix.array;let m=0;
+// a dart in the air at p, going v, t seconds old: leaves its matrix in _m, turns q to match, draws its streak in slot m of trailI and returns the next free slot
+function inFlight(d,p,v,t,q,m){const s=v.length(),w=(.05+d.c*9)*min(1,t*4)*(1+4/(1+s*.3)),a=t*31+d.wob;_a.copy(v).multiplyScalar(1/s);
+  if(s>5){_q.setFromUnitVectors(_l.set(0,0,1),_n.copy(_a).negate());_m.compose(_w.copy(p).addScaledVector(_n,.036),_q,_v2.set(DART.r*.95,DART.r*.95,max(min(s/75,t*s)-.036,.001))).toArray(trailI.instanceMatrix.array,m*16);FOAM[d.team].toArray(trailI.instanceColor.array,m*3);sentTM(m);sentTC(m++)}
+  _a.x+=sin(a)*w;_a.y+=cos(a*1.1)*w;_m.compose(p,q.setFromUnitVectors(_l.set(0,0,-1),_a.normalize()),ONE);return m}
+// a stuck dart rides what it stuck in: leaves its matrix in _m
+function atRest(d){if(d.st===2)_m.copy(d.m);else{_m.multiplyMatrices(d.o.matrixWorld,d.m);if(d.st===4&&d.who.hid)_m.makeScale(0,0,0)}} // your own body is not drawn, so darts on it would hang in the air
+function putDart(i){_m.toArray(dartI.instanceMatrix.array,i*16);sentM(i)}
+function drawDarts(){uDp.value=3/(DART.r*innerHeight);let m=0;
   for(let i=0;i<dTop;i++){const d=darts[i],st=d.st;if(!st||(st===2||st===3)&&!d.put)continue;
-    if(st===1){const v=d.v.length(),w=(.05+d.c*9)*min(1,d.t*4)*(1+4/(1+v*.3)),a=d.t*31+d.wob;_a.copy(d.v).multiplyScalar(1/v);
-      if(v>5){_q.setFromUnitVectors(_l.set(0,0,1),_n.copy(_a).negate());_m.compose(_w.copy(d.p).addScaledVector(_n,.036),_q,_v2.set(DART.r*.95,DART.r*.95,max(min(v/75,d.t*v)-.036,.001))).toArray(trailI.instanceMatrix.array,m*16);FOAM[d.team].toArray(trailI.instanceColor.array,m*3);sentTM(m);sentTC(m++)}
-      _a.x+=sin(a)*w;_a.y+=cos(a*1.1)*w;_m.compose(d.p,d.q.setFromUnitVectors(_l.set(0,0,-1),_a.normalize()),ONE)}
-    else if(st===2)_m.copy(d.m);else{_m.multiplyMatrices(d.o.matrixWorld,d.m);if(st===4&&d.who.hid)_m.makeScale(0,0,0)} // your own body is not drawn, so darts on it would hang in the air
-    d.put=false;_m.toArray(M,i*16);sentM(i)}
+    if(st===1)m=inFlight(d,d.p,d.v,d.t,d.q,m);else atRest(d);
+    d.put=false;putDart(i)}
   dartI.count=dTop;trailI.count=m}
 // firing solution without wind or curve: launch pitch and flight time to a point r metres away and dy above the muzzle
 function solve(r,dy,v0){let a=atan2(dy,r),t=0;for(let it=0;it<7;it++){let x=0,y=0,vx=v0*cos(a),vy=v0*sin(a);t=0;const h=.012;while(x<r&&t<2.6){const s=hypot(vx,vy);vx-=DART.k*s*vx*h;vy-=(DART.k*s*vy+DART.g)*h;x+=vx*h;y+=vy*h;t+=h}const e=dy-y;if(abs(e)<.02)break;a=clamp(a+e/max(r,1)*.85,-1.3,.8)}return[a,t]}

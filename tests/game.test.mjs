@@ -1020,3 +1020,99 @@ test('keeps today\'s scope, drops the 15 20 25 marks, and fires one dart a press
   assert.equal(seen.drop, 0.35 * 9.81);
   assert.deepEqual(page.errors, []);
 });
+
+// Otis starts 3 m to the side of a spot 8 m in front of you, walks to it in three seconds, stands for one and fires one real
+// dart at your chest. Returns where you stood and where the dart is drawn on you, at the step that tags you.
+const tagged = async () => {
+  await match();
+  // The rebinding tests before these leave their keys saved, and these read the default ones.
+  await value('restoreBinds()');
+  return value(`(() => {
+    const s = game.chars[5], y = game.you, step = (n) => { for (let i = 0; i < n; i++) OTB.step(1 / 60, false); };
+    for (let i = 0; i < 180; i++) { Object.assign(s, { x: y.x + 8, z: y.z + 3 * (1 - i / 180), vz: -1, yaw: Math.PI / 2 }); step(1); }
+    Object.assign(s, { z: y.z, vz: 0 });
+    step(60);
+    const to = y.J[1], yaw = Math.atan2(s.muz.x - to.x, s.muz.z - to.z), [pitch] = solve(Math.hypot(to.x - s.muz.x, to.z - s.muz.z), to.y - s.muz.y, BL[0].v);
+    fireDart(s.muz, new V3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)), BL[0].v, s.team, s, 0);
+    for (let i = 0; i < 120 && !y.out; i++) step(1);
+    const d = darts.find((d) => d.st === 4 && d.who === y);
+    return d && { slot: d.i, at: new V3().setFromMatrixPosition(new M4().multiplyMatrices(d.o.matrixWorld, d.m)).toArray(), you: [y.x, y.z] }; })()`);
+};
+const WATCHING = /^Watching Ines\./;
+
+// Intent: the approved plan: after you are out, "play the last four seconds from behind the shooter, with the dart's path
+// marked, then go to the teammate view", "the replay ends on the same tag that happened", "memory stays under 1 MB", and it
+// "never shows opponents' present places".
+test('replays your tag from behind the shooter, ending with the dart where it struck you', async () => {
+  const tag = await tagged();
+  assert.ok(tag, 'the dart tags you');
+  await play(1.5);
+  const [on, title, told] = await value(`[replay.on, document.querySelector('#big b').textContent, document.querySelector('#big span').textContent]`);
+  assert.deepEqual([on, title], [false, 'You are out']);
+  // Each picture is read as it would be drawn. Otis is moved away first: that is where he is now, not where he was.
+  const seen = await value(`(() => {
+    const s = game.chars[5], real = renderFrame, pictures = [], m = new M4(), at = new V3();
+    Object.assign(s, { x: 15, z: -10 });
+    renderFrame = () => {
+      if (!replay.on) return;
+      m.fromArray(dartI.instanceMatrix.array, ${tag.slot} * 16); const dart = at.setFromMatrixPosition(m).toArray();
+      replay.mesh.getMatrixAt(replay.mesh.count - 1, m); const end = replay.mesh.count ? new V3(0, 0, 1).applyMatrix4(m).toArray() : null;
+      pictures.push({ cam: [cam.position.x, cam.position.z], otis: [s.x, s.z], dart, end, caption: document.querySelector('#replaycap').checkVisibility() && document.querySelector('#replaycap span').textContent });
+    };
+    let present = null;
+    for (let i = 0; i < 420; i++) { OTB.step(1 / 60, true); if (i === 60) present = [s.x, s.z]; }
+    renderFrame = real;
+    return { pictures, present, tip: document.querySelector('#tip').textContent, on: replay.on }; })()`);
+  const [first, last] = [seen.pictures[0], seen.pictures.at(-1)], [yx, yz] = tag.you;
+  const apart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+  assert.match(told, /^Otis got you from \d+ m$/);
+  assert.equal(first.caption, `${told}. Any key or click skips.`);
+  // Four seconds before the tag he was only just setting off, nearly 3 m to the side.
+  assert.ok(first.otis[1] - yz > 2 && Math.abs(first.otis[0] - yx - 8) < .1, `Otis is first shown at ${first.otis}, you at ${tag.you}`);
+  assert.deepEqual(seen.present, [15, -10], 'between pictures the match has him where he is now');
+  for (const { cam, otis } of seen.pictures) assert.ok(apart(cam, otis) < 4 && (cam[0] - otis[0]) * (yx - otis[0]) + (cam[1] - otis[1]) * (yz - otis[1]) < 0, `camera ${cam} is not behind Otis at ${otis}`);
+  assert.ok(apart(last.dart, tag.at) < .02, `the dart is last drawn at ${last.dart}, you saw it strike at ${tag.at}`);
+  // The path follows the flight to the rounded shape a hit is judged on, which lies a few centimetres off the body's surface.
+  assert.ok(last.end && apart(last.end, tag.at) < .15, `the marked path ends at ${last.end}, the dart struck at ${tag.at}`);
+  // Four seconds of play and a short hold on the tag, at 60 pictures a second.
+  assert.ok(seen.pictures.length > 240 && seen.pictures.length < 300, `${seen.pictures.length} pictures`);
+  assert.equal(seen.on, false);
+  assert.match(seen.tip, WATCHING);
+  assert.ok(await value('replay.bytes') < 1e6);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the approved plan: "Any key skips it". A click does too, as it is what moves on in the teammate view.
+test('ends the replay on any key or click, without also acting on it', async () => {
+  // A click reaches the game by one path with the pointer held and by another while it is free.
+  const clickView = (held) => value(`(() => { app.locked = ${held}; const c = document.querySelector('canvas'); c.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true })); c.dispatchEvent(new MouseEvent('mouseup', { button: 0, bubbles: true })); })()`);
+  for (const [name, skip] of [['a key with no other use', () => press('KeyB')], ['Space', () => press('Space')],
+    ['a click', () => clickView(true)], ['a click with the pointer free', () => clickView(false)]]) {
+    await tagged();
+    await play(2.5);
+    assert.equal(await value('replay.on'), true, name);
+    await skip();
+    await play(0.1);
+    // Space and a click change teammate once you are watching one, so Ines being first shows the press was spent on the replay.
+    assert.equal(await value('replay.on'), false, name);
+    assert.match(await text('#tip'), WATCHING, name);
+    await play(1);
+    assert.equal(await value('replay.on'), false, `${name}: it does not start again`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the approved plan: "a setting turns it off".
+test('shows the teammate view straight away when the replay is turned off in Settings', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await value(`OTB.menu.settings('picture')`);
+  await click('[data-s=replay]');
+  assert.equal(await value("document.querySelector('[data-s=replay]').parentElement.querySelector('output').textContent"), 'Off');
+  await tagged();
+  await play(2);
+  assert.equal(await value('replay.on'), false);
+  assert.match(await text('#tip'), WATCHING);
+  await value('localStorage.clear()');
+  assert.deepEqual(page.errors, []);
+});
