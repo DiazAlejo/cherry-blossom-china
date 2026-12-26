@@ -1,6 +1,5 @@
 'use strict';
 /* ================= what every screen shares: showing one, its keys and the soldier behind it. match-menu.js and hub.html each add their own screens ================= */
-function wake(){audio??=makeAudio();audio.ctx.resume()}  // a browser starts sound only from a click or a key
 function askLock(raw){let p;try{p=raw?canvas.requestPointerLock({unadjustedMovement:true}):canvas.requestPointerLock()}catch(e){return Promise.reject(e)}return p&&p.then?p:Promise.resolve()}
 const HINTS={title:[['↑↓','Select'],['Enter','Confirm']],pause:[['↑↓','Select'],['Enter','Confirm'],['Esc','Resume']],result:[['↑↓','Select'],['Enter','Confirm']],settings:[['↑↓','Select'],['← →','Change'],['R','Restore defaults'],['Esc','Back']]};
 // where the soldier stands and where the camera looks from, about menu.at: open ground, for nothing may stand between the two

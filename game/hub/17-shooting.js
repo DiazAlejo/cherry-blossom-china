@@ -14,7 +14,7 @@ const vmSun = new THREE.DirectionalLight(SUN.color, 1.6), HAND = 0.25; vmScene.a
 let held = false, away = false, heldFor = 0;
 const inArea = () => zoneAt(me.x, me.z)?.id === 'shooting';
 function pull() { // false outside the shooting area
-  if (!inArea()) return false; if (held) return true; audio ??= makeAudio(); audio.ctx.resume(); gun.refill(); gun.ads = gun.run = 0; held = true; away = false; heldFor = 0;
+  if (!inArea()) return false; if (held) return true; wake(); gun.refill(); gun.ads = gun.run = 0; held = true; away = false; heldFor = 0;
   gun.swapT = HAND; gun.swapped = true; audio.mag(2); return true; // the second half of the game's change of blaster: up from below the view
 }
 function putAway(now = false) { if (now) { held = app.active = false; app.mouse = 0; return; } if (!held || away) return; away = true; app.mouse = gun.q = gun.rel = gun.rack = 0; gun.swapT = 2 * HAND; gun.swapped = true; audio?.mag(2); }

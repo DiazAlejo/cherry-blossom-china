@@ -14,10 +14,13 @@ const load=name=>new Promise((ok,no)=>{const s=document.createElement('script');
 
 (async()=>{
   // Two CDNs: jsDelivr is blocked on some networks, unpkg on others.
-  const THREE=await import('https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js')
+  const three=import('https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js')
     .catch(()=>import('https://unpkg.com/three@0.188.0/build/three.module.min.js'))
     .catch(()=>{fail('Three.js could not be loaded. Connect to the internet and reload this page.');throw new Error('three.js unavailable')});
-  globalThis.THREE=THREE;
+  // Opening the sound device blocks for about 0.1 s, so it happens here, while Three.js is still downloading.
+  // Without a device the game still loads: game/audio.js asks again
+  try{globalThis.soundDevice=new (window.AudioContext||window.webkitAudioContext)()}catch{}
+  const THREE=await three;globalThis.THREE=THREE;
   // A file that throws does not stop the scripts after it, so no later group may start on what it left half made.
   let broken=false;const note=()=>broken=true;addEventListener('error',note);
   for(const group of FILES){
