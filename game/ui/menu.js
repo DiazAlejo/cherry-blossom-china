@@ -35,6 +35,9 @@ const menu={hero:null,from:'title',since:0,at:new V3(),
   else if(bound('mute',k))toggleMute();
   else if(bound('settings',k)){if(app.screen==='settings')this.back();else this.settings('sound')}
   else if(k==='KeyR'&&app.screen==='settings')restoreDefaults()}};
+// The fields to choose from, on both title screens; the pick is kept for the next match.
+function fieldRow(now,then){for(const{id,name}of NetShared.MAPS){const b=document.createElement('button');b.dataset.v=id;b.textContent=name;b.setAttribute('aria-pressed',id===now);
+  b.onclick=()=>{settings.field=id;applySettings();$$('#field button').forEach(x=>x.setAttribute('aria-pressed',x===b));then?.()};$('#field').append(b)}}
 $('#back').onclick=()=>menu.back();
 for(const b of $$('#menu [data-open]'))b.onclick=()=>menu.settings(b.dataset.open);
 for(const b of $$('#settings [data-tab]'))b.onclick=()=>menu.tab(b.dataset.tab);

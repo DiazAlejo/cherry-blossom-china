@@ -13,7 +13,7 @@ Every field is inside nets and built from the same Japanese cover pieces. `backe
 | Shipment | The container yard | 45.7 x 36.6 |
 | PSP Dallas | PSP Dallas Open 2013 layout | 45.7 x 36.6 |
 
-Offline, the match's set-up screen picks the field. Online, each new match room takes the next one.
+Offline, the hub's title screen picks the field. Online, each new match room takes the next one.
 
 ## A point
 

@@ -15,13 +15,13 @@
 | HUB-07 | A retried purchase never charges twice | Planned |
 | HUB-08 | Coins are earned by playing and can be bought with real money | Planned |
 | HUB-09 | The range gives hit feedback; blasters fire only there or in a match | Built in `hub.html` |
-| HUB-10 | Layout: store left, temple in the middle, range right, arena at the top | Partly: no arena building |
+| HUB-10 | Layout: store left, temple in the middle, range right, arena at the top | Partly: the arena is a door in the north wall, with no building behind it |
 
 ## Matchmaking ([spec](specs/hub.md))
 
 | ID | Requirement | Status |
 |---|---|---|
-| MM-01 | Walking into the arena door starts online matchmaking for 3v3 | Partly: server queue for six |
+| MM-01 | Walking into the arena door starts online matchmaking for 3v3 | Partly: the door starts a match against bots at once; the server's queue for six is not joined from it |
 | MM-02 | Waiting, matched and connecting are shown; you can leave before a match is made; one queue or match at a time | Partly: server only |
 | MM-03 | Bots fill empty places after 15-30 seconds | Planned |
 | MM-04 | Each match has its own room; only its players join; matches do not affect each other | Built (server) |
@@ -42,7 +42,7 @@
 | GAME-06 | Reset, spawn, countdown, play, record, next point or end | Built offline; countdown only on the server |
 | GAME-07 | Out players watch a living teammate and can switch; they cannot act | Built offline |
 | GAME-08 | Offline matches against bots at three skill levels | Built |
-| GAME-09 | Four fields in the same Japanese cover (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the match's set-up screen; online rooms take them in turn |
+| GAME-09 | Four fields in the same Japanese cover (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the hub's title screen; online rooms take them in turn |
 | GAME-10 | Raw mouse on by default, with a fallback lock if the browser refuses it, and rebindable keys, mouse buttons and the wheel in the park and the offline match | Built |
 | GAME-11 | Run-and-gun hip fire that follows the dot and clears your own cover, an optional scope, and faster darts | Built offline; the server uses the same speeds and spread |
 | GAME-12 | A tagged player sees the last four seconds again from behind the shooter, can skip it and can turn it off | Built offline |

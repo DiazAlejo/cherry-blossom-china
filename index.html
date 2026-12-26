@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cherry Blossom China</title>
-<!-- The game starts in the hub. This page is the match: the hub opens it as index.html#match, and an online room by its own address. -->
-<script>if(!location.hash){document.documentElement.hidden=true;location.replace('hub.html')}</script>
+<!-- The game starts in the hub. This page is the match: the hub's arena door opens it as index.html#match, which starts one at once, and an online room by its own address. -->
+<script>if(!location.hash){document.documentElement.hidden=true;location.replace('hub.html')}
+else if(location.hash.slice(1).split('&').includes('match'))document.documentElement.classList.add('fromdoor')</script>
 <link rel="stylesheet" href="game/ui/ui.css">
 <link rel="stylesheet" href="game/ui/menu.css">
 </head>
