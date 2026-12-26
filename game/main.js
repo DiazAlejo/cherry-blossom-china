@@ -21,7 +21,7 @@ function step(dt,draw=true){U.uTime.value+=dt;tickWind(dt);const inGame=app.mode
   if(app.screen)o=menu.view(dt);else if(inGame)o=game.frame(dt);else{walk(dt);setFov(settings.fov-4);o=VIEW;o.pos.set(cam.position.x-sin(cam.rotation.y)*18,0,cam.position.z-cos(cam.rotation.y)*18);o.shadow=50;o.slack=9;o.live=false;o.reflEvery=2;o.vm=null;o.sat=1}
   if((lampT-=dt)<0){lampT=.4;nearLamps(cam.position)}
   for(let i=0;i<neon.length;i++){const n=neon[i],s=i%4===2?sin(U.uTime.value*7+n.ph)*sin(U.uTime.value*2.3+n.ph*2):0;n.mat.color.setScalar(mood.neon*(s>.93?.45:1))}
-  audio?.tick(dt,cam.position,inGame);if(draw)renderFrame(o)}
+  audio?.tick(dt,cam.position,inGame);if(draw)renderFrame(o);replay.restore()}
 buildBatches();shadeBases();
 if(!game.chars.length)game.make();
 // the soldier on the menus is a seventh figure, so posing it never moves a player in a paused match
@@ -31,7 +31,7 @@ moving.children=MOVERS;
 const stillPlay=[...forest.flatMap(f=>f.s),...shrubs.map(o=>o.s)];
 for(const o of scene.children){let c=false;o.traverse(q=>c||=q.castShadow&&!q.isLight);if(c&&!moving.children.includes(o))stillPlay.push(o)}
 const stillPark=[...stillPlay,...CHIMES];
-for(const o of[...FIELD,...MOVERS,dartI,trailI])noMirror(o);
+for(const o of[...FIELD,...MOVERS,dartI,trailI,replay.mesh])noMirror(o);
 scene.updateMatrixWorld(true);scene.traverse(o=>o.matrixAutoUpdate=false);scene.matrixWorldAutoUpdate=false;for(const o of[...MOVERS,...lampL,sun,sun.target])o.traverse(q=>q.matrixAutoUpdate=true);
 {const drop=function(){this.array=null},seen=new Set([dartI.geometry]),solid=new Set([farGun,...VAR.map(v=>v.hiT),...bunkers.map(b=>b.kind.solid??b.kind.geo),...WALLS.map(m=>m.geometry)]);  // darts look for these surfaces
   const free=o=>{const g=o.geometry;if(!g||o.isSkinnedMesh||seen.has(g))return;seen.add(g);if(!g.boundingSphere)g.computeBoundingSphere();const keep=solid.has(g);for(const k in g.attributes)if(!keep||k!=='position')g.attributes[k].onUpload(drop);if(!keep)g.index?.onUpload(drop)};scene.traverse(free);vmScene.traverse(free);still.children=stillPlay;for(const f of stillPlay)free(f);

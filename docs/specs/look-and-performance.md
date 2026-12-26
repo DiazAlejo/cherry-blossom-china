@@ -32,7 +32,7 @@ Blasters, magazines, darts, footsteps (other players' too, muffled by cover), th
 
 ## Screens
 
-Title, pause, result and settings screens work by keyboard and mouse. Settings has a Raw mouse switch, on by default, and a Controls tab that rebinds keys, mouse buttons and the wheel. A match shows only the score at the top, ammunition at the bottom and short tag messages.
+Title, pause, result and settings screens work by keyboard and mouse. Settings has a Raw mouse switch, on by default, and a Controls tab that rebinds keys, mouse buttons and the wheel. A match shows only the score at the top, ammunition at the bottom and short tag messages; the replay of your tag adds its own caption.
 
 ## Speed
 

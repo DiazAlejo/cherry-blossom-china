@@ -45,6 +45,7 @@
 | GAME-09 | Four fields in the same Japanese cover (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the match's set-up screen; online rooms take them in turn |
 | GAME-10 | Raw mouse on by default, with a fallback lock if the browser refuses it, and rebindable keys, mouse buttons and the wheel in the park and the offline match | Built |
 | GAME-11 | Run-and-gun hip fire that follows the dot and clears your own cover, an optional scope, and faster darts | Built offline; the server uses the same speeds and spread |
+| GAME-12 | A tagged player sees the last four seconds again from behind the shooter, can skip it and can turn it off | Built offline |
 
 ## Server and data
 
@@ -59,4 +60,4 @@
 
 ## Filed ideas, not yet approved to build here
 
-Dive and vault, a replay of how you were tagged, a private game from a link, and automatic checks on changes.
+Dive and vault, a private game from a link, and automatic checks on changes.

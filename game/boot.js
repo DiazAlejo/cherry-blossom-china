@@ -8,7 +8,7 @@ const fail=m=>{$('#err').hidden=false;$('#err').textContent=m};
 const FILES=[
  ['core','ui/settings','ui/binds','net-shared','world/ground','world/renderer','world/textures','world/build','world/terrain','world/plants','world/architecture','world/lanterns','world/sites','world/park','world/sky-water','world/levels','world/depth','world/frame','audio','world/covers','world/field','blaster/darts','model-data'],
  ['blaster/blasters'],
- ['blaster/assembly','player/hands','player/soldier','player/climb','match/bell','match/bots','match/rules','match/draw','player/movement','blaster/gun','online','ui/hud','player/state','ui/settings-screen','ui/menu','ui/match-menu','ui/controls','player/walk','player/steps','world/ambience','main']];
+ ['blaster/assembly','player/hands','player/soldier','player/climb','match/bell','match/bots','match/rules','match/draw','match/replay','player/movement','blaster/gun','online','ui/hud','player/state','ui/settings-screen','ui/menu','ui/match-menu','ui/controls','player/walk','player/steps','world/ambience','main']];
 
 const load=name=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=`game/${name}.js`;s.async=false;s.onload=ok;s.onerror=no;document.body.append(s)});
 
