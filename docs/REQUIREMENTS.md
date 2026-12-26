@@ -1,0 +1,65 @@
+# Requirements
+
+**Built** works on main. **Partly** has a piece on main. **Planned** has none.
+
+## Hub ([spec](specs/hub.md))
+
+| ID | Requirement | Status |
+|---|---|---|
+| HUB-01 | A hub holds about 10-15 players; arrivals go to the fullest one with room, per region | Partly: the server fills the fullest hub, limit 20 |
+| HUB-02 | Players see each other move, join and leave; hubs share no live state | Partly: server rooms, not shown in the game |
+| HUB-03 | The game spawns you in the hub, in third person | Planned |
+| HUB-04 | Preset quick chat and emotes; no free text or voice | Planned |
+| HUB-05 | View, equip and keep your soldier and vest; looks change no stats | Partly: vest choice kept in the browser |
+| HUB-06 | Store layout: items, prices, ownership; buying adds to your inventory | Partly: shelves and price signs |
+| HUB-07 | A retried purchase never charges twice | Planned |
+| HUB-08 | Coins are earned by playing and can be bought with real money | Planned |
+| HUB-09 | The range gives hit feedback; blasters fire only there or in a match | Built in `hub.html` |
+| HUB-10 | Layout: store left, temple in the middle, range right, arena at the top | Partly: no arena building |
+
+## Matchmaking ([spec](specs/hub.md))
+
+| ID | Requirement | Status |
+|---|---|---|
+| MM-01 | Walking into the arena door starts online matchmaking for 3v3 | Partly: server queue for six |
+| MM-02 | Waiting, matched and connecting are shown; you can leave before a match is made; one queue or match at a time | Partly: server only |
+| MM-03 | Bots fill empty places after 15-30 seconds | Planned |
+| MM-04 | Each match has its own room; only its players join; matches do not affect each other | Built (server) |
+| MM-05 | A missing player never leaves the others waiting | Built (server): starts 30 s after with those present |
+| MM-06 | Six spots, three each side of the door, open a menu to ready up or add bots, any size such as 1v1 or 2v2 | Planned |
+| MM-07 | One private game room per hub | Planned |
+| MM-08 | After a match, see the result and return to the same hub, or another if it is full | Planned |
+
+## Match ([spec](specs/match.md))
+
+| ID | Requirement | Status |
+|---|---|---|
+| GAME-01 | First person, 3v3, first to 4 points | Built offline |
+| GAME-02 | One hit puts you out until the next point; no respawn inside it | Built offline; server tags, no next point |
+| GAME-03 | A point is won by ringing the bell at the other side's start, after a climb | Planned: today a centre flag or clearing the field |
+| GAME-04 | A cleared field gives 20 seconds to ring, then the game rings it | Planned |
+| GAME-05 | After 3 minutes the side with more players standing wins; level means no point | Built offline |
+| GAME-06 | Reset, spawn, countdown, play, record, next point or end | Built offline; countdown only on the server |
+| GAME-07 | Out players watch a living teammate and can switch; they cannot act | Built offline |
+| GAME-08 | Offline matches against bots at three skill levels | Built |
+
+## Server and data
+
+| ID | Requirement | Status |
+|---|---|---|
+| NET-01 | The server decides movement, shots, hits, objectives, time and score | Partly: movement, shots, hits |
+| NET-02 | Predict your own movement; show others slightly in the past | Built |
+| NET-03 | A dropped player can return within 20 seconds, still out if they were out | Built (server) |
+| NET-04 | Matchmaking and match rooms in US East, delay measured | Partly: placement hint, unmeasured |
+| DATA-01 | Keep accounts, owned and equipped items, matches, players, scores and completion | Partly: accounts, matches and players |
+| ACC-01 | Guests get walking and bots; signed-in players get everything | Built (server); sign-in is a local stand-in |
+
+## Approved additions, not on main
+
+- Run-and-gun hip fire with an optional scope, and faster darts.
+- Three more maps (Shoot House, Shipment, PSP Dallas) in the same Japanese cover, chosen at match start.
+- New Low, Medium and High graphics levels.
+
+## Filed ideas, not yet approved to build here
+
+Exact mouse aim and rebindable keys, dive and vault, a replay of how you were tagged, a private game from a link, and automatic checks on changes.
