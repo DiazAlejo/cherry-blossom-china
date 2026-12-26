@@ -40,8 +40,9 @@ var NetShared = (() => {
   // shared/maps.ts
   var PI = Math.PI;
   var Q = PI / 2;
-  var along = (a, z) => [["tansu", a - 1.28, z], ["keep", a, z], ["tansu", a + 1.28, z]];
-  var across = (a, z) => [["tansu", a, z - 1.28, Q], ["keep", a, z], ["tansu", a, z + 1.28, Q]];
+  var JOIN = 1.09;
+  var along = (a, z) => [["tansu", a - JOIN, z], ["keep", a, z], ["tansu", a + JOIN, z]];
+  var across = (a, z) => [["tansu", a, z - JOIN, Q], ["keep", a, z], ["tansu", a, z + JOIN, Q]];
   var LARGE = { fx: 22.86, fz: 18.29 };
   var MAPS = [
     // The NXL 2026 World Cup layout scaled by 0.8. Where the copied spots left a gap a player could not fit through,
@@ -85,13 +86,13 @@ var NetShared = (() => {
       menu: [0, 0],
       once: [
         ["dragon", 0, -14.6],
-        ["keep", 0, -7.48],
+        ["keep", 0, -6.2 - JOIN],
         ["tansu", 0, -6.2, Q],
-        ["keep", 0, -4.92],
+        ["keep", 0, -6.2 + JOIN],
         // centre block, north of the long lane
-        ["keep", 0, 4.32],
+        ["keep", 0, 5.6 - JOIN],
         ["tansu", 0, 5.6, Q],
-        ["keep", 0, 6.88],
+        ["keep", 0, 5.6 + JOIN],
         // centre block, south of it
         ["tansu", 0, 11.6, Q],
         ["tansu", 0, 12.84, Q]
@@ -100,18 +101,14 @@ var NetShared = (() => {
       half: [
         ...across(18.2, 0),
         // the wall in front of each gate
-        ["keep", 8.4, -9.6],
+        ["keep", 8.4, -8.32 - JOIN],
         ["tansu", 8.4, -8.32, Q],
         ["tansu", 8.4, -4.88, Q],
-        ["keep", 8.4, -3.6],
+        ["keep", 8.4, -4.88 + JOIN],
         // office wall with a door
-        ["tansu", 8.32, 3.9],
-        ["keep", 9.6, 3.9],
-        ["tansu", 10.88, 3.9],
+        ...along(9.6, 3.9),
         // shooting range, lane side
-        ["tansu", 8.32, 7.5],
-        ["keep", 9.6, 7.5],
-        ["tansu", 10.88, 7.5],
+        ...along(9.6, 7.5),
         // shooting range, junkyard side
         ["fujiS", 14, -9],
         ["casks", 15.8, -4.8],
@@ -133,11 +130,12 @@ var NetShared = (() => {
       menu: [-0.5, -0.25],
       once: [["dragon", 0, -16.2], ...along(0, -12.2), ...along(0, 15.4)],
       half: [
-        // North blocks, closed: two rows, checkered. The inner row stands close enough that no dart passes between them.
+        // North blocks, closed: two rows, checkered. Two chests are 1.07 deep together, so rows further apart than that
+        // let a dart fly the length of the block between them.
         ...along(6.1, -6.2),
-        ["keep", 4.5, -4.96],
-        ["tansu", 6.1, -4.96],
-        ["keep", 7.7, -4.96],
+        ["keep", 6.1 - JOIN, -5.15],
+        ["tansu", 6.1, -5.15],
+        ["keep", 6.1 + JOIN, -5.15],
         ...along(6.1, 3.6),
         ...along(6.1, 7),
         // south blocks, open: run through the middle
