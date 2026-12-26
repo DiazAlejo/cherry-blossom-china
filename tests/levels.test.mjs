@@ -229,3 +229,70 @@ test('draws the same match on Low with and without the unseen triangles', async 
   assert.ok(result.worst < 0.001, `${result.worst} of a picture differs`);
   assert.deepEqual(page.errors, []);
 });
+
+// Draws from [x, z, yaw, pitch] in the park with time standing still, so two pictures differ only by what was switched between them.
+// Six steps, for the lake's mirror is drawn only every third frame on Low.
+// differ(off) is the share of the picture that changes when the script `off` runs.
+const lookAround = () => value(`{
+  menu.hide(); app.mode = 'walk'; app.active = true; game.show(false); OTB.hold(true); OTB.quality.tune = () => {};
+  window.stand = (x, z, yaw, pitch) => { Object.assign(OTB.me, { x, z, y: OTB.floorAt(x, z, 3)[0], yaw, pitch, vx: 0, vz: 0, moved: true }); OTB.step(1 / 60); };
+  window.picture = () => { const g = OTB.renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, out = new Uint8Array(w * h * 4); lodAt.set(1e9, 0, 0); shadowDue = true; for (let i = 0; i < 6; i++) OTB.step(1e-9); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, out); return out; };
+  window.changed = (a, b, least = 9) => { const out = new Uint8Array(a.length / 4); for (let i = 0; i < out.length; i++) out[i] = Math.abs(a[i * 4] - b[i * 4]) + Math.abs(a[i * 4 + 1] - b[i * 4 + 1]) + Math.abs(a[i * 4 + 2] - b[i * 4 + 2]) > least; return out; };
+  window.share = (mask) => mask.reduce((n, v) => n + v, 0) / mask.length;
+  window.differ = (off) => { applyLevel(quality.level); const on = picture(); off(); const without = picture(); applyLevel(quality.level); return share(changed(on, without)); }; 0 }`);
+const small = () => page.send('Emulation.setDeviceMetricsOverride', { width: 960, height: 600, deviceScaleFactor: 1, mobile: false });
+
+// Intent: the approved plan's table of effects by level: "Medium adds" and "High adds", and Low gets none of them.
+test('draws each effect on the levels that have it and on no other', async () => {
+  const effects = {
+    'wear on paint and lacquer': { at: [-10, 71.5, 0.25, 0.1], off: 'U.uWear.value = 0', on: ['medium', 'high'] },
+    'sun through grass': { at: [-30, 52, 0.55, -0.12], off: 'U.uThru.value = 0', on: ['medium', 'high'] },
+    'sun through lantern paper': { at: [-12, 74.5, 0.9, 0.42], off: 'U.uThru.value = 0', on: ['medium', 'high'] },
+    'light on the bed of shallow water': { at: [64.6, 35, -2.1, -0.42], off: 'U.uCaus.value = 0', on: ['medium', 'high'] },
+    'that light moving with the waves': { at: [64.6, 35, -2.1, -0.42], off: 'U.uCaus.value = Math.min(U.uCaus.value, 1)', on: ['high'] },
+    'shade in corners': { at: [-5, 66.5, 0.5, -0.12], off: 'GFX.corners = 0', on: ['high'] },
+    'light shafts': { at: [-22, 82, -0.48, 0.15], off: 'GFX.shafts = 0', on: ['high'] },
+  };
+  await computer(M1);
+  await small();
+  await lookAround();
+  for (const level of ['low', 'medium', 'high']) {
+    await value(`settings.graphics = '${level}'; OTB.quality.choose()`);
+    for (const [name, { at, off, on }] of Object.entries(effects)) {
+      const part = await value(`stand(${at}); differ(() => { ${off} })`);
+      if (on.includes(level)) assert.ok(part > 0.01, `${name} changes ${part} of the picture on ${level}`);
+      else assert.equal(part, 0, `${name} on ${level}`);
+    }
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the approved plan: "haze and shafts must never hide a player on one level who shows on another".
+test('shows players as clearly on every level, with no shaft in front of them', async () => {
+  await computer(M1);
+  await small();
+  await click('#play');
+  await value('for (let i = 0; i < 360; i++) OTB.step(1 / 60, false)');
+  await lookAround();
+  // Six players cross the middle of the field, seen from its side with the low sun ahead, where shafts are strongest.
+  await value(`app.mode = 'game'; game.show(true); { const G = OTB.game, draw = G.frame; G.tick = () => {};
+    G.camera = () => { cam.position.set(-4, 1.6, 11); cam.rotation.set(0.02, -0.48, 0); setFov(60); };
+    G.frame = function (dt) { const o = draw.call(this, dt); o.vm = null; return o; };
+    G.chars.forEach((c, i) => { Object.assign(c, { x: -3 + i * 1.3, z: 5, y: 0, yaw: Math.PI, vx: 0, vz: 0, crouch: 0, out: false }); if (c === G.you) c.ghost(false); c.near = false; c.detail(); c.pose(0.016); c.pose(0.016); });
+    window.crowd = (shown) => { for (const c of G.chars) c.root.visible = shown; }; } 0`);
+  const seen = {};
+  for (const level of ['low', 'medium', 'high']) {
+    await value(`settings.graphics = '${level}'; OTB.quality.choose()`);
+    seen[level] = await value(`{ const all = picture(); crowd(false); const none = picture(); crowd(true); window.players = changed(all, none, 60); share(players) }`);
+  }
+  assert.ok(seen.low > 0.02, `players fill ${seen.low} of the picture on Low`);
+  for (const level of ['medium', 'high']) assert.ok(Math.abs(seen[level] / seen.low - 1) < 0.1, `players stand out on ${seen[level]} of the picture on ${level}, ${seen.low} on Low`);
+  const shafts = await value(`{ const on = picture(); GFX.shafts = 0; const off = picture(); const lit = changed(on, off, 24), w = OTB.renderer.domElement.width; let inside = 0, over = 0, beyond = 0;
+    // 24 of 765, as for the unseen triangles: fainter is the picture's glow round the brighter trees. A player's outline is blended with what lies behind it, so only pixels three or more from the outline count as the player.
+    for (let i = 0; i < lit.length; i++) { if (!players[i]) { beyond += lit[i]; continue; } let deep = true; for (let y = -3; y <= 3; y += 3) for (let x = -3; x <= 3; x += 3) deep &&= !!players[i + x + y * w]; if (deep) { inside++; over += lit[i]; } }
+    ({ inside, over: over / inside, beyond: beyond / lit.length }) }`);
+  assert.ok(shafts.beyond > 0.01, `shafts light ${shafts.beyond} of the picture behind the field`);
+  assert.ok(shafts.inside > 2000, `${shafts.inside} pixels lie inside the players`);
+  assert.ok(shafts.over < 0.03, `shafts change ${shafts.over} of what shows the players`);
+  assert.deepEqual(page.errors, []);
+});

@@ -1,6 +1,8 @@
 'use strict';
 /* ================= graphics levels ================= */
 // Players, vests, darts, cover, the field, haze, view distance and light are in no row, so no level shows more of a match than another.
+// The shafts of High are laid only beyond the nets while a match runs, and its corner shade takes less than half the light of a corner.
+// wear: rubbed paint and lacquer. thru: sun through grass and lantern paper. caustics: 1 still, 2 moving. corners and shafts: world/depth.js
 // px: the most pixels drawn, then the smaller budgets late frames step down to.
 const LEVELS={
   low:   {px:[1.05e6,.82e6,.6e6], aa:0,filter:1,rcas:.7,shadow:2048,soft:0,playerShadowEvery:2,mirror:.3, mirrorEvery:3,matchMirror:false,cull:true, glowShift:1,grass:.62,grassFar:18,near:24,fullFar:false,petals:600, charNear:5,rope:1,wear:0,thru:0,caustics:0,corners:0,shafts:0},
