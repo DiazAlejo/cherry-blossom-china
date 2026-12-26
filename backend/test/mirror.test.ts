@@ -6,7 +6,7 @@ import { EYE, fieldOf } from '../server/combat.ts';
 import { MOVE } from '../shared/config.ts';
 import { coverOf, KINDS } from '../shared/cover.ts';
 import { MAPS, placements } from '../shared/maps.ts';
-import { matchBounds, walkOf } from '../shared/solids.ts';
+import { matchBounds, vaultAhead, walkOf } from '../shared/solids.ts';
 import { aimSpread, BLASTERS, DART, fly, launch, stepDart } from '../shared/darts.ts';
 
 // The game files that hold the copied numbers and rules.
@@ -90,7 +90,7 @@ test('the cover is the game page’s', () => {
   }
 });
 
-test('the match walk uses the game page’s pace, jump, slide, air, lean and field clamp', () => {
+test('the match walk uses the game page’s pace, jump, slide, air, lean, dive, vault and field clamp', () => {
   const [, pace] = /const PACE=([\d.]+)/.exec(readFileSync(new URL('../../game/player/state.js', import.meta.url), 'utf8'))!;
   const [, jump] = /const JUMP=([\d.]+)/.exec(page)!;
   const [, slide] = /this\.slide=([\d.]+)/.exec(page)!;
@@ -105,6 +105,13 @@ test('the match walk uses the game page’s pace, jump, slide, air, lean and fie
   assert.equal(MOVE.slideDrag, Number(slideDrag));
   assert.equal(MOVE.air, Number(air));
   assert.equal(MOVE.lean, Number(lean));
+  const [, dive, diveTime, diveHop, vault, vaultMax, recover] = /const DIVE=([\d.]+),DIVETIME=([\d.]+),DIVEHOP=([\d.]+),VAULT=([\d.]+),VAULTMAX=([\d.]+),RECOVER=([\d.]+)/.exec(page)!;
+  assert.equal(MOVE.dive, Number(dive));
+  assert.equal(MOVE.diveTime, Number(diveTime));
+  assert.equal(MOVE.diveHop, Number(diveHop));
+  assert.equal(MOVE.vault, Number(vault));
+  assert.equal(MOVE.vaultMax, Number(vaultMax));
+  assert.equal(MOVE.recover, Number(recover));
   const [, margin] = /NX=FX\+([\d.]+),NZ=FZ\+\1,/.exec(page)!;
   for (const map of MAPS) {
     const bounds = matchBounds(map);
@@ -149,6 +156,33 @@ test('leaves 1.2 m clear round the spot 1.7 m in from each end of every field', 
       }
     }
   }
+});
+
+test('vaulting low cover is the game page’s', () => {
+  const shared = between('const DL=', 'const BK={');
+  const pieces = between('const BK={', 'const cCircW');
+  const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({x,z,hx,hz,c:cos(turn),s:sin(turn)});const cCirc=(x,z,r)=>({x,z,r});const cBoxW=(b,hx,hz,turn=0)=>({x:b.x,z:b.z,hx,hz,c:cos(b.r+turn),s:sin(b.r+turn)});const cCircW=(b,r)=>({x:b.x,z:b.z,r});const BK={${pieces.slice('const BK={'.length)};${/^const mountain=.*$/m.exec(page)![0]}\nreturn BK`);
+  let vaults = 0;
+  for (const map of MAPS) {
+    const bunkers = placements(map).map((place) => ({
+      ...place,
+      kind: { h: KINDS[place.type].h },
+      solids: kinds[place.type].solid({ ...place, c: cos(place.r), s: sin(place.r) }),
+    }));
+    const theirs = run({ ...math, bunkers, VAULTMAX: MOVE.vaultMax }, `${between('function hitsSolid', 'const stance=')}; return vaultAhead`);
+    for (const place of bunkers) {
+      for (const [x, z, dx, dz] of [[place.x, place.z - 1.1, 0, 1], [place.x, place.z + 1.1, 0, -1], [place.x - 1.1, place.z, 1, 0], [place.x + 1.1, place.z, -1, 0]]) {
+        const there = theirs(x, z, dx, dz), here = vaultAhead(walkOf(map), x, z, dx, dz);
+        const spot = `${map.id} at ${x}, ${z} toward ${dx}, ${dz}`;
+        assert.equal(there === null, here === null, spot);
+        if (!there || !here) continue;
+        vaults++;
+        assert.equal(there.h, here.h, spot);
+        assert.ok(Math.abs(there.dist - here.dist) < 1e-9, `${spot}: ${there.dist} is not ${here.dist}`);
+      }
+    }
+  }
+  assert.ok(vaults > 0, 'no field has cover to vault');
 });
 
 test('the field’s limits and a dart’s flight are the game page’s', () => {

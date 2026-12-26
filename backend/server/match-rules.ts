@@ -30,5 +30,5 @@ export function matchSpawn(team: number, slot: number, map: MapData): MoveState 
   // Slots are unique across both teams and do not follow team order, so the slot alone keeps any two players apart.
   const across = slot - (TEAM_SIZE * TEAMS - 1) / 2;
   // The team's ladder stands in front of the middle of its end, so the places leave the middle open.
-  return { x: side * Math.round((map.fx - 1.15) * 100) / 100, z: (across + Math.sign(across)) * 1.5, vx: 0, vz: 0, yaw: (side * Math.PI) / 2, pitch: 0, stance: 0, hop: 0, vy: 0, slide: 0, lean: 0, held: 0 };
+  return { x: side * Math.round((map.fx - 1.15) * 100) / 100, z: (across + Math.sign(across)) * 1.5, vx: 0, vz: 0, yaw: (side * Math.PI) / 2, pitch: 0, stance: 0, hop: 0, vy: 0, slide: 0, lean: 0, held: 0, dive: 0, vault: 0, recover: 0 };
 }

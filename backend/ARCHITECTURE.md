@@ -42,9 +42,9 @@ The browser asks for a dart: which blaster, which way, whether sights are up, an
 - A view older than the history, after a long freeze, or one from the future is judged on the newest positions.
 - A hit on a past position is refused when cover now stands in the way: the dart's path, bent to end on the same part of the target where they are now, must still be clear. The cover is in `shared/cover.ts`.
 
-Not decided here yet: wind, hits on walkers in the hub, and the bodies of jumping, sliding or leaning players. A match walks with the game's pace, jump, slide, kneel, lean and cover. The hub still uses the earlier two-dimensional walk.
+Not decided here yet: wind, hits on walkers in the hub, and the bodies of jumping, sliding or leaning players. A match walks with the game's pace, jump, slide, kneel, lean, cover, dive and vault. Dive and vault refuse shots, and hit bodies follow hop and the vault pose. The hub still uses the earlier two-dimensional walk.
 
-The messages are at protocol version 6, whose welcome names the room's field. Snapshots carry hop, vertical speed, slide, lean and the buttons last applied. The game's online mode (`game/online.js`) walks in a match on them; it does not yet send shots or show the server's hits.
+The messages are at protocol version 6, whose welcome names the room's field. Snapshots carry hop, vertical speed, slide, lean, the buttons last applied, and the dive, vault and recovery timers. The game's online mode (`game/online.js`) walks in a match on them; it does not yet send shots or show the server's hits.
 
 Cloudflare bills incoming messages, 20 to a request: six players at 30 a second is 32,400 requests an hour. Local runs hold 60 Hz; Cloudflare timing is unmeasured.
 
@@ -79,7 +79,7 @@ The wish for the match engine is to study [Speedball Legends](https://speedballl
 | Shooting everyone out does not win by itself | Same in the plan | combat step |
 | First to 4 points, up to 5 minutes a point | First to 4, 3 minutes a point | rounds step |
 | Out players watch and can still talk | Watching teammates; no voice | decided |
-| Crouch, prone, sprint, slides, dives, leaning out of cover | Crouch, prone, sprint, jump, slide, kneel, lean | combat step |
+| Crouch, prone, sprint, slides, dives, leaning out of cover | Crouch, prone, sprint, jump, slide, kneel, lean, dive, vault | built |
 | Practice against bots; sign in with Google or email | Guests play bots; provider not yet chosen | later |
 
 When all six players are out together, nobody scores.

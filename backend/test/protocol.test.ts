@@ -19,7 +19,7 @@ test('a message with no input or more than two is refused', () => {
 });
 
 test('a full hub snapshot carries every player', () => {
-  const players = Array.from({ length: 20 }, (_, slot) => ({ slot, x: slot + 0.5, z: -slot, vx: 1, vz: 2, yaw: 0, pitch: 0, stance: 1, hop: 0.2, vy: 1, slide: 0.1, lean: -0.3, held: 2 }));
+  const players = Array.from({ length: 20 }, (_, slot) => ({ slot, x: slot + 0.5, z: -slot, vx: 1, vz: 2, yaw: 0, pitch: 0, stance: 1, hop: 0.2, vy: 1, slide: 0.1, lean: -0.3, held: 2, dive: 0.2, vault: 0.1, recover: 0.05 }));
   const read = decodeServer(encodeServer({ type: 'snapshot', tick: 9, ackSeq: 4, players }));
   assert.ok(read.type === 'snapshot');
   assert.equal(read.players.length, 20);
@@ -27,11 +27,14 @@ test('a full hub snapshot carries every player', () => {
   assert.ok(Math.abs(read.players[19].hop - 0.2) < 1e-6);
   assert.equal(read.players[19].held, 2);
   assert.ok(Math.abs(read.players[0].lean + 0.3) < 1e-6);
+  assert.ok(Math.abs(read.players[19].dive - 0.2) < 1e-6);
+  assert.ok(Math.abs(read.players[0].vault - 0.1) < 1e-6);
 });
 
 test('another version, a cut message and an unknown type are refused', () => {
   const good = encodeClient({ type: 'ping', time: 1 });
   assert.throws(() => decodeClient(Uint8Array.from([1, ...good.slice(1)])), /version/);
+  assert.throws(() => decodeClient(Uint8Array.from([5, ...good.slice(1)])), /version/);
   assert.throws(() => decodeClient(good.slice(0, 4)), /length/);
   assert.throws(() => decodeClient(Uint8Array.from([good[0], 200])), /unknown/);
 });

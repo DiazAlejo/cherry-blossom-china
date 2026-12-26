@@ -19,7 +19,7 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
  press(){if(app.active&&app.mode==='game'&&!game.you.out&&game.you.climb==null&&(game.phase==='live'||game.phase==='won'))this.q=.15},
  swap(i){if(i===this.id||this.swapT>0||this.rel)return;this.next=i;this.q=0;this.swapT=.5;this.swapped=false;audio?.mag(2)},
  reload(){const b=BL[this.id],s=this.s;if(this.rel||s.spare<=0||s.mag+s.chamber>=LOAD||this.swapT>0)return;this.rel=1e-4;this.q=0},
- fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+.1||this.rel||this.swapT>0||this.run>.5)return;if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
+ fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+.1||this.rel||this.swapT>0||this.run>.5||stance.dive>0||stance.vault>0||stance.recover>0)return;if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
   // a step can fire before the frame draws, and the muzzle is stored in camera space
   cam.updateMatrixWorld(true);const mz=vmG[this.id].g.localToWorld(AT.muzzle.clone());mz.applyMatrix4(cam.matrixWorld);const eye=cam.position,L=mz.clone().sub(eye),D=L.length();L.divideScalar(D);
   // thin cover or a hub wall can sit between the eye and a muzzle that has already poked out the far side; bunkerHit sees both, and a hip dart then leaves from the eye so it still follows the look

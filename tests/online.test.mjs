@@ -354,6 +354,114 @@ test('the online page jumps, slides, crouches, kneels, crawls and leans, includi
   assert.deepEqual(right.errors, []);
 });
 
+test('dive and vault work online at 80 ms delay with no visible jump', async (t) => {
+  // Matches take the fields in turn and the log walk below is the tournament field's, so take matches until it comes up.
+  let bots;
+  for (let turn = 0; turn < 4; turn++) {
+    bots?.forEach((bot) => bot.stop());
+    ({ bots } = await match('debug&lag=80'));
+    if (await windows[0].value('MAP.id') === 'tournament') break;
+  }
+  t.after(() => {
+    bots.forEach((b) => b.stop());
+    return Promise.all(windows.map((w) => w.value('OTB.hold(false)')));
+  });
+  assert.equal(await windows[0].value('MAP.id'), 'tournament');
+  for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
+  const [left, right] = windows;
+  const slot = await left.value('OTB.net.slot');
+  await Promise.all(windows.map((w) => w.value('OTB.hold(true)')));
+  const stepBoth = async (dt) => {
+    const started = performance.now();
+    await Promise.all(windows.map((w) => w.value(`OTB.step(${dt}, false)`)));
+    const remain = dt * 1000 - (performance.now() - started);
+    if (remain > 0) await wait(remain);
+  };
+  const play = async (seconds, dt = 1 / 60) => {
+    for (let i = 0; i < Math.round(seconds / dt); i++) await stepBoth(dt);
+  };
+  await play(0.3);
+  // Spawn faces the tansu. The sideline toward +z is open for a sprint and a dive.
+  await left.value('me.yaw = Math.PI');
+  await key(left, 'keydown', 'KeyW');
+  await key(left, 'keydown', 'ShiftLeft');
+  await play(0.8);
+  const from = await left.value('[OTB.net.predictor.state.x, OTB.net.predictor.state.z]');
+  await key(left, 'keydown', 'KeyZ');
+  let peak = 0, remoteSawDive = false;
+  for (let i = 0; i < 40; i++) {
+    await stepBoth(1 / 60);
+    peak = Math.max(peak, await left.value('OTB.net.predictor.lastCorrection'));
+    const seen = await right.value(`OTB.net.remote(${slot})`);
+    if (seen && (seen.dive > 0 || seen.stance === 2 || seen.recover > 0)) remoteSawDive = true;
+  }
+  const dove = await left.value('({ x: OTB.net.predictor.state.x, z: OTB.net.predictor.state.z, stance: OTB.net.predictor.state.stance, dive: OTB.net.predictor.state.dive, recover: OTB.net.predictor.state.recover })');
+  const travelled = Math.hypot(dove.x - from[0], dove.z - from[1]);
+  assert.ok(Math.abs(travelled - 2.5) < 0.55, `online dive ${travelled} m`);
+  assert.equal(dove.stance, 2);
+  assert.ok(peak < 0.25, `dive correction ${peak}`);
+  assert.ok(remoteSawDive, 'other window sees the dive');
+  await key(left, 'keyup', 'KeyZ');
+  await key(left, 'keyup', 'ShiftLeft');
+  await key(left, 'keyup', 'KeyW');
+  await play(0.6);
+  await key(left, 'keydown', 'Space');
+  await play(0.1);
+  await key(left, 'keyup', 'Space');
+  await play(0.2);
+  await key(left, 'keydown', 'KeyC');
+  await play(0.05);
+  await key(left, 'keyup', 'KeyC');
+  await play(0.1);
+
+  // A straight walk from the sideline meets the byobu. Go south of the keeps, then in to the log start used offline.
+  const team = await left.value('OTB.game.you.team');
+  const side = team === 0 ? -1 : 1;
+  const walkTo = async (tx, tz, close) => {
+    for (let i = 0; i < 420; i++) {
+      const at = await left.value('({ x: OTB.net.predictor.state.x, z: OTB.net.predictor.state.z })');
+      if (Math.hypot(at.x - tx, at.z - tz) < close) return at;
+      await left.value(`me.yaw = Math.atan2(-(${tx} - ${at.x}), -(${tz} - ${at.z}))`);
+      await key(left, 'keydown', 'KeyW');
+      await key(left, 'keydown', 'ShiftLeft');
+      await stepBoth(1 / 60);
+    }
+    const stuck = await left.value('({ x: OTB.net.predictor.state.x, z: OTB.net.predictor.state.z })');
+    assert.fail(`walk to ${tx}, ${tz} stuck at ${stuck.x}, ${stuck.z}`);
+  };
+  await walkTo(side * 16.8, -8.2, 0.7);
+  await walkTo(side * 7.34, -8.2, 0.7);
+  const start = await walkTo(side * 7.34, -5.2, 0.45);
+  assert.ok(start.z < -4.9, `vault start z ${start.z}`);
+  await key(left, 'keyup', 'ShiftLeft');
+  await left.value('me.yaw = Math.PI');
+  await key(left, 'keydown', 'KeyW');
+  await play(0.15);
+  await key(left, 'keydown', 'Space');
+  peak = 0;
+  let vaultedOver = false, remoteSawVault = false;
+  for (let i = 0; i < 40; i++) {
+    await stepBoth(1 / 60);
+    peak = Math.max(peak, await left.value('OTB.net.predictor.lastCorrection'));
+    const now = await left.value('({ vault: OTB.net.predictor.state.vault, z: OTB.net.predictor.state.z })');
+    if (now.vault > 0) vaultedOver = true;
+    const seen = await right.value(`OTB.net.remote(${slot})`);
+    if (seen && seen.vault > 0) remoteSawVault = true;
+  }
+  await key(left, 'keyup', 'Space');
+  await key(left, 'keyup', 'KeyW');
+  const vaulted = await left.value('({ z: OTB.net.predictor.state.z, vault: OTB.net.predictor.state.vault, x: OTB.net.predictor.state.x })');
+  assert.equal(vaulted.vault, 0);
+  assert.ok(vaultedOver, `online vault did not start at ${vaulted.x}, ${vaulted.z}`);
+  assert.ok(vaulted.z > -4.22, `online vault landed at z ${vaulted.z}`);
+  const inside = await left.value('(() => { const p = { x: OTB.net.predictor.state.x, z: OTB.net.predictor.state.z }; return pushOut(p, 0.32, 0); })()');
+  assert.equal(inside, false);
+  assert.ok(remoteSawVault, 'other window sees the vault');
+  assert.ok(peak < 0.25, `vault correction ${peak}`);
+  assert.deepEqual(left.errors, []);
+  assert.deepEqual(right.errors, []);
+});
+
 test('a lost connection goes back to offline play and its ticket is not used again', async (t) => {
   const { players, bots } = await match('debug');
   t.after(() => bots.forEach((b) => b.stop()));

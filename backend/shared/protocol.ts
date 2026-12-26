@@ -32,7 +32,7 @@ export type ServerMessage =
 
 const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 } as const;
 const HEADER = 2;
-const PLAYER_BYTES = 39;
+const PLAYER_BYTES = 51;
 const INPUT_BYTES = 7;
 const ANGLE = 32767 / Math.PI;
 
@@ -116,6 +116,9 @@ export function encodeServer(message: ServerMessage): Uint8Array {
         view.setFloat32(at + 30, p.slide);
         view.setFloat32(at + 34, p.lean);
         view.setUint8(at + 38, p.held);
+        view.setFloat32(at + 39, p.dive);
+        view.setFloat32(at + 43, p.vault);
+        view.setFloat32(at + 47, p.recover);
         at += PLAYER_BYTES;
       }
       return bytes;
@@ -242,6 +245,7 @@ export function decodeServer(bytes: Uint8Array): ServerMessage {
           hop: view.getFloat32(at + 22), vy: view.getFloat32(at + 26),
           slide: view.getFloat32(at + 30), lean: view.getFloat32(at + 34),
           held: view.getUint8(at + 38),
+          dive: view.getFloat32(at + 39), vault: view.getFloat32(at + 43), recover: view.getFloat32(at + 47),
         });
       }
       return { type: 'snapshot', tick: view.getUint32(2), ackSeq: view.getUint32(6), players };

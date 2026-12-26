@@ -34,7 +34,7 @@ var NetShared = (() => {
   // shared/config.ts
   var MIN_VIEW_DELAY = 4 / 60;
   var SESSION_TTL_MS = 12 * 60 * 6e4;
-  var MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22, jump: 3.1, slide: 0.75, slideSpeed: 7.4, slideDrag: 1.9, air: 0.08, lean: 10 };
+  var MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22, jump: 3.1, slide: 0.75, slideSpeed: 7.4, slideDrag: 1.9, air: 0.08, lean: 10, dive: 2.5, diveTime: 0.45, diveHop: 0.32, vault: 0.5, vaultMax: 1.1, recover: 0.35 };
   var HUB_BOUNDS = { x: 40, z: 40 };
 
   // shared/maps.ts
@@ -276,11 +276,11 @@ var NetShared = (() => {
 
   // shared/solids.ts
   var { PI: PI3, abs: abs2, cos: cos2, hypot: hypot2, sin: sin2 } = Math;
-  var box = (x, z, hx, hz, turn = 0) => ({ x, z, hx, hz, c: cos2(turn), s: sin2(turn) });
-  var circ = (x, z, r) => ({ x, z, r });
+  var box = (x, z, hx, hz, turn = 0, h = 0) => ({ x, z, h, hx, hz, c: cos2(turn), s: sin2(turn) });
+  var circ = (x, z, r, h = 0) => ({ x, z, h, r });
   var local = (place, lx, lz, hx, hz, turn = 0) => {
     const c = cos2(place.r), s = sin2(place.r);
-    return box(place.x + lx * c + lz * s, place.z - lx * s + lz * c, hx, hz, place.r + turn);
+    return box(place.x + lx * c + lz * s, place.z - lx * s + lz * c, hx, hz, place.r + turn, KINDS[place.type].h);
   };
   var pieceSolids = (place) => {
     const { type, x, z, r } = place;
@@ -295,8 +295,8 @@ var NetShared = (() => {
     if (type === "tansu") return one(0.73, 0.535);
     if (type === "cart") return one(1.52, 0.76);
     if (type === "keep") return one(0.72, 0.72);
-    if (type === "casks") return [circ(x, z, 0.6)];
-    if (type === "barrel") return [circ(x, z, 0.46)];
+    if (type === "casks") return [circ(x, z, 0.6, KINDS.casks.h)];
+    if (type === "barrel") return [circ(x, z, 0.46, KINDS.barrel.h)];
     if (type === "fuji") return mountain(1.045, 0.915);
     if (type === "fujiS") return mountain(0.84, 0.73);
     if (type === "shrine") return [...one(1.15, 0.82), ...one(1.385, 0.79)];
@@ -308,7 +308,7 @@ var NetShared = (() => {
     if (type === "bell") {
       const post = (side) => {
         const { x: px, z: pz } = local(place, side * 1.05, -0.62, 0, 0);
-        return circ(px, pz, 0.12);
+        return circ(px, pz, 0.12, KINDS.bell.h);
       };
       return [local(place, 0, -0.75, 0.38, 0.4), post(-1), post(1)];
     }
@@ -322,6 +322,54 @@ var NetShared = (() => {
   }
   var cm = (v) => Math.round(v * 100) / 100;
   var matchBounds = (map) => ({ x: cm(map.fx + 1.7), z: cm(map.fz + 1.7), walk: walkOf(map) });
+  var RADIUS = 0.32;
+  function overlaps(p, rad, o) {
+    const dx = p.x - o.x, dz = p.z - o.z;
+    if ("r" in o) return hypot2(dx, dz) < o.r + rad;
+    const u = dx * o.c - dz * o.s, v = dx * o.s + dz * o.c;
+    const eu = u - Math.max(-o.hx, Math.min(o.hx, u)), ev = v - Math.max(-o.hz, Math.min(o.hz, v));
+    return hypot2(eu, ev) < rad;
+  }
+  function firstAlong(walk, x, z, dx, dz, reach) {
+    let best = null, bestAt = Infinity;
+    for (const o of walk) {
+      for (let s = 0; s <= reach; s += 0.05) {
+        if (!overlaps({ x: x + dx * s, z: z + dz * s }, RADIUS, o)) continue;
+        if (s < bestAt) {
+          bestAt = s;
+          best = o;
+        }
+        break;
+      }
+    }
+    return best;
+  }
+  function vaultAhead(walk, x, z, dx, dz) {
+    const length = hypot2(dx, dz);
+    if (length < 0.1) return null;
+    dx /= length;
+    dz /= length;
+    const low = firstAlong(walk, x, z, dx, dz, 2.2);
+    if (!low || low.h < 0.4 || low.h > MOVE.vaultMax) return null;
+    let lastHit = 0, hit = false;
+    for (let s = 0.05; s <= 3.4; s += 0.05) {
+      let any = false;
+      for (const o of walk) {
+        if (!overlaps({ x: x + dx * s, z: z + dz * s }, RADIUS, o)) continue;
+        if (o.h > MOVE.vaultMax) return null;
+        any = true;
+      }
+      if (any) {
+        hit = true;
+        lastHit = s;
+      } else if (hit) break;
+    }
+    const dist = lastHit + RADIUS + 0.18;
+    if (!hit || dist < 0.55 || dist > 4.2) return null;
+    const land = { x: x + dx * dist, z: z + dz * dist };
+    if (walk.some((o) => overlaps(land, RADIUS, o))) return null;
+    return { h: low.h, dist };
+  }
   function pushOut(p, rad, walk) {
     let hit = false;
     for (let it = 0; it < 2; it++) {
@@ -372,11 +420,14 @@ var NetShared = (() => {
     vy: 0,
     slide: 0,
     lean: 0,
-    held: 0
+    held: 0,
+    dive: 0,
+    vault: 0,
+    recover: 0
   });
   var SUBSTEP = 1 / 60;
   var GRAVITY = 9.81;
-  var RADIUS = 0.32;
+  var RADIUS2 = 0.32;
   var clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
   var pressed = (buttons, bit) => (buttons & bit) !== 0;
   var rose = (buttons, held, bit) => pressed(buttons, bit) && !pressed(held, bit);
@@ -393,6 +444,9 @@ var NetShared = (() => {
     out.slide = state.slide;
     out.lean = state.lean;
     out.held = state.held;
+    out.dive = state.dive;
+    out.vault = state.vault;
+    out.recover = state.recover;
     return out;
   };
   function wish(input) {
@@ -422,75 +476,160 @@ var NetShared = (() => {
       x = clamp(x + vx * h, -bounds.x, bounds.x);
       z = clamp(z + vz * h, -bounds.z, bounds.z);
     }
-    return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop: 0, vy: 0, slide: 0, lean: 0, held: input.buttons });
+    return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop: 0, vy: 0, slide: 0, lean: 0, held: input.buttons, dive: 0, vault: 0, recover: 0 });
   }
   function matchStep(state, input, dt, bounds, out) {
-    let { x, z, vx, vz, hop, vy, slide, lean, stance } = state;
+    let { x, z, vx, vz, hop, vy, slide, lean, stance, dive, vault, recover } = state;
     const held = state.held;
+    const walk = bounds.walk ?? [];
     const { f, x: wx, z: wz } = wish(input);
     const asked = Math.hypot(wx, wz) > 0.1;
-    if (rose(input.buttons, held, BUTTON.jump)) {
+    const busy = dive > 0 || vault > 0;
+    if (!busy && rose(input.buttons, held, BUTTON.jump)) {
       if (stance === 2) stance = 1;
-      else if (hop <= 0 && vy <= 0) {
-        stance = 0;
-        slide = 0;
-        vy = MOVE.jump;
-      }
-    }
-    const air = hop > 0 || vy > 0;
-    if (air) {
-      hop += vy * dt - GRAVITY * dt * dt / 2;
-      vy -= GRAVITY * dt;
-      if (hop <= 0) {
-        hop = 0;
-        vy = 0;
+      else if (hop <= 0 && vy <= 0 && recover <= 0) {
+        const dirX = asked ? wx : Math.hypot(vx, vz) > 0.4 ? vx : -Math.sin(input.yaw);
+        const dirZ = asked ? wz : Math.hypot(vx, vz) > 0.4 ? vz : -Math.cos(input.yaw);
+        const over = asked || Math.hypot(vx, vz) > 1.2 ? vaultAhead(walk, x, z, dirX, dirZ) : null;
+        if (over) {
+          vault = MOVE.vault;
+          stance = 0;
+          slide = 0;
+          hop = 0;
+          vy = 0;
+          const speed = over.dist / MOVE.vault;
+          const len = Math.hypot(dirX, dirZ) || 1;
+          vx = dirX / len * speed;
+          vz = dirZ / len * speed;
+        } else {
+          stance = 0;
+          slide = 0;
+          vy = MOVE.jump;
+        }
       }
     }
     const prone = pressed(input.buttons, BUTTON.prone);
-    const sprinting = pressed(input.buttons, BUTTON.sprint) && f > 0.3 && !prone;
-    if (rose(input.buttons, held, BUTTON.crouch) && hop <= 0 && vy <= 0 && stance === 0) {
-      const run = Math.hypot(vx, vz);
-      if (run > 5) {
-        slide = MOVE.slide;
-        const k = MOVE.slideSpeed / run;
-        vx *= k;
-        vz *= k;
-      }
+    const sprintHeld = pressed(input.buttons, BUTTON.sprint) && f > 0.3;
+    if (!busy && rose(input.buttons, held, BUTTON.prone) && sprintHeld && hop <= 0 && vy <= 0 && recover <= 0 && stance !== 2) {
+      dive = MOVE.diveTime;
+      vault = 0;
+      slide = 0;
+      stance = 2;
+      hop = 0;
+      vy = 0;
+      recover = 0;
+      const dirX = asked ? wx : Math.hypot(vx, vz) > 0.4 ? vx : -Math.sin(input.yaw);
+      const dirZ = asked ? wz : Math.hypot(vx, vz) > 0.4 ? vz : -Math.cos(input.yaw);
+      const len = Math.hypot(dirX, dirZ) || 1;
+      const speed = MOVE.dive / MOVE.diveTime;
+      vx = dirX / len * speed;
+      vz = dirZ / len * speed;
     }
-    if (prone) stance = 2;
-    else if (pressed(input.buttons, BUTTON.kneel) && hop <= 0 && slide <= 0) stance = 3;
-    else if (slide > 0 || pressed(input.buttons, BUTTON.crouch)) stance = 1;
-    else stance = 0;
-    const low = stance === 1 || stance === 3;
-    if (sprinting && low && slide <= 0 && asked) stance = 0;
-    const speed = stance === 0 ? sprinting ? MOVE.sprint : MOVE.walk : stance === 2 ? MOVE.prone : MOVE.crouch;
-    const parts = Math.max(1, Math.ceil(dt / SUBSTEP - 1e-6));
-    const h = dt / parts;
-    for (let i = 0; i < parts; i++) {
-      if (slide > 0) {
-        slide -= h;
-        const k = Math.exp(-MOVE.slideDrag * h);
-        vx *= k;
-        vz *= k;
-      } else {
-        const pace = hop > 0 || vy > 0 ? MOVE.pace * MOVE.air : MOVE.pace;
-        const blend = 1 - Math.exp(-pace * h);
-        vx += (wx * speed - vx) * blend;
-        vz += (wz * speed - vz) * blend;
+    if (dive > 0) {
+      dive = Math.max(0, dive - dt);
+      const t = 1 - dive / MOVE.diveTime;
+      hop = 4 * MOVE.diveHop * t * (1 - t);
+      stance = 2;
+      slide = 0;
+      vy = 0;
+      const parts = Math.max(1, Math.ceil(dt / SUBSTEP - 1e-6));
+      const h = dt / parts;
+      for (let i = 0; i < parts; i++) {
+        const n = Math.max(1, Math.ceil(Math.hypot(vx, vz) * h / 0.12));
+        for (let s = 0; s < n; s++) {
+          const p = { x: x + vx * h / n, z: z + vz * h / n };
+          pushOut(p, RADIUS2, walk);
+          x = p.x;
+          z = p.z;
+        }
+        x = clamp(x, -bounds.x, bounds.x);
+        z = clamp(z, -bounds.z, bounds.z);
       }
-      const n = Math.max(1, Math.ceil(Math.hypot(vx, vz) * h / 0.12));
-      for (let s = 0; s < n; s++) {
-        const p = { x: x + vx * h / n, z: z + vz * h / n };
-        pushOut(p, RADIUS, bounds.walk ?? []);
+      if (dive <= 0) {
+        hop = 0;
+        stance = 2;
+        recover = MOVE.recover;
+        const p = { x, z };
+        pushOut(p, RADIUS2, walk);
         x = p.x;
         z = p.z;
       }
-      x = clamp(x, -bounds.x, bounds.x);
-      z = clamp(z, -bounds.z, bounds.z);
+    } else if (vault > 0) {
+      vault = Math.max(0, vault - dt);
+      const t = 1 - vault / MOVE.vault;
+      hop = Math.sin(Math.PI * t) * (MOVE.vaultMax + 0.15);
+      stance = 0;
+      slide = 0;
+      vy = 0;
+      x = clamp(x + vx * dt, -bounds.x, bounds.x);
+      z = clamp(z + vz * dt, -bounds.z, bounds.z);
+      if (vault <= 0) {
+        hop = 0;
+        const p = { x, z };
+        pushOut(p, RADIUS2, walk);
+        x = clamp(p.x, -bounds.x, bounds.x);
+        z = clamp(p.z, -bounds.z, bounds.z);
+      }
+    } else {
+      const air = hop > 0 || vy > 0;
+      if (air) {
+        hop += vy * dt - GRAVITY * dt * dt / 2;
+        vy -= GRAVITY * dt;
+        if (hop <= 0) {
+          hop = 0;
+          vy = 0;
+        }
+      }
+      const sprinting2 = sprintHeld && !prone;
+      if (rose(input.buttons, held, BUTTON.crouch) && hop <= 0 && vy <= 0 && stance === 0 && recover <= 0) {
+        const run = Math.hypot(vx, vz);
+        if (run > 5) {
+          slide = MOVE.slide;
+          const k = MOVE.slideSpeed / run;
+          vx *= k;
+          vz *= k;
+        }
+      }
+      if (prone) stance = 2;
+      else if (pressed(input.buttons, BUTTON.kneel) && hop <= 0 && slide <= 0) stance = 3;
+      else if (slide > 0 || pressed(input.buttons, BUTTON.crouch)) stance = 1;
+      else stance = 0;
+      const low = stance === 1 || stance === 3;
+      if (sprinting2 && low && slide <= 0 && asked) stance = 0;
+      if (recover > 0) {
+        recover = Math.max(0, recover - dt);
+        stance = 2;
+      }
+      const speed = stance === 0 ? sprinting2 ? MOVE.sprint : MOVE.walk : stance === 2 ? MOVE.prone : MOVE.crouch;
+      const parts = Math.max(1, Math.ceil(dt / SUBSTEP - 1e-6));
+      const h = dt / parts;
+      for (let i = 0; i < parts; i++) {
+        if (slide > 0) {
+          slide -= h;
+          const k = Math.exp(-MOVE.slideDrag * h);
+          vx *= k;
+          vz *= k;
+        } else {
+          const pace = hop > 0 || vy > 0 ? MOVE.pace * MOVE.air : MOVE.pace;
+          const blend = 1 - Math.exp(-pace * h);
+          vx += (wx * speed - vx) * blend;
+          vz += (wz * speed - vz) * blend;
+        }
+        const n = Math.max(1, Math.ceil(Math.hypot(vx, vz) * h / 0.12));
+        for (let s = 0; s < n; s++) {
+          const p = { x: x + vx * h / n, z: z + vz * h / n };
+          pushOut(p, RADIUS2, walk);
+          x = p.x;
+          z = p.z;
+        }
+        x = clamp(x, -bounds.x, bounds.x);
+        z = clamp(z, -bounds.z, bounds.z);
+      }
     }
+    const sprinting = sprintHeld && !prone && dive <= 0;
     const leanWanted = ((pressed(input.buttons, BUTTON.leanRight) ? 1 : 0) - (pressed(input.buttons, BUTTON.leanLeft) ? 1 : 0)) * (sprinting ? 0 : 1);
     lean += (leanWanted - lean) * (1 - Math.exp(-MOVE.lean * dt));
-    return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop, vy, slide: Math.max(0, slide), lean, held: input.buttons });
+    return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop, vy, slide: Math.max(0, slide), lean, held: input.buttons, dive: Math.max(0, dive), vault: Math.max(0, vault), recover: Math.max(0, recover) });
   }
   function step(state, input, dt, bounds, out = emptyMove(), kind = "match") {
     return kind === "hub" ? hubStep(state, input, dt, bounds, out) : matchStep(state, input, dt, bounds, out);
@@ -533,7 +672,7 @@ var NetShared = (() => {
   var PROTOCOL_VERSION = 6;
   var TYPE = { input: 1, ping: 2, shot: 3, reload: 4, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 };
   var HEADER = 2;
-  var PLAYER_BYTES = 39;
+  var PLAYER_BYTES = 51;
   var INPUT_BYTES = 7;
   var ANGLE = 32767 / Math.PI;
   var packAngle = (radians) => Math.round(Math.atan2(Math.sin(radians), Math.cos(radians)) * ANGLE);
@@ -626,7 +765,10 @@ var NetShared = (() => {
             vy: view.getFloat32(at + 26),
             slide: view.getFloat32(at + 30),
             lean: view.getFloat32(at + 34),
-            held: view.getUint8(at + 38)
+            held: view.getUint8(at + 38),
+            dive: view.getFloat32(at + 39),
+            vault: view.getFloat32(at + 43),
+            recover: view.getFloat32(at + 47)
           });
         }
         return { type: "snapshot", tick: view.getUint32(2), ackSeq: view.getUint32(6), players };
@@ -702,7 +844,7 @@ var NetShared = (() => {
       this.before.x = state.x;
       this.before.z = state.z;
       this.before.hop = state.hop;
-      if (this.seq && !input.forward && !input.right && input.yaw === last.yaw && input.pitch === last.pitch && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4 && state.hop === 0 && state.vy === 0 && state.slide === 0 && Math.abs(state.lean) < 1e-3) return null;
+      if (this.seq && !input.forward && !input.right && input.yaw === last.yaw && input.pitch === last.pitch && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4 && state.hop === 0 && state.vy === 0 && state.slide === 0 && Math.abs(state.lean) < 1e-3 && state.dive === 0 && state.vault === 0 && state.recover === 0) return null;
       this.seq++;
       step(state, input, this.dt, this.bounds, state, this.kind);
       return input;
@@ -724,6 +866,9 @@ var NetShared = (() => {
       state.slide = authoritative.slide;
       state.lean = authoritative.lean;
       state.held = authoritative.held;
+      state.dive = authoritative.dive;
+      state.vault = authoritative.vault;
+      state.recover = authoritative.recover;
       for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, this.bounds, state, this.kind);
       const dx = wasX - state.x, dz = wasZ - state.z, dh = wasHop - state.hop;
       this.lastCorrection = first ? 0 : Math.hypot(dx, dz);
@@ -759,7 +904,7 @@ var NetShared = (() => {
   };
   var HELD = 32;
   var JUMPED = 3;
-  var emptyPose = () => ({ x: 0, z: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, slide: 0, lean: 0 });
+  var emptyPose = () => ({ x: 0, z: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, slide: 0, lean: 0, dive: 0, vault: 0, recover: 0 });
   var Interpolator = class {
     players = /* @__PURE__ */ new Map();
     push(slot, sample) {
@@ -778,6 +923,9 @@ var NetShared = (() => {
       kept.hop = sample.hop;
       kept.slide = sample.slide;
       kept.lean = sample.lean;
+      kept.dive = sample.dive;
+      kept.vault = sample.vault;
+      kept.recover = sample.recover;
     }
     remove(slot) {
       this.players.delete(slot);
@@ -802,6 +950,9 @@ var NetShared = (() => {
       out.hop = from.hop + (to.hop - from.hop) * t;
       out.slide = from.slide + (to.slide - from.slide) * t;
       out.lean = from.lean + (to.lean - from.lean) * t;
+      out.dive = from.dive + (to.dive - from.dive) * t;
+      out.vault = from.vault + (to.vault - from.vault) * t;
+      out.recover = from.recover + (to.recover - from.recover) * t;
       return out;
     }
   };
@@ -975,7 +1126,7 @@ var NetShared = (() => {
           this.rttMs = Math.floor(this.now()) - message.time;
           break;
         case "snapshot": {
-          if (message.ackSeq > this.predictor.seq || !message.players.every((p) => Number.isFinite(p.x + p.z + p.vx + p.vz + p.hop + p.vy + p.slide + p.lean))) return this.refuse();
+          if (message.ackSeq > this.predictor.seq || !message.players.every((p) => Number.isFinite(p.x + p.z + p.vx + p.vz + p.hop + p.vy + p.slide + p.lean + p.dive + p.vault + p.recover))) return this.refuse();
           if (message.tick <= this.lastTick) break;
           this.lastTick = message.tick;
           const time = message.tick / this.tickHz;
@@ -984,7 +1135,7 @@ var NetShared = (() => {
           for (const player of message.players) {
             this.latest.set(player.slot, player);
             if (player.slot === this.slot) this.predictor.reconcile(player, message.ackSeq);
-            else this.interpolator.push(player.slot, { time, x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch, stance: player.stance, hop: player.hop, slide: player.slide, lean: player.lean });
+            else this.interpolator.push(player.slot, { time, x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch, stance: player.stance, hop: player.hop, slide: player.slide, lean: player.lean, dive: player.dive, vault: player.vault, recover: player.recover });
           }
           this.onSnapshot(message);
           break;

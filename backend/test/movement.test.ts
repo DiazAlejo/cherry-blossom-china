@@ -1,12 +1,12 @@
 // Intent: the approved backend plan asks for server-authoritative movement that browser and server share,
 // moving as the game's own player does (speeds copied from the game's game/player/movement.js), including
-// PACE 22, jump, slide, kneel, lean, and cover. The hub keeps the earlier two-dimensional walk.
+// PACE 22, jump, slide, kneel, lean, cover, dive and vault. The hub keeps the earlier two-dimensional walk.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HUB_BOUNDS, MOVE } from '../shared/config.ts';
 import { MAPS } from '../shared/maps.ts';
 import { BUTTON, emptyMove, step, type Input, type MoveState } from '../shared/movement.ts';
-import { matchBounds, pushOut } from '../shared/solids.ts';
+import { matchBounds, pushOut, vaultAhead } from '../shared/solids.ts';
 
 const still: MoveState = { ...emptyMove(), x: -20, z: 16 };
 const press = (over: Partial<Input>): Input => ({ seq: 1, forward: 127, right: 0, yaw: -Math.PI / 2, pitch: 0, buttons: 0, ...over });
@@ -110,6 +110,57 @@ test('a match player cannot walk through a chest, the dragon, or past the field 
   let net = { ...emptyMove(), x: -18.5, z: -14 };
   for (let i = 0; i < 90; i++) net = step(net, press({ yaw: 0 }), 1 / 30, field, undefined, 'match');
   assert.equal(net.z, -field.z);
+});
+
+test('a sprinting prone throws the player about 2.5 m into prone, then a short recovery', () => {
+  let state = after(1, press({ buttons: BUTTON.sprint }));
+  assert.ok(speed(state) > 5);
+  const from = { x: state.x, z: state.z };
+  state = step(state, press({ buttons: BUTTON.sprint | BUTTON.prone }), 1 / 60, field, undefined, 'match');
+  assert.ok(state.dive > 0.4, `dive ${state.dive}`);
+  assert.equal(state.stance, 2);
+  for (let i = 0; i < 40 && state.dive > 0; i++) state = step(state, press({ buttons: BUTTON.sprint | BUTTON.prone }), 1 / 60, field, undefined, 'match');
+  const travelled = Math.hypot(state.x - from.x, state.z - from.z);
+  assert.ok(Math.abs(travelled - MOVE.dive) < 0.35, `dove ${travelled} m`);
+  assert.equal(state.stance, 2);
+  assert.equal(state.dive, 0);
+  assert.ok(state.recover > 0.2, `recovery ${state.recover}`);
+  assert.equal(pushOut({ x: state.x, z: state.z }, 0.32, field.walk!), false);
+});
+
+test('pressing prone while walking still drops in place', () => {
+  let state = after(1, press({}));
+  const from = { x: state.x, z: state.z };
+  state = step(state, press({ buttons: BUTTON.prone }), 1 / 60, field, undefined, 'match');
+  assert.equal(state.dive, 0);
+  assert.equal(state.stance, 2);
+  assert.ok(Math.hypot(state.x - from.x, state.z - from.z) < 0.2);
+});
+
+test('a jump into the log vaults over it and lands clear', () => {
+  let state = { ...emptyMove(), x: 7.34, z: -5.2, yaw: Math.PI };
+  const over = vaultAhead(field.walk!, state.x, state.z, 0, 1);
+  assert.ok(over, 'the log is vaultable from the south');
+  state = step(state, press({ yaw: Math.PI, buttons: BUTTON.jump }), 1 / 60, field, undefined, 'match');
+  assert.ok(state.vault > 0.4, `vault ${state.vault}`);
+  let peak = 0;
+  for (let i = 0; i < 40 && (state.vault > 0 || i < 2); i++) {
+    state = step(state, press({ yaw: Math.PI, forward: 127 }), 1 / 60, field, undefined, 'match');
+    peak = Math.max(peak, state.hop);
+  }
+  assert.ok(peak > 1.1, `vault hop ${peak}`);
+  assert.ok(state.z > -4.22, `landed at z ${state.z}, still short of the log`);
+  assert.equal(state.vault, 0);
+  assert.equal(pushOut({ x: state.x, z: state.z }, 0.32, field.walk!), false);
+});
+
+test('a standing jump on open ground still jumps, and bamboo is not vaulted', () => {
+  let jump = still;
+  jump = step(jump, press({ forward: 0, buttons: BUTTON.jump }), 1 / 60, field, undefined, 'match');
+  assert.equal(jump.vault, 0);
+  assert.ok(jump.vy > 2);
+  const bamboo = vaultAhead(field.walk!, 17.2, 1.04, 1, 0);
+  assert.equal(bamboo, null);
 });
 
 test('hub walking still uses the hub bounds and does not jump, slide or meet match cover', () => {

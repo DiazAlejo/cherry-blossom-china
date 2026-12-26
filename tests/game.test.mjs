@@ -1168,3 +1168,94 @@ test('shows the teammate view straight away when the replay is turned off in Set
   await value('localStorage.clear()');
   assert.deepEqual(page.errors, []);
 });
+
+// Intent: dive throws a sprinting player about 2.5 m into prone, refuses a shot in the air, then recovers.
+// Vault carries a player over cover up to about 1.1 m in about half a second with the blaster down.
+const down = (code) => key('keydown', code);
+const up = (code) => key('keyup', code);
+
+test('a sprinting prone dives, a jump over the log vaults, and walking prone still drops in place', async () => {
+  await match();
+  await value('app.active = true; app.mode = "game"; Object.assign(me, { x: -20, z: 16, yaw: -Math.PI / 2, vx: 0, vz: 0 }); stance.reset(); gun.refill()');
+  await down('KeyW');
+  await down('ShiftLeft');
+  await play(0.8);
+  const from = await value('[me.x, me.z]');
+  await down('KeyZ');
+  await play(0.12);
+  const diving = await value('({ dive: stance.dive, prone: game.you.prone, ready: game.you.ready, shot: gun.fire(), cam: stance.h, head: game.you.hd.y })');
+  assert.ok(diving.dive > 0, `dive ${diving.dive}`);
+  assert.equal(diving.shot, undefined);
+  await play(0.45);
+  const landed = await value('({ x: me.x, z: me.z, st: stance.st, recover: stance.recover, dive: stance.dive })');
+  const travelled = Math.hypot(landed.x - from[0], landed.z - from[1]);
+  assert.ok(Math.abs(travelled - 2.5) < 0.45, `dove ${travelled} m`);
+  assert.equal(landed.st, 'prone');
+  assert.equal(landed.dive, 0);
+  assert.ok(landed.recover > 0, `recovery ${landed.recover}`);
+  assert.ok(diving.head < 1.2, `dive head ${diving.head}`);
+  await up('KeyZ');
+  await up('ShiftLeft');
+  await up('KeyW');
+  await play(0.5);
+
+  await value('Object.assign(me, { x: -20, z: 16, yaw: -Math.PI / 2, vx: 0, vz: 0 }); stance.reset()');
+  await down('KeyW');
+  await play(0.4);
+  const walkFrom = await value('[me.x, me.z]');
+  await down('KeyZ');
+  await play(0.05);
+  const dropped = await value('({ dive: stance.dive, st: stance.st, x: me.x, z: me.z })');
+  assert.equal(dropped.dive, 0);
+  assert.equal(dropped.st, 'prone');
+  assert.ok(Math.hypot(dropped.x - walkFrom[0], dropped.z - walkFrom[1]) < 0.5);
+  await up('KeyZ');
+  await up('KeyW');
+
+  await value('Object.assign(me, { x: 7.34, z: -5.2, yaw: Math.PI, vx: 0, vz: 0 }); stance.reset(); gun.refill()');
+  await down('KeyW');
+  await play(0.15);
+  await down('Space');
+  await play(0.08);
+  const vaulting = await value('({ vault: stance.vault, ready: game.you.ready, hop: stance.hop, shot: gun.fire() })');
+  assert.ok(vaulting.vault > 0, `vault ${vaulting.vault}`);
+  assert.ok(vaulting.ready < 0.4, `blaster ready ${vaulting.ready}`);
+  assert.equal(vaulting.shot, undefined);
+  await play(0.5);
+  const over = await value('({ x: me.x, z: me.z, vault: stance.vault, hop: stance.hop })');
+  assert.equal(over.vault, 0);
+  assert.ok(over.z > -4.22, `landed at z ${over.z}`);
+  const inside = await value('(() => { const p = { x: me.x, z: me.z }; return pushOut(p, 0.32, 0); })()');
+  assert.equal(inside, false);
+  await up('Space');
+  await up('KeyW');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: bots use dive and vault at low rates and still finish points.
+test('bots sometimes dive and sometimes vault, without doing either constantly', async () => {
+  await open();
+  await until(ready);
+  await value('OTB.hold(true)');
+  await click('#play');
+  await play(6);
+  const seen = await value(`(() => {
+    let dives = 0, vaults = 0, burst = false;
+    const was = game.chars.map((c) => ({ dive: 0, vault: 0, lastDive: -99, lastVault: -99 }));
+    for (let i = 0; i < 50 * 60; i++) {
+      OTB.step(1 / 60, false);
+      game.chars.forEach((c, n) => {
+        if (c === game.you) return;
+        if ((c.dive ?? 0) > 0 && was[n].dive <= 0) { dives++; if (i / 60 - was[n].lastDive < 4) burst = true; was[n].lastDive = i / 60; }
+        if ((c.vault ?? 0) > 0 && was[n].vault <= 0) { vaults++; if (i / 60 - was[n].lastVault < 3) burst = true; was[n].lastVault = i / 60; }
+        was[n].dive = c.dive ?? 0; was[n].vault = c.vault ?? 0;
+      });
+      if (game.phase !== 'live' && game.phase !== 'won') break;
+    }
+    return { dives, vaults, burst, phase: game.phase };
+  })()`);
+  assert.ok(seen.dives >= 1, `bot dives ${seen.dives}`);
+  assert.ok(seen.vaults >= 1, `bot vaults ${seen.vaults}`);
+  assert.equal(seen.burst, false, 'bots dived or vaulted in a burst');
+  assert.deepEqual(page.errors, []);
+});

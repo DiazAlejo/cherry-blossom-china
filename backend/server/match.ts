@@ -102,7 +102,7 @@ export class MatchRoom extends Room {
     const { state } = member.authority;
     if (!this.combat.fire({ slot, team, state }, shot, this.tickCount)) return;
     const { blaster, yaw, pitch } = shot;
-    this.broadcast({ type: 'fired', slot, blaster, x: state.x, y: EYE[bodyOf(state.stance)], z: state.z, yaw, pitch });
+    this.broadcast({ type: 'fired', slot, blaster, x: state.x, y: EYE[bodyOf(state)] + (state.hop || 0), z: state.z, yaw, pitch });
   }
 
   protected override reload(member: Member): void {
