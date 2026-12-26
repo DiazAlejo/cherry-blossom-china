@@ -324,8 +324,9 @@ const match = async () => {
   await value('OTB.hold(true)');
   await click('#play');
   await play(6);
+  // A bot can be caught crouched, diving or in the air over cover, and nothing moves it on once the tick is replaced.
   await value(`game.tick = (dt) => { player(dt); stepDarts(dt); }; game.clock = 1e6;
-    game.chars.forEach((c, i) => { if (c !== game.you) Object.assign(c, { x: -18, z: 14 + i * 0.7, vx: 0, vz: 0 }); }); 0`);
+    game.chars.forEach((c, i) => { if (c !== game.you) Object.assign(c, { x: -18, z: 14 + i * 0.7, y: 0, vx: 0, vz: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, dive: 0, vault: 0, recover: 0 }); }); 0`);
 };
 // Runs in the page. It adds `fingerGaps`: how many millimetres of air lie between each finger, past its knuckle, and the
 // blaster or the magazine, as they are drawn. Order: index, middle, ring, little, thumb.
@@ -1079,8 +1080,6 @@ test('keeps today\'s scope, drops the 15 20 25 marks, and fires one dart a press
 // dart at your chest. Returns where you stood and where the dart is drawn on you, at the step that tags you.
 const tagged = async () => {
   await match();
-  // The rebinding tests before these leave their keys saved, and these read the default ones.
-  await value('restoreBinds()');
   return value(`(() => {
     const s = game.chars[5], y = game.you, step = (n) => { for (let i = 0; i < n; i++) OTB.step(1 / 60, false); };
     for (let i = 0; i < 180; i++) { Object.assign(s, { x: y.x + 8, z: y.z + 3 * (1 - i / 180), vz: -1, yaw: Math.PI / 2 }); step(1); }
