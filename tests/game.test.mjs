@@ -11,7 +11,8 @@ beforeEach(() => { page.errors.length = 0; });
 after(() => page.close());
 
 const value = (expression) => page.value(expression), until = (expression) => page.until(expression), open = (root, hash) => page.open(root, hash), send = (method, params) => page.send(method, params);
-const ready = `!!window.OTB && !document.querySelector('#play').disabled`;
+// Hold stops the RAF draw loop once the title is ready, so software CI does not paint while tests wait.
+const ready = `!!window.OTB && !document.querySelector('#play').disabled && (OTB.hold(true), true)`;
 // The test stops the drawing loop and advances the game itself, so the computer's speed does not change what happens.
 const play = (seconds) => value(`for (let i = 0; i < ${Math.round(seconds * 60)}; i++) OTB.step(1 / 60, false)`);
 const click = (selector) => value(`document.querySelector('${selector}').click()`);
@@ -26,9 +27,7 @@ const screen = () => value('OTB.app.screen');
 const shown = (selector) => value(`document.querySelector('${selector}').checkVisibility()`);
 const focused = () => value('document.activeElement.textContent.trim()');
 const fresh = async () => {
-  await open();
-  await until(ready);
-  await value('localStorage.clear()');
+  await value('localStorage.clear()').catch(() => {});
   await open();
   await until(ready);
 };
@@ -101,10 +100,12 @@ test('compiles every shader of the park and of a match', async () => {
 test('shows only the score and the darts during a match', async () => {
   await fresh();
   await value('OTB.hold(true)');
+  // Headless CI cannot pointer-lock; resume() would show the #hint fallback otherwise.
+  await value('app.locked = true; app.free = false');
   await click('#play');
   await play(6.5);
-  const panels = () => value(`[...document.querySelectorAll('body *')].filter((e) => e.checkVisibility({ opacityProperty: true }) && getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' && !e.closest('#score, #cross') && e.getBoundingClientRect().width > 20).map((e) => e.id || e.tagName)`);
-  await value("document.querySelector('#hint').hidden = true");
+  const panels = () => value(`[...document.querySelectorAll('body *')].filter((e) => e.checkVisibility({ opacityProperty: true }) && getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' && !e.closest('#score, #cross, #hint') && e.getBoundingClientRect().width > 20).map((e) => e.id || e.tagName)`);
+  await value("hint('')");
   assert.deepEqual(await panels(), ['gun']);
   assert.match(await text('#score'), /^0\d:\d\d0$/);
   assert.equal(await text('#gun'), '25/ 5');

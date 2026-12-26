@@ -8,7 +8,7 @@ import { launch } from '../tools/chromium.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
-export async function openPage(file) {
+export async function openPage(file, { viewport } = {}) {
   const errors = [];
   const browser = await launch(({ method, params }) => {
     if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
@@ -19,6 +19,10 @@ export async function openPage(file) {
   const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
   const send = (method, params) => browser.send(method, params, sessionId);
   await send('Runtime.enable');
+  if (viewport) {
+    await send('Page.enable');
+    await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false });
+  }
   const value = async (expression) => {
     const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true });
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);

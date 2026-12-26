@@ -1,0 +1,12 @@
+{
+  "measured": {
+    "drawCalls": 285,
+    "triangles": 1086663,
+    "modelsJsBytes": 1367367
+  },
+  "max": {
+    "drawCalls": 300,
+    "triangles": 1141000,
+    "modelsJsBytes": 1436000
+  }
+}
