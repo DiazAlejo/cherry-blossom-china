@@ -69,7 +69,7 @@ Hip fire is the normal way to shoot, and the scope is optional. A hip shot goes 
 
 ## Bots
 
-Offline bots move between cover, lean, shoot with a real dart path and duck from darts, at Rookie, Club or Pro. **Planned:** the same bot logic fills online places and private games, sends the same input a player does, knows nothing extra and is marked as a bot.
+Offline bots move between cover, lean, shoot with a real dart path and duck from darts, at Rookie, Club or Pro. They neither see nor shoot through cover, however thin, and hold fire while their muzzle reaches into or past it. **Planned:** the same bot logic fills online places and private games, sends the same input a player does, knows nothing extra and is marked as a bot.
 
 ## Online
 

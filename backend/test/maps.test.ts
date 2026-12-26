@@ -1,5 +1,5 @@
-// Intent: the report that darts passed through an opening about 16 cm wide in the containers of Shoot House and
-// Shipment. A container is cover: a dart stops on it wherever it comes from.
+// Intent: the reports that darts passed through openings in the containers of Shoot House and Shipment, about 16 cm
+// wide, and in the centre beam of PSP Dallas, about 30 cm. Each is cover: a dart stops on it wherever it comes from.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { coverOf } from '../shared/cover.ts';
@@ -41,6 +41,11 @@ for (const [field, walls] of Object.entries(CONTAINERS)) {
 
 test('no dart passes the office wall of Shoot House beside its door', () => {
   for (const z of [-8.86, -4.34]) assert.deepEqual(through('shoothouse', [8.4, z, SOUTH], 0.54, 1.2, 60).slice(0, 5), []);
+});
+
+test('no dart passes through the centre beam of PSP Dallas', () => {
+  // from the middle of one end's keep to the middle of the other's
+  assert.deepEqual(through('dallas', [0, 0, SOUTH], 1.79, 1.2, 60).slice(0, 5), []);
 });
 
 test('no dart flies the length of Shipment’s closed block between its two rows', () => {
