@@ -5,6 +5,7 @@
 - Golden hour is the only light.
 - A Chinese-style park with cherry blossom, in carved stone, glazed tile, lacquer and grained wood.
 - Players are jointed plastic army men in foam-dart vests. **Target:** green army men whose vest shows the team. **Today:** yellow or blue plastic by team, with a vest colour each player picks. The difference is an [open question](../PRD.md#7-open-questions).
+- The left hand holds the blaster by a vertical grip under the barrel, in a closed fist with the thumb round the far side. The player's own view and every other soldier use the same hold.
 - Darts take the team's colour and are toys: they stay where they land.
 - `character.html` and `blaster.html` are the source of the models.
 - In a match the players, cover, blasters and bell hold the strongest colours. What lies beyond the nets loses a third of its colour on every level.
