@@ -586,15 +586,15 @@ const MODELS = globalThis.MODELS; if (!MODELS) { bootFailed('The blasters did no
 // The game's blaster, hands and darts expect these names from the park. This page gives them its own: `bunkers` holds what darts
 // make react, and with a field of no size (NX, NZ, NH) everything here counts as beyond the net, where darts look for real surfaces.
 const me = { x: SPAWN.x, z: SPAWN.z, y: 0, vx: 0, vz: 0, yaw: SPAWN.yaw, pitch: 0, lean: 0, eye: MOVE.eye, bob: 0, bobA: 0 };
-const app = { mode: 'game', active: false, mouse: 0, keys: {} }, stance = { lean: 0, vy: 0, land: 0 }, bunkers = [];
+const app = { mode: 'game', active: false, mouse: 0 }, stance = { lean: 0, vy: 0, land: 0 }, bunkers = [];
 const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(56, 1, 0.01, 6);
 const patched = (m, key, patch) => { if (patch) m.onBeforeCompile = patch; m.customProgramCacheKey = () => `game ${key}`; return m; };
 Object.assign(globalThis, {
-  scene, cam: camera, me, app, stance, bunkers, vmScene, vmCam, trees: [], netFrame: [], NX: 0, NZ: 0, NH: 0, WY: -1, mood: { wind: new V3() }, pressed: () => false,
+  scene, cam: camera, me, app, stance, bunkers, vmScene, vmCam, trees: [], netFrame: [], NX: 0, NZ: 0, NH: 0, WY: -1, mood: { wind: new V3() }, held: (a) => a === 'aim' ? !!(app.mouse & 4) : a === 'fire' && !!(app.mouse & 1),
   U: { uTime: { value: 0 }, uCam: { value: camera.position } }, groundY: (x, z) => floorAt(x, z, 99), TEAM: [{ hex: ORANGE }], game: { on: false, phase: 'live', chars: [], you: { team: 0, out: false } },
   M: patched, Std: (o, key, patch) => patched(new THREE.MeshStandardMaterial(o), key, patch), Bas: (o, key, patch) => patched(new THREE.MeshBasicMaterial(o), key, patch),
 });
-await loadGame('blaster', 'ui/settings', 'ui/binds', 'audio', 'blaster/darts', 'model-data'); await loadGame('blaster', 'blaster/blasters');
+await loadGame('blaster', 'ui/settings', 'audio', 'blaster/darts', 'model-data'); await loadGame('blaster', 'blaster/blasters');
 await loadGame('blaster', 'blaster/assembly', 'player/hands', 'player/soldier', 'blaster/gun');
 const packed = modelBytes;
 // A shape with four tags at each point in s: color slot, bone, edge wear, shade.

@@ -44,6 +44,26 @@ test('lets the blaster out only inside the shooting area', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: "Scope stays hold right click": the hub's controls are fixed, whatever aim key the park saved.
+test('scopes with a held right button when the park saved another aim key', async (t) => {
+  await page.open();
+  await page.until('!!window.HUB');
+  await page.value(`localStorage.setItem('park-binds', JSON.stringify({ aim: ['KeyV'] }))`);
+  t.after(() => page.value(`localStorage.removeItem('park-binds')`));
+  await page.open();
+  await page.until('!!window.HUB');
+  const ads = await page.value(`(() => {
+    window.requestAnimationFrame = () => 0; HUB.show('walk');
+    Object.assign(HUB.me, { x: 29, z: 14.7 }); HUB.pull();
+    const play = (seconds) => { for (let i = 0; i < seconds * 60; i++) HUB.shoot(1 / 60); };
+    play(1); HUB.app.mouse = 4; play(1);
+    const scoped = HUB.gun.ads; HUB.app.mouse = 0;
+    return scoped;
+  })()`);
+  assert.ok(ads > 0.9, `held right button scoped to ${ads}`);
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: the targets on the range react to darts, and are ready again for the next shot.
 test('makes each kind of target react to a dart and then recover', async () => {
   await page.open();
