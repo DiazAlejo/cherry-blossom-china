@@ -1,11 +1,16 @@
 // Intent: the hub behaves the same now that it takes its houses, lanterns and blaster from the game's files, and still opens straight from disk.
 // Run: node --test tests/hub.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
-import { test, before, after } from 'node:test';
+import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { copyWithout, openPage } from './page.mjs';
 
 let page;
-before(async () => { page = await openPage('hub.html'); });
+before(async () => {
+  page = await openPage('hub.html');
+  const { open } = page;
+  page.open = (root, hash = '#debug&views') => open(root, hash); // the models without the title, unless a test asks for the title
+});
+beforeEach(() => { page.errors.length = 0; });
 after(() => page.close());
 
 // Intent: the three practice covers behind the counter are gone, with their buttons.
@@ -170,19 +175,76 @@ test('says what to do when a game file is missing', async (t) => {
   assert.equal(await page.value(`document.querySelector('#veil').textContent`), 'The buildings did not load. Keep the game folder beside hub.html and reload.');
 });
 
-// Intent: players go from the game into the hub and back, and arrive at the temple.
-test('takes a player from the title screen to the temple and back', async (t) => {
+const gone = `document.querySelector('#veil')?.classList.contains('gone')`;
+const screen = () => page.value('HUB.app.screen');
+const click = (selector) => page.value(`document.querySelector('${selector}').click()`);
+const key = (type, code) => page.value(`dispatchEvent(new KeyboardEvent('${type}', { code: '${code}' }))`);
+// Seconds of walking with a key held, advanced by the test and not by the computer's speed; how far that went.
+const walkWith = async (code, seconds) => {
+  await key('keydown', code);
+  const went = await page.value(`(() => { const { me, step } = HUB, { x, z } = me; for (let i = 0; i < ${seconds * 60}; i++) step(1 / 60); return Math.hypot(me.x - x, me.z - z); })()`);
+  await key('keyup', code);
+  return went;
+};
+const openTitle = async () => {
+  await page.open(undefined, '#debug');
+  await page.until(`!!window.HUB && ${gone}`);
+  await page.value('window.requestAnimationFrame = () => 0');
+};
+
+// Intent: "where is my main social hub": the game starts in the hub, "Keep it as an overlay on the hub: keeps vest and settings, one extra press to start".
+test('opens the game on the title over the hub, and one press starts the walk at the temple', async () => {
+  await openTitle();
+  assert.equal(await screen(), 'title');
+  assert.equal(await page.value('document.activeElement.textContent'), 'Enter the hub');
+  assert.deepEqual(await page.value(`[...document.querySelectorAll('#title .item')].map((e) => e.textContent)`), ['Enter the hub', 'Play match', 'Settings', 'Controls']);
+  assert.equal(await page.value(`document.querySelector('#views').checkVisibility()`), false);
+  await key('keydown', 'KeyW'); // walks nowhere while the title is up
+  await key('keyup', 'KeyW');
+  await click('#enter');
+  assert.equal(await screen(), null);
+  assert.equal(await page.value('HUB.zoneAt(HUB.me.x, HUB.me.z).name'), 'Spawn temple');
+  assert.equal(await page.value(`document.querySelector('#menu').checkVisibility()`), false);
+  assert.ok(await walkWith('KeyW', 1) > 2);
+  const at = await page.value('[HUB.me.x, HUB.me.z]');
+  await key('keydown', 'Escape');
+  assert.equal(await screen(), 'title');
+  await click('#enter');
+  assert.deepEqual(await page.value('[HUB.me.x, HUB.me.z]'), at);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "a chosen key works" where the game starts, and "on-screen prompts name the chosen key".
+test('walks the hub with a key chosen in its settings, and names it', async (t) => {
+  t.after(() => page.value('localStorage.clear()'));
+  await openTitle();
+  await click('[data-open=controls]');
+  assert.equal(await screen(), 'settings');
+  await click('[data-bind=forward][data-slot="0"]');
+  await key('keydown', 'KeyI');
+  await openTitle();
+  await click('#enter');
+  assert.match(await page.value(`document.querySelector('#hint').textContent`), /I A S D to walk, Shift to run/);
+  assert.ok(await walkWith('KeyI', 1) > 2);
+  await page.value('HUB.me.vx = HUB.me.vz = 0');
+  assert.equal(await walkWith('KeyW', 1), 0);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: players go from the hub to a match and back, with the vest they picked: "keeps vest and settings".
+test('takes a player from the game\'s address to the hub, to a match and back in the vest they picked', async (t) => {
   const game = await openPage('index.html');
   t.after(() => game.close());
-  const ready = `location.pathname.endsWith('/index.html') && document.querySelector('#play')?.disabled === false`;
+  const hub = `location.pathname.endsWith('/hub.html') && ${gone}`;
   await game.open(undefined, '');
-  await game.until(ready);
-  await game.value(`document.querySelector('#hub').click()`);
-  await game.until(`location.pathname.endsWith('/hub.html') && document.querySelector('#veil')?.classList.contains('gone')`);
-  await game.until(`document.querySelector('#place').textContent !== ''`);
-  assert.deepEqual(await game.value(`[document.querySelector('#views [aria-pressed=true]').textContent, document.querySelector('#place').textContent]`), ['Walk', 'Spawn temple']);
-  await game.value(`document.querySelector('#views a').click()`);
-  await game.until(ready);
+  await game.until(hub);
+  await game.value(`document.querySelector('#vest [data-v=sakura]').click()`);
+  await game.value(`document.querySelector('#play').click()`);
+  await game.until(`location.pathname.endsWith('/index.html') && document.querySelector('#play')?.disabled === false`);
+  assert.equal(await game.value(`document.querySelector('#vest [aria-pressed=true]').dataset.v`), 'sakura');
+  await game.value(`document.querySelector('#title .quit').click()`);
+  await game.until(hub);
   assert.equal(await game.value(`document.querySelector('#title').checkVisibility()`), true);
+  assert.equal(await game.value(`document.querySelector('#vest [aria-pressed=true]').dataset.v`), 'sakura');
   assert.deepEqual(game.errors, []);
 });

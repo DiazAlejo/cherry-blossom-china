@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Hub — spawn temple, firing range and store</title>
-<meta name="description" content="Procedural Three.js models of the social hub: an open-bottom temple spawn, a practice firing range and a corner store for blasters, gear and supplies, ringed by blossom trees and a neon city, with a first-person walk.">
+<title>Cherry Blossom China</title>
+<meta name="description" content="The social hub, where the game starts: an open-bottom temple spawn, a practice firing range and a corner store for blasters, gear and supplies, ringed by blossom trees and a neon city, with a first-person walk.">
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="game/ui/menu.css">
 <style>
   :root {
     --ink: #fff6f2; --ink-2: #dccbc8; --line: rgba(255,246,242,.16); --panel: rgba(34,25,29,.9); --accent: #ff6a2b; --pad: 16px;
@@ -52,7 +53,8 @@
 <body>
 <canvas id="stage" tabindex="0" aria-label="3D view of the hub"></canvas>
 <div id="tags" hidden></div>
-<nav id="views" class="panel" aria-label="Views">
+<!-- for looking at the models: hub.html#views -->
+<nav id="views" class="panel" aria-label="Views" hidden>
   <a href="index.html">Back to the game</a>
   <button data-view="walk" aria-pressed="false">Walk</button>
   <button data-view="hub" aria-pressed="true">Hub</button>
@@ -63,13 +65,27 @@
   <button data-view="store" aria-pressed="false">Store</button>
   <button data-view="inside" aria-pressed="false">Inside the store</button>
 </nav>
-<div id="fps" class="panel">-- FPS</div>
+<div id="fps" class="panel" hidden>-- FPS</div>
 <div id="cross" hidden></div>
 <svg id="hit" viewBox="0 0 30 30" aria-hidden="true"><path d="M4 4l6 6M26 4l-6 6M4 26l6-6M26 26l-6-6" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>
 <div id="ammo" class="panel" hidden></div>
 <div id="place" aria-live="polite"></div>
 <div id="hint" class="panel" hidden></div>
 <button id="drill" class="panel" aria-pressed="false" hidden>Start the moving targets</button>
+<div id="menu" data-screen="title" hidden>
+<section class="screen" id="title" aria-labelledby="gname">
+  <h1 id="gname">Cherry Blossom China</h1>
+  <p class="kicker rule">Off the Break <span lang="zh">花间战</span></p>
+  <div class="items">
+    <button class="item primary" id="enter" data-row>Enter the hub</button>
+    <button class="item" id="play" data-row>Play match</button>
+    <div class="choice" id="vest" data-row role="group" aria-labelledby="vestname"><span id="vestname">Your vest</span></div>
+    <button class="item" data-row data-open="sound">Settings</button>
+    <button class="item" data-row data-open="controls">Controls</button>
+  </div>
+</section>
+<p id="keys" aria-hidden="true"></p>
+</div>
 <div id="veil" role="status">Building the hub…</div>
 <script>
   function bootFailed(m) { document.getElementById('veil').textContent = m || 'Three.js could not be loaded. This page needs an internet connection the first time it opens.'; }
@@ -586,16 +602,17 @@ const MODELS = globalThis.MODELS; if (!MODELS) { bootFailed('The blasters did no
 // The game's blaster, hands and darts expect these names from the park. This page gives them its own: `bunkers` holds what darts
 // make react, and with a field of no size (NX, NZ, NH) everything here counts as beyond the net, where darts look for real surfaces.
 const me = { x: SPAWN.x, z: SPAWN.z, y: 0, vx: 0, vz: 0, yaw: SPAWN.yaw, pitch: 0, lean: 0, eye: MOVE.eye, bob: 0, bobA: 0 };
-const app = { mode: 'game', active: false, mouse: 0 }, stance = { lean: 0, vy: 0, land: 0 }, bunkers = [];
+const app = { mode: 'game', active: false, mouse: 0, screen: null, keys: {}, ready: false }, stance = { lean: 0, vy: 0, land: 0 }, bunkers = [];
 const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(56, 1, 0.01, 6);
 const patched = (m, key, patch) => { if (patch) m.onBeforeCompile = patch; m.customProgramCacheKey = () => `game ${key}`; return m; };
 Object.assign(globalThis, {
-  scene, cam: camera, me, app, stance, bunkers, vmScene, vmCam, trees: [], netFrame: [], NX: 0, NZ: 0, NH: 0, WY: -1, mood: { wind: new V3() }, held: (a) => a === 'aim' ? !!(app.mouse & 4) : a === 'fire' && !!(app.mouse & 1),
-  U: { uTime: { value: 0 }, uCam: { value: camera.position } }, groundY: (x, z) => floorAt(x, z, 99), TEAM: [{ hex: ORANGE }], game: { on: false, phase: 'live', chars: [], you: { team: 0, out: false } },
+  scene, cam: camera, canvas, renderer, cv, ctex: canvasTex, COND, $: (q) => document.querySelector(q), $$: (q) => [...document.querySelectorAll(q)], me, app, stance, bunkers, vmScene, vmCam, trees: [], netFrame: [], NX: 0, NZ: 0, NH: 0, WY: -1, mood: { wind: new V3() }, held: (a) => a === 'aim' ? !!(app.mouse & 4) : a === 'fire' && !!(app.mouse & 1),
+  U: { uTime: { value: 0 }, uCam: { value: camera.position } }, groundY: (x, z) => floorAt(x, z, 99), TEAM: [{ hex: ORANGE }], game: { on: false, phase: 'live', chars: [], you: { team: 0, out: false, wear() {} } },
   M: patched, Std: (o, key, patch) => patched(new THREE.MeshStandardMaterial(o), key, patch), Bas: (o, key, patch) => patched(new THREE.MeshBasicMaterial(o), key, patch),
 });
-await loadGame('blaster', 'ui/settings', 'audio', 'blaster/darts', 'model-data'); await loadGame('blaster', 'blaster/blasters');
+await loadGame('blaster', 'ui/settings', 'ui/binds', 'world/levels', 'audio', 'blaster/darts', 'model-data'); await loadGame('blaster', 'blaster/blasters');
 await loadGame('blaster', 'blaster/assembly', 'player/hands', 'player/soldier', 'blaster/gun');
+await loadGame('menu', 'ui/settings-screen', 'ui/menu');
 const packed = modelBytes;
 // A shape with four tags at each point in s: color slot, bone, edge wear, shade.
 const piece = memo((name) => {
@@ -1508,7 +1525,7 @@ function pushOut(p, y) { // moves p clear of every solid; three times, so corner
     p.x = o.x + u * o.c + w * o.s; p.z = o.z - u * o.s + w * o.c;
   }
 }
-const keys = new Set(), KEY = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', ShiftLeft: 'run', ShiftRight: 'run', KeyQ: 'leanL', KeyE: 'leanR' };
+const keys = new Set(), WALK = { forward: 'f', back: 'b', left: 'l', right: 'r', sprint: 'run', leanLeft: 'leanL', leanRight: 'leanR' }, walkKey = (code) => WALK[actionOf(code)]; // the player's own keys, from Settings
 function step(dt) {
   const f = keys.has('f') - keys.has('b'), s = keys.has('r') - keys.has('l'), l = hypot(f, s) || 1, aims = held && gun.ads > 0.5, runs = keys.has('run') && !aims, v = runs ? MOVE.sprint : aims ? MOVE.aim : MOVE.walk, S = sin(me.yaw), C = cos(me.yaw), k = 1 - exp(-MOVE.accel * dt);
   me.vx += ((-S * f + C * s) / l * v - me.vx) * k; me.vz += ((-C * f - S * s) / l * v - me.vz) * k;
@@ -1528,9 +1545,9 @@ const zoneAt = (x, z) => ZONES.find((o) => x > o.x0 && x < o.x1 && z > o.z0 && z
    The game's blaster, hands and darts, for practice. The blaster comes out only
    inside the shooting area and goes away by itself on the way out of it.
    ========================================================================== */
-{ // the player's plastic, for the hands
-  const p = game.you.paint = newPaint(); FIG.slots.forEach((s, i) => dab(p, i, s.color, s)); FIG.bodySlots.forEach((s, i) => dab(p, s, FIG.teams.yellow[i], FIG.slots[s]));
-}
+// Soldiers are green in the hub; a team's color is for matches.
+const green = (p) => FIG.bodySlots.forEach((s, i) => dab(p, s, FIG.teams.green[i], FIG.slots[s]));
+{ const p = game.you.paint = newPaint(); FIG.slots.forEach((s, i) => dab(p, i, s.color, s)); green(p); } // for the hands
 const vmSun = new THREE.DirectionalLight(SUN.color, 1.6), HAND = 0.25; vmScene.add(vmSun); vmScene.environment = scene.environment; // HAND: seconds to pull the blaster out, and to put it away
 let held = false, away = false, heldFor = 0;
 const inArea = () => zoneAt(me.x, me.z)?.id === 'shooting';
@@ -1566,42 +1583,64 @@ for (const t of TARGETS) {
 /* ============================================================================
    18. VIEWS
    ========================================================================== */
+const FLAGS = location.hash.slice(1).split('&'), VIEWER = FLAGS.includes('views'); // hub.html#views shows the models without the title; #debug hands the page to the tests
 const orbit = new OrbitControls(camera, canvas); Object.assign(orbit, { enableDamping: true, dampingFactor: 0.08, maxPolarAngle: PI * 0.495, minDistance: 1.5, maxDistance: 320, zoomToCursor: true });
-const touch = matchMedia('(pointer: coarse)').matches, CONTROLS = 'Click to shoot, hold the right button to aim, R to reload, G to put the blaster away.', LOOK = touch ? 'Drag to look around.' : 'Click, then move the mouse to look. W A S D to walk, Shift to run, Q and E to lean, Esc to let go.', ORBIT = touch ? 'Drag to turn, pinch to zoom.' : 'Drag to turn, scroll to zoom, right-drag to move.';
+const touch = matchMedia('(pointer: coarse)').matches, CONTROLS = 'Click to shoot, hold the right button to aim, R to reload, G to put the blaster away.', LOOK = () => touch ? 'Drag to look around.' : `${locked() ? 'Move' : 'Click, then move'} the mouse to look. ${['forward', 'left', 'back', 'right'].map((a) => bindName(binds[a][0])).join(' ')} to walk, ${bindLabel('sprint')} to run, ${bindName(binds.leanLeft[0])} and ${bindName(binds.leanRight[0])} to lean, Esc ${VIEWER ? 'to let go' : 'for the menu'}.`, ORBIT = touch ? 'Drag to turn, pinch to zoom.' : 'Drag to turn, scroll to zoom, right-drag to move.';
 const VIEWS = {
   hub: { at: [2, 5.5, -5], from: [40, 34, 56], fov: 42, label: ORBIT }, above: { at: [1, 0, -34], from: [30, 196, 164], fov: 50, label: ORBIT }, map: { at: [1, 0, -13.6], from: [1, 242, -13.5], fov: 20, label: 'North is up. The gun field is a plain stand-in.' },
-  temple: { at: [0, 11.2, 0], from: [19, 6, 36], fov: 42, close: true }, range: { at: [28.9, 0.45, -4], from: [28.9, 2.8, 12.45], fov: 66, close: true }, store: { at: [-24, 2.6, 0], from: [-6.5, 3.4, 12.5], fov: 50, close: true }, inside: { at: [-31.5, 1.3, -1.7], from: [-23.0, 2.3, -2.2], fov: 78, close: true }, walk: { fov: 70 },
+  temple: { at: [0, 11.2, 0], from: [19, 6, 36], fov: 42, close: true }, range: { at: [28.9, 0.45, -4], from: [28.9, 2.8, 12.45], fov: 66, close: true }, store: { at: [-24, 2.6, 0], from: [-6.5, 3.4, 12.5], fov: 50, close: true }, inside: { at: [-31.5, 1.3, -1.7], from: [-23.0, 2.3, -2.2], fov: 78, close: true }, walk: { get fov() { return settings.fov - 4; } }, // as in a match
 };
 const TAGS = [['Store', -28, 3, 0], ['Spawn', 0, 24, 0], ['Range', 28.9, 5, 4], ['Gun field', 0, 0, -37.7]].map(([t, ...p]) => { const e = document.createElement('span'); e.className = 'panel'; e.textContent = t; $('tags').append(e); return { e, p: new V3(...p) }; });
-let view = '', zone = '', placeTimer = 0, said = '', aimed = false, refused = -1e9;
+let view = '', zone = '', placeTimer = 0, said = '', aimed = false, refused = -1e9, entered = 0;
 function hint(t = '') { if (t === said) return; said = t; $('hint').hidden = !t; $('hint').textContent = t; }
 const locked = () => document.pointerLockElement === canvas, ray = new THREE.Raycaster(), spot = new THREE.Vector2();
 const onButton = (x, y, reach, slack) => { ray.setFromCamera(spot.set(x, y), camera); return SWITCHES.some((p) => p.distanceTo(camera.position) < reach && ray.ray.distanceToPoint(p) < slack); }; // x, y in -1..1 across the picture
 function advise(now) { // the line at the foot of the walk
   if (now - refused < 2600 && !held) return 'Blasters come out only in the shooting area of the firing range.';
   if (aimed) return `${locked() && !held ? 'Click or press F' : 'Press F'} to ${moving ? 'stop' : 'start'} the moving targets.`;
-  if (held) return heldFor < 7 && !away ? CONTROLS : ''; if (!touch && inArea()) return 'Press G to pull out your blaster.'; return locked() ? '' : LOOK;
+  if (held) return heldFor < 7 && !away ? CONTROLS : ''; if (!touch && inArea()) return 'Press G to pull out your blaster.'; return locked() && now - entered > 8000 ? '' : LOOK();
 }
 function show(name) { // a narrow window steps back to fit the view in, or widens it where something stands behind the camera
   view = name; const o = VIEWS[name], walk = name === 'walk', narrow = max(1, 1.4 / camera.aspect); for (const b of document.querySelectorAll('#views button')) b.setAttribute('aria-pressed', b.dataset.view === name);
   camera.fov = o.close ? min(84, 2 * Math.atan(Math.tan(o.fov * PI / 360) * narrow) * 180 / PI) : o.fov; camera.near = walk || name === 'inside' ? 0.08 : 0.5; camera.updateProjectionMatrix(); orbit.enabled = !walk; orbit.enableRotate = name !== 'map'; $('tags').hidden = name !== 'map'; $('cross').hidden = !walk; $('drill').hidden = name !== 'range'; keys.clear(); me.lean = 0; aimed = false; zone = ''; putAway(true); $('ammo').hidden = true;
   $('place').classList.remove('on'); if (!walk) { document.exitPointerLock?.(); camera.position.set(...o.from); orbit.target.set(...o.at); orbit.maxPolarAngle = name === 'map' ? 0.001 : PI * 0.495; if (!o.close) camera.position.sub(orbit.target).multiplyScalar(narrow).add(orbit.target); orbit.update(); }
-  hint(walk ? LOOK : o.label); fit();
+  entered = performance.now(); hint(walk ? LOOK() : o.label); fit();
 }
 for (const b of document.querySelectorAll('#views button')) b.onclick = () => { b.blur(); show(b.dataset.view); if (b.dataset.view === 'walk') lock(); };
-function lock() { if (!touch) canvas.requestPointerLock?.()?.catch?.(() => {}); }
+function lock() { if (!touch) askLock(settings.rawMouse).catch(() => askLock(false)).catch(() => {}); } // some browsers refuse the raw mouse
 $('drill').onclick = () => { $('drill').blur(); setMoving(!moving); };
 canvas.addEventListener('click', (e) => {
   if (view === 'walk') { if (!touch && !locked()) lock(); else if (aimed && !held) setMoving(!moving); }
   else if (view === 'range' && hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5 && onButton(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2, 30, 0.12)) setMoving(!moving);
 });
-document.addEventListener('pointerlockchange', () => { if (!locked()) { keys.clear(); app.mouse = 0; } });
-canvas.addEventListener('mousedown', (e) => { if (!held || !locked()) return; app.mouse |= 1 << e.button; if (e.button === 0) gun.press(); }); addEventListener('mouseup', (e) => { app.mouse &= ~(1 << e.button); }); canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('pointerlockchange', () => { if (locked()) { if (app.screen) document.exitPointerLock(); return; } keys.clear(); app.mouse = 0; if (!VIEWER) menu.pause(); });
+canvas.addEventListener('mousedown', (e) => { const k = view === 'walk' && locked() && walkKey(`Mouse${e.button}`); if (k) keys.add(k); if (!held || !locked()) return; app.mouse |= 1 << e.button; if (e.button === 0) gun.press(); }); addEventListener('mouseup', (e) => { keys.delete(walkKey(`Mouse${e.button}`)); app.mouse &= ~(1 << e.button); }); canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 let dragging = false, downAt = [0, 0]; canvas.addEventListener('pointerdown', (e) => { dragging = true; downAt = [e.clientX, e.clientY]; }); addEventListener('pointerup', () => { dragging = false; });
-addEventListener('pointermove', (e) => { if (view !== 'walk' || !(dragging || document.pointerLockElement === canvas)) return; const k = (document.pointerLockElement ? 0.0022 : 0.004) * (held && gun.ads > 0.5 ? camera.fov / VIEWS.walk.fov * 0.9 : 1); me.yaw -= e.movementX * k; me.pitch = clamp(me.pitch - e.movementY * k, -1.5, 1.5); });
-addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat && !e.metaKey && !e.ctrlKey && (aimed || view === 'range')) setMoving(!moving);
+addEventListener('pointermove', (e) => { if (app.screen || view !== 'walk' || !(dragging || document.pointerLockElement === canvas)) return; const k = (document.pointerLockElement ? 0.0022 : 0.004) * settings.look * (held && gun.ads > 0.5 ? camera.fov / VIEWS.walk.fov * 0.9 * settings.aim : 1); me.yaw -= e.movementX * k; me.pitch = clamp(me.pitch - e.movementY * k * (settings.invert ? -1 : 1), -1.5, 1.5); });
+// A screen that is up has already taken the key: game/ui/settings-screen.js listens first.
+addEventListener('keydown', (e) => { if (!VIEWER && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) { if (e.code === 'Escape') return menu.pause(); if (press(e.code)) return; }
+  if (e.code === 'KeyF' && !e.repeat && !e.metaKey && !e.ctrlKey && (aimed || view === 'range')) setMoving(!moving);
   if (view === 'walk' && !e.repeat && !e.metaKey && !e.ctrlKey) { if (e.code === 'KeyG') { if (held) putAway(); else if (!pull()) refused = performance.now(); } else if (held && e.code === 'KeyR') gun.reload(); else if (held && e.code === 'Enter') gun.press(); }
-  if (view !== 'walk' || e.metaKey || e.ctrlKey || !KEY[e.code]) return; keys.add(KEY[e.code]); e.preventDefault(); }); addEventListener('keyup', (e) => keys.delete(KEY[e.code])); addEventListener('blur', () => { keys.clear(); app.mouse = 0; });
+  if (view !== 'walk' || e.metaKey || e.ctrlKey || !walkKey(e.code)) return; keys.add(walkKey(e.code)); e.preventDefault(); }); addEventListener('keyup', (e) => keys.delete(walkKey(e.code))); addEventListener('blur', () => { keys.clear(); app.mouse = 0; });
+
+/* ============================================================================
+   19. TITLE
+   The game's title screen, over the hub. Esc brings it back, and entering again
+   goes on from where the player stands.
+   ========================================================================== */
+menu.at.set(-3.7, 0, 5.6); // on the paving south of the temple, with the temple behind
+Object.assign(quality, { apply() { this.level = settings.graphics === 'auto' ? this.auto : settings.graphics; }, note: ' This is for matches: the hub looks the same on every choice.' });
+Object.assign(menu, {
+  cover() { keys.clear(); putAway(true); hint(); clearTimeout(placeTimer); $('place').classList.remove('on'); for (const id of ['cross', 'ammo']) $(id).hidden = true; },
+  stage(on) { this.hero.show(on); if (on) { camera.fov = 40; camera.near = 0.08; camera.updateProjectionMatrix(); if (locked()) document.exitPointerLock(); } },
+  enter() { this.hide(); show('walk'); canvas.focus(); lock(); },
+  pause() { if (!app.screen) this.show('title'); },
+});
+if (!VIEWER) {
+  menu.hero = new Char(0, 0); green(menu.hero.paint); menu.hero.show(false); // it stands in the temple's shade, so it needs no shadow in the still shadow map
+  $('enter').onclick = () => menu.enter(); $('play').onclick = () => { location.href = 'index.html#match'; };
+}
+quality.apply(); applySettings(); app.ready = true;
 
 // The picture starts at up to 2.2 million pixels, gives some up after 3 slow seconds and takes them back after `calm`
 // steady ones. Each loss doubles that wait, so a machine at its limit does not swing between the two. When the smallest
@@ -1621,13 +1660,14 @@ addEventListener('resize', fit);
 let last = performance.now(), frames = 0, since = 0, slow = 0, good = 0, fps = 0; const tagAt = new V3(), sunTurn = new Q4();
 function frame(now) {
   requestAnimationFrame(frame); const gone = (now - last) / 1000, dt = min(gone, 0.05); last = now;
-  if (view === 'walk') { step(dt); lookOut(); aimed = onButton(0, 0, 2.2, 0.3); hint(advise(now)); const z = zoneAt(me.x, me.z)?.name || ''; if (z !== zone) { zone = z; clearTimeout(placeTimer); $('place').classList.toggle('on', !!z); if (z) { $('place').textContent = z; placeTimer = setTimeout(() => $('place').classList.remove('on'), 3200); } } }
+  if (app.screen) menu.film(dt);
+  else if (view === 'walk') { step(dt); lookOut(); aimed = onButton(0, 0, 2.2, 0.3); hint(advise(now)); const z = zoneAt(me.x, me.z)?.name || ''; if (z !== zone) { zone = z; clearTimeout(placeTimer); $('place').classList.toggle('on', !!z); if (z) { $('place').textContent = z; placeTimer = setTimeout(() => $('place').classList.remove('on'), 3200); } } }
   else orbit.update();
   if (view === 'map') for (const { e, p } of TAGS) { tagAt.copy(p).project(camera); e.style.transform = `translate(${(tagAt.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - tagAt.y * 0.5) * innerHeight}px) translate(-50%, -50%)`; }
   U.uTime.value += dt; globalThis.U.uTime.value += dt;
   for (let left = min(gone, 1); left > 1e-6; left -= 0.05) { const h = min(left, 0.05); runTargets(h); shoot(h); } // short steps, so a slow picture changes no shot
   if (stamp) { stamp = false; stampShadows(); } drawDarts();
-  if (view === 'walk') {
+  if (view === 'walk' && !app.screen) {
     const fov = held ? mix(VIEWS.walk.fov + 4 * gun.run, BL[gun.id].ads, ss(0, 1, gun.ads)) : VIEWS.walk.fov; if (abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     $('cross').classList.toggle('aiming', held && gun.ads > 0.5); $('ammo').hidden = !held; if (held) { const n = gun.s.mag + gun.s.chamber, t = gun.rel ? 'Reloading' : `${n} ${n === 1 ? 'dart' : 'darts'}`; if ($('ammo').textContent !== t) $('ammo').textContent = t; gun.draw(dt); }
   }
@@ -1638,9 +1678,10 @@ function frame(now) {
   renderer.render(scene, camera);
   if (held) { vmSun.position.copy(SUN.dir).applyQuaternion(sunTurn.copy(camera.quaternion).invert()); renderer.autoClear = false; renderer.clearDepth(); renderer.render(vmScene, vmCam); renderer.autoClear = true; }
 }
-show(location.hash === '#walk' ? 'walk' : 'hub'); if (view === 'walk') lookOut(); { const t = performance.now(); await renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); } timed('firstFrame', () => { renderer.render(scene, camera); stampShadows(); }); $('veil').classList.add('gone'); requestAnimationFrame(frame);
+if (VIEWER) { $('views').hidden = $('fps').hidden = false; show('hub'); } else { fit(); show('walk'); menu.show('title'); menu.film(0); }
+{ const t = performance.now(); await renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); } timed('firstFrame', () => { renderer.render(scene, camera); stampShadows(); }); $('veil').classList.add('gone'); requestAnimationFrame(frame);
 renderer.compileAsync(vmScene, vmCam).catch(() => {}); // behind the open page, so the blaster does not hold it up
-if (location.hash === '#debug') window.HUB = { THREE, U, renderer, scene, camera, orbit, hub, parts, me, keys, solids, decks, show, step, pushOut, floorAt, zoneAt, TARGETS, SPOTS, MAP, RUNNERS, SWITCHES, PIECES, darts, gun, app, bunkers, WALLS, dartI, solve, BL, pull, putAway, shoot, inArea, fireDart, get held() { return held; }, setMoving, runTargets, lookOut, took, get moving() { return moving; }, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
+if (FLAGS.includes('debug')) window.HUB = { THREE, U, renderer, scene, camera, orbit, hub, parts, me, keys, solids, decks, show, step, pushOut, floorAt, zoneAt, TARGETS, SPOTS, MAP, RUNNERS, SWITCHES, PIECES, darts, gun, app, bunkers, WALLS, dartI, solve, BL, pull, putAway, shoot, inArea, fireDart, get held() { return held; }, setMoving, runTargets, lookOut, took, get moving() { return moving; }, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
 </script>
 </body>
 </html>

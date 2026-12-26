@@ -8,7 +8,7 @@
 |---|---|---|
 | HUB-01 | A hub holds about 10-15 players; arrivals go to the fullest one with room, per region | Partly: the server fills the fullest hub, limit 20 |
 | HUB-02 | Players see each other move, join and leave; hubs share no live state | Partly: server rooms, not shown in the game |
-| HUB-03 | The game spawns you in the hub, in third person | Planned |
+| HUB-03 | The game spawns you in the hub, in third person | Partly: starts in the hub under the title screen, in first person |
 | HUB-04 | Preset quick chat and emotes; no free text or voice | Planned |
 | HUB-05 | View, equip and keep your soldier and vest; looks change no stats | Partly: vest choice kept in the browser |
 | HUB-06 | Store layout: items, prices, ownership; buying adds to your inventory | Partly: shelves and price signs |
@@ -28,7 +28,7 @@
 | MM-05 | A missing player never leaves the others waiting | Built (server): starts 30 s after with those present |
 | MM-06 | Six spots, three each side of the door, open a menu to ready up or add bots, any size such as 1v1 or 2v2 | Planned |
 | MM-07 | One private game room per hub | Planned |
-| MM-08 | After a match, see the result and return to the same hub, or another if it is full | Planned |
+| MM-08 | After a match, see the result and return to the same hub, or another if it is full | Partly: the result leads back to the one-player hub |
 
 ## Match ([spec](specs/match.md))
 
@@ -42,7 +42,7 @@
 | GAME-06 | Reset, spawn, countdown, play, record, next point or end | Built offline; countdown only on the server |
 | GAME-07 | Out players watch a living teammate and can switch; they cannot act | Built offline |
 | GAME-08 | Offline matches against bots at three skill levels | Built |
-| GAME-09 | Four fields in the same Japanese cover (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the title screen; online rooms take them in turn |
+| GAME-09 | Four fields in the same Japanese cover (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the match's set-up screen; online rooms take them in turn |
 | GAME-10 | Raw mouse on by default, with a fallback lock if the browser refuses it, and rebindable keys, mouse buttons and the wheel in the park and the offline match | Built |
 | GAME-11 | Run-and-gun hip fire that follows the dot and clears your own cover, an optional scope, and faster darts | Built offline; the server uses the same speeds and spread |
 

@@ -1,5 +1,5 @@
 'use strict';
-// One saved table of the keys and mouse choices the park and the match read.
+// One saved table of the keys and mouse choices the hub and the match read.
 const BIND_DEFAULTS={
   forward:['KeyW','ArrowUp'],back:['KeyS','ArrowDown'],left:['KeyA','ArrowLeft'],right:['KeyD','ArrowRight'],
   sprint:['ShiftLeft','ShiftRight'],jump:['Space'],crouch:['KeyC'],kneel:['KeyX'],prone:['KeyZ'],
@@ -18,8 +18,6 @@ copyBinds(BIND_DEFAULTS);
 try{const o=JSON.parse(localStorage.getItem('park-binds'));if(o&&typeof o==='object')for(const k of BIND_ORDER)if(Array.isArray(o[k])&&o[k].every(c=>typeof c==='string'&&c))binds[k]=o[k].slice(0,2)}catch{}  // nothing saved yet, or a browser that keeps nothing
 function saveBinds(){try{localStorage.setItem('park-binds',JSON.stringify(binds))}catch{}}  // a private window may refuse to keep them
 function restoreBinds(){copyBinds(BIND_DEFAULTS);saveBinds()}
-const mouseBit=c=>c.startsWith('Mouse')?1<<+c.slice(5):0;
-const held=a=>(binds[a]||[]).some(c=>c==='WheelUp'||c==='WheelDown'?app.wheel===c:c.startsWith('Mouse')?!!(app.mouse&mouseBit(c)):!!app.keys[c]);
 const bound=(a,code)=>(binds[a]||[]).includes(code);
 function bindName(code){
   if(!code)return'—';
