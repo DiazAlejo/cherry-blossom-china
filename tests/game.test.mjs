@@ -806,11 +806,19 @@ test('names the chosen key on the park hint, Controls tab and flag tip', async (
 test('warns when two actions share a key', async () => {
   await fresh();
   await value(`OTB.menu.settings('controls')`);
-  await value(`document.querySelector('[data-bind=kneel][data-slot="0"]').click()`);
+  await value(`document.querySelector('[data-bind=prone][data-slot="0"]').scrollIntoView({ block: 'center' })`);
+  await value(`document.querySelector('[data-bind=prone][data-slot="0"]').click()`);
+  await key('keydown', 'ControlLeft');
+  assert.equal(await shown('#help'), true);
+  assert.match(await text('#help'), /Ctrl, Alt and Command cannot be used/);
+  const help = await value(`(() => { const r = document.querySelector('#help').getBoundingClientRect(); const menu = document.querySelector('#menu').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, menuTop: menu.top, menuBottom: menu.bottom }; })()`);
+  assert.ok(help.top >= help.menuTop && help.bottom <= help.menuBottom, `help ${help.top}-${help.bottom} outside menu ${help.menuTop}-${help.menuBottom}`);
   await key('keydown', 'KeyC');
   await key('keyup', 'KeyC');
   assert.equal(await shown('#bindwarn'), true);
   assert.match(await text('#bindwarn'), /C/);
+  const warn = await value(`(() => { const r = document.querySelector('#bindwarn').getBoundingClientRect(); const menu = document.querySelector('#menu').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, menuTop: menu.top, menuBottom: menu.bottom }; })()`);
+  assert.ok(warn.top >= warn.menuTop && warn.bottom <= warn.menuBottom, `warning ${warn.top}-${warn.bottom} outside menu ${warn.menuTop}-${warn.menuBottom}`);
   assert.deepEqual(page.errors, []);
 });
 
