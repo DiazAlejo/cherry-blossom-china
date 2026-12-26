@@ -175,6 +175,13 @@ test('says what to do when a game file is missing', async (t) => {
   assert.equal(await page.value(`document.querySelector('#veil').textContent`), 'The buildings did not load. Keep the game folder beside hub.html and reload.');
 });
 
+// Intent: a missing hub file says what to do too, as a missing game file does.
+test('says what to do when a hub file is missing', async (t) => {
+  await page.open(copyWithout(t, 'hub.html', 'game/hub/09-store.js'));
+  await page.until(`document.querySelector('#veil')?.textContent.startsWith('The hub')`);
+  assert.equal(await page.value(`document.querySelector('#veil').textContent`), 'The hub did not load. Keep the game folder beside hub.html and reload.');
+});
+
 const gone = `document.querySelector('#veil')?.classList.contains('gone')`;
 const screen = () => page.value('HUB.app.screen');
 const click = (selector) => page.value(`document.querySelector('${selector}').click()`);

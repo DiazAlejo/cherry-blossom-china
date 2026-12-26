@@ -88,7 +88,7 @@ When all six players are out together, nobody scores.
 
 Rounds and objectives; the hub's areas, shooting range and store; results; bots; ranked, parties and private matches; a real sign-in provider; sending shots and showing the server's hits in the game.
 
-The hub's models and layout are in `../hub.html`: the spawn temple, the shooting range and the store, with a ring of trees and a ring of city around them that nobody can enter. Nothing here uses them yet, and `HUB_BOUNDS` in `shared/config.ts` is still a placeholder.
+The hub's models and layout are in `../game/hub/` (loaded by `../hub.html`): the spawn temple, the shooting range and the store, with a ring of trees and a ring of city around them that nobody can enter. Nothing here uses them yet, and `HUB_BOUNDS` in `shared/config.ts` is still a placeholder.
 
 ## Before any deploy
 
