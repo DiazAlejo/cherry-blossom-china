@@ -18,6 +18,7 @@ function hint(t = '') { if (t === said) return; said = t; $('hint').hidden = !t;
 const locked = () => document.pointerLockElement === canvas, ray = new THREE.Raycaster(), spot = new THREE.Vector2();
 const onButton = (x, y, reach, slack) => { ray.setFromCamera(spot.set(x, y), camera); return SWITCHES.some((p) => p.distanceTo(camera.position) < reach && ray.ray.distanceToPoint(p) < slack); }; // x, y in -1..1 across the picture
 function advise(now) { // the line at the foot of the walk
+  const news = hub.others.notice(now); if (news) return news;
   if (now - refused < 2600 && !hub.held) return 'Blasters come out only in the shooting area of the firing range.';
   if (aimed) return `${locked() && !hub.held ? 'Click or press F' : 'Press F'} to ${hub.moving ? 'stop' : 'start'} the moving targets.`;
   if (hub.held) return hub.heldFor < 7 && !hub.away ? CONTROLS : ''; if (!touch && inArea()) return 'Press G to pull out your blaster.'; if (abs(me.x) < 5 && me.z < MAP.north + 7) return 'Walk into the door to start a 3v3 match.'; return locked() && now - entered > 8000 ? '' : LOOK();

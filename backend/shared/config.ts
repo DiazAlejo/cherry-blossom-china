@@ -15,7 +15,11 @@ export const HISTORY_SECONDS = 1;
 /** The most a shot's targets are rewound to what its shooter saw: beyond this, cover would protect too late. */
 export const REWIND_MS = 150;
 
-export const HUB_CAPACITY = 20;
+export const HUB_CAPACITY = 15;
+/** The game's vests, in the order messages number them. */
+export const VESTS = ['blue', 'orange', 'teal', 'yellow', 'arctic', 'sakura', 'midnight', 'volt'] as const;
+/** What a player wears until their page says otherwise. */
+export const FIRST_VEST = VESTS.indexOf('orange');
 export const TEAM_SIZE = 3;
 export const TEAMS = 2;
 export const NO_TEAM = 255;
@@ -36,8 +40,5 @@ export const QUEUE_STALE_MS = 10_000;
 export const REGION = 'us-east';
 export const LOCATION_HINT = 'enam';
 
-// Metres and seconds copied from the game's player movement, except accel, which is the hub's earlier walk.
+// Metres and seconds copied from the game's player movement, except accel, which is the hub's.
 export const MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22, jump: 3.1, slide: 0.75, slideSpeed: 7.4, slideDrag: 1.9, air: 0.08, lean: 10, dive: 2.5, diveTime: 0.45, diveHop: 0.32, vault: 0.5, vaultMax: 1.1, vaultClear: 0.15, recover: 0.35 } as const;
-
-/** Half extents of the hub's walkable area, a placeholder. A match's come from its field. */
-export const HUB_BOUNDS = { x: 40, z: 40 } as const;

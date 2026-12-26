@@ -149,12 +149,12 @@ describe('rooms', () => {
     await assertStops('match', room);
   });
 
-  test('twenty players move together in one hub at 15 Hz, a 21st goes elsewhere, and it stops when they leave', async () => {
-    const bots = await play('hub', 20);
+  test('fifteen players move together in one hub at 15 Hz, a 16th goes elsewhere, and it stops when they leave', async () => {
+    const bots = await play('hub', 15);
     const seen = summarize(bots);
     const room = bots[0].room;
     assert.equal(seen.rooms.length, 1);
-    assert.equal(seen.othersSeenMoving, 19);
+    assert.equal(seen.othersSeenMoving, 14);
     assert.ok(seen.snapshotHz.lowest > 14 && seen.snapshotHz.highest < 16, JSON.stringify(seen.snapshotHz));
     assert.ok(seen.inputMessagesHz.lowest > 9 && seen.inputMessagesHz.highest < 11, JSON.stringify(seen.inputMessagesHz));
     assert.deepEqual(seen.inputsPerMessage, [1]);

@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { BURST_SECONDS, HISTORY_SECONDS, RATES, type RoomKind } from '../shared/config.ts';
+import { BURST_SECONDS, FIRST_VEST, HISTORY_SECONDS, RATES, type RoomKind } from '../shared/config.ts';
 import type { Bounds, MoveState } from '../shared/movement.ts';
 import type { RoomStatus } from '../shared/status.ts';
 import { decodeClient, encodeServer, type ClientMessage, type ServerMessage, type SnapshotPlayer } from '../shared/protocol.ts';
@@ -13,6 +13,8 @@ export interface Member {
   name: string;
   team: number;
   slot: number;
+  /** Its index in VESTS. */
+  vest: number;
   authority: Authority;
   history: History;
   /** The hit that put this player out, or null while they are in. */
@@ -128,7 +130,7 @@ export abstract class Room extends DurableObject<Env> {
     } else {
       const slot = this.freeSlot();
       member = {
-        playerId: ticket.playerId, name: ticket.name, team: ticket.team, slot,
+        playerId: ticket.playerId, name: ticket.name, team: ticket.team, slot, vest: FIRST_VEST,
         authority: new Authority(this.spawn(ticket.team, slot), rates.inputHz, this.bounds(), rates.inputHz / rates.sendHz, this.kind),
         history: new History(rates.tickHz * HISTORY_SECONDS),
         out: null, socket: null, allowance: 0, allowanceAt: 0,
@@ -150,10 +152,10 @@ export abstract class Room extends DurableObject<Env> {
 
     this.send(current, encodeServer({ type: 'welcome', slot: current.slot, team: current.team, map: this.mapIndex(), ...rates }));
     for (const other of this.present()) {
-      this.send(current, encodeServer({ type: 'joined', slot: other.slot, team: other.team, name: other.name }));
+      this.send(current, encodeServer({ type: 'joined', slot: other.slot, team: other.team, vest: other.vest, name: other.name }));
       if (other.out) this.send(current, encodeServer(other.out));
       if (other === current) continue;
-      this.send(other, encodeServer({ type: 'joined', slot: current.slot, team: current.team, name: current.name }));
+      this.send(other, encodeServer({ type: 'joined', slot: current.slot, team: current.team, vest: current.vest, name: current.name }));
       // Their 'left' made the others forget that this player is out.
       if (current.out) this.send(other, encodeServer(current.out));
     }
@@ -193,7 +195,14 @@ export abstract class Room extends DurableObject<Env> {
     if (message.type === 'ping') this.send(member, encodeServer({ type: 'pong', time: message.time }));
     else if (message.type === 'shot') this.shot(member, message);
     else if (message.type === 'reload') this.reload(member);
+    else if (message.type === 'wear') this.wear(member, message.vest);
     else for (const input of message.inputs) member.authority.push(input);
+  }
+
+  private wear(member: Member, vest: number): void {
+    if (member.vest === vest) return;
+    member.vest = vest;
+    this.broadcast({ type: 'joined', slot: member.slot, team: member.team, vest, name: member.name });
   }
 
   private start(): void {

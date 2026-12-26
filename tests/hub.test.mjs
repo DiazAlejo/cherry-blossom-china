@@ -2,6 +2,7 @@
 // Run: node --test tests/hub.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { READ_SHAPE } from '../tools/bake-hub-shape.mjs';
 import { copyWithout, openPage } from './page.mjs';
 
 let page;
@@ -30,6 +31,18 @@ test('lets a walker cross the range to the counter', async () => {
   // A partition between two lanes ends at z 9.92, and a walker is 0.34 m from middle to side. One button is left on each of the five.
   assert.deepEqual(stops, [10.26, 10.26, 10.26, 10.26, 10.26]);
   assert.deepEqual(page.errors, []);
+});
+
+// Intent: "the server using the real hub shape". When this fails, run tools/bake-hub-shape.mjs as it says.
+test('the server has the walls, floors and vests of this page', async () => {
+  await page.open();
+  await page.until('!!window.HUB');
+  const server = await page.value('({ solids: NetShared.HUB_BOUNDS.solids, decks: NetShared.HUB_BOUNDS.decks, vests: NetShared.VESTS })');
+  const { solids, decks } = await page.value(READ_SHAPE);
+  assert.ok(solids.length > 100 && decks.length > 10);
+  assert.deepEqual(server.solids, solids);
+  assert.deepEqual(server.decks, decks);
+  assert.deepEqual(server.vests, await page.value('Object.keys(FIG.vests)'));
 });
 
 // Intent: a player can pull the blaster only inside the shooting area.

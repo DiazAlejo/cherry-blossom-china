@@ -8,7 +8,7 @@ Open `index.html` in a desktop browser with an internet connection (Three.js loa
 
 The hub's code is in `game/hub/`: one plain script per section, loaded in the order `hub.html` lists them. Each file puts the names other files use on one shared object, `hub`, so they stay out of the game's global scope.
 
-The online server runs only on a local computer so far: see [backend/README.md](backend/README.md).
+With the server running, `hub.html` also shows the other players of an online hub. That server runs only on a local computer so far: see [backend/README.md](backend/README.md).
 
 ## Documents
 
@@ -25,5 +25,5 @@ The online server runs only on a local computer so far: see [backend/README.md](
 ## Check
 
 - Game: `node --test tests/game.test.mjs tests/levels.test.mjs tests/hub.test.mjs tests/bell.test.mjs` needs Node 24 and Playwright's Chromium (`npx playwright install chromium`).
-- Online play: `npm ci` in `backend/`, then `node --test tests/online.test.mjs` from the root.
+- Online play: `npm ci` in `backend/`, then `node --test tests/online.test.mjs tests/hub-online.test.mjs` from the root.
 - Server: `npm run check` in `backend/`.

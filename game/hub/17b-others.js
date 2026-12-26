@@ -1,0 +1,73 @@
+// Hub section 17b: others. A plain script hub.html loads in order; its names go on the shared hub object.
+(function () {
+'use strict';
+const { camera, canvasTex, COND, cv, green, hypot, max, me, scene } = hub;
+/* ============================================================================
+   17b. OTHERS
+   The other players of an online hub. The room comes from the address,
+   hub.html#room=<ws address with a ticket>, and without one you walk alone.
+   The server decides where everyone is; your own step is predicted.
+   ========================================================================== */
+camera.layers.enable(1); // the soldiers' light copies are drawn there
+const NAMED = 18, NOTICE = 6000; // metres at which names can be read; milliseconds the line about a lost hub stays
+const at = {}, still = { seq: 0, forward: 0, right: 0, buttons: 0 };
+
+function nameTag(name) {
+  const [c, x] = cv(512, 72); x.font = `700 46px ${COND}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 9; x.lineJoin = 'round'; x.strokeStyle = 'rgba(20,12,16,.8)'; x.fillStyle = '#fff6f2';
+  x.strokeText(name, 256, 38, 490); x.fillText(name, 256, 38, 490);
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(c), transparent: true, depthWrite: false, fog: false, toneMapped: false })); tag.scale.set(1.42, 0.2, 1); scene.add(tag); return tag;
+}
+
+// The hub's shadows are drawn once, so each soldier gets a soft shade underfoot instead.
+const shades = (() => {
+  const [c, x] = cv(64, 64), g = x.createRadialGradient(32, 32, 4, 32, 32, 32); g.addColorStop(0, 'rgba(20,12,24,.6)'); g.addColorStop(1, 'rgba(20,12,24,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.15, 1.15).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: canvasTex(c), transparent: true, depthWrite: false }), NetShared.HUB_CAPACITY);
+  m.count = 0; m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m; // after the paving, which is drawn last of what is solid
+})(), spot = new THREE.Matrix4();
+
+const others = {
+  net: null, seats: new Map(), spare: [], vest: -1, said: '', saidAt: 0,
+  join(address) {
+    this.net?.close(); let line; try { line = NetShared.webSocketTransport(address); } catch { return this.say('The online hub address is not valid. You are walking alone.'); }
+    const net = this.net = new NetShared.RoomClient(line, 'hub'); let inside = false;
+    net.onReady = () => { if (net.team !== NetShared.NO_TEAM) return net.close(); inside = true; this.vest = -1; }; // a match's ticket belongs to index.html
+    net.onRoster = () => this.seat();
+    net.onClose = () => { if (this.net !== net) return; this.net = null; for (const slot of [...this.seats.keys()]) this.leave(slot); this.say(inside ? 'The online hub closed. You are walking alone.' : 'Could not join the online hub. You are walking alone.'); };
+  },
+  say(text) { this.said = text; this.saidAt = 0; },
+  notice(now) { if (this.said && now - (this.saidAt ||= now) > NOTICE) this.said = ''; return this.said; }, // timed from when it is first shown, not from behind the title
+  seat() {
+    const { roster, slot: mine } = this.net;
+    for (const slot of [...this.seats.keys()]) if (!roster.has(slot)) this.leave(slot);
+    for (const [slot, { name, vest }] of roster) {
+      if (slot === mine) continue;
+      let c = this.seats.get(slot);
+      if (!c) {
+        c = this.spare.pop() ?? new Char(0, slot % 3); green(c.paint); c.root.traverse((o) => { o.castShadow = false; }); // the hub's shadow map is drawn once and would keep them
+        c.x = c.z = NaN; c.ready = 0; c.show(false); c.tag = nameTag(name); c.tag.visible = false; this.seats.set(slot, c);
+      }
+      c.wear(NetShared.VESTS[vest]);
+    }
+  },
+  leave(slot) { const c = this.seats.get(slot); c.show(false); scene.remove(c.tag); c.tag.material.map.dispose(); c.tag.material.dispose(); c.tag = null; this.seats.delete(slot); this.spare.push(c); },
+  // Your own step. False when nobody but this page decides it.
+  walk(dt, ask) {
+    const net = this.net; if (!net?.predictor?.state) return false;
+    const vest = NetShared.VESTS.indexOf(settings.vest); if (vest !== this.vest && vest >= 0) net.wear(this.vest = vest);
+    net.frame(dt, ask); const { state } = net.predictor; me.x = net.draw.x; me.z = net.draw.z; me.y = net.draw.hop; me.vx = state.vx; me.vz = state.vz; return true;
+  },
+  rest(dt) { still.yaw = me.yaw; still.pitch = me.pitch; this.walk(dt, still); }, // a menu is up: stand, and stay in the hub
+  draw(dt) {
+    let n = 0;
+    for (const [slot, c] of this.seats) {
+      if (!this.net.remote(slot, at)) continue;
+      const dx = at.x - c.x, dz = at.z - c.z, k = dx * dx + dz * dz < 1 ? 1 / max(dt, 1e-3) : 0; // false for NaN too, the first time
+      c.vx = damp(c.vx, k && dx * k, 14, dt); c.vz = damp(c.vz, k && dz * k, 14, dt); c.x = at.x; c.z = at.z; c.y = at.hop; c.yaw = at.yaw; c.pitch = at.pitch; c.lean = at.lean;
+      if (n < NetShared.HUB_CAPACITY) shades.setMatrixAt(n++, spot.makeTranslation(c.x, c.y + 0.02, c.z));
+      if (!c.shown) c.show(true); c.pose(dt); c.tag.position.set(c.x, c.y + 1.96, c.z); c.tag.visible = hypot(c.x - camera.position.x, c.z - camera.position.z) < NAMED;
+    }
+    shades.count = n; shades.instanceMatrix.needsUpdate = n > 0;
+  },
+};
+Object.assign(hub, { others });
+})();

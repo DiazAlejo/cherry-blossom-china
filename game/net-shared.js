@@ -22,21 +22,267 @@ var NetShared = (() => {
   // shared/game-entry.ts
   var game_entry_exports = {};
   __export(game_entry_exports, {
+    HUB_BOUNDS: () => HUB_BOUNDS,
+    HUB_CAPACITY: () => HUB_CAPACITY,
+    HUB_MOVE: () => HUB_MOVE,
     MAPS: () => MAPS,
+    NO_TEAM: () => NO_TEAM,
     RoomClient: () => RoomClient,
+    VESTS: () => VESTS,
+    clearSolids: () => clearSolids,
+    emptyMove: () => emptyMove,
     faultyTransport: () => faultyTransport,
+    floorAt: () => floorAt,
     mapOf: () => mapOf,
     placements: () => placements,
     runDown: () => runDown,
+    step: () => step,
     ticketMap: () => ticketMap,
     webSocketTransport: () => webSocketTransport
   });
 
   // shared/config.ts
   var MIN_VIEW_DELAY = 4 / 60;
+  var HUB_CAPACITY = 15;
+  var VESTS = ["blue", "orange", "teal", "yellow", "arctic", "sakura", "midnight", "volt"];
+  var FIRST_VEST = VESTS.indexOf("orange");
+  var NO_TEAM = 255;
   var SESSION_TTL_MS = 12 * 60 * 6e4;
   var MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22, jump: 3.1, slide: 0.75, slideSpeed: 7.4, slideDrag: 1.9, air: 0.08, lean: 10, dive: 2.5, diveTime: 0.45, diveHop: 0.32, vault: 0.5, vaultMax: 1.1, vaultClear: 0.15, recover: 0.35 };
-  var HUB_BOUNDS = { x: 40, z: 40 };
+
+  // shared/hub-shape.ts
+  var SOLIDS = [
+    { x: -5.2, z: 5.2, y0: 0, y1: 5, r: 0.3 },
+    { x: -2.3, z: 5.2, y0: 0, y1: 5, r: 0.3 },
+    { x: 2.3, z: 5.2, y0: 0, y1: 5, r: 0.3 },
+    { x: 5.2, z: 5.2, y0: 0, y1: 5, r: 0.3 },
+    { x: 5.2, z: 2.3, y0: 0, y1: 5, r: 0.3 },
+    { x: 5.2, z: -2.3, y0: 0, y1: 5, r: 0.3 },
+    { x: 5.2, z: -5.2, y0: 0, y1: 5, r: 0.3 },
+    { x: 2.3, z: -5.2, y0: 0, y1: 5, r: 0.3 },
+    { x: -2.3, z: -5.2, y0: 0, y1: 5, r: 0.3 },
+    { x: -5.2, z: -5.2, y0: 0, y1: 5, r: 0.3 },
+    { x: -5.2, z: -2.3, y0: 0, y1: 5, r: 0.3 },
+    { x: -5.2, z: 2.3, y0: 0, y1: 5, r: 0.3 },
+    { x: -2.3, z: 2.3, y0: 0, y1: 5, r: 0.34 },
+    { x: 2.3, z: 2.3, y0: 0, y1: 5, r: 0.34 },
+    { x: 2.3, z: -2.3, y0: 0, y1: 5, r: 0.34 },
+    { x: -2.3, z: -2.3, y0: 0, y1: 5, r: 0.34 },
+    { x: 22.7, z: 9.05, y0: 0, y1: 3, r: 0.17 },
+    { x: 22.7, z: 12.6, y0: 0, y1: 3, r: 0.17 },
+    { x: 22.7, z: 16.2, y0: 0, y1: 3, r: 0.17 },
+    { x: 22.7, z: 19.7, y0: 0, y1: 3, r: 0.17 },
+    { x: 26.85, z: 9.05, y0: 0, y1: 3, r: 0.17 },
+    { x: 26.85, z: 19.7, y0: 0, y1: 3, r: 0.17 },
+    { x: 30.95, z: 9.05, y0: 0, y1: 3, r: 0.17 },
+    { x: 30.95, z: 19.7, y0: 0, y1: 3, r: 0.17 },
+    { x: 35.1, z: 9.05, y0: 0, y1: 3, r: 0.17 },
+    { x: 35.1, z: 12.6, y0: 0, y1: 3, r: 0.17 },
+    { x: 35.1, z: 16.2, y0: 0, y1: 3, r: 0.17 },
+    { x: 35.1, z: 19.7, y0: 0, y1: 3, r: 0.17 },
+    { x: 35.14, z: 14.4, y0: 0, y1: 4, hx: 5.4, hz: 0.12, c: 0, s: 1 },
+    { x: 28.9, z: 19.74, y0: 0, y1: 4, hx: 6.3, hz: 0.12, c: 1, s: 0 },
+    { x: 22.66, z: 11.1, y0: 0, y1: 1.3, hx: 0.12, hz: 2.1, c: 1, s: 0 },
+    { x: 22.66, z: 18, y0: 0, y1: 1.3, hx: 0.12, hz: 1.8, c: 1, s: 0 },
+    { x: 22.66, z: 13.2, y0: 0, y1: 3, r: 0.18 },
+    { x: 22.66, z: 16.2, y0: 0, y1: 3, r: 0.18 },
+    { x: 28.9, z: 9.32, y0: 0, y1: 1.2, hx: 6.3, hz: 0.3, c: 1, s: 0 },
+    { x: 24.8333, z: 9.42, y0: 0, y1: 2.1, hx: 0.05, hz: 0.5, c: 1, s: 0 },
+    { x: 26.8667, z: 9.42, y0: 0, y1: 2.1, hx: 0.05, hz: 0.5, c: 1, s: 0 },
+    { x: 28.9, z: 9.42, y0: 0, y1: 2.1, hx: 0.05, hz: 0.5, c: 1, s: 0 },
+    { x: 30.9333, z: 9.42, y0: 0, y1: 2.1, hx: 0.05, hz: 0.5, c: 1, s: 0 },
+    { x: 32.9667, z: 9.42, y0: 0, y1: 2.1, hx: 0.05, hz: 0.5, c: 1, s: 0 },
+    { x: 30.6, z: 19.24, y0: 0, y1: 0.65, hx: 1.3, hz: 0.22, c: -1, s: 0 },
+    { x: 27.2, z: 19.24, y0: 0, y1: 0.65, hx: 1.3, hz: 0.22, c: -1, s: 0 },
+    { x: 33.85, z: 19.21, y0: 0, y1: 1, hx: 0.75, hz: 0.35, c: -1, s: 0 },
+    { x: 22.6, z: -4.25, y0: 0, y1: 6, hx: 12.95, hz: 0.2, c: 0, s: 1 },
+    { x: -27.95, z: 14.9, y0: 0, y1: 5, hx: 0.14, hz: 5.35, c: 0, s: 1 },
+    { x: -27.95, z: -14.9, y0: 0, y1: 5, hx: 0.14, hz: 5.35, c: 0, s: 1 },
+    { x: -33.2, z: 0, y0: 0, y1: 5, hx: 15, hz: 0.14, c: 0, s: 1 },
+    { x: -22.6, z: 8.1, y0: 0, y1: 4, hx: 6.7, hz: 0.08, c: 0, s: 1 },
+    { x: -22.6, z: -8.1, y0: 0, y1: 4, hx: 6.7, hz: 0.08, c: 0, s: 1 },
+    { x: -20.25, z: 12, y0: 0, y1: 1, r: 0.08 },
+    { x: -20.25, z: 9, y0: 0, y1: 1, r: 0.08 },
+    { x: -20.25, z: 6, y0: 0, y1: 1, r: 0.08 },
+    { x: -20.25, z: 3.2, y0: 0, y1: 1, r: 0.08 },
+    { x: -20.25, z: -3.2, y0: 0, y1: 1, r: 0.08 },
+    { x: -20.25, z: -6, y0: 0, y1: 1, r: 0.08 },
+    { x: -20.25, z: -9, y0: 0, y1: 1, r: 0.08 },
+    { x: -20.25, z: -12, y0: 0, y1: 1, r: 0.08 },
+    { x: -22.08, z: -4.6, y0: 0, y1: 2.2, hx: 0.53, hz: 0.38, c: 0, s: 1 },
+    { x: -22.08, z: -5.72, y0: 0, y1: 2.2, hx: 0.53, hz: 0.38, c: 0, s: 1 },
+    { x: -22.1, z: -7.6, y0: 0, y1: 1.4, hx: 0.86, hz: 0.38, c: 0, s: 1 },
+    { x: -22.18, z: 3.2, y0: 0, y1: 1.4, hx: 0.9, hz: 0.28, c: 0, s: 1 },
+    { x: -22.2, z: 7.1, y0: 0, y1: 1.5, hx: 1.25, hz: 0.24, c: 0, s: 1 },
+    { x: -20.7, z: -13.9, y0: 0, y1: 4, hx: 0.9, hz: 0.32, c: 1, s: 0 },
+    { x: -27.5, z: 4.7, y0: 0, y1: 1.5, hx: 2.27, hz: 0.47, c: -1, s: 0 },
+    { x: -25.09, z: 4.7, y0: 0, y1: 1.5, hx: 0.4, hz: 0.13, c: 0, s: 1 },
+    { x: -29.91, z: 4.7, y0: 0, y1: 1.5, hx: 0.4, hz: 0.13, c: 0, s: -1 },
+    { x: -27.5, z: 7.6, y0: 0, y1: 1.5, hx: 2.27, hz: 0.47, c: -1, s: 0 },
+    { x: -25.09, z: 7.6, y0: 0, y1: 1.5, hx: 0.4, hz: 0.13, c: 0, s: 1 },
+    { x: -29.91, z: 7.6, y0: 0, y1: 1.5, hx: 0.4, hz: 0.13, c: 0, s: -1 },
+    { x: -27.5, z: 10.5, y0: 0, y1: 1.5, hx: 2.27, hz: 0.47, c: -1, s: 0 },
+    { x: -25.09, z: 10.5, y0: 0, y1: 1.5, hx: 0.4, hz: 0.13, c: 0, s: 1 },
+    { x: -29.91, z: 10.5, y0: 0, y1: 1.5, hx: 0.4, hz: 0.13, c: 0, s: -1 },
+    { x: -27.5, z: -4.7, y0: 0, y1: 1.5, hx: 2.27, hz: 0.47, c: -1, s: 0 },
+    { x: -25.09, z: -4.7, y0: 0, y1: 1.5, hx: 0.4, hz: 0.13, c: 0, s: 1 },
+    { x: -29.91, z: -4.7, y0: 0, y1: 1.5, hx: 0.4, hz: 0.13, c: 0, s: -1 },
+    { x: -27.5, z: -7.6, y0: 0, y1: 1.9, hx: 2.27, hz: 0.47, c: -1, s: 0 },
+    { x: -27.5, z: -10.5, y0: 0, y1: 1.5, hx: 2.27, hz: 0.47, c: -1, s: 0 },
+    { x: -25.09, z: -10.5, y0: 0, y1: 1.5, hx: 0.4, hz: 0.13, c: 0, s: 1 },
+    { x: -29.91, z: -10.5, y0: 0, y1: 1.5, hx: 0.4, hz: 0.13, c: 0, s: -1 },
+    { x: -32.79, z: -9.35, y0: 0, y1: 2.4, hx: 5.25, hz: 0.32, c: 0, s: 1 },
+    { x: -32.625, z: 6.725, y0: 0, y1: 2.4, hx: 2.625, hz: 0.475, c: 0, s: 1 },
+    { x: -32.66, z: 12.025, y0: 0, y1: 3, hx: 2.575, hz: 0.42, c: 0, s: 1 },
+    { x: -29.6, z: 0, y0: 0, y1: 1.4, hx: 3.45, hz: 0.4, c: 0, s: 1 },
+    { x: -31, z: 3.2, y0: 0, y1: 1.4, hx: 0.28, hz: 1.1, c: 0, s: 1 },
+    { x: -31, z: -3.2, y0: 0, y1: 1.4, hx: 0.28, hz: 1.1, c: 0, s: 1 },
+    { x: -29.1, z: 2.1, y0: 0, y1: 1.2, hx: 0.75, hz: 0.15, c: 0, s: 1 },
+    { x: -29.1, z: -2.1, y0: 0, y1: 1.2, hx: 0.75, hz: 0.15, c: 0, s: 1 },
+    { x: -32.85, z: 0, y0: 0, y1: 2, hx: 3.5, hz: 0.2, c: 0, s: 1 },
+    { x: -27.5, z: 14.46, y0: 0, y1: 1.4, hx: 3.35, hz: 0.35, c: -1, s: 0 },
+    { x: -27.5, z: -14.49, y0: 0, y1: 1.4, hx: 3.35, hz: 0.34, c: 1, s: 0 },
+    { x: -23.02, z: 8.6, y0: 0, y1: 1.3, hx: 4.6, hz: 0.28, c: 0, s: 1 },
+    { x: -23.72, z: 12.5, y0: 0, y1: 1, r: 0.2 },
+    { x: -23.72, z: 11.38, y0: 0, y1: 1, r: 0.2 },
+    { x: -23.72, z: 10.26, y0: 0, y1: 1, r: 0.2 },
+    { x: -23.72, z: 9.14, y0: 0, y1: 1, r: 0.2 },
+    { x: -23.72, z: 8.02, y0: 0, y1: 1, r: 0.2 },
+    { x: -23.72, z: 6.9, y0: 0, y1: 1, r: 0.2 },
+    { x: -23.72, z: 5.78, y0: 0, y1: 1, r: 0.2 },
+    { x: -23.72, z: 4.66, y0: 0, y1: 1, r: 0.2 },
+    { x: -23.22, z: -3.75, y0: 0, y1: 1, hx: 0.72, hz: 0.3, c: 0, s: 1 },
+    { x: -23.22, z: -12.5, y0: 0, y1: 1, hx: 0.75, hz: 0.3, c: 0, s: 1 },
+    { x: -23.1, z: -8.2, y0: 0, y1: 1.5, hx: 1.7, hz: 0.22, c: 0, s: -1 },
+    { x: 0.95, z: 20.6, y0: 0, y1: 3.5, hx: 35.05, hz: 0.25, c: 1, s: 0 },
+    { x: -34.1, z: 1.5, y0: 0, y1: 3.5, hx: 19.1, hz: 0.25, c: 0, s: 1 },
+    { x: 36, z: 1.5, y0: 0, y1: 3.5, hx: 19.1, hz: 0.25, c: 0, s: -1 },
+    { x: -19, z: -17.6, y0: 0, y1: 3.5, hx: 15.1, hz: 0.25, c: 1, s: 0 },
+    { x: 19.95, z: -17.6, y0: 0, y1: 3.5, hx: 16.05, hz: 0.25, c: 1, s: 0 },
+    { x: -3.9, z: -22.605, y0: 0, y1: 3.5, hx: 4.795, hz: 0.25, c: 0, s: 1 },
+    { x: 3.9, z: -22.605, y0: 0, y1: 3.5, hx: 4.795, hz: 0.25, c: 0, s: 1 },
+    { x: -3.35, z: -17.6, y0: 0, y1: 5, r: 0.26 },
+    { x: -3.35, z: -18.55, y0: 0, y1: 4, r: 0.16 },
+    { x: -3.35, z: -16.65, y0: 0, y1: 4, r: 0.16 },
+    { x: 3.35, z: -17.6, y0: 0, y1: 5, r: 0.26 },
+    { x: 3.35, z: -18.55, y0: 0, y1: 4, r: 0.16 },
+    { x: 3.35, z: -16.65, y0: 0, y1: 4, r: 0.16 },
+    { x: 0, z: -18.1, y0: 0, y1: 5, hx: 3.65, hz: 0.12, c: 1, s: 0 },
+    { x: -14.6, z: -11.6, y0: 0, y1: 0.5, hx: 2.6, hz: 2.3, c: 1, s: 0 },
+    { x: -14.6, z: -11.6, y0: 0, y1: 5, r: 0.3 },
+    { x: 14.6, z: -11.6, y0: 0, y1: 0.5, hx: 2.6, hz: 2.3, c: 1, s: 0 },
+    { x: 14.6, z: -11.6, y0: 0, y1: 5, r: 0.3 },
+    { x: -14.6, z: 13.4, y0: 0, y1: 0.5, hx: 2.6, hz: 2.3, c: 1, s: 0 },
+    { x: -14.6, z: 13.4, y0: 0, y1: 5, r: 0.3 },
+    { x: 14.6, z: 13.4, y0: 0, y1: 0.5, hx: 2.6, hz: 2.3, c: 1, s: 0 },
+    { x: 14.6, z: 13.4, y0: 0, y1: 5, r: 0.3 },
+    { x: -28, z: 17.6, y0: 0, y1: 0.5, hx: 5.2, hz: 2.25, c: 1, s: 0 },
+    { x: -31, z: 18.4, y0: 0, y1: 5, r: 0.3 },
+    { x: -24.9, z: 18.2, y0: 0, y1: 5, r: 0.3 },
+    { x: -14.6, z: -8.7, y0: 0, y1: 0.6, hx: 1, hz: 0.24, c: 1, s: 0 },
+    { x: -14.6, z: 10.5, y0: 0, y1: 0.6, hx: 1, hz: 0.24, c: 1, s: 0 },
+    { x: 14.6, z: -8.7, y0: 0, y1: 0.6, hx: 1, hz: 0.24, c: 1, s: 0 },
+    { x: 14.6, z: 10.5, y0: 0, y1: 0.6, hx: 1, hz: 0.24, c: 1, s: 0 },
+    { x: 18.6, z: 17.8, y0: 0, y1: 0.6, hx: 1, hz: 0.24, c: 1, s: 0 },
+    { x: -18.6, z: 17.8, y0: 0, y1: 0.6, hx: 1, hz: 0.24, c: 1, s: 0 },
+    { x: -3.95, z: -10.8, y0: 0, y1: 2, r: 0.378 },
+    { x: -3.95, z: -14.8, y0: 0, y1: 2, r: 0.378 },
+    { x: -3.95, z: 11.6, y0: 0, y1: 2, r: 0.378 },
+    { x: -3.95, z: 16.4, y0: 0, y1: 2, r: 0.378 },
+    { x: -12.4, z: -3.95, y0: 0, y1: 2, r: 0.378 },
+    { x: -12.4, z: 3.95, y0: 0, y1: 2, r: 0.378 },
+    { x: -3.2, z: -22, y0: 0, y1: 2, r: 0.324 },
+    { x: -3.2, z: -26, y0: 0, y1: 2, r: 0.324 },
+    { x: 3.95, z: -10.8, y0: 0, y1: 2, r: 0.378 },
+    { x: 3.95, z: -14.8, y0: 0, y1: 2, r: 0.378 },
+    { x: 3.95, z: 11.6, y0: 0, y1: 2, r: 0.378 },
+    { x: 3.95, z: 16.4, y0: 0, y1: 2, r: 0.378 },
+    { x: 12.4, z: -3.95, y0: 0, y1: 2, r: 0.378 },
+    { x: 12.4, z: 3.95, y0: 0, y1: 2, r: 0.378 },
+    { x: 3.2, z: -22, y0: 0, y1: 2, r: 0.324 },
+    { x: 3.2, z: -26, y0: 0, y1: 2, r: 0.324 },
+    { x: -3.3, z: 19.9, y0: 0, y1: 5, r: 0.12 },
+    { x: -9.9, z: 19.9, y0: 0, y1: 5, r: 0.12 },
+    { x: -16.5, z: 19.9, y0: 0, y1: 5, r: 0.12 },
+    { x: -21.4, z: 19.9, y0: 0, y1: 5, r: 0.12 },
+    { x: -5.9, z: -17, y0: 0, y1: 5, r: 0.12 },
+    { x: -11.6, z: -17, y0: 0, y1: 5, r: 0.12 },
+    { x: -17.2, z: -17, y0: 0, y1: 5, r: 0.12 },
+    { x: -21.4, z: -17, y0: 0, y1: 5, r: 0.12 },
+    { x: 3.3, z: 19.9, y0: 0, y1: 5, r: 0.12 },
+    { x: 9.9, z: 19.9, y0: 0, y1: 5, r: 0.12 },
+    { x: 16.5, z: 19.9, y0: 0, y1: 5, r: 0.12 },
+    { x: 21.4, z: 19.9, y0: 0, y1: 5, r: 0.12 },
+    { x: 5.9, z: -17, y0: 0, y1: 5, r: 0.12 },
+    { x: 11.6, z: -17, y0: 0, y1: 5, r: 0.12 },
+    { x: 17.2, z: -17, y0: 0, y1: 5, r: 0.12 },
+    { x: 21.4, z: -17, y0: 0, y1: 5, r: 0.12 },
+    { x: 22.25, z: -12.6, y0: 0, y1: 5, r: 0.12 },
+    { x: 22.25, z: -7.7, y0: 0, y1: 5, r: 0.12 },
+    { x: 22.25, z: -2.8, y0: 0, y1: 5, r: 0.12 },
+    { x: 22.25, z: 2.1, y0: 0, y1: 5, r: 0.12 },
+    { x: 22.25, z: 7, y0: 0, y1: 5, r: 0.12 },
+    { x: 0, z: -48, y0: 0, y1: 6, hx: 20, hz: 0.15, c: 1, s: 0 },
+    { x: -20, z: -37.7, y0: 0, y1: 6, hx: 10.3, hz: 0.15, c: 0, s: -1 },
+    { x: 20, z: -37.7, y0: 0, y1: 6, hx: 10.3, hz: 0.15, c: 0, s: -1 },
+    { x: -11.95, z: -27.4, y0: 0, y1: 6, hx: 8.05, hz: 0.15, c: 1, s: 0 },
+    { x: 11.95, z: -27.4, y0: 0, y1: 6, hx: 8.05, hz: 0.15, c: 1, s: 0 }
+  ];
+  var DECKS = [
+    { x: 0, z: 0, hx: 7.1, hz: 7.1, c: 1, s: 0, top: 0.5 },
+    { x: 0, z: 7.33, hx: 2.9, hz: 0.17, c: 1, s: 0, top: 0.375 },
+    { x: 0, z: 7.67, hx: 2.9, hz: 0.17, c: 1, s: 0, top: 0.25 },
+    { x: 0, z: 8.01, hx: 2.9, hz: 0.17, c: 1, s: 0, top: 0.125 },
+    { x: 7.33, z: 0, hx: 2.9, hz: 0.17, c: 0, s: 1, top: 0.375 },
+    { x: 7.67, z: 0, hx: 2.9, hz: 0.17, c: 0, s: 1, top: 0.25 },
+    { x: 8.01, z: 0, hx: 2.9, hz: 0.17, c: 0, s: 1, top: 0.125 },
+    { x: 0, z: -7.33, hx: 2.9, hz: 0.17, c: -1, s: 0, top: 0.375 },
+    { x: 0, z: -7.67, hx: 2.9, hz: 0.17, c: -1, s: 0, top: 0.25 },
+    { x: 0, z: -8.01, hx: 2.9, hz: 0.17, c: -1, s: 0, top: 0.125 },
+    { x: -7.33, z: 0, hx: 2.9, hz: 0.17, c: 0, s: -1, top: 0.375 },
+    { x: -7.67, z: 0, hx: 2.9, hz: 0.17, c: 0, s: -1, top: 0.25 },
+    { x: -8.01, z: 0, hx: 2.9, hz: 0.17, c: 0, s: -1, top: 0.125 },
+    { x: 28.9, z: 14.4, hx: 6.3, hz: 5.7, c: 1, s: 0, top: 0.12 },
+    { x: -21.3, z: 0, hx: 15.3, hz: 1.35, c: 0, s: 1, top: 0.12 },
+    { x: -27.95, z: 0, hx: 15, hz: 5.45, c: 0, s: 1, top: 0.12 }
+  ];
+
+  // shared/hub.ts
+  var HUB_MOVE = { walk: MOVE.walk, sprint: MOVE.sprint, accel: MOVE.accel, radius: 0.34, step: 0.55, tall: 1.75 };
+  var HUB_BOUNDS = { x: 36, z: 21, solids: SOLIDS, decks: DECKS };
+  function floorAt(x, z, y, decks) {
+    let top = 0;
+    for (const d of decks) {
+      const a = x - d.x, b = z - d.z;
+      if (Math.abs(a * d.c - b * d.s) <= d.hx && Math.abs(a * d.s + b * d.c) <= d.hz && d.top > top && d.top <= y + HUB_MOVE.step) top = d.top;
+    }
+    return top;
+  }
+  function clearSolids(p, y, solids) {
+    const r = HUB_MOVE.radius;
+    for (let n = 0; n < 3; n++) for (const o of solids) {
+      if (y >= o.y1 - 0.02 || y + HUB_MOVE.tall <= o.y0) continue;
+      const a = p.x - o.x, b = p.z - o.z;
+      if (o.r !== void 0) {
+        const d2 = Math.hypot(a, b), q = o.r + r;
+        if (d2 < q && d2 > 1e-6) {
+          p.x = o.x + a / d2 * q;
+          p.z = o.z + b / d2 * q;
+        }
+        continue;
+      }
+      let u = a * o.c - b * o.s, w = a * o.s + b * o.c;
+      const X = Math.max(-o.hx, Math.min(o.hx, u)), Z = Math.max(-o.hz, Math.min(o.hz, w)), d = Math.hypot(u - X, w - Z);
+      if (d >= r) continue;
+      if (d > 1e-6) {
+        u = X + (u - X) / d * r;
+        w = Z + (w - Z) / d * r;
+      } else if (o.hx - Math.abs(u) < o.hz - Math.abs(w)) u = (u < 0 ? -1 : 1) * (o.hx + r);
+      else w = (w < 0 ? -1 : 1) * (o.hz + r);
+      p.x = o.x + u * o.c + w * o.s;
+      p.z = o.z - u * o.s + w * o.c;
+    }
+  }
 
   // shared/maps.ts
   var PI = Math.PI;
@@ -462,22 +708,29 @@ var NetShared = (() => {
     return { f, r, x: -sin4 * f + cos4 * r, z: -cos4 * f - sin4 * r };
   }
   function hubStep(state, input, dt, bounds, out) {
-    const { f, x: wx, z: wz } = wish(input);
+    const { x: wx, z: wz } = wish(input);
     const prone = pressed(input.buttons, BUTTON.prone);
-    const sprinting = pressed(input.buttons, BUTTON.sprint) && f > 0.3 && !prone;
+    const sprinting = pressed(input.buttons, BUTTON.sprint) && !prone;
     const stance = prone ? 2 : pressed(input.buttons, BUTTON.crouch) && !sprinting ? 1 : 0;
     const speed = stance === 2 ? MOVE.prone : sprinting ? MOVE.sprint : stance === 1 ? MOVE.crouch : MOVE.walk;
-    let { x, z, vx, vz } = state;
+    let { x, z, vx, vz, hop } = state;
+    const at = { x, z };
     const parts = Math.max(1, Math.ceil(dt / SUBSTEP - 1e-6));
     const h = dt / parts;
     const blend = 1 - Math.exp(-MOVE.accel * h);
     for (let i = 0; i < parts; i++) {
       vx += (wx * speed - vx) * blend;
       vz += (wz * speed - vz) * blend;
-      x = clamp(x + vx * h, -bounds.x, bounds.x);
-      z = clamp(z + vz * h, -bounds.z, bounds.z);
+      at.x = x + vx * h;
+      at.z = z + vz * h;
+      clearSolids(at, hop, bounds.solids ?? []);
+      x = clamp(at.x, -bounds.x, bounds.x);
+      z = clamp(at.z, -bounds.z, bounds.z);
+      hop = floorAt(x, z, hop, bounds.decks ?? []);
     }
-    return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop: 0, vy: 0, slide: 0, lean: 0, held: input.buttons, dive: 0, vault: 0, recover: 0 });
+    const leanWanted = sprinting ? 0 : (pressed(input.buttons, BUTTON.leanRight) ? 1 : 0) - (pressed(input.buttons, BUTTON.leanLeft) ? 1 : 0);
+    const lean = state.lean + (leanWanted - state.lean) * (1 - Math.exp(-MOVE.lean * dt));
+    return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop, vy: 0, slide: 0, lean, held: input.buttons, dive: 0, vault: 0, recover: 0 });
   }
   function runDown(left, dt) {
     return left - dt < dt / 100 ? 0 : left - dt;
@@ -674,8 +927,8 @@ var NetShared = (() => {
   var LIFT = BLASTERS.map((b) => tan(solve(b.zero, b.v)));
 
   // shared/protocol.ts
-  var PROTOCOL_VERSION = 7;
-  var TYPE = { input: 1, ping: 2, shot: 3, reload: 4, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 };
+  var PROTOCOL_VERSION = 8;
+  var TYPE = { input: 1, ping: 2, shot: 3, reload: 4, wear: 5, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 };
   var HEADER = 2;
   var PLAYER_BYTES = 51;
   var INPUT_BYTES = 7;
@@ -705,6 +958,11 @@ var NetShared = (() => {
       return bytes2;
     }
     if (message.type === "reload") return frame(TYPE.reload, 0)[0];
+    if (message.type === "wear") {
+      const [bytes2, view2] = frame(TYPE.wear, 1);
+      view2.setUint8(2, message.vest);
+      return bytes2;
+    }
     if (message.type === "shot") {
       const [bytes2, view2] = frame(TYPE.shot, 14);
       view2.setUint8(2, message.blaster);
@@ -783,7 +1041,8 @@ var NetShared = (() => {
           type: "joined",
           slot: view.getUint8(2),
           team: view.getUint8(3),
-          name: new TextDecoder().decode(bytes.subarray(5, 5 + view.getUint8(4)))
+          vest: view.getUint8(4),
+          name: new TextDecoder().decode(bytes.subarray(6, 6 + view.getUint8(5)))
         };
       case TYPE.left:
         exact(view, 1);
@@ -849,7 +1108,7 @@ var NetShared = (() => {
       this.before.x = state.x;
       this.before.z = state.z;
       this.before.hop = state.hop;
-      if (this.seq && !input.forward && !input.right && input.yaw === last.yaw && input.pitch === last.pitch && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4 && state.hop === 0 && state.vy === 0 && state.slide === 0 && Math.abs(state.lean) < 1e-3 && state.dive === 0 && state.vault === 0 && state.recover === 0) return null;
+      if (this.seq && !input.forward && !input.right && input.yaw === last.yaw && input.pitch === last.pitch && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4 && (state.hop === 0 || this.kind === "hub") && state.vy === 0 && state.slide === 0 && Math.abs(state.lean) < 1e-3 && state.dive === 0 && state.vault === 0 && state.recover === 0) return null;
       this.seq++;
       step(state, input, this.dt, this.bounds, state, this.kind);
       return input;
@@ -1066,6 +1325,10 @@ var NetShared = (() => {
     reload() {
       this.transport.send(encodeClient({ type: "reload" }));
     }
+    /** Tells the room which vest this player wears, by its number in VESTS. */
+    wear(vest) {
+      this.transport.send(encodeClient({ type: "wear", vest }));
+    }
     remote(slot, out) {
       const time = this.viewTime();
       return time === null || slot === this.slot ? null : this.interpolator.sample(slot, time, out);
@@ -1099,13 +1362,13 @@ var NetShared = (() => {
           if (!message.tickHz || !message.snapshotHz || !message.inputHz || !message.sendHz) return this.refuse();
           if (!MAPS[message.map]) return this.refuse();
           ({ slot: this.slot, team: this.team, map: this.map, tickHz: this.tickHz, snapshotHz: this.snapshotHz, inputHz: this.inputHz, sendHz: this.sendHz } = message);
-          this.roster.set(message.slot, { team: message.team, name: "" });
+          this.roster.set(message.slot, { team: message.team, name: "", vest: FIRST_VEST });
           this.predictor = new Predictor(this.kind, message.inputHz, this.kind === "hub" ? HUB_BOUNDS : matchBounds(MAPS[message.map]));
           this.onReady();
           if (!this.closed) this.onRoster();
           break;
         case "joined":
-          this.roster.set(message.slot, { team: message.team, name: message.name });
+          this.roster.set(message.slot, { team: message.team, name: message.name, vest: message.vest });
           this.onRoster();
           break;
         case "left":

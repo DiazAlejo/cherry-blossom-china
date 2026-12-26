@@ -1,9 +1,11 @@
 // Intent: the approved backend plan asks for server-authoritative movement that browser and server share,
 // moving as the game's own player does (speeds copied from the game's game/player/movement.js), including
-// PACE 22, jump, slide, kneel, lean, cover, dive and vault. The hub keeps the earlier two-dimensional walk.
+// PACE 22, jump, slide, kneel, lean, cover, dive and vault. The hub's walk is plainer and meets
+// the hub page's own walls and floors: "the server using the real hub shape".
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HUB_BOUNDS, MOVE } from '../shared/config.ts';
+import { HUB_CAPACITY, MOVE } from '../shared/config.ts';
+import { clearSolids, HUB_BOUNDS, hubSpawn } from '../shared/hub.ts';
 import { MAPS } from '../shared/maps.ts';
 import { BUTTON, emptyMove, step, type Input, type MoveState } from '../shared/movement.ts';
 import { matchBounds, pushOut, vaultAhead } from '../shared/solids.ts';
@@ -174,11 +176,43 @@ test('a standing jump on open ground still jumps, and bamboo is not vaulted', ()
   assert.equal(bamboo, null);
 });
 
-test('hub walking still uses the hub bounds and does not jump, slide or meet match cover', () => {
+test('hub walking does not jump, slide or meet match cover', () => {
   let state = emptyMove();
   for (let i = 0; i < 30; i++) state = step(state, press({ yaw: 0, buttons: BUTTON.jump | BUTTON.crouch }), 1 / 30, HUB_BOUNDS, undefined, 'hub');
-  assert.equal(state.hop, 0);
+  assert.equal(state.hop, 0.5); // the temple's floor
   assert.equal(state.slide, 0);
   assert.ok(state.z < -1, `hub player stayed at ${state.z}`);
   assert.ok(Math.abs(state.x) < 1e-9);
+});
+
+const inHub = (x: number, z: number, hop: number, yaw: number, seconds: number, buttons = 0) => {
+  let state: MoveState = { ...emptyMove(), x, z, hop };
+  for (let i = 0; i < seconds * 10; i++) state = step(state, press({ yaw, buttons }), 0.1, HUB_BOUNDS, undefined, 'hub');
+  return state;
+};
+
+test('the hub stops a runner at the arena door, the west wall and a temple post', () => {
+  // A walker is 0.34 m from middle to side. The door's middle is at z -18.1 and it is 0.12 m to each face.
+  assert.ok(Math.abs(inHub(0, -12, 0, 0, 4, BUTTON.sprint).z - -17.64) < 1e-3);
+  // The south-west corner's wall runs along x -34.1 and is 0.25 m to each face.
+  assert.ok(Math.abs(inHub(-28, 18.5, 0, Math.PI / 2, 4, BUTTON.sprint).x - -33.51) < 1e-3);
+  // Straight at the middle of the post at (2.3, 2.3), 0.34 m round.
+  assert.ok(Math.abs(inHub(2.3, 4.5, 0.5, 0, 2).z - 2.98) < 1e-3);
+});
+
+test('the hub lifts a walker up the temple steps and sets them down on the other side', () => {
+  assert.equal(inHub(0, 10, 0, 0, 1.5).hop, 0.5);
+  assert.equal(inHub(0, 0, 0.5, 0, 3).hop, 0);
+});
+
+test('every place in a hub arrives on the temple floor, clear of the posts and of each other', () => {
+  const spots = Array.from({ length: HUB_CAPACITY }, (_, slot) => hubSpawn(slot));
+  for (const [i, spot] of spots.entries()) {
+    assert.ok(Math.abs(spot.x) < 7.1 && Math.abs(spot.z) < 7.1 && spot.y === 0.5, `place ${i}`);
+    // A centimetre aside, because someone exactly in the middle of a post is pushed no way out of it.
+    const at = { x: spot.x + 0.01, z: spot.z };
+    clearSolids(at, spot.y, HUB_BOUNDS.solids);
+    assert.deepEqual(at, { x: spot.x + 0.01, z: spot.z }, `place ${i} is inside something`);
+    for (const other of spots.slice(0, i)) assert.ok(Math.hypot(other.x - spot.x, other.z - spot.z) > 1, `place ${i} is on another`);
+  }
 });

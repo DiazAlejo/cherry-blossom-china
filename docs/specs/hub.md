@@ -8,7 +8,7 @@ About 10-15 players. A new arrival joins the fullest hub with room. Players see 
 
 **Title screen:** the game opens in the hub with the title over it. It holds the vest, the bots' level and the field for a match against bots, settings and controls, and one press starts the walk. It has no way to start a match: you walk to the arena door. Esc brings it back. Walking the park is not offered.
 
-**Today:** the game starts in `hub.html`, a first-person walk for one player through the temple, store and range, open to everyone until sign-in exists. Walking into the arena door starts a match against bots at once, with no queue, and every way out of a match leads back to the hub. The server's hub room still uses a placeholder square and a limit of 20.
+**Today:** the game starts in `hub.html`, a first-person walk through the temple, store and range, open to everyone until sign-in exists. Walking into the arena door starts a match against bots at once, with no queue, and every way out of a match leads back to the hub. With a place in an online hub, up to 14 other players are there too, green soldiers in their own vests with their names above them, and the server walks everyone between the hub's real walls. The page has no sign-in, so such a place comes only from a local server for now; if the connection ends you walk on alone.
 
 ## Shooting range
 
