@@ -29,6 +29,9 @@ export class History {
       hop: before.hop + (after.hop - before.hop) * t,
       lean: before.lean + (after.lean - before.lean) * t,
       slide: before.slide + (after.slide - before.slide) * t,
+      dive: before.dive + (after.dive - before.dive) * t,
+      vault: before.vault + (after.vault - before.vault) * t,
+      recover: before.recover + (after.recover - before.recover) * t,
     };
   }
 

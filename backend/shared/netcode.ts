@@ -50,7 +50,8 @@ export class Predictor {
     this.before.hop = state.hop;
     if (this.seq && !input.forward && !input.right && input.yaw === last.yaw && input.pitch === last.pitch
       && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4
-      && state.hop === 0 && state.vy === 0 && state.slide === 0 && Math.abs(state.lean) < 1e-3) return null;
+      && state.hop === 0 && state.vy === 0 && state.slide === 0 && Math.abs(state.lean) < 1e-3
+      && state.dive === 0 && state.vault === 0 && state.recover === 0) return null;
     this.seq++;
     step(state, input, this.dt, this.bounds, state, this.kind);
     return input;
@@ -65,6 +66,7 @@ export class Predictor {
     state.yaw = authoritative.yaw; state.pitch = authoritative.pitch; state.stance = authoritative.stance;
     state.hop = authoritative.hop; state.vy = authoritative.vy; state.slide = authoritative.slide;
     state.lean = authoritative.lean; state.held = authoritative.held;
+    state.dive = authoritative.dive; state.vault = authoritative.vault; state.recover = authoritative.recover;
     for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, this.bounds, state, this.kind);
     const dx = wasX - state.x, dz = wasZ - state.z, dh = wasHop - state.hop;
     this.lastCorrection = first ? 0 : Math.hypot(dx, dz);
@@ -94,7 +96,7 @@ export class Predictor {
   }
 }
 
-export interface Pose { x: number; z: number; yaw: number; pitch: number; stance: number; hop: number; slide: number; lean: number }
+export interface Pose { x: number; z: number; yaw: number; pitch: number; stance: number; hop: number; slide: number; lean: number; dive: number; vault: number; recover: number }
 export interface Sample extends Pose { time: number }
 
 /** Snapshots kept for each player: half a second of a match. */
@@ -102,7 +104,7 @@ const HELD = 32;
 /** Nobody runs this far between two snapshots, so it is a move to a new place and is not swept through walls. */
 const JUMPED = 3;
 
-const emptyPose = (): Pose => ({ x: 0, z: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, slide: 0, lean: 0 });
+const emptyPose = (): Pose => ({ x: 0, z: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, slide: 0, lean: 0, dive: 0, vault: 0, recover: 0 });
 
 /** Draws other players slightly in the past, between two snapshots that have already arrived. */
 export class Interpolator {
@@ -118,6 +120,7 @@ export class Interpolator {
     kept.time = sample.time; kept.x = sample.x; kept.z = sample.z;
     kept.yaw = sample.yaw; kept.pitch = sample.pitch; kept.stance = sample.stance;
     kept.hop = sample.hop; kept.slide = sample.slide; kept.lean = sample.lean;
+    kept.dive = sample.dive; kept.vault = sample.vault; kept.recover = sample.recover;
   }
 
   remove(slot: number): void { this.players.delete(slot); }
@@ -143,6 +146,9 @@ export class Interpolator {
     out.hop = from.hop + (to.hop - from.hop) * t;
     out.slide = from.slide + (to.slide - from.slide) * t;
     out.lean = from.lean + (to.lean - from.lean) * t;
+    out.dive = from.dive + (to.dive - from.dive) * t;
+    out.vault = from.vault + (to.vault - from.vault) * t;
+    out.recover = from.recover + (to.recover - from.recover) * t;
     return out;
   }
 }
@@ -325,7 +331,7 @@ export class RoomClient {
         break;
       case 'pong': this.rttMs = Math.floor(this.now()) - message.time; break;
       case 'snapshot': {
-        if (message.ackSeq > this.predictor!.seq || !message.players.every((p) => Number.isFinite(p.x + p.z + p.vx + p.vz + p.hop + p.vy + p.slide + p.lean))) return this.refuse();
+        if (message.ackSeq > this.predictor!.seq || !message.players.every((p) => Number.isFinite(p.x + p.z + p.vx + p.vz + p.hop + p.vy + p.slide + p.lean + p.dive + p.vault + p.recover))) return this.refuse();
         if (message.tick <= this.lastTick) break;
         this.lastTick = message.tick;
         const time = message.tick / this.tickHz;
@@ -335,7 +341,7 @@ export class RoomClient {
         for (const player of message.players) {
           this.latest.set(player.slot, player);
           if (player.slot === this.slot) this.predictor!.reconcile(player, message.ackSeq);
-          else this.interpolator.push(player.slot, { time, x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch, stance: player.stance, hop: player.hop, slide: player.slide, lean: player.lean });
+          else this.interpolator.push(player.slot, { time, x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch, stance: player.stance, hop: player.hop, slide: player.slide, lean: player.lean, dive: player.dive, vault: player.vault, recover: player.recover });
         }
         this.onSnapshot(message);
         break;

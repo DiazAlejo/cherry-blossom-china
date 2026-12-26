@@ -31,7 +31,7 @@ $('#keys').insertAdjacentHTML('beforebegin',`<section class="screen" id="setting
     <p class="bindwarn" id="bindwarn" hidden></p>
     <div id="bindlist"></div>
     <p class="note">Esc pauses or goes back. Choose a row, then press a key, a mouse button, or the wheel.</p>
-    <p class="note" id="firenote">The mouse looks, or drag if the pointer stays free. Crouch while sprinting to slide. Enter fires if the pointer stays free.</p>
+    <p class="note" id="firenote">The mouse looks, or drag if the pointer stays free. Crouch while sprinting to slide, or crawl while sprinting to dive. Jump into low cover to vault it. Enter fires if the pointer stays free.</p>
     <p class="note">Three against three, one hit and you are out. Ring the bell at their start station. Clear them all and you have 20 seconds.</p>
   </div>
   </div>
@@ -49,7 +49,7 @@ function drawBinds(){const box=$('#bindlist');if(!box.childElementCount)box.inne
   for(const a of BIND_ORDER)for(const i of[0,1]){const b=box.querySelector(`[data-bind="${a}"][data-slot="${i}"]`);b.textContent=menu.listen&&menu.listen.action===a&&menu.listen.slot===i?'Press a key':bindName(binds[a][i])}
   const clash=bindClash(),warn=$('#bindwarn');warn.hidden=!clash.length;warn.textContent=clash.length?`${clash.map(bindName).join(', ')} ${clash.length>1?'are':'is'} used twice.`:'';
   const mute=$('[data-s=mute]').closest('.set');mute.dataset.help=`Silences the game. ${bindLabel('mute')} does the same at any time.`;
-  const fire=fireHint(),note=$('#firenote');note.textContent=`The mouse looks, or drag if the pointer stays free. Crouch while sprinting to slide.${fire?` ${fire} fires if the pointer stays free.`:''}`}
+  const fire=fireHint(),note=$('#firenote');note.textContent=`The mouse looks, or drag if the pointer stays free. Crouch while sprinting to slide, or crawl while sprinting to dive. Jump into low cover to vault it.${fire?` ${fire} fires if the pointer stays free.`:''}`}
 function applySettings(){audio?.mix();$('#fps').hidden=!settings.frameRate;
   for(const e of $$('#settings [data-s]')){const k=e.dataset.s,v=settings[k],out=e.nextElementSibling;if(e.type==='checkbox'){e.checked=v;out.textContent=v?'On':'Off'}else{e.value=v;e.style.setProperty('--p',(v-e.min)/(e.max-e.min));out.textContent=SHOW[k]?.(v)??Math.round(v*100)+'%'}}
   for(const b of $$('#graphics button'))b.setAttribute('aria-pressed',b.dataset.v===settings.graphics);$('#graphics [data-v=auto]').textContent='Auto: '+named(quality.auto);

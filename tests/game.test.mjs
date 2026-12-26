@@ -316,14 +316,17 @@ test('stops at the message when models.js is missing', async (t) => {
 });
 
 // Loads a match with everyone standing still, so a test decides who moves and when.
+// Saved keys are dropped first, because a test that rebinds them would hand them to a later match; other settings stay.
 const match = async () => {
+  await value("localStorage.removeItem('park-binds')").catch(() => {});
   await open();
   await until(ready);
   await value('OTB.hold(true)');
   await click('#play');
   await play(6);
+  // A bot can be caught crouched, diving or in the air over cover, and nothing moves it on once the tick is replaced.
   await value(`game.tick = (dt) => { player(dt); stepDarts(dt); }; game.clock = 1e6;
-    game.chars.forEach((c, i) => { if (c !== game.you) Object.assign(c, { x: -18, z: 14 + i * 0.7, vx: 0, vz: 0 }); }); 0`);
+    game.chars.forEach((c, i) => { if (c !== game.you) Object.assign(c, { x: -18, z: 14 + i * 0.7, y: 0, vx: 0, vz: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, dive: 0, vault: 0, recover: 0 }); }); 0`);
 };
 // Runs in the page. It adds `fingerGaps`: how many millimetres of air lie between each finger, past its knuckle, and the
 // blaster or the magazine, as they are drawn. Order: index, middle, ring, little, thumb.
@@ -1077,8 +1080,6 @@ test('keeps today\'s scope, drops the 15 20 25 marks, and fires one dart a press
 // dart at your chest. Returns where you stood and where the dart is drawn on you, at the step that tags you.
 const tagged = async () => {
   await match();
-  // The rebinding tests before these leave their keys saved, and these read the default ones.
-  await value('restoreBinds()');
   return value(`(() => {
     const s = game.chars[5], y = game.you, step = (n) => { for (let i = 0; i < n; i++) OTB.step(1 / 60, false); };
     for (let i = 0; i < 180; i++) { Object.assign(s, { x: y.x + 8, z: y.z + 3 * (1 - i / 180), vz: -1, yaw: Math.PI / 2 }); step(1); }
@@ -1134,6 +1135,27 @@ test('replays your tag from behind the shooter, ending with the dart where it st
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: the replay shows what happened, and the approved dive spec poses both views: a player diving now is replayed as they stood then.
+test('replays a standing player standing, though they are diving by the time it shows', async () => {
+  assert.ok(await tagged(), 'the dart tags you');
+  await play(1.5);
+  const seen = await value(`(() => {
+    for (let i = 0; i < 300 && !replay.on; i++) OTB.step(1 / 60, true);
+    const s = game.chars[5];
+    s.dive = 0.3; s.pose(0);
+    const diving = s.hd.y;
+    replay.play(0);
+    const shown = { head: s.hd.y, dive: s.dive };
+    replay.restore();
+    return { diving, shown, after: s.dive };
+  })()`);
+  assert.ok(seen.diving < 1.2, `the dive pose put the head at ${seen.diving} m`);
+  assert.equal(seen.shown.dive, 0);
+  assert.ok(seen.shown.head > 1.2, `replayed head at ${seen.shown.head} m`);
+  assert.equal(seen.after, 0.3);
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: the approved plan: "Any key skips it". A click does too, as it is what moves on in the teammate view.
 test('ends the replay on any key or click, without also acting on it', async () => {
   // A click reaches the game by one path with the pointer held and by another while it is free.
@@ -1167,4 +1189,128 @@ test('shows the teammate view straight away when the replay is turned off in Set
   assert.match(await text('#tip'), WATCHING);
   await value('localStorage.clear()');
   assert.deepEqual(page.errors, []);
+});
+
+// Intent: dive throws a sprinting player about 2.5 m into prone, refuses a shot in the air, then recovers.
+// Vault carries a player over cover up to about 1.1 m in about half a second with the blaster down.
+const down = (code) => key('keydown', code);
+const up = (code) => key('keyup', code);
+
+test('a sprinting prone dives, a jump over the log vaults, and walking prone still drops in place', async () => {
+  await match();
+  await value('app.active = true; app.mode = "game"; Object.assign(me, { x: -20, z: 16, yaw: -Math.PI / 2, vx: 0, vz: 0 }); stance.reset(); gun.refill()');
+  await down('KeyW');
+  await down('ShiftLeft');
+  await play(0.8);
+  const from = await value('[me.x, me.z]');
+  await down('KeyZ');
+  await play(0.12);
+  const diving = await value('({ dive: stance.dive, prone: game.you.prone, ready: game.you.ready, shot: gun.fire(), cam: stance.h, head: game.you.hd.y })');
+  assert.ok(diving.dive > 0, `dive ${diving.dive}`);
+  assert.equal(diving.shot, undefined);
+  await play(0.45);
+  const landed = await value('({ x: me.x, z: me.z, st: stance.st, recover: stance.recover, dive: stance.dive })');
+  const travelled = Math.hypot(landed.x - from[0], landed.z - from[1]);
+  assert.ok(Math.abs(travelled - 2.5) < 0.45, `dove ${travelled} m`);
+  assert.equal(landed.st, 'prone');
+  assert.equal(landed.dive, 0);
+  assert.ok(landed.recover > 0, `recovery ${landed.recover}`);
+  assert.ok(diving.head < 1.2, `dive head ${diving.head}`);
+  await up('KeyZ');
+  await up('ShiftLeft');
+  await up('KeyW');
+  await play(0.5);
+
+  await value('Object.assign(me, { x: -20, z: 16, yaw: -Math.PI / 2, vx: 0, vz: 0 }); stance.reset()');
+  await down('KeyW');
+  await play(0.4);
+  const walkFrom = await value('[me.x, me.z]');
+  await down('KeyZ');
+  await play(0.05);
+  const dropped = await value('({ dive: stance.dive, st: stance.st, x: me.x, z: me.z })');
+  assert.equal(dropped.dive, 0);
+  assert.equal(dropped.st, 'prone');
+  assert.ok(Math.hypot(dropped.x - walkFrom[0], dropped.z - walkFrom[1]) < 0.5);
+  await up('KeyZ');
+  await up('KeyW');
+
+  // Aiming is not sprinting, so the key drops in place.
+  await value('Object.assign(me, { x: -20, z: 16, yaw: -Math.PI / 2, vx: 0, vz: 0 }); stance.reset(); app.mouse = 4');
+  await down('ShiftLeft');
+  await down('KeyW');
+  await play(0.5);
+  await down('KeyZ');
+  const aimed = await value('({ dive: stance.dive, st: stance.st })');
+  assert.deepEqual(aimed, { dive: 0, st: 'prone' });
+  await up('KeyZ');
+  await up('KeyW');
+  await up('ShiftLeft');
+  await value('app.mouse = 0');
+  await value('Object.assign(me, { x: 7.34, z: -5.2, yaw: Math.PI, vx: 0, vz: 0 }); stance.reset(); gun.refill()');
+  await down('KeyW');
+  await play(0.15);
+  await value('OTB.step(1 / 60, true)');
+  const raised = await value('vmG[gun.id].g.position.y');
+  await down('Space');
+  await play(0.2);
+  await value('OTB.step(1 / 60, true)');
+  const stowed = await value('vmG[gun.id].g.position.y');
+  assert.ok(stowed < raised - 0.08, `the blaster in view moved from ${raised} to ${stowed}`);
+  const vaulting = await value('({ vault: stance.vault, ready: game.you.ready, hop: stance.hop, shot: gun.fire() })');
+  assert.ok(vaulting.vault > 0, `vault ${vaulting.vault}`);
+  assert.ok(vaulting.ready < 0.4, `blaster ready ${vaulting.ready}`);
+  assert.equal(vaulting.shot, undefined);
+  // Step by step to the landing: the last step still moves at the vault's own pace, as the server moves it.
+  const pace = await value(`(() => {
+    const during = Math.hypot(me.vx, me.vz);
+    for (let i = 0; i < 60 && stance.vault > 0; i++) OTB.step(1 / 60, false);
+    return { during, landing: Math.hypot(me.vx, me.vz) };
+  })()`);
+  assert.ok(Math.abs(pace.landing - pace.during) < 0.01, `vault pace ${pace.during}, landing step ${pace.landing}`);
+  await play(0.2);
+  const over = await value('({ x: me.x, z: me.z, vault: stance.vault, hop: stance.hop })');
+  assert.equal(over.vault, 0);
+  assert.ok(over.z > -4.22, `landed at z ${over.z}`);
+  const inside = await value('(() => { const p = { x: me.x, z: me.z }; return pushOut(p, 0.32, 0); })()');
+  assert.equal(inside, false);
+  await up('Space');
+  await up('KeyW');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: bots use dive and vault at low rates and still finish points.
+test('bots sometimes dive and sometimes vault, without doing either constantly', async () => {
+  // Three fixed random sequences, so one unlucky run of rare rolls cannot decide the result and a failure repeats.
+  const totals = { dives: 0, vaults: 0, points: 0 };
+  for (const seed of [1, 2, 3]) {
+    await open();
+    await until(ready);
+    await value('OTB.hold(true)');
+    await value(`(() => { let s = ${seed}; Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })()`);
+    await click('#play');
+    await play(6);
+    const seen = await value(`(() => {
+      let dives = 0, vaults = 0, points = 0, burst = false, phase = game.phase;
+      const was = game.chars.map((c) => ({ dive: 0, vault: 0, lastDive: -99, lastVault: -99 }));
+      for (let i = 0; i < 300 * 60; i++) {
+        game.score[0] = game.score[1] = 0;  // so that no side takes the match and ends the watch
+        OTB.step(1 / 60, false);
+        if (game.phase === 'won' && phase !== 'won') points++;
+        phase = game.phase;
+        game.chars.forEach((c, n) => {
+          if (c === game.you) return;
+          if ((c.dive ?? 0) > 0 && was[n].dive <= 0) { dives++; if (i / 60 - was[n].lastDive < 4) burst = true; was[n].lastDive = i / 60; }
+          if ((c.vault ?? 0) > 0 && was[n].vault <= 0) { vaults++; if (i / 60 - was[n].lastVault < 3) burst = true; was[n].lastVault = i / 60; }
+          was[n].dive = c.dive ?? 0; was[n].vault = c.vault ?? 0;
+        });
+      }
+      return { dives, vaults, points, burst };
+    })()`);
+    assert.equal(seen.burst, false, 'bots dived or vaulted in a burst');
+    for (const kind in totals) totals[kind] += seen[kind];
+    assert.deepEqual(page.errors, []);
+  }
+  assert.ok(totals.dives >= 1, `bot dives ${totals.dives}`);
+  assert.ok(totals.vaults >= 1, `bot vaults ${totals.vaults}`);
+  assert.ok(totals.points >= 3, `points finished ${totals.points}`);
 });

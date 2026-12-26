@@ -7,14 +7,14 @@ const game={on:false,chars:[],you:null,phase:'idle',t:0,clock:180,score:[0,0],fe
  start(){this.on=true;this.score=[0,0];this.tags=0;this.newPoint();$('#feed').textContent='';online.join();hud()},
  end(){net?.close();this.on=false;this.newPoint(true);clearTimeout(big.t);$('#feed').textContent=''},
  newPoint(demo){clearDarts();replay.reset();this.phase=demo?'idle':'count';this.t=5.99;this.clock=180;this.cleared=null;this.filmed=false;
-  for(const c of this.chars){const d=TEAM[c.team].dir;Object.assign(c,{x:-d*(FX-1.15),z:[3.4,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,land:0,lean:0,out:false,outT:0,ready:.2,rel:0,mag:LOAD,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:Math.random()*.2,adv:rr(9,18),leanT:0,st:'stand',react:0,duck:0,climb:null,vy:0,alarm:false,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}
+  for(const c of this.chars){const d=TEAM[c.team].dir;Object.assign(c,{x:-d*(FX-1.15),z:[3.4,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,land:0,lean:0,dive:0,vault:0,recover:0,out:false,outT:0,ready:.2,rel:0,mag:LOAD,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:Math.random()*.2,adv:rr(9,18),leanT:0,st:'stand',react:0,duck:0,climb:null,vy:0,alarm:false,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}
   const y=this.you;Object.assign(me,{x:y.x,z:y.z,y:0,vx:0,vz:0,yaw:-PI/2,pitch:0});stance.reset();this.you.ghost(!demo);this.spec=this.specPos=null;this.wasOut=false;tip('');gun.refill();$('#out').style.opacity=0;big('');this.lastN=6;hud()},
  key(k){if(this.phase==='scene'||this.you.climb!=null)return;
   if(this.you.out){if(bound('jump',k)||bound('fire',k))this.nextSpec();return}
-  if(bound('jump',k))stance.jump();else if(bound('fire',k))gun.press();else if(bound('reload',k))gun.reload();else if(bound('crouch',k))stance.crouch();else if(bound('kneel',k))stance.set(stance.st==='kneel'?'stand':'kneel');else if(bound('prone',k))stance.set(stance.st==='prone'?'crouch':'prone');else if(bound('gun1',k))gun.swap(0);else if(bound('gun2',k))gun.swap(1);else if(bound('gun3',k))gun.swap(2)},
+  if(bound('jump',k))stance.jump();else if(bound('fire',k))gun.press();else if(bound('reload',k))gun.reload();else if(bound('crouch',k))stance.crouch();else if(bound('kneel',k))stance.set(stance.st==='kneel'?'stand':'kneel');else if(bound('prone',k)){const diving=sprintWanted()&&stance.st!=='prone';if(diving&&!net)stance.diveStart();else stance.set(diving?'prone':stance.st==='prone'?'crouch':'prone')}else if(bound('gun1',k))gun.swap(0);else if(bound('gun2',k))gun.swap(1);else if(bound('gun3',k))gun.swap(2)},
  alive(t){let n=0;for(const c of this.chars)if(c.team===t&&!c.out)n++;return n},
  // the server does not judge a climb yet, so online there is none
- climb(c){if(net||this.phase!=='live'||!canClimb(this.chars,c))return false;const f=ladderFoot(c.team);Object.assign(c,{climb:0,x:f.x,z:f.z,yaw:f.yaw,y:0,vx:0,vz:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,path:null});
+ climb(c){if(net||this.phase!=='live'||!canClimb(this.chars,c))return false;const f=ladderFoot(c.team);Object.assign(c,{climb:0,x:f.x,z:f.z,yaw:f.yaw,y:0,vx:0,vz:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,dive:0,vault:0,recover:0,path:null});
   if(c===this.you){stance.reset();Object.assign(me,{x:f.x,z:f.z,vx:0,vz:0,yaw:f.yaw,pitch:-.62});gun.q=0;this.eye=null}feed(`${c===this.you?'You are':c.name+' is'} climbing the ${TEAM[1-c.team].name.split(' ')[1]} bell`,c.team);audio?.ui(660,.18,.2);return true},
  // off the ladder: from the height they reached, they fall
  drop(c){const h=c.climb==null?c.y:climbRise(c.climb);c.climb=null;c.vy=0;if(c===this.you){stance.hop=h;stance.vy=0;stance.air=h>0}c.y=h},
@@ -32,7 +32,7 @@ const game={on:false,chars:[],you:null,phase:'idle',t:0,clock:180,score:[0,0],fe
  cutscene(team){const c=climberOf(this.chars,team)??(this.you.team===team&&!this.you.out?this.you:this.chars.find(c=>c.team===team&&!c.out));
   if(c.climb==null){const f=ladderFoot(team);Object.assign(c,{x:f.x,z:f.z});this.climb(c)}
   c.climb=0;this.phase='scene';this.t=5;this.cleared=null;this.filmed=true;this.filmDir=TEAM[team].dir;this.you.ghost(false);tip('');big(`${TEAM[team].name.split(' ')[1]} ring it in`,'Time to ring ran out');clearTimeout(big.t);big.t=setTimeout(()=>big(''),1400);audio?.horn(.7)},
- hitChar(c,d){if(net||c.out||this.phase!=='live')return;if(c===this.you)replay.tagged(d);if(c.climb!=null)this.drop(c);c.out=true;c.mode='off';c.offT=0;const by=d.by,dist=hypot(d.from.x-c.x,d.from.z-c.z);
+ hitChar(c,d){if(net||c.out||this.phase!=='live')return;if(c===this.you)replay.tagged(d);if(c.climb!=null)this.drop(c);c.out=true;c.dive=c.vault=c.recover=0;c.mode='off';c.offT=0;const by=d.by,dist=hypot(d.from.x-c.x,d.from.z-c.z);
   feed(`${by.name} tagged ${c.name} from ${dist.toFixed(0)} m`,by.team);if(by===this.you){hitMark();audio?.ui(1320,.09,.28);audio?.ui(1760,.14,.22);this.tags=(this.tags||0)+1}
   if(c===this.you){big('You are out',`${by.name} got you from ${dist.toFixed(0)} m`);$('#out').style.opacity=1;this.downT=1.7;gun.lower=1;gun.q=0}hud()},
  go(){this.phase='live';big('Go','');audio?.horn(.7);clearTimeout(big.t);big.t=setTimeout(()=>big(''),700)},

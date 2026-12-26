@@ -26,8 +26,8 @@ export interface Hit extends Vec { by: number; slot: number }
 /** Eye height standing, crouched and prone, as in the game; a dart leaves from there. */
 export const EYE = [1.6, 1.04, 0.42];
 
-/** Kneel uses the crouched body until the hits part gives it its own. */
-export const bodyOf = (stance: number) => (stance === 3 ? 1 : stance);
+/** Kneel uses the crouched body until the hits part gives it its own. A vault uses the crouched body. */
+export const bodyOf = (state: { stance: number; vault?: number }) => (state.vault && state.vault > 0 ? 1 : state.stance === 3 ? 1 : state.stance);
 
 // Each body as capsules [forward, height, forward, height, radius] for standing, crouched and prone.
 const BODY = [
@@ -71,10 +71,11 @@ export function inBody(state: MoveState, p: Vec): boolean {
   const fx = -Math.sin(state.yaw), fz = -Math.cos(state.yaw);
   const forward = (p.x - state.x) * fx + (p.z - state.z) * fz;
   const side = (p.x - state.x) * -fz + (p.z - state.z) * fx;
-  return BODY[bodyOf(state.stance)].some(([f0, y0, f1, y1, radius]) => {
+  const hop = state.hop || 0;
+  return BODY[bodyOf(state)].some(([f0, y0, f1, y1, radius]) => {
     const df = f1 - f0, dy = y1 - y0;
-    const t = Math.max(0, Math.min(1, ((forward - f0) * df + (p.y - y0) * dy) / (df * df + dy * dy)));
-    return Math.hypot(forward - f0 - df * t, p.y - y0 - dy * t, side) <= radius + DART.r;
+    const t = Math.max(0, Math.min(1, ((forward - f0) * df + (p.y - hop - y0) * dy) / (df * df + dy * dy)));
+    return Math.hypot(forward - f0 - df * t, p.y - hop - y0 - dy * t, side) <= radius + DART.r;
   });
 }
 
@@ -95,7 +96,7 @@ export function rewindSteps(now: number, viewTick: number, tickHz: number): numb
 function coveredSince(path: Vec[], seen: MoveState, present: MoveState, inCover: ReturnType<typeof coverOf>): boolean {
   const end = path.at(-1)!;
   const dx = present.x - seen.x, dz = present.z - seen.z;
-  const dy = end.y * (EYE[bodyOf(present.stance)] / EYE[bodyOf(seen.stance)] - 1);
+  const dy = (end.y - seen.hop) * (EYE[bodyOf(present)] / EYE[bodyOf(seen)]) + present.hop - end.y;
   const lengths = path.map((p, i) => (i ? Math.hypot(p.x - path[i - 1].x, p.y - path[i - 1].y, p.z - path[i - 1].z) : 0));
   const total = lengths.reduce((sum, length) => sum + length, 0) || 1;
   let travelled = 0;
@@ -153,6 +154,7 @@ export class Combat {
     if (ammo.rel > 0 && ammo.rel < 1) return false;
     if (now < ammo.boltEndsAt - EARLY_SECONDS * this.tickHz) return false;
     if (!ammo.chamber) return false;
+    if (shooter.state.dive > 0 || shooter.state.vault > 0 || shooter.state.recover > 0) return false;
 
     const { back, fwd, stab } = BLASTERS[shot.blaster];
     const groundSpeed = Math.hypot(shooter.state.vx, shooter.state.vz);
@@ -166,7 +168,7 @@ export class Combat {
     ammo.boltEndsAt = Math.max(ammo.boltEndsAt, now) + (back + fwd) * this.tickHz;
     ammo.shots++;
 
-    const position = { x: shooter.state.x, y: EYE[bodyOf(shooter.state.stance)], z: shooter.state.z };
+    const position = { x: shooter.state.x, y: EYE[bodyOf(shooter.state)] + (shooter.state.hop || 0), z: shooter.state.z };
     this.darts.push({
       by: shooter.slot, team: shooter.team, position, velocity, hook,
       lag: rewindSteps(now, shot.viewTick, this.tickHz), age: 0, path: [{ ...position }],
