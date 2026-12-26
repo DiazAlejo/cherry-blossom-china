@@ -20,21 +20,23 @@ function roof(B,O,I,y,h,o={}){const n=O.length,lift=o.lift??.55,far=B.far,plain=
   if(o.ridge){const a=I[0],b=I[1],yy=y+h;B.add('stone',box(abs(a[0]-b[0])+.3,.42,.26),0,yy+.12,0,0x4b4d52);for(const sx of[-1,1]){const X=sx*abs(a[0]-b[0])/2;B.bar('stone',[X,yy+.2,0],[X+sx*.22,yy+.85,0],.2,.09,0x4b4d52,6);B.bar('stone',[X+sx*.22,yy+.85,0],[X-sx*.12,yy+1.05,0],.09,.03,0x4b4d52,6)}}
   if(o.finial)B.add('gold',lathe([[.0,0],[.34,.02],[.26,.18],[.12,.28],[.3,.5],[.34,.66],[.22,.85],[.08,.95],[.17,1.12],[.05,1.3],[.02,1.75],[0,1.8]].map(q=>[q[0]*o.finial,q[1]*o.finial]),far?6:14),0,y+h-.05,0,GOLD)}
 const rect=(w,d)=>[[-w/2,d/2],[w/2,d/2],[w/2,-d/2],[-w/2,-d/2]], poly=(n,r,a0=0)=>Array.from({length:n},(_,i)=>{const a=a0-i*TAU/n;return[cos(a)*r,sin(a)*r]});
-function column(B,x,z,y,h,r=.17,c=RED,solid=true){B.add('lacq',B.far?cyl(r*.93,r,h,5,true):cyl(r*.93,r,h,12),x,y+h/2,z,c);if(!B.far)B.add('stone',cyl(r*1.35,r*1.7,.22,12),x,y+.11,z,GREY);B.add('paint',box(r*4.4,.16,r*4.4),x,y+h-.1,z,GREEN);B.add('paint',box(r*3.2,.16,r*3.2),x,y+h-.26,z,BLUE);if(solid)cCirc(x,z,r+.05,y-1,y+h)}
-function rail(B,a,b,y,o={}){const L=hypot(b[0]-a[0],b[1]-a[1]),n=max(1,Math.round(L/1.6)),r=atan2(-(b[1]-a[1]),b[0]-a[0]),k=o.c??RED,m=o.m??'lacq';for(let i=0;i<=n;i++){const x=mix(a[0],b[0],i/n),z=mix(a[1],b[1],i/n);B.add(m,box(.11,1.02,.11),x,y+.51,z,k);if(!B.far)B.add(m,sph(.085,8,6),x,y+1.07,z,o.cap??GOLD)}
+function column(B,x,z,y,h,r=.17,c=RED,solid=true){B.add('lacq',B.far?cyl(r*.93,r,h-.02,5,true):cyl(r*.93,r,h-.02,12),x,y+h/2+.01,z,c);  // starts above the base stone's underside: two faces in one plane flicker
+  if(!B.far)B.add('stone',cyl(r*1.35,r*1.7,.22,12),x,y+.11,z,GREY);B.add('paint',box(r*4.4,.16,r*4.4),x,y+h-.1,z,GREEN);B.add('paint',box(r*3.2,.16,r*3.2),x,y+h-.26,z,BLUE);if(solid)cCirc(x,z,r+.05,y-1,y+h)}
+function rail(B,a,b,y,o={}){const L=hypot(b[0]-a[0],b[1]-a[1]),n=max(1,Math.round(L/1.6)),r=atan2(-(b[1]-a[1]),b[0]-a[0]),k=o.c??RED,m=o.m??'lacq';for(let i=o.bare?1:0;i<=n;i++){const x=mix(a[0],b[0],i/n),z=mix(a[1],b[1],i/n);B.add(m,box(.11,1.01,.11),x,y+.515,z,k);if(!B.far)B.add(m,sph(.085,8,6),x,y+1.07,z,o.cap??GOLD)}
   const cx=(a[0]+b[0])/2,cz=(a[1]+b[1])/2;for(const[h,t]of[[.92,.08],[.55,.05],[.18,.05]])B.add(m,box(L,t,.06),cx,y+h,cz,k,0,r);if(!B.far)for(let i=0;i<n*2;i++){const x=mix(a[0],b[0],(i+.5)/n/2),z=mix(a[1],b[1],(i+.5)/n/2);B.add(m,box(.04,.36,.04),x,y+.37,z,k)}
   if(!o.free){const[x,z]=[cx,cz];cBox(x,z,L/2,.08,y-1,y+1.1,r)}}
 function wall(B,a,b,y,h,o={}){ // timber frame filled with paper lattice
   const L=hypot(b[0]-a[0],b[1]-a[1]),r=atan2(-(b[1]-a[1]),b[0]-a[0]),n=max(1,Math.round(L/(B.far?2.5:1.25))),cx=(a[0]+b[0])/2,cz=(a[1]+b[1])/2,nx=sin(r),nz=cos(r),w=L/n;
-  B.add('lacq',box(L,.62,.14),cx,y+.31,cz,DRED,0,r);B.add('lacq',box(L,.24,.2),cx,y+h-.12,cz,RED,0,r);
-  for(let i=0;i<=n;i++){B.add('lacq',box(.11,h,.17),mix(a[0],b[0],i/n),y+h/2,mix(a[1],b[1],i/n),RED,0,r)}
+  // what stands on one floor starts 1 cm apart from the next: base stones, wall posts, column, sill
+  B.add('lacq',box(L,.59,.14),cx,y+.325,cz,DRED,0,r);B.add('lacq',box(L-.02,.24,.18),cx,y+h-.12,cz,RED,0,r);  // thinner and shorter than the frieze board that overlaps it
+  for(let i=0;i<=n;i++){B.add('lacq',box(.11,h-.01,.17),mix(a[0],b[0],i/n),y+h/2+.005,mix(a[1],b[1],i/n),RED,0,r)}
   for(let i=0;i<n;i++){const x=mix(a[0],b[0],(i+.5)/n),z=mix(a[1],b[1],(i+.5)/n);B.add('glow',box(w-.1,h-.86,.07),x,y+.62+(h-.86)/2,z,0xffffff,0,r);if(!B.far)B.add('lacq',box(w-.3,.34,.05),x+nx*.06,y+.31,z+nz*.06,RED,0,r)}}
 function frieze(B,a,b,y){const L=hypot(b[0]-a[0],b[1]-a[1]),r=atan2(-(b[1]-a[1]),b[0]-a[0]),cx=(a[0]+b[0])/2,cz=(a[1]+b[1])/2;B.add('paint',box(L,.34,.2),cx,y,cz,GREEN,0,r);const n=max(2,Math.round(L/(B.far?1.7:1.1)));for(let i=0;i<n;i++){const x=mix(a[0],b[0],(i+.5)/n),z=mix(a[1],b[1],(i+.5)/n);B.add('paint',box(L/n*.62,.22,.24),x,y,z,i%2?BLUE:RED,0,r);if(!B.far)B.add('gold',box(L/n*.2,.12,.27),x,y,z,GOLD,0,r)}
   if(B.far){B.add('paint',box(L,.3,.2),cx,y+.32,cz,GREEN,0,r);return} // the row of brackets
   const m=max(2,Math.round(L/.8));for(let i=0;i<=m;i++){const x=mix(a[0],b[0],i/m),z=mix(a[1],b[1],i/m);B.add('paint',box(.16,.16,.5),x,y+.27,z,BLUE,0,r);B.add('paint',box(.42,.13,.18),x,y+.4,z,GREEN,0,r)}}
 const edges=(P,f)=>P.forEach((a,i)=>f(a,P[(i+1)%P.length],i));
 function hall(B,{w,d,floors=1,fh=3.6,plat=.45,open=false,front=1}){
-  B.add('stone',box(w+2.6,plat+1,d+2.6),0,plat/2-.5,0,GREY);B.add('stone',box(w+2.9,.14,d+2.9),0,plat-.07,0,0xb8b2a8);deck(0,0,w/2+1.45,d/2+1.45,plat,0,'stone');
+  B.add('stone',box(w+2.6,plat+.98,d+2.6),0,plat/2-.51,0,GREY);B.add('stone',box(w+2.9,.14,d+2.9),0,plat-.07,0,0xb8b2a8);deck(0,0,w/2+1.45,d/2+1.45,plat,0,'stone');  // the plinth's top lies 2 cm under the paving cap
   for(let i=0;i<2;i++){B.add('stone',box(4.4-i*.01,plat*(i?.66:.33),.42),0,plat*(i?.33:.165),(d/2+1.45+.62-i*.4)*front,0xb8b2a8)}deck(0,(d/2+1.75)*front,2.2,.4,plat*.5,0,'stone');
   let y=plat,W=w,D=d;
   for(let f=0;f<floors;f++){const last=f===floors-1,iw=W-(f?.5:2.2),id=D-(f?.5:2.2),O=rect(W,D),In=rect(iw,id),H1=f?fh*.8:fh;

@@ -22,7 +22,7 @@ function step(dt,draw=true){U.uTime.value+=dt;tickWind(dt);const inGame=app.mode
   if((lampT-=dt)<0){lampT=.4;nearLamps(cam.position)}
   for(let i=0;i<neon.length;i++){const n=neon[i],s=i%4===2?sin(U.uTime.value*7+n.ph)*sin(U.uTime.value*2.3+n.ph*2):0;n.mat.color.setScalar(mood.neon*(s>.93?.45:1))}
   audio?.tick(dt,cam.position,inGame);if(draw)renderFrame(o)}
-buildBatches();
+buildBatches();shadeBases();
 if(!game.chars.length)game.make();
 // the soldier on the menus is a seventh figure, so posing it never moves a player in a paused match
 const hero=menu.hero=new Char(0,0);hero.wear(settings.vest);hero.ghost(false);hero.show(false);

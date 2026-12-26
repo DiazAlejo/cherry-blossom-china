@@ -5,7 +5,8 @@ let renderer;
 try{renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})}catch(e){fail('This browser could not start WebGL 2. Turn on hardware acceleration and reload.');throw e}
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;
 renderer.info.autoReset=false;
-const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(70,1,.08,2600);
+// near: farther out, surfaces 1 cm apart stay apart at a longer range; nearer than a walker's .34 m keeps walls from being cut open
+const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(70,1,.12,2600);
 cam.rotation.order='YXZ';
 scene.fog=new THREE.FogExp2(0xffffff,.002);
 const U={uTime:{value:0},uWind:{value:new V3(1,0,.3)},uSunDir:{value:new V3(.6,.4,-.4)},uFogSun:{value:new Col()},uFogH:{value:.008},

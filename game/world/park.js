@@ -2,7 +2,8 @@
 /* ---------- sites ---------- */
 const gy=(x,z)=>groundY(x,z);
 // south gate (paifang)
-site(31,gy(31,90),90,0,B=>{const X=[-5.6,-3,3,5.6];X.forEach((x,i)=>{const h=i%3?7.2:5.4;B.add('lacq',cyl(.25,.28,h,14),x,h/2,0,RED);B.add('stone',box(1,1,1.7),x,.45,0,0xb8b2a8);B.add('stone',cyl(.42,.5,.3,14),x,1.05,0,GREY);cBox(x,0,.5,.85)});
+site(31,gy(31,90),90,0,B=>{const X=[-5.6,-3,3,5.6];X.forEach((x,i)=>{const h=i%3?7.18:5.4;  // the tall pair stops under the top of the bracket row, not level with it
+   B.add('lacq',cyl(.25,.28,h,14),x,h/2,0,RED);B.add('stone',box(1,1,1.7),x,.45,0,0xb8b2a8);B.add('stone',cyl(.42,.5,.3,14),x,1.05,0,GREY);cBox(x,0,.5,.85)});
   B.add('lacq',box(12,.36,.3),0,4.7,0,RED);B.add('paint',box(6.2,1.2,.24),0,5.5,0,GREEN);B.add('lacq',box(6.6,.34,.32),0,6.3,0,RED);frieze(B,[-3.2,0],[3.2,0],6.85);frieze(B,[-6.1,0],[-3,0],5.15);frieze(B,[3,0],[6.1,0],5.15);
   roof(B,rect(8.2,2.8),[[-2.9,.01],[2.9,.01],[2.9,-.01],[-2.9,-.01]],7.35,1.5,{ridge:1,lift:.6});B.T.makeTranslation(-4.75,0,0);roof(B,rect(4,2.2),[[-1,.01],[1,.01],[1,-.01],[-1,-.01]],5.65,1.05,{ridge:1,lift:.45});B.T.makeTranslation(4.75,0,0);roof(B,rect(4,2.2),[[-1,.01],[1,.01],[1,-.01],[-1,-.01]],5.65,1.05,{ridge:1,lift:.45});B.T.identity();
   for(const x of[-4.3,-1.6,1.6,4.3])lant(x,4.5,0,1.15)});
@@ -35,7 +36,8 @@ function teaHouse(cx,cz,r,path){const y=WY+1.02;site(cx,y,cz,r,B=>{const w=12,d=
 }
 teaHouse(74,60,0,'bridge');teaHouse(62,-52,0);
 plaque(69.65,WY+1.02+3.32,60,-PI/2,1.9,.55,'听雨轩','RAIN LISTENING TEA');plaque(57.65,WY+1.02+3.32,-52,-PI/2,1.9,.55,'望湖楼','LAKE VIEW TEA');
-for(const[x,z]of[[67,60],[55,-52]]){site(x,WY+1.02,z,0,B=>{B.add('wood',box(3.4,.16,4),0,-.08,0,0xb98a5e);deck(0,0,1.7,2,0)})}
+// these landings lie 1 cm under the tea house floor they run into
+for(const[x,z]of[[67,60],[55,-52]]){site(x,WY+1.02,z,0,B=>{B.add('wood',box(3.4,.16,4),0,-.09,0,0xb98a5e);deck(0,0,1.7,2,0)})}
 // stone arch bridge to the island
 {const x0=50.5,x1=98,L=x1-x0,w=5.2,rise=2.9,yA=.1;const top=t=>yA+rise*pow(sin(PI*clamp(t)),.9);
  site((x0+x1)/2,0,-20,0,B=>{const sh=new THREE.Shape(),n=40;sh.moveTo(-L/2,-4);for(let i=0;i<=n;i++)sh.lineTo(-L/2+L*i/n,top(i/n)-.12);sh.lineTo(L/2,-4);
@@ -47,16 +49,19 @@ for(const[x,z]of[[67,60],[55,-52]]){site(x,WY+1.02,z,0,B=>{B.add('wood',box(3.4,
    deck(0,0,L/2,w/2,(u)=>top(u/L+.5),0,'stone')})}
 // zigzag timber bridge, tea house to island
 {const P=[[74,55.05],[74,44],[84,44],[84,31],[95,31],[95,18],[106,18],[106,6],[112,6],[112,-2.5]],y=WY+1.02,w=3.2;site(0,y,0,0,B=>{for(let i=0;i<P.length-1;i++){const a=P[i],b=P[i+1],hz=a[0]===b[0],L=abs(hz?b[1]-a[1]:b[0]-a[0]),cx=(a[0]+b[0])/2,cz=(a[1]+b[1])/2;
-     const first=i===0,last=i===P.length-2,A=first?0:w/2,E=last?0:w/2,sgn=hz?Math.sign(b[1]-a[1]):Math.sign(b[0]-a[0]),len=L+A+E,off=(E-A)/2*sgn,X=cx+(hz?0:off),Z=cz+(hz?off:0),n=Math.round(len/.3);
-     for(let k=0;k<n;k++){const t=(k+.5)/n-.5,c=new Col(0xb98a5e).multiplyScalar(rr(.75,1.05));B.add('wood',hz?box(w,.08,.28):box(.28,.08,w),X+(hz?0:t*len),rr(-.045,-.035),Z+(hz?t*len:0),c)}
+     const first=i===0,last=i===P.length-2,A=first?0:w/2,E=last?0:w/2,sgn=hz?Math.sign(b[1]-a[1]):Math.sign(b[0]-a[0]),len=L+A+E,off=(E-A)/2*sgn,X=cx+(hz?0:off),Z=cz+(hz?off:0);
+     // the leg before has already planked the corner they share
+     const cut=first?0:w,shown=len-cut,m=Math.round(shown/.3),PX=X+(hz?0:sgn*cut/2),PZ=Z+(hz?sgn*cut/2:0);
+     for(let k=0;k<m;k++){const t=(k+.5)/m-.5,c=new Col(0xb98a5e).multiplyScalar(rr(.75,1.05));B.add('wood',hz?box(w,.08,.28):box(.28,.08,w),PX+(hz?0:t*shown),rr(-.06,-.05),PZ+(hz?t*shown:0),c)}
      deck(X,Z,hz?w/2:len/2,hz?len/2:w/2,0);
-     for(const s of[-1,1]){B.add('wood',hz?box(.14,.2,len):box(len,.2,.14),X+(hz?s*w*.42:0),-.17,Z+(hz?0:s*w*.42),DWOOD);
+     for(const s of[-1,1]){B.add('wood',hz?box(.14,.2,len):box(len,.2,.14),X+(hz?s*w*.42:0),i&1?-.18:-.17,Z+(hz?0:s*w*.42),DWOOD);
        // the rail stops short on the side where the neighbouring leg joins
        const pv=P[i-1],nx=P[i+2],side=q=>q?Math.sign(hz?q[0]-a[0]:q[1]-a[1]):0,u0=(hz?a[1]:a[0])-sgn*(first?0:(side(pv)===s?-w/2:w/2)),u1=(hz?b[1]:b[0])+sgn*(last?0:(side(nx)===s?-w/2:w/2)),o=(hz?a[0]:a[1])+s*w/2;
-       hz?rail(B,[o,u0],[o,u1],0,{c:0x8c3a26,m:'wood'}):rail(B,[u0,o],[u1,o],0,{c:0x8c3a26,m:'wood'})}
+       // on the first leg the tea house's rail already stands a post where this one starts
+       const look={c:0x8c3a26,m:'wood',bare:first};hz?rail(B,[o,u0],[o,u1],0,look):rail(B,[u0,o],[u1,o],0,look)}
      for(let k=0;k<=L;k+=3.2)for(const s of[-1,1])B.add('wood',cyl(.12,.14,3.4,8),hz?a[0]+s*1.3:min(a[0],b[0])+k,-1.8,hz?min(a[1],b[1])+k:a[1]+s*1.3,DWOOD);}})}
 // walled ornamental garden with moon gate, pond, rocks and pavilion
-site(-81,gy(-81,10),10,0,B=>{const W=17.5,Dz=18;const seg=(a,b)=>{const L=hypot(b[0]-a[0],b[1]-a[1]),r=atan2(-(b[1]-a[1]),b[0]-a[0]),x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;B.add('stone',box(L,3.4,.4),x,1.2,z,WHITE,0,r);B.add('stone',box(L,.5,.5),x,.1,z,0x77736d,0,r);cBox(x,z,L/2,.25,-3,3,r);
+site(-81,gy(-81,10),10,0,B=>{const W=17.5,Dz=18;const seg=(a,b)=>{const L=hypot(b[0]-a[0],b[1]-a[1]),r=atan2(-(b[1]-a[1]),b[0]-a[0]),x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;B.add('stone',box(L,3.4,.4),x,1.2,z,WHITE,0,r);B.add('stone',box(L+.02,.5,.48),x,.1,z,0x77736d,0,r);cBox(x,z,L/2,.25,-3,3,r);
      B.T.compose(new V3(x,2.85,z),new Q4().setFromAxisAngle(UP,r),ONE);roof(B,rect(L+.3,1.3),[[-L/2,.01],[L/2,.01],[L/2,-.01],[-L/2,-.01]],0,.42,{lift:.12,plain:1,eave:0x4b4d52});B.T.identity();
      for(let i=2;i<L-2;i+=4.4){const t=i/L;B.add('glow',cyl(.55,.55,.44,8),mix(a[0],b[0],t),1.55,mix(a[1],b[1],t),0xcfd8cf,PI/2,0,r)}};
    seg([-W,-Dz],[W,-Dz]);seg([-W,Dz],[W,Dz]);seg([-W,-Dz],[-W,Dz]);seg([W,-Dz],[W,-3.4]);seg([W,3.4],[W,Dz]);
