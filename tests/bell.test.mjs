@@ -186,6 +186,21 @@ test('the fingers of both hands close round the rail and the top rung, and then 
   }
 });
 
+// Intent: the same ask for the grip: hands on the ladder hold it, and do not wait in the air on their way to its top.
+test('both hands stay on the rails between the first two steps', async () => {
+  await goToTheirLadder();
+  await hold('keydown');
+  // how far out each wrist is and how its hand is turned, in the climber's own space
+  const wrists = () => value('[5, 8].map((b) => ({ x: OTB.game.you.bones[b].position.x, turn: OTB.game.you.bones[b].quaternion.toArray() }))');
+  await play(0.6);
+  const before = await wrists();
+  await play(0.5);
+  (await wrists()).forEach(({ x, turn }, i) => {
+    const same = Math.abs(turn.reduce((sum, v, k) => sum + v * before[i].turn[k], 0));
+    assert.ok(Math.abs(x - before[i].x) < 0.02 && same > 0.999, `${'LR'[i]} hand left its rail: ${(x - before[i].x).toFixed(3)} m sideways, turned to ${same.toFixed(3)}`);
+  });
+});
+
 // Intent: the user's words "i should see the full body connecte no matter what": their own body shows in first person,
 // with each arm joined from the shoulder down, not only hands and forearms.
 const ownBones = () => value(`(() => { const own = OTB.game.you.own, bone = own.geometry.attributes.skinIndex, I = own.geometry.index;

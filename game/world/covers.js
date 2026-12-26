@@ -36,9 +36,9 @@ const dragonRun=Array.from({length:23},(_,i)=>{const x0=-DL+i,x1=x0+1,z0=dragonZ
 // corners of a rectangle and of the two mountains, whose peak leans toward +z
 const box4=(hx,hz)=>[-hx,-hz,hx,-hz,hx,hz,-hx,hz],FUJI=[-1.045,-.915,1.045,-.915,0,.915],FUJI_S=[-.84,-.73,.84,-.73,0,.73];
 const screenLeaf=[0,1,2,3].map(i=>[(i-1.5)*.512,i&1?-.6:.6]);
-// h: top of the piece. rad: circle round it for dart and sight tests
 // height between the bell ladder's three steps, in metres: low enough that a climber on the third stands under and behind the bell
 const RUNG=.7/3;
+// h: top of the piece. rad: circle round it for dart and sight tests
 const BK={
  dragon:{cls:'low',h:1.85,rad:13.6,span:[13.3,1],
   build(B){
