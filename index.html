@@ -4,23 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cherry Blossom China</title>
+<!-- The game starts in the hub. This page is the match: the hub opens it as index.html#match, and an online room by its own address. -->
+<script>if(!location.hash){document.documentElement.hidden=true;location.replace('hub.html')}</script>
 <link rel="stylesheet" href="game/ui/ui.css">
+<link rel="stylesheet" href="game/ui/menu.css">
 </head>
 <body>
-<canvas id="view" tabindex="0" aria-label="First-person view of the park"></canvas>
+<canvas id="view" tabindex="0" aria-label="First-person view of the match"></canvas>
 <button id="pausebtn" aria-label="Pause" hidden>II</button>
 <span id="fps" hidden>-- FPS</span>
 <div id="menu" data-screen="title">
 <section class="screen" id="title" aria-labelledby="gname">
-  <h1 id="gname">Cherry Blossom China</h1>
-  <p class="kicker rule">Off the Break <span lang="zh">花间战</span></p>
+  <h1 id="gname">Off the Break</h1>
+  <p class="kicker rule">Three against three <span lang="zh">花间战</span></p>
   <div class="items">
     <button class="item primary" id="play" data-row disabled>Growing the trees…</button>
     <div class="choice" id="skill" data-row role="group" aria-labelledby="skillname"><span id="skillname">Opponents</span><button data-v="0" aria-pressed="false">Rookie</button><button data-v="1" aria-pressed="true">Club</button><button data-v="2" aria-pressed="false">Pro</button></div>
     <div class="choice" id="field" data-row role="group" aria-labelledby="fieldname"><span id="fieldname">Field</span></div>
     <div class="choice" id="vest" data-row role="group" aria-labelledby="vestname"><span id="vestname">Your vest</span></div>
-    <button class="item" id="enter" data-row disabled>Walk the park</button>
-    <button class="item" id="hub" data-row disabled>Visit the hub</button>
+    <button class="item quit" data-row>Back to the hub</button>
     <button class="item" data-row data-open="sound">Settings</button>
     <button class="item" data-row data-open="controls">Controls</button>
   </div>
@@ -33,9 +35,9 @@
     <button class="item primary" id="resume" data-row>Resume</button>
     <button class="item" data-row data-open="sound">Settings</button>
     <button class="item" data-row data-open="controls">Controls</button>
-    <button class="item quit" data-row>Quit to menu</button>
+    <button class="item quit" data-row>Back to the hub</button>
   </div>
-  <p class="note" id="quitnote">Quit to menu ends this match.</p>
+  <p class="note" id="quitnote">Going back to the hub ends this match.</p>
 </section>
 <section class="screen" id="result" aria-labelledby="verdict" hidden>
   <p class="kicker">Off the Break · First to four</p>
@@ -43,44 +45,8 @@
   <p class="final"><b class="a"></b><span>Lantern Foxes</span><b class="b"></b><span>Stone Herons</span></p>
   <div class="items">
     <button class="item primary" id="again" data-row>Play again</button>
-    <button class="item quit" data-row>Quit to menu</button>
+    <button class="item quit" data-row>Back to the hub</button>
   </div>
-</section>
-<section class="screen" id="settings" aria-labelledby="stitle" hidden>
-  <p class="kicker">Off the Break</p>
-  <h2 id="stitle">Settings</h2>
-  <div class="tabs" role="tablist" data-row><button role="tab" data-tab="sound">Sound</button><button role="tab" data-tab="mouse">Mouse</button><button role="tab" data-tab="picture">Picture</button><button role="tab" data-tab="controls">Controls</button></div>
-  <div class="tabbody">
-  <div role="tabpanel" data-panel="sound">
-<label class="set" data-row data-help="The volume of the whole game. The other four sliders are set within this one."><span>Everything</span><input type="range" data-s="volume" min="0" max="1" step="0.05"><output></output></label>
-<label class="set" data-row data-help="Shots, magazines and darts landing."><span>Blasters and darts</span><input type="range" data-s="blasters" min="0" max="1" step="0.05"><output></output></label>
-<label class="set" data-row data-help="Steps on grass, stone and wood."><span>Footsteps</span><input type="range" data-s="steps" min="0" max="1" step="0.05"><output></output></label>
-<label class="set" data-row data-help="The sounds of the park."><span>Wind, water, birds</span><input type="range" data-s="nature" min="0" max="1" step="0.05"><output></output></label>
-<label class="set" data-row data-help="Music, horns, countdown and menu sounds."><span>Music and signals</span><input type="range" data-s="music" min="0" max="1" step="0.05"><output></output></label>
-<label class="set tick" data-row data-help="Silences the game. The M key does the same at any time."><span>Mute everything</span><input type="checkbox" data-s="mute"><output></output></label>
-  </div>
-  <div role="tabpanel" data-panel="mouse" hidden>
-<label class="set" data-row data-help="How far the view turns when you move the mouse."><span>Look speed</span><input type="range" data-s="look" min="0.2" max="3" step="0.05"><output></output></label>
-<label class="set" data-row data-help="Look speed while you aim down the sight."><span>Speed while aiming</span><input type="range" data-s="aim" min="0.2" max="2" step="0.05"><output></output></label>
-<label class="set tick" data-row data-help="Pushing the mouse forward looks down."><span>Invert up and down</span><input type="checkbox" data-s="invert"><output></output></label>
-<label class="set tick" data-row data-help="Uses the mouse motion the operating system reports, with no acceleration. If the browser refuses it, the game still holds the pointer."><span>Raw mouse</span><input type="checkbox" data-s="rawMouse"><output></output></label>
-  </div>
-  <div role="tabpanel" data-panel="picture" hidden>
-<div class="set choice" id="graphics" data-row role="group" aria-labelledby="gq"><span id="gq">Graphics quality</span><button data-v="auto">Auto</button><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button></div>
-<div class="set choice" id="speed" data-row role="group" aria-labelledby="sp"><span id="sp">Frame rate limit</span><button data-v="auto">Auto</button><button data-v="60">60</button><button data-v="120">120</button></div>
-<label class="set" data-row data-help="How wide you see. Wider shows more and makes far things smaller."><span>Field of view</span><input type="range" data-s="fov" min="60" max="100" step="1"><output></output></label>
-<label class="set tick" data-row data-help="A small frames-per-second reading in the top left corner."><span>Show frame rate</span><input type="checkbox" data-s="frameRate"><output></output></label>
-  </div>
-  <div role="tabpanel" data-panel="controls" hidden>
-    <p class="bindwarn" id="bindwarn" hidden></p>
-    <div id="bindlist"></div>
-    <p class="note">Esc pauses or goes back. Choose a row, then press a key, a mouse button, or the wheel.</p>
-    <p class="note" id="firenote">The mouse looks, or drag if the pointer stays free. Crouch while sprinting to slide. Enter fires if the pointer stays free.</p>
-    <p class="note">Three against three, one hit and you are out. Ring the bell at their start station. Clear them all and you have 20 seconds.</p>
-  </div>
-  </div>
-  <p class="help" id="help" aria-live="polite"></p>
-  <button id="back">Back</button><button id="defaults">Restore defaults</button>
 </section>
 <p id="keys" aria-hidden="true"></p>
 </div>

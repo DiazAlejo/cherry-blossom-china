@@ -41,30 +41,15 @@ const openField = async (id) => {
   await until(ready);
 };
 
-// Intent: "a beeter start menue for all the game park and nerf game": one title screen leads to both.
-test('walks the park, then plays a match from the one title screen', async () => {
+// Intent: "a beeter start menue for all the game", and "No separate Walk the park on the title screen": the match page sets up a match and leads back to the hub.
+test('plays a match from its set-up screen, which has no walk in the park', async () => {
   await fresh({ drawLoad: true }); // the page exactly as a player loads it
   await value('OTB.hold(true)');
   assert.equal(await screen(), 'title');
   assert.equal(await focused(), 'Play match');
   assert.equal(await value('OTB.hero.root.visible'), true);
+  assert.deepEqual(await value(`[...document.querySelectorAll('#title .item')].map((e) => e.textContent)`), ['Play match', 'Back to the hub', 'Settings', 'Controls']);
 
-  // Down past the difficulty, field and vest rows to the park, by keyboard.
-  for (let i = 0; i < 4; i++) await press('ArrowDown');
-  assert.equal(await focused(), 'Walk the park');
-  await click('#enter');
-  assert.equal(await screen(), null);
-  const from = await value('[OTB.me.x, OTB.me.z]');
-  await key('keydown', 'KeyW');
-  await play(2);
-  await key('keyup', 'KeyW');
-  const to = await value('[OTB.me.x, OTB.me.z]');
-  assert.ok(Math.hypot(to[0] - from[0], to[1] - from[1]) > 3, `W walked from ${from} to ${to}`);
-  assert.equal(await shown('#hud'), false);
-
-  await value('OTB.menu.pause()');
-  assert.equal(await shown('#quitnote'), false);
-  await click('#pause .quit');
   await click('#play');
   assert.equal(await value('OTB.game.phase'), 'count');
   await play(6);
@@ -84,7 +69,7 @@ test('keeps cover out from between the menu camera and the soldier', async () =>
   const hidden = await value(`(() => {
     const at = [];
     for (const drift of [-0.16, 0, 0.16]) for (const side of [-0.45, 0, 0.45]) for (let y = 0.05; y <= 1.75; y += 0.17) {
-      const from = OTB.cam.position.clone().setX(EYEPOINT.x + drift), to = OTB.hero.root.position.clone().add({ x: side, y, z: 0 });
+      const from = OTB.cam.position.clone().setX(OTB.menu.at.x + EYEPOINT.x + drift), to = OTB.hero.root.position.clone().add({ x: side, y, z: 0 });
       if (!segClear(from, to, 0.05)) at.push([drift, side, +y.toFixed(2)]);
     }
     return at;
@@ -95,7 +80,7 @@ test('keeps cover out from between the menu camera and the soldier', async () =>
 });
 
 // Intent: "come up with 3 diferent map layout base on real one for 3v3 keep same size as current and resue assets", with a map choice at match start.
-test('builds the field picked on the title screen, at its size, and keeps the pick', async () => {
+test('builds the field picked on the set-up screen, at its size, and keeps the pick', async () => {
   await fresh();
   assert.deepEqual(await value(`[...document.querySelectorAll('#field button')].map((b) => b.textContent)`), ['Tournament', 'Shoot House', 'Shipment', 'PSP Dallas']);
   assert.deepEqual(await value('[FX, FZ]'), [18.29, 14.63]);
@@ -145,7 +130,7 @@ test('passes over the field row when the address names a room', async () => {
 });
 
 // Intent: the game still opens in a browser that keeps nothing, as its settings already allow.
-test('reaches the title screen when the browser refuses storage', async (t) => {
+test('reaches the set-up screen when the browser refuses storage', async (t) => {
   await send('Page.enable');
   const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { get() { throw new DOMException('denied', 'SecurityError'); } });` });
   t.after(() => send('Page.removeScriptToEvaluateOnNewDocument', { identifier }));
@@ -194,8 +179,8 @@ test('shows only the score and the darts during a match', async () => {
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: the approved flow: quit ends the match, a start is always a new one, resume is the only way back.
-test('resumes a paused match, ends it on quit, and starts a new one from the result screen', async () => {
+// Intent: the approved flow: a start is always a new match, resume is the only way back into one, and "After a match players return to the same hub".
+test('resumes a paused match, starts a new one from the result screen, and leaves for the hub', async () => {
   await fresh();
   await value('OTB.hold(true)');
   await click('#play');
@@ -209,14 +194,6 @@ test('resumes a paused match, ends it on quit, and starts a new one from the res
   await click('#resume');
   assert.deepEqual(await value('OTB.game.score'), [2, 1]);
 
-  await value('OTB.menu.pause()');
-  await click('#pause .quit');
-  assert.equal(await screen(), 'title');
-  assert.equal(await value('OTB.game.on'), false);
-  await click('#play');
-  assert.deepEqual(await value('[OTB.game.score, OTB.game.phase, OTB.game.clock]'), [[0, 0], 'count', 180]);
-
-  await play(6);
   await value('OTB.game.score = [3, 2]; OTB.game.chars.filter((c) => c.team === 1).forEach((c) => (c.out = true))');
   // a cleared field scores only at the bell, after the countdown and its cut scene
   await play(27);
@@ -227,7 +204,10 @@ test('resumes a paused match, ends it on quit, and starts a new one from the res
   await value("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', repeat: true, bubbles: true, cancelable: true }))");
   assert.equal(await screen(), 'result');
   await click('#again');
-  assert.deepEqual(await value('[OTB.app.screen, OTB.game.score, OTB.game.phase]'), [null, [0, 0], 'count']);
+  assert.deepEqual(await value('[OTB.app.screen, OTB.game.score, OTB.game.phase, OTB.game.clock]'), [null, [0, 0], 'count', 180]);
+  await value('OTB.menu.pause()');
+  await click('#pause .quit');
+  await until(`location.pathname.endsWith('/hub.html')`);
   assert.deepEqual(page.errors, []);
 });
 
@@ -727,30 +707,6 @@ const bindForwardToI = async () => {
 };
 
 // Intent: "a chosen key works in park and match after a reload".
-test('walks the park with a rebound key after a reload', async () => {
-  await fresh();
-  await value('OTB.hold(true)');
-  await bindForwardToI();
-  await open();
-  await until(ready);
-  await value('OTB.hold(true)');
-  assert.equal(await value('binds.forward[0]'), 'KeyI');
-  await click('#enter');
-  const from = await value('[OTB.me.x, OTB.me.z]');
-  await key('keydown', 'KeyI');
-  await play(2);
-  await key('keyup', 'KeyI');
-  const afterI = await value('[OTB.me.x, OTB.me.z]');
-  assert.ok(Math.hypot(afterI[0] - from[0], afterI[1] - from[1]) > 3, `I walked from ${from} to ${afterI}`);
-  await key('keydown', 'KeyW');
-  await play(1);
-  await key('keyup', 'KeyW');
-  const afterW = await value('[OTB.me.x, OTB.me.z]');
-  assert.ok(Math.hypot(afterW[0] - afterI[0], afterW[1] - afterI[1]) < 0.4, `W still walked from ${afterI} to ${afterW}`);
-  assert.deepEqual(page.errors, []);
-});
-
-// Intent: "a chosen key works in park and match after a reload".
 test('moves in a match with a rebound key after a reload', async () => {
   await fresh();
   await value('OTB.hold(true)');
@@ -770,7 +726,7 @@ test('moves in a match with a rebound key after a reload', async () => {
 });
 
 // Intent: "on-screen prompts name the chosen key".
-test('names the chosen key on the park hint, Controls tab and bell tip', async () => {
+test('names the chosen key on the Controls tab and the bell tip', async () => {
   await fresh();
   await value('OTB.hold(true)');
   await bindForwardToI();
@@ -782,19 +738,7 @@ test('names the chosen key on the park hint, Controls tab and bell tip', async (
   assert.match(await value(`document.querySelector('[data-bind=climb][data-slot="0"]').textContent`), /G/);
   assert.match(await text('[data-panel=controls]'), /Three against three/);
   assert.match(await text('[data-panel=controls]'), /Enter fires if the pointer stays free/);
-  await value(`(() => {
-    const canvas = document.querySelector('canvas');
-    canvas.requestPointerLock = function () {
-      Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => canvas });
-      document.dispatchEvent(new Event('pointerlockchange'));
-      return Promise.resolve();
-    };
-  })()`);
   await click('#back');
-  await click('#enter');
-  assert.match(await text('#hint'), /I/);
-  await value('OTB.menu.pause()');
-  await click('#pause .quit');
   await click('#play');
   await play(6);
   await value(`(() => { const f = ladderFoot(OTB.game.you.team); Object.assign(OTB.me, { x: f.x, z: f.z, yaw: f.yaw }); Object.assign(OTB.game.you, { x: f.x, z: f.z }); })(); OTB.step(1 / 60, true)`);
@@ -803,6 +747,21 @@ test('names the chosen key on the park hint, Controls tab and bell tip', async (
   await play(0.5);
   assert.match(await text('#tip'), /Keep holding G\./);
   await key('keyup', 'KeyG');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "the settings footer buttons no longer overlap the key hints at 1280x720". The key strip used to cover half of them.
+test('keeps Back and Restore defaults clear of the key hints at 1280 x 720', async () => {
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await fresh();
+  for (const tab of ['sound', 'mouse', 'picture', 'controls']) {
+    await value(`OTB.menu.settings('${tab}')`);
+    if (tab === 'controls') await value(`document.querySelector('#menu').scrollTop = 1e5`); // its list is longer than the window
+    const low = await value(`Math.max(...['#back', '#defaults'].map((q) => document.querySelector(q).getBoundingClientRect().bottom))`);
+    const strip = await value(`document.querySelector('#keys').getBoundingClientRect().top`);
+    assert.ok(low <= strip, `${tab}: the buttons end at ${low}, the key hints start at ${strip}`);
+  }
+  await send('Emulation.clearDeviceMetricsOverride');
   assert.deepEqual(page.errors, []);
 });
 
@@ -833,18 +792,6 @@ test('restores the default keys', async () => {
   await click('#defaults');
   assert.equal(await value('binds.forward[0]'), 'KeyW');
   assert.equal(await value(`document.querySelector('[data-bind=forward][data-slot="0"]').textContent`), 'W');
-  await value(`(() => {
-    const canvas = document.querySelector('canvas');
-    canvas.requestPointerLock = function () {
-      Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => canvas });
-      document.dispatchEvent(new Event('pointerlockchange'));
-      return Promise.resolve();
-    };
-  })()`);
-  await click('#back');
-  await click('#enter');
-  assert.match(await text('#hint'), /Hold Shift to hurry/);
-  assert.doesNotMatch(await text('#hint'), /Shift \/ Shift/);
   assert.deepEqual(page.errors, []);
 });
 
