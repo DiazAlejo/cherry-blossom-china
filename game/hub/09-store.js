@@ -218,7 +218,7 @@ function buildInside() { // lit by its own ceiling, not by the sky
   return k;
 }
 const card = (k, name, price, x, y, z, w = 0.16, tilt = 0) => k.add('sign', panel(w, w * 0.28, priceCard(name, price)), x, y, z, 0xffffff, tilt);
-const PRICE = { sight: 9, rail: 4, 'palm rest': 5, barrel: 8, handguard: 7, grip: 5, stock: 8, receiver: 14, bolt: 6, magazine: 4, blaster: 48, vest: 18, helmet: 15, sword: 30, darts: 3 };
+const PRICE = { sight: 9, rail: 4, foregrip: 5, barrel: 8, handguard: 7, grip: 5, stock: 8, receiver: 14, bolt: 6, magazine: 4, blaster: 48, vest: 18, helmet: 15, sword: 30, darts: 3 };
 /* Eight bays, one per colorway: the blaster, the same blaster in parts, then loaded magazines and its darts. */
 function blasterWall(k, x0, x1, back) {
   const L = x1 - x0, cx = (x0 + x1) / 2, w = L / WAYS.length, z = back + 0.09;
@@ -228,9 +228,9 @@ function blasterWall(k, x0, x1, back) {
   WAYS.forEach((way, i) => k.within(x0 + (i + 0.5) * w, 0, z, 0, () => {
     k.add('white', box(w - 0.04, 0.34, 0.02, 0.004), 0, 0.5, 0.505, way.shell); if (i) k.add('steel2', box(0.02, 1.34, 0.03), -w / 2, 1.53, 0.01, 0xaeb5ba);
     k.add('gear', way.whole, -0.043, 2.03, 0.055, 0xffffff, 0, -PI / 2); card(k, way.name, PRICE.blaster, 0, 1.765, 0.006, 0.24);
-    for (const [n, { at: [up, along], roll = 0 }] of Object.entries(PARTS)) k.add('gear', way.parts[n], -along - 0.12, 1.4 + up, 0.05, 0xffffff, 0, -PI / 2, roll);
+    for (const [n, { at: [up, along] }] of Object.entries(PARTS)) k.add('gear', way.parts[n], -along - 0.12, 1.4 + up, 0.05, 0xffffff, 0, -PI / 2);
     k.add('gear', way.bolt, -0.31, 1.52, 0.05, 0xffffff, 0, -PI / 2); magazine(k, way, -0.12, 1.29, 0.05, -PI / 2);
-    for (const [n, x, y] of [['sight', -0.03, 1.62], ['rail', -0.1, 1.475], ['stock', -0.47, 1.27], ['bolt', -0.4, 1.53], ['receiver', -0.22, 1.302], ['handguard', 0.17, 1.35], ['barrel', 0.42, 1.36], ['grip', -0.24, 1.15], ['magazine', -0.03, 1.02], ['palm rest', 0.19, 1.235]]) card(k, n, PRICE[n], x, y, 0.012, 0.1);
+    for (const [n, x, y] of [['sight', -0.03, 1.62], ['rail', -0.1, 1.475], ['stock', -0.47, 1.27], ['bolt', -0.4, 1.53], ['receiver', -0.22, 1.302], ['handguard', 0.17, 1.35], ['barrel', 0.42, 1.36], ['grip', -0.24, 1.15], ['magazine', -0.03, 1.02], ['foregrip', 0.21, 1.165]]) card(k, n, PRICE[n], x, y, 0.012, 0.1);
     for (let j = 0; j < 3; j++) magazine(k, way, -0.48 + j * 0.13, 1.09, 0.3, -PI / 2 + 0.5); for (let j = 0; j < 3; j++) k.add('goods', PRODUCT[`darts${i}`].g, 0.08 + j * 0.19, 0.86, 0.3, 0xffffff, 0, 0.04 * (j - 1)); card(k, 'mag + darts', 7, 0, 0.845, 0.535, 0.16);
   }));
 }

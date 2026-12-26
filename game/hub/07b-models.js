@@ -18,10 +18,10 @@ function only(g, keep) { // the triangles that pass, told by their place in g.i
 const paintOn = (g, colors) => { const c = []; for (let k = 0; k < g.s.length; k += 4) { const f = (1 + 0.3 * THREE.MathUtils.smoothstep(g.s[k + 2] / 255, 0.3, 0.9)) * mix(0.6, 1, g.s[k + 3] / 255); for (const q of colors[g.s[k]]) c.push(min(q * f, 1)); } return { ...g, c }; };
 
 // The parts a blaster is sold in. A part is every loose shell whose bounds pass its test, first match wins; `at` is where
-// it floats when the blaster is shown taken apart: [up, along], and `roll` turns it about its length to show its better side.
+// it floats when the blaster is shown taken apart: [up, along].
 const PARTS = {
   sight: { at: [0.17, 0], is: (a, b) => a[1] > 0.036 && b[1] > 0.041 && a[2] > -0.025 && b[2] < 0.037 }, rail: { at: [0.085, 0], is: (a, b) => a[1] > 0.026 && b[1] < 0.041 },
-  'palm rest': { at: [-0.1, -0.15], roll: PI / 2, is: (a, b) => b[1] < -0.024 && b[2] < -0.11 }, barrel: { at: [0, -0.32], is: (a, b) => b[2] < -0.08 && a[1] > -0.0175 && b[0] < 0.0175 }, handguard: { at: [0, -0.14], is: (a, b) => b[2] < -0.09 },
+  foregrip: { at: [-0.06, -0.15], is: (a, b) => b[1] < -0.024 && b[2] < -0.11 }, barrel: { at: [0, -0.32], is: (a, b) => b[2] < -0.08 && a[1] > -0.0175 && b[0] < 0.0175 }, handguard: { at: [0, -0.14], is: (a, b) => b[2] < -0.09 },
   grip: { at: [-0.075, 0.05], is: (a) => a[1] < -0.12 }, stock: { at: [0, 0.17], is: (a) => a[2] > 0.083 }, receiver: { at: [0, 0], is: () => true },
 };
 function takeApart(g) {
