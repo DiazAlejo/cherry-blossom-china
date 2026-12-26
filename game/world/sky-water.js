@@ -41,7 +41,7 @@ const waterMat=new THREE.ShaderMaterial({uniforms:{...U,...skyU,tR:{value:refl.r
  fragmentShader:C3.fog_pars_fragment+SKY.replace('uSunC,uSunDir,uGnd','uSunC,uGnd')+`
  uniform sampler2D tR,uInfo;uniform float uRefl;uniform vec3 uWind,uSunCol;varying vec4 vR;
  uniform sampler2D tW;vec2 rip(vec2 p,float s,vec2 v){return (texture2D(tW,p*s+v*uTime).xy*2.-1.)*3.4;}
- void main(){vec3 V=cameraPosition-vFogW;float d=length(V);V/=d;vec2 w=vFogW.xz;float ws=length(uWind.xz);
+${CAUSTICS} void main(){vec3 V=cameraPosition-vFogW;float d=length(V);V/=d;vec2 w=vFogW.xz;float ws=length(uWind.xz);
   vec2 g=rip(w,.017,vec2(.005,.004))*.4+rip(w,.06,vec2(-.012,.009))*.34+rip(w.yx,.21,vec2(.03,.02))*.26;
   float amp=(.017+.011*ws)/(1.+d*.055);vec3 N=normalize(vec3(-g.x*amp,1.,-g.y*amp));
   float depth=1.;if(abs(w.x-20.)<208.&&abs(w.y)<208.)depth=clamp((${WY.toFixed(2)}-texture2D(uInfo,((w-vec2(${GX}.,${GZ}.))/${GC.toFixed(4)}+.5)/${GN+1}.).x)/2.4,0.,1.);
@@ -49,6 +49,7 @@ const waterMat=new THREE.ShaderMaterial({uniforms:{...U,...skyU,tR:{value:refl.r
   vec2 uv=vR.xy/vR.w+N.xz*vec2(1.1,1.6)*(.35+.65*depth);vec3 r=texture2D(tR,clamp(uv,.002,.998)).rgb;
   vec3 rs=reflect(-V,N);rs.y=abs(rs.y);r=mix(sky(rs),r,uRefl);
   vec3 deep=mix(vec3(.075,.12,.1),vec3(.012,.05,.06),depth)*(.35+.65*dot(uHor,vec3(.33)))*1.5;
+  if(uCaus>.5){float shallow=smoothstep(0.,.06,depth)*smoothstep(.75,.2,depth)*smoothstep(70.,25.,d);if(shallow>0.)deep+=uSunCol*vec3(.1,.13,.1)*shallow*caustic(w-V.xz/max(V.y,.3)*depth*1.8,g*.3);}
   vec3 c=mix(deep,r,F);vec3 Hh=normalize(V+uSunDir);vec3 Ns=normalize(vec3(-g.x*amp*2.6,1.,-g.y*amp*2.6));c+=uSunCol*pow(max(dot(Ns,Hh),0.),900.)*3.2*smoothstep(0.,.1,uSunDir.y);
   float foam=smoothstep(.13,.0,depth+.05*sin(uTime*.8+w.x*.7+w.y*.9)+.03*texture2D(uNoise,w*.3+uTime*.01).r);c=mix(c,uHor*.55,foam*.35);
   gl_FragColor=vec4(airFog(c,vFogW),1.);}`});

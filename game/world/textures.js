@@ -13,6 +13,12 @@ function surfTex(n,f,bump){const hgt=new Float32Array(n*n),col=new Uint8Array(n*
   return[dtex(col,n,n,{...REP,colorSpace:THREE.SRGBColorSpace}),dtex(nor,n,n,REP),hgt]}
 const noiseTex=(()=>{const n=256,d=new Uint8Array(n*n*4);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const k=(y*n+x)*4,u=x/n,v=y/n;d[k]=fbm(u*8,v*8,5,8)*255;d[k+1]=fbm(u*8+31,v*8+7,5,8)*255;d[k+2]=vn(u*64,v*64,64)*255;d[k+3]=fbm(u*32,v*32,3,32)*255}return dtex(d,n,n,REP)})();
 U.uNoise.value=noiseTex;
+// The net of light the sun throws on the bed of shallow water: one wave folded over itself four times. uCaus: 0 none, 1 a still net, 2 one that drifts and bends with the waves.
+// at: metres across the bed. wave: how the surface leans there. The net repeats every 3.4 m, so slow noise fades it in and out
+const CAUSTICS=`uniform float uCaus;float caustic(vec2 at,vec2 wave){float t=23.;if(uCaus>1.5){at+=wave;t+=uTime*.55;}
+ vec2 p=mod(at*1.848,6.2832)-250.,i=p;float c=1.;for(int n=1;n<5;n++){float k=t*(1.-3.5/float(n));i=p+vec2(cos(k-i.x)+sin(k+i.y),sin(k-i.y)+cos(k+i.x));c+=1./length(vec2(p.x*.005/sin(i.x+k),p.y*.005/cos(i.y+k)));}
+ c=pow(abs(1.17-pow(c*.2,1.4)),8.);return min(c,1.)*smoothstep(.3,.6,texture2D(uNoise,at*.03).r);}
+`;
 const waveNor=surfTex(256,(u,v)=>[0,0,0,fbm(u*7,v*7,2,7)],14)[1];
 function voro(u,v,g){const x=u*g,y=v*g,X=floor(x),Y=floor(y);let a=9,b=9,id=0;for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){const cx=((X+i)%g+g)%g,cy=((Y+j)%g+g)%g,px=X+i+.15+.7*h2(cx,cy),py=Y+j+.15+.7*h2(cx+91,cy+13),d=hypot(px-x,py-y);if(d<a){b=a;a=d;id=h2(cx*7+3,cy*5+1)}else if(d<b)b=d}return[b-a,id]}
 const [stoneTex,stoneNor]=surfTex(512,(u,v)=>{const w=.012*(vn(u*16,v*16,16)-.5),[e,id]=voro(u+w,v-w,9),j=ss(.03,.1,e),n=fbm(u*24,v*24,4,24),t=.52+.17*id+.2*(n-.5),wm=.03*(id-.5);
