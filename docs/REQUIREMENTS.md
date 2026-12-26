@@ -58,7 +58,8 @@
 ## Approved additions, not on main
 
 - Run-and-gun hip fire with an optional scope, and faster darts.
+- Exact mouse aim and rebindable keys: Raw mouse on by default, a saved key table the Controls tab edits, a warning on a double use, Restore defaults, and wheel and side buttons as choices.
 
 ## Filed ideas, not yet approved to build here
 
-Exact mouse aim and rebindable keys, dive and vault, a replay of how you were tagged, a private game from a link, and automatic checks on changes.
+Dive and vault, a replay of how you were tagged, a private game from a link, and automatic checks on changes.
