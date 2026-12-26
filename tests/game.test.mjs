@@ -316,9 +316,11 @@ test('stops at the message when models.js is missing', async (t) => {
 });
 
 // Loads a match with everyone standing still, so a test decides who moves and when.
-// Cleared first, because a test that rebinds keys saves them and a later match would read them.
+// Saved keys are dropped first, because a test that rebinds them would hand them to a later match; other settings stay.
 const match = async () => {
-  await fresh();
+  await value("localStorage.removeItem('park-binds')").catch(() => {});
+  await open();
+  await until(ready);
   await value('OTB.hold(true)');
   await click('#play');
   await play(6);
@@ -1131,6 +1133,27 @@ test('replays your tag from behind the shooter, ending with the dart where it st
   assert.equal(seen.on, false);
   assert.match(seen.tip, WATCHING);
   assert.ok(await value('replay.bytes') < 1e6);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the replay shows what happened, and the approved dive spec poses both views: a player diving now is replayed as they stood then.
+test('replays a standing player standing, though they are diving by the time it shows', async () => {
+  assert.ok(await tagged(), 'the dart tags you');
+  await play(1.5);
+  const seen = await value(`(() => {
+    for (let i = 0; i < 300 && !replay.on; i++) OTB.step(1 / 60, true);
+    const s = game.chars[5];
+    s.dive = 0.3; s.pose(0);
+    const diving = s.hd.y;
+    replay.play(0);
+    const shown = { head: s.hd.y, dive: s.dive };
+    replay.restore();
+    return { diving, shown, after: s.dive };
+  })()`);
+  assert.ok(seen.diving < 1.2, `the dive pose put the head at ${seen.diving} m`);
+  assert.equal(seen.shown.dive, 0);
+  assert.ok(seen.shown.head > 1.2, `replayed head at ${seen.shown.head} m`);
+  assert.equal(seen.after, 0.3);
   assert.deepEqual(page.errors, []);
 });
 
