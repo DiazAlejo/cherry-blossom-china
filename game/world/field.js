@@ -1,6 +1,7 @@
 'use strict';
 /* ================= Off the Break: field ================= */
 const TEAM=[{name:'Lantern Foxes',c:'#ff5a1f',hex:0xff5a1f,dir:1},{name:'Stone Herons',c:'#16a5b8',hex:0x16a5b8,dir:-1}];
+const coverShade={value:null};
 const fieldFrom=scene.children.length,NX=FX+2.2,NZ=FZ+2.2,NH=6.4,COND='"Avenir Next Condensed","DIN Condensed","Bahnschrift","Arial Narrow",Arial,sans-serif';
 { // turf with painted lines
   const W=2048,wx=(NX+.24)*2,Q=Math.round(W*(NZ+.24)/(NX+.24)),wz=wx*Q/W,k=W/wx,[c,x]=cv(W,Q),X=v=>(v+wx/2)*k,Z=v=>(v+wz/2)*k;x.fillStyle='#7fae58';x.fillRect(0,0,W,Q);
@@ -11,7 +12,7 @@ const fieldFrom=scene.children.length,NX=FX+2.2,NZ=FZ+2.2,NH=6.4,COND='"Avenir N
   x.fillStyle='rgba(255,255,255,.88)';for(let i=0;i<5;i++){x.save();x.translate(X(0),Z(0));x.rotate(i*TAU/5);x.scale(k,k);x.beginPath();x.moveTo(0,-.35);x.bezierCurveTo(-1.5,-1.2,-1.1,-2.7,-.18,-2.6);x.lineTo(0,-2.25);x.lineTo(.18,-2.6);x.bezierCurveTo(1.1,-2.7,1.5,-1.2,0,-.35);x.fill();x.restore()}
   for(const s of[-1,1]){x.save();x.translate(X(0),Z(s*(FZ+1.15)));if(s<0)x.rotate(PI);x.textAlign='center';x.textBaseline='middle';x.font=`800 ${1.15*k}px ${COND}`;x.fillText('O F F   T H E   B R E A K',0,0);x.restore()}
   const t=ctex(c,{flipY:false}),g=new THREE.PlaneGeometry(wx,wz).rotateX(-PI/2),uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setY(i,1-uv.getY(i));
-  const m=new THREE.Mesh(g,Std({map:t,roughness:.9,normalMap:grassNor},'turf',s=>{s.uniforms.tG={value:grassTex};s.uniforms.tGn={value:grassNor};s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tG,tGn,uNoise;').replace('#include <map_fragment>',`vec4 mc=texture2D(map,vMapUv);float tl=dot(texture2D(tG,vFogW.xz*.9).rgb,vec3(2.2)),wear=texture2D(uNoise,vFogW.xz*.05).r;diffuseColor.rgb=mc.rgb*(.36+.85*tl)*(.72+.5*wear);`).replace('#include <normal_fragment_maps>','vec2 tn=texture2D(tGn,vFogW.xz*.9).xy*2.-1.;normal=normalize(normal+(viewMatrix*vec4(tn.x*.6,0.,tn.y*.6,0.)).xyz*(1.-smoothstep(12.,40.,distance(vFogW,cameraPosition))));')}));
+  const m=new THREE.Mesh(g,Std({map:t,roughness:.9,normalMap:grassNor},'turf',s=>{s.uniforms.tG={value:grassTex};s.uniforms.uShade=coverShade;s.uniforms.tGn={value:grassNor};s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tG,tGn,uNoise,uShade;').replace('#include <map_fragment>',`vec4 mc=texture2D(map,vMapUv);float tl=dot(texture2D(tG,vFogW.xz*.9).rgb,vec3(2.2)),wear=texture2D(uNoise,vFogW.xz*.05).r;diffuseColor.rgb=mc.rgb*(.36+.85*tl)*(.72+.5*wear)*(1.-.5*texture2D(uShade,vMapUv).r);`).replace('#include <normal_fragment_maps>','vec2 tn=texture2D(tGn,vFogW.xz*.9).xy*2.-1.;normal=normalize(normal+(viewMatrix*vec4(tn.x*.6,0.,tn.y*.6,0.)).xyz*(1.-smoothstep(12.,40.,distance(vFogW,cameraPosition))));')}));
   m.position.y=.016;m.receiveShadow=true;scene.add(m)}
 let gate,netFrame; // posts, ropes and skirt, kept so that darts can stick to them
 { // netting on timber posts, with a gate for walkers on the south side
@@ -22,10 +23,12 @@ let gate,netFrame; // posts, ropes and skirt, kept so that darts can stick to th
   add(-NX,0,NZ*2,PI/2);add(NX,0,NZ*2,PI/2);add(0,-NZ,NX*2,0);const gw=2.2;for(const s of[-1,1])add(s*(NX+gw)/2,NZ,NX-gw,0);add(0,NZ,gw*2,0,NH-2.7,2.7+(NH-2.7)/2);
   const B=new Build(),P=[];for(let i=0;i<=8;i++){const u=-NX+i*NX/4;P.push([u,-NZ]);if(i!==4)P.push([u,NZ])}for(let i=1;i<6;i++){const v=-NZ+i*NZ/3;P.push([-NX,v],[NX,v])}P.push([-gw,NZ],[gw,NZ]);
   for(const[a,b]of P){B.bar('paint',[a,0,b],[a,NH+.1,b],.075,.06,0x3a4a44);B.add('gold',sph(.09,8,6),a,NH+.15,b,GOLD);cCirc(a,b,.12)}
-  const rope=(a,b,y)=>B.bar('paint',[a[0],y,a[1]],[b[0],y,b[1]],.022,.022,0x222a27,5);const K=[[-NX,-NZ],[NX,-NZ],[NX,NZ],[-NX,NZ]];K.forEach((a,i)=>rope(a,K[(i+1)%4],NH));K.forEach((a,i)=>{const b=K[(i+1)%4];if(i!==2)rope(a,b,.45)});rope([-NX,NZ],[-gw,NZ],.45);rope([gw,NZ],[NX,NZ],.45);rope([-gw,NZ],[gw,NZ],2.7);
+  const rope=(a,b,y)=>B.bar('paint',[a[0],y,a[1]],[b[0],y,b[1]],.022,.022,0x222a27,5);const K=[[-NX,-NZ],[NX,-NZ],[NX,NZ],[-NX,NZ]],top=new Build();K.forEach((a,i)=>{const b=K[(i+1)%4];top.bar('paint',[a[0],NH,a[1]],[b[0],NH,b[1]],.022,.022,0x222a27,5)});K.forEach((a,i)=>{const b=K[(i+1)%4];if(i!==2)rope(a,b,.45)});rope([-NX,NZ],[-gw,NZ],.45);rope([gw,NZ],[NX,NZ],.45);rope([-gw,NZ],[gw,NZ],2.7);
   // painted cloth skirt keeps rolling darts in
   const skirt=(cx,cz,w,r)=>B.add('paint',box(w,.44,.05),cx,.22,cz,0x7c1f1a,0,r);skirt(0,-NZ,NX*2,0);skirt(-NX,0,NZ*2,PI/2);skirt(NX,0,NZ*2,PI/2);for(const s of[-1,1])skirt(s*(NX+gw)/2,NZ,NX-gw,0);
-  netFrame=Object.keys(B.g).map(k=>B.geo(k));stash(B);
+  const ropes=new THREE.Mesh(top.geo('paint'),Std({roughness:.55,vertexColors:true},'rope',s=>{s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uRope;').replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed+=normal*uRope*max(0.,length((modelViewMatrix*vec4(position,1.)).xyz)*.0011-.022);')}));
+  ropes.castShadow=true;scene.add(ropes);
+  netFrame=[...Object.keys(B.g).map(k=>B.geo(k)),ropes.geometry.clone()];stash(B);
   cBox(0,-NZ,NX,.1);cBox(-NX,0,.1,NZ);cBox(NX,0,.1,NZ);for(const s of[-1,1])cBox(s*(NX+gw)/2,NZ,(NX-gw)/2,.1);
   gate=new THREE.Group();const p=mk(gw*2,2.7);p.position.y=1.35;const sk=new THREE.Mesh(box(gw*2,.44,.05),Std({color:0x7c1f1a}));sk.position.y=.22;gate.add(p,sk);gate.position.set(0,0,NZ);scene.add(gate);gate.solid=cBox(0,NZ,gw,.1);gate.visible=gate.solid.on=false;
   const[c2,q]=cv(1024,160);q.fillStyle='#fff6f2';q.fillRect(0,0,1024,160);q.fillStyle='#c8312b';q.fillRect(0,0,160,160);q.fillStyle='#fff';q.font='700 104px "Songti SC","SimSun",serif';q.textAlign='center';q.textBaseline='middle';q.fillText('花',80,84);q.fillStyle='#1d1418';q.font=`800 104px ${COND}`;q.textAlign='left';q.fillText('OFF THE BREAK',200,86);const sG=new THREE.PlaneGeometry(5.6,.875),sM=Std({map:ctex(c2),roughness:.8});
@@ -84,4 +87,9 @@ const flag={g:new THREE.Group(),state:'centre',by:null,home(){this.state='centre
 {const B=new Build();B.bar('paint',[0,0,0],[0,3.1,0],.035,.028,0xf4efe6,10);B.add('gold',sph(.06,10,8),0,3.13,0,GOLD);stash(B);const[c,x]=cv(256,160);x.fillStyle='#fff6f2';x.fillRect(0,0,256,160);x.fillStyle='#e6278c';for(let i=0;i<5;i++){x.save();x.translate(128,80);x.rotate(i*TAU/5);x.beginPath();x.moveTo(0,-8);x.bezierCurveTo(-38,-30,-28,-66,-5,-63);x.lineTo(0,-53);x.lineTo(5,-63);x.bezierCurveTo(28,-66,38,-30,0,-8);x.fill();x.restore()}
   flag.cloth=new THREE.Mesh(new THREE.PlaneGeometry(1.05,.66,14,6).translate(.525,0,0),Std({map:ctex(c),roughness:.8,side:THREE.DoubleSide}));flag.cloth.castShadow=true;flag.g.add(flag.cloth);flag.g.position.set(0,2.7,0);scene.add(flag.g)}
 const FIELD=scene.children.slice(fieldFrom);
+{ // soft shade on the turf under each piece of cover, painted once over the turf's own picture. The shadow blur draws it: not every browser filters a canvas
+  const W=1024,H=Math.round(W*(NZ+.24)/(NX+.24)),k=W/((NX+.24)*2),[c,x]=cv(W,H);x.fillStyle='#000';x.fillRect(0,0,W,H);x.shadowColor='#fff';x.shadowBlur=.7*k;x.shadowOffsetX=W;x.fillStyle='#fff';
+  for(const b of bunkers)for(const o of b.solids){x.save();x.setTransform(1,0,0,1,o.x*k+W/2-W,o.z*k+H/2);x.beginPath();
+    if(o.r!==undefined)x.arc(0,0,(o.r+.12)*k,0,TAU);else{x.rotate(-atan2(o.s,o.c));x.rect(-(o.hx+.12)*k,-(o.hz+.12)*k,(o.hx+.12)*2*k,(o.hz+.12)*2*k)}x.fill();x.restore()}
+  coverShade.value=ctex(c,{flipY:false,colorSpace:THREE.NoColorSpace})}
 function flagWave(t){const p=flag.cloth.geometry.attributes.position,w=min(1,.35+mood.wind.length()*.3);for(let j=0;j<=6;j++)for(let i=0;i<=14;i++){const u=i/14,k=j*15+i;p.setZ(k,sin(u*7-t*7+j*.25)*.13*u*w);p.setY(k,.33-j*.11-(1-w)*.5*u*u-u*.04)}p.needsUpdate=true;flag.cloth.geometry.computeVertexNormals()}

@@ -22,7 +22,8 @@ try {
   await page.until('!!window.OTB && !document.querySelector("#play").disabled');
   const draw = await page.value(`(() => {
     OTB.hold(true);
-    OTB.quality.choose('low');
+    settings.graphics = 'low';
+    OTB.quality.choose();
     document.querySelector('#play').click();
     const tag = OTB.game.hitChar.bind(OTB.game);
     OTB.game.hitChar = (c, d) => { if (c === OTB.game.you) return; tag(c, d); };

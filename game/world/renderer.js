@@ -9,8 +9,13 @@ const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(70,1,.08,2600);
 cam.rotation.order='YXZ';
 scene.fog=new THREE.FogExp2(0xffffff,.002);
 const U={uTime:{value:0},uWind:{value:new V3(1,0,.3)},uSunDir:{value:new V3(.6,.4,-.4)},uFogSun:{value:new Col()},uFogH:{value:.008},
-  uNoise:{value:null},uInfo:{value:null},uSunCol:{value:new Col()},uAmbU:{value:new Col()},uAmbD:{value:new Col()},uCam:{value:new V3()},uGlow:{value:1}};
+  uNoise:{value:null},uInfo:{value:null},uSunCol:{value:new Col()},uAmbU:{value:new Col()},uAmbD:{value:new Col()},uCam:{value:new V3()},uGlow:{value:1},uCheap:{value:0},uGF:{value:18},uRope:{value:0}};
 const C3=THREE.ShaderChunk;
+// uCheap: four compares made by the chip in place of five turned by a noise angle, which cost a sine and cosine each
+{const hook='shadow = (\n',code=C3.shadowmap_pars_fragment,at=code.indexOf('#if defined( SHADOWMAP_TYPE_PCF )',code.indexOf('vogelDiskSample( int')),from=code.indexOf(hook,at),to=code.indexOf('* 0.2;',from)+6;
+  if(at<0||from<0||to<6)throw Error('the shadow shader of this Three.js has changed');
+  C3.shadowmap_pars_fragment='#ifdef USE_SHADOWMAP\nuniform float uCheap;\n#endif\n'+code.slice(0,from)+`if(uCheap>.5){vec2 q=shadowCoord.xy*shadowMapSize,b=floor(q+.5),st=q+.5-b,w0=3.-2.*st,w1=1.+2.*st,u0=(2.-st)/w0-1.,u1=st/w1+1.,e=1./shadowMapSize;b=(b-.5)*e;float z=shadowCoord.z;
+   shadow=(w0.x*w0.y*texture(shadowMap,vec3(b+u0*e,z))+w1.x*w0.y*texture(shadowMap,vec3(b+vec2(u1.x,u0.y)*e,z))+w0.x*w1.y*texture(shadowMap,vec3(b+vec2(u0.x,u1.y)*e,z))+w1.x*w1.y*texture(shadowMap,vec3(b+u1*e,z)))/16.;}else{`+code.slice(from,to)+'}'+code.slice(to)}
 C3.fog_pars_vertex='varying vec3 vFogW;';
 C3.fog_vertex=`{vec4 fw=vec4(transformed,1.);
 #ifdef USE_INSTANCING
