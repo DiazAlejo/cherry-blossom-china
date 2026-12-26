@@ -218,12 +218,16 @@ test('matches take the fields in turn, and each window builds the one its room p
     const backed = await Promise.all(windows.map((w) => w.value('Math.abs(OTB.me.x)')));
     await hold('KeyD', 7000);
     await wait(1000);
+    const slots = await Promise.all(windows.map((w) => w.value('OTB.net.slot')));
     for (const [k, w] of windows.entries()) {
-      const [z, correction] = await w.value('[Math.abs(OTB.me.z), OTB.net.predictor.largestCorrection]');
+      const [x, z] = await w.value('[OTB.me.x, OTB.me.z]');
+      // The other window draws this player where the server has them. The largest correction would not do: a dropped
+      // frame makes one of a few steps with page and server in full agreement.
+      const [sx, sz] = await windows[1 - k].value(`(c => [c.x, c.z])(OTB.online.seats[${slots[k]}])`);
       const [wall, edge] = named === 'tournament' ? [17.33, 16.33] : [21.9, 19.99];
       assert.ok(Math.abs(backed[k] - wall) < 0.05, `${named}: ${w.name} backed to ${backed[k]}, the wall stops at ${wall}`);
-      assert.ok(Math.abs(z - edge) < 0.05, `${named}: ${w.name} walked sideways to ${z}, the field ends at ${edge}`);
-      assert.ok(correction < 0.1, `${named}: ${w.name} was corrected by ${correction} m`);
+      assert.ok(Math.abs(Math.abs(z) - edge) < 0.05, `${named}: ${w.name} walked sideways to ${Math.abs(z)}, the field ends at ${edge}`);
+      assert.ok(Math.hypot(sx - x, sz - z) < 0.05, `${named}: the server has ${w.name} at ${sx}, ${sz}, the page at ${x}, ${z}`);
     }
     built.push(named);
     for (const w of windows) assert.deepEqual(w.errors, [], named);
