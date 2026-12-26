@@ -71,7 +71,7 @@ const groundMat=Std({color:0xffffff,roughness:.95},'ground',s=>{Object.assign(s.
   // the edge of a path sinks a little into the grass, and what stands on the ground shades it, both broken up by the noise
   diffuseColor.rgb=mix(gc,sc,p)*(1.-.2*p*(1.-p)*4.)*(1.-.55*min(1.,splat.g*(.7+1.8*n3*n2)));
   vec2 sn=texture2D(tSn,w*.19).xy*2.-1.,gn=(texture2D(tGn,w*.31).xy*2.-1.)*.7;float nf=1.-smoothstep(25.,80.,camD);
-  gN=vec3(mix(gn,sn,p)*nf,0.).xzy;gR=mix(mix(.97,.5,wet),.62+.3*n3,p);`)
+  gN=vec3(mix(gn,sn,p)*nf,0.).xzy;gR=mix(mix(.97,.5,wet),clamp(.8+.3*n3-.62*smoothstep(.42,.66,n2),.3,1.),p);`)
   .replace('#include <roughnessmap_fragment>','float roughnessFactor=gR;')
   .replace('#include <normal_fragment_maps>','normal=normalize(normal+(viewMatrix*vec4(gN,0.)).xyz);')
   .replace('#include <fog_pars_fragment>','#include <fog_pars_fragment>\nvarying vec3 vNw;');
