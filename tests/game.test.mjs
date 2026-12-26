@@ -1337,3 +1337,56 @@ test('bots sometimes dive and sometimes vault, without doing either constantly',
   assert.ok(totals.vaults >= 1, `bot vaults ${totals.vaults}`);
   assert.ok(totals.points >= 3, `points finished ${totals.points}`);
 });
+
+// a click the browser counts as the player's own, which element.click() is not
+const trustedClick = async (selector) => {
+  const { x, y } = await value(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+};
+const uploaded = () => value('[OTB.renderer.info.memory.geometries, OTB.renderer.info.memory.textures]');
+
+// Intent: draw a real match frame, with the first-person view, before Play is enabled, so the first one uploads nothing new.
+test('uploads nothing new for the first match frame after Play', async () => {
+  await open();
+  await until(ready);
+  await value('OTB.step(1 / 60)'); // the title is on screen before anyone can press Play
+  const before = await uploaded();
+  await click('#play');
+  await value('OTB.step(1 / 60)');
+  assert.deepEqual(await uploaded(), before);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: build the sound while the page loads, suspended, and only resume it on the first click.
+test('builds the sound silent while loading and starts it on the first click', async () => {
+  await open();
+  await until(ready);
+  assert.deepEqual(await value('[audio, built.ctx.state]'), [null, 'suspended']);
+  await trustedClick('#play');
+  await until(`audio?.ctx.state === 'running'`);
+  assert.equal(await value('audio === built'), true);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: a match entered from the hub's arena door has had no click, so it schedules no sound until one.
+test('stays silent in a match from the arena door until the first key', async () => {
+  await open(undefined, '#match&debug');
+  await until(`!!window.OTB && OTB.app.mode === 'game'`);
+  await value('OTB.hold(true)');
+  await play(1);
+  assert.equal(await value('audio'), null);
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyW', key: 'w' });
+  await until(`audio?.ctx.state === 'running'`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: a browser with no Web Audio still loads the game and plays without sound, as it did before sound was built at load.
+test('loads and plays where the browser has no Web Audio', async (t) => {
+  const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: 'delete window.AudioContext; delete window.webkitAudioContext' });
+  t.after(() => send('Page.removeScriptToEvaluateOnNewDocument', { identifier }));
+  await open();
+  await until(ready);
+  assert.deepEqual(page.errors, []);
+  await click('#play');
+  assert.equal(await value('OTB.app.mode'), 'game');
+});
