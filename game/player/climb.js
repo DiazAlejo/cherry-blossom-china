@@ -5,14 +5,14 @@ const climbAt=new V3(),climbHand=new V3();  // a wrist handed to setArm must not
 const CLIMB_GRIP=Object.fromEntries([['L',1],['R',-1]].map(([k,s])=>{const fist=(a,b,c)=>shape(k,[a,b,c],[a,b,c],[a,b,c],[a,b,c],[20,30,25,22,-30]);
   return[k,{palm:new V3(.042*s,-.088,0),bar:fist(48,66,44),cord:fist(72,88,58),rail:handQ([0,0,-1],[.08*s,1,0]),rung:handQ([0,0,-1],[s,0,0]),pump:handQ([0,1,0],[0,0,-1])}]}));
 // where in the moves t is: rung and part of a step, the reach, three pulls, then the fist pump
-function climbBeat(t){const k=min(1,floor(t/STEP)),f=clamp(t/STEP-k),after=t-CLIMB,lead=k%2?1:-1;
-  return{k,f,lead,reach:ss(STEP*2,STEP*2+.8,t),pull:after>0&&after<1.2?abs(sin(after/.4*PI)):0,cheer:ss(1.3,1.7,after),
-    wobble:t<STEP*2?sin(f*PI)*.03*lead:0,swing:after>0?sin(after*PI/.4)*exp(-max(0,after-1.2)*1.6):0,
+function climbBeat(t){const k=min(2,floor(t/STEP)),f=clamp(t/STEP-k),after=t-CLIMB,lead=k%2?1:-1;
+  return{k,f,lead,reach:ss(STEP*3,CLIMB-.05,t),pull:after>0&&after<1.2?abs(sin(after/.4*PI)):0,cheer:ss(1.3,1.7,after),
+    wobble:t<STEP*3?sin(f*PI)*.03*lead:0,swing:after>0?sin(after*PI/.4)*exp(-max(0,after-1.2)*1.6):0,
     look:ss(2.1,2.3,t)*(1-ss(2.6,2.8,t))}}  // one look over the shoulder on the second step
 function poseClimb(c){const B=c.bones,t=c.climb,{k,f,lead,reach,pull,cheer,wobble,look}=climbBeat(t);
   const stepZ=y=>-.18-.48*y/1.5+.02,h0=RUNG*k,h1=RUNG*(k+1),foot={},rise=climbRise(t);
   // lead foot, body, trail foot
-  for(const sd of[-1,1]){const u=sd===lead?ss(0,.45,f):ss(.55,1,f);foot[sd]=new V3(sd*.14,mix(h0,h1,u)+sin(u*PI)*.14+FOOT,mix(k?stepZ(h0):.05,stepZ(h1),u)+sin(u*PI)*.1)}
+  for(const sd of[-1,1]){const u=sd===lead?ss(0,.45,f):ss(.55,1,f);foot[sd]=new V3(sd*.14,mix(h0,h1,u)+sin(u*PI)*.1+FOOT,mix(k?stepZ(h0):.05,stepZ(h1),u)+sin(u*PI)*.1)}
   const pz=(rise<RUNG?mix(.12,stepZ(RUNG)+.14,rise/RUNG):stepZ(rise)+.14)+.1*reach,py=.9+rise-.05*sin(clamp((f-.25)/.6)*PI)*(1-reach)-.03*(1-reach);
   K.pp.set(wobble,py,pz);K.qP.setFromAxisAngle(AZ,-wobble*.5);K.qS.copy(K.qP).multiply(K.qT.setFromAxisAngle(AX,mix(-.28,-.22,reach)));
   B[0].position.copy(K.pp);B[0].quaternion.copy(K.qP);K.cp.set(0,.305,0).applyQuaternion(K.qS).add(K.pp);B[1].position.copy(K.cp);B[1].quaternion.copy(K.qS);
@@ -25,7 +25,7 @@ function poseClimb(c){const B=c.bones,t=c.climb,{k,f,lead,reach,pull,cheer,wobbl
   const up=ss(.15,.35,rise);
   for(const sd of[-1,1]){const k=sd<0?'L':'R',G=CLIMB_GRIP[k],y=clamp(rise+1.1,.95,1.45),at=climbHand.set(sd*(.36-.08*y/1.5),y,-.18-.48*y/1.5),q=K.qH.copy(G.rail),ring=sd>0?reach:0;
     at.lerp(climbAt.set(sd*.17,1.52,-.63),up);q.slerp(G.rung,up);bend(c.fingers[k],G.bar,G.cord,ring);
-    if(ring>0){at.lerp(climbAt.set(.01,2.56-.15*pull,-.57),ring);q.slerp(G.rail,ring)}
+    if(ring>0){at.lerp(climbAt.set(.01,2.50-.15*pull,-.57),ring);q.slerp(G.rail,ring)}
     if(sd>0&&cheer>0){at.lerp(climbAt.set(.36,py+.85+.12*abs(sin(t*9)),pz-.28),cheer);q.slerp(G.pump,cheer)}
     at.sub(climbAt.copy(G.palm).applyQuaternion(q));
     // the shoulder of the raised arm lifts and comes forward with it, and the other drops toward the ladder's top

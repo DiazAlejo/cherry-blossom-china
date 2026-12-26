@@ -163,7 +163,7 @@ const HELD = {
   rail: { L: [[-0.294, 1.24, -0.58], [0.08, 1, -0.32]], R: [[0.294, 1.24, -0.58], [-0.08, 1, -0.32]] },
   'top rung': { L: [[0, 1.5, -0.65], [1, 0, 0]], R: [[0, 1.5, -0.65], [1, 0, 0]] },
   // the left hand stays on the ladder's top while the right one rings
-  rope: { L: [[0, 1.5, -0.65], [1, 0, 0]], R: [[0, 2.53, -0.57], [0, 1, 0]] },
+  rope: { L: [[0, 1.5, -0.65], [1, 0, 0]], R: [[0, 2.47, -0.57], [0, 1, 0]] },
 };
 // how far the middle joint of each of the four fingers is from that line
 const fingersFrom = (side, [point, along]) => value(`[1, 4, 7, 10].map((i) => {
@@ -172,7 +172,7 @@ const fingersFrom = (side, [point, along]) => value(`[1, 4, 7, 10].map((i) => {
   return off.addScaledVector(axis, -off.dot(axis)).length();
 })`);
 
-test('the fingers of both hands close round the rail, the top rung and then the bell rope', async () => {
+test('the fingers of both hands close round the rail and the top rung, and then the right hand round the bell rope', async () => {
   await goToTheirLadder();
   await hold('keydown');
   let at = 0;
@@ -225,7 +225,7 @@ test('your own collar does not cover the view while you climb', async () => {
     // the picture's lower middle, which the arms and the rest of the body leave open, with your own body drawn and without
     const covered = await value(`(() => { const { you } = OTB.game, small = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
       const look = (shown) => { you.own.visible = shown; OTB.step(0); const from = OTB.renderer.domElement, w = from.width, h = from.height;
-        small.drawImage(from, w * 0.4, h * 0.6, w * 0.2, h * 0.35, 0, 0, 100, 100); return small.getImageData(0, 0, 100, 100).data; };
+        small.drawImage(from, w * 0.43, h * 0.6, w * 0.14, h * 0.35, 0, 0, 100, 100); return small.getImageData(0, 0, 100, 100).data; };
       const without = look(false), drawn = look(true);
       return drawn.filter((v, i) => i % 4 === 0 && Math.abs(v - without[i]) > 24).length / 10000; })()`);
     assert.ok(covered < 0.02, `own body across ${(covered * 100).toFixed(0)}% of the lower middle ${time} s up the ladder`);
@@ -253,6 +253,48 @@ test('no arm goes behind the head on the ladder, at the bell or cheering', async
       assert.ok(left.hand[0] < left.shoulder[0], `other hand at ${left.hand}`);
     }
   }
+});
+
+// Intent: the user's words "i should see the full body connecte no matter what": no sky through an elbow in first person.
+// Draws your own body alone on a flat backdrop, then looks for the backdrop across the middle of each elbow.
+const elbowHoles = () => value(`(() => { const { THREE, renderer, scene, cam, game: { you } } = OTB, V = THREE.Vector3;
+  OTB.step(0);
+  const hidden = [], was = scene.background;
+  scene.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o !== you.own && o.visible) { o.visible = false; hidden.push(o); } });
+  scene.background = new THREE.Color(0xff00ff); renderer.setRenderTarget(null); renderer.render(scene, cam);
+  const from = renderer.domElement, canvas = document.createElement('canvas'); canvas.width = from.width; canvas.height = from.height;
+  const draw = canvas.getContext('2d', { willReadFrequently: true }); draw.drawImage(from, 0, 0);
+  scene.background = was; for (const o of hidden) o.visible = true;
+  let seen = 0, holes = 0;
+  for (const b of [3, 6]) {
+    const elbow = new V().copy(you.J[b + 1]);
+    for (const end of [you.J[b], you.J[b + 2]]) {
+      const along = new V().copy(end).sub(elbow).normalize(), across = new V().copy(elbow).sub(cam.position).cross(along).normalize();
+      for (let t = 0; t <= 0.05; t += 0.002) for (let side = -0.035; side <= 0.0351; side += 0.0035) {
+        const p = elbow.clone().addScaledVector(along, t).addScaledVector(across, side).project(cam);
+        if (Math.abs(p.x) >= 1 || Math.abs(p.y) >= 1 || p.z >= 1) continue;
+        const [r, g, bl] = draw.getImageData((p.x + 1) / 2 * canvas.width, (1 - p.y) / 2 * canvas.height, 1, 1).data;
+        seen++; if (r > 200 && g < 60 && bl > 200) holes++;
+      }
+    }
+  }
+  return { seen, holes }; })()`);
+
+test('no sky shows through either elbow while you ring and cheer', async () => {
+  await goToTheirLadder();
+  await value('OTB.me.pitch = 0.05');
+  await hold('keydown');
+  let at = 0, seen = 0;
+  const found = [];
+  for (const time of [3.3, 3.95, 4.2, 4.4, 5.6, 6]) {
+    await play(time - at);
+    at = time;
+    const elbows = await elbowHoles();
+    seen += elbows.seen;
+    if (elbows.holes) found.push(`${elbows.holes} at ${time} s`);
+  }
+  assert.ok(seen > 500, `only ${seen} points of the elbows were in view`);
+  assert.deepEqual(found, []);
 });
 
 // Intent: a bug in this change. Once the bell had been drawn, a dart hitting its ladder or frame crashed the game.
