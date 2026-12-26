@@ -1,0 +1,65 @@
+# Match
+
+## Teams and field
+
+Lantern Foxes (orange) against Stone Herons (teal), three each. The field copies a tournament paintball layout with Japanese cover pieces, inside nets. A player's start is at their team's end.
+
+## A point
+
+1. Everyone returns to their start with a full blaster.
+2. A short countdown (the server's is 7 seconds).
+3. Play. One dart hit puts a player out. No hit counts on a teammate. There is no respawn until the next point.
+4. The point ends; the score updates.
+5. The first side to 4 points takes the match and sees the result.
+
+## Winning a point
+
+**Built today:** tag out all three opponents, or carry the centre flag to their start station.
+
+**Planned, replacing that:** only ringing a bell scores.
+
+- A bell hangs over a three-step ladder at each start. You ring the other side's.
+- Hold F to climb, about 4 seconds, blaster away. Letting go or being tagged drops you and resets the climb. One climber per ladder.
+- If one side is all out, the other has 20 seconds to ring; then a short scene rings it for them.
+
+**Either way:** after 3 minutes the side with more players standing wins the point; level sides, or everyone out together, score nothing.
+
+## Out players
+
+The camera follows a living teammate; click or Space moves to the next. Out players cannot move, fire or use objectives.
+
+## Controls
+
+| Key | Action |
+|---|---|
+| W A S D | Move |
+| Shift | Sprint |
+| Click / Enter | Fire one dart |
+| Right click | Aim down the scope |
+| Space | Jump or get up |
+| C, X, Z | Crouch, kneel, crawl; C while sprinting slides |
+| Q, E | Lean |
+| R | Swap magazine |
+| 1, 2, 3 | Change blaster |
+| F | Take the flag (climb, once the bell is in) |
+| Esc, M, O | Pause, mute, settings |
+
+## Blasters
+
+Three Shrike S9, 25 darts loaded, one dart per press. The tables in `game/blaster/blasters.js` and `backend/shared/darts.ts` own the numbers.
+
+| Blaster | Dart speed (m/s) | Magazines | Reload (s) |
+|---|---|---|---|
+| Lantern | 39.6 | 5 | 1.75 |
+| Carbon | 29 | 4 | 1.15 |
+| Midnight | 50.3 | 4 | 2.05 |
+
+**Planned:** shots go where the dot points while running, sidestepping, leaning and popping from cover, with a small steady penalty for moving; aiming down the scope stays optional; the scope loses its 15/20/25 markers; darts fly faster, a little under paintball speed.
+
+## Bots
+
+Offline bots move between cover, lean, shoot with a real dart path and duck from darts, at Rookie, Club or Pro. **Planned:** the same bot logic fills online places and private games, sends the same input a player does, knows nothing extra and is marked as a bot.
+
+## Online
+
+The server decides positions, hits and results ([design](../../backend/ARCHITECTURE.md)). The game's online mode only walks today.

@@ -1,0 +1,37 @@
+# Hub, matchmaking and accounts
+
+## Hub
+
+About 10-15 players. A new arrival joins the fullest hub with room. Players see each other in third person, talk with preset quick chat and emotes, and show off their soldier and vest. There is no free text or voice chat.
+
+**Layout:** spawn temple in the middle with its ground floor open, store on the left, shooting range on the right, the arena with its big 3v3 door at the top. Trees and a neon city ring it and cannot be entered.
+
+**Today:** `hub.html` holds the temple, store and range as a first-person walk for one player, reached from the title screen. The server's hub room still uses a placeholder square and a limit of 20.
+
+## Shooting range
+
+The blaster comes out inside the shooting area and goes away on leaving it. Targets react to hits. Range play counts toward nothing.
+
+## Online matches
+
+Walking straight into the arena door starts matchmaking. Six places are filled by people first; after 15-30 seconds bots take the rest. You can leave the queue before the match is made. No ratings or parties. After the match you return to the same hub, or another if yours has filled.
+
+## Private games
+
+Six spots by the door, three on each side. Stepping on one opens a menu to ready up with the players on the spots or add bots, in any size up to 3v3, such as 1v1 or 2v2. Each hub has one private game room.
+
+## Store
+
+Coins are earned by playing and can also be bought with real money. The store shows price and what you own before buying, and a retried purchase charges once. Looks change no stats. What is on sale, the prices and the payment provider are [open](../PRD.md#7-open-questions).
+
+## Accounts
+
+| | Guest | Signed in |
+|---|---|---|
+| Walk and play bots | Yes | Yes |
+| Hub, store, matchmaking | No | Yes |
+| Anything saved on the server | No | Yes |
+
+## Server numbers in use
+
+Ticket into a room: 30 seconds, one use. Return after a drop: 20 seconds. A new match waits 30 seconds for missing players. A queued player who stops asking is dropped after 10 seconds. `backend/shared/config.ts` owns these.

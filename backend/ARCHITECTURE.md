@@ -1,5 +1,7 @@
 # Backend architecture
 
+This describes the server as it is. What the product needs from it, including limits it does not meet yet, is in [the requirements](../docs/REQUIREMENTS.md).
+
 ## The system
 
 One Cloudflare Worker serves the API and three kinds of Durable Object rooms. D1 holds lasting data.
@@ -66,17 +68,17 @@ The wish for the match engine is to study [Speedball Legends](https://speedballl
 | Speedball Legends | Here | Where it lands |
 |---|---|---|
 | 3v3 and 5v5 | 3v3, team size is a setting | built |
-| Quick play joins the best match by ping; bots hold empty places | First come, first served; no bots | matchmaking step |
+| Quick play joins the best match by ping; bots hold empty places | First come, first served; bots planned | matchmaking step |
 | 7 second countdown, then everyone runs | Countdown of 7 seconds, movement not yet frozen | rounds step |
 | One hit and you are out until the next point | Same as the plan: no respawn in a round | built; nothing brings a player back until rounds exist |
-| Hold a key 4 seconds at the enemy buzzer to win the point | Plan: a 2 to 5 second interaction at the enemy objective | combat step |
+| Hold a key 4 seconds at the enemy buzzer to win the point | Plan: hold a key about 4 seconds to climb to the enemy bell | combat step |
 | Shooting everyone out does not win by itself | Same in the plan | combat step |
-| First to 4 points, up to 5 minutes a point | Plan says first to 3; point time limit undecided | to decide |
-| Out players watch and can still talk | Watching teammates; voice not planned | to decide |
+| First to 4 points, up to 5 minutes a point | First to 4, 3 minutes a point | rounds step |
+| Out players watch and can still talk | Watching teammates; no voice | decided |
 | Crouch, prone, sprint, slides, dives, leaning out of cover | Crouch, prone, sprint, jump, slide, kneel, lean | combat step |
 | Practice against bots; sign in with Google or email | Guests play bots; provider not yet chosen | later |
 
-A point time limit answers the plan's open case where all six players are out and nobody can reach an objective.
+When all six players are out together, nobody scores.
 
 ## Not built yet
 
