@@ -1,6 +1,7 @@
 import { can, featuresOf, type Feature } from '../shared/access.ts';
 import type { Env } from './env.ts';
 import { hubStub, lobbyStub, matchStub } from './rooms.ts';
+import { catalog, purchase, walletFor } from './store.ts';
 import { issueSession, readSession, readTicket, type Session } from './tokens.ts';
 
 export { LobbyRoom } from './lobby.ts';
@@ -107,7 +108,26 @@ async function answer(request: Request, env: Env): Promise<Response> {
 
   if (route === 'GET /api/me') {
     const session = await sessionFor(request, env);
-    return session instanceof Response ? session : json({ playerId: session.playerId, name: session.name, kind: session.kind, features: featuresOf(session.kind) });
+    if (session instanceof Response) return session;
+    const body: Record<string, unknown> = { playerId: session.playerId, name: session.name, kind: session.kind, features: featuresOf(session.kind) };
+    if (session.kind === 'account') Object.assign(body, await walletFor(session.playerId, env));
+    return json(body);
+  }
+  if (route === 'GET /api/store/catalog') {
+    const session = await sessionFor(request, env, 'store');
+    return session instanceof Response ? session : json({ items: catalog() });
+  }
+  if (route === 'POST /api/store/purchase') {
+    const session = await sessionFor(request, env, 'store');
+    if (session instanceof Response) return session;
+    const { itemId, quantity } = await body(request);
+    if (typeof itemId !== 'string') return refuse(400, 'itemId required');
+    const qty = quantity === undefined ? 1 : typeof quantity === 'number' ? quantity : NaN;
+    const result = await purchase(session.playerId, itemId, qty, env);
+    if (result === 'unknown_item') return refuse(404, 'unknown item');
+    if (result === 'bad_quantity') return refuse(400, 'quantity must be 1 to 99');
+    if (result === 'insufficient') return refuse(402, 'not enough coins');
+    return json(result);
   }
   if (route === 'POST /api/hub/join') {
     const session = await sessionFor(request, env, 'hub');
