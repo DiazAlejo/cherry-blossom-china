@@ -10,7 +10,7 @@ const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(70,1,.12,2600);
 cam.rotation.order='YXZ';
 scene.fog=new THREE.FogExp2(0xffffff,.002);
 const U={uTime:{value:0},uWind:{value:new V3(1,0,.3)},uSunDir:{value:new V3(.6,.4,-.4)},uFogSun:{value:new Col()},uFogH:{value:.008},
-  uNoise:{value:null},uInfo:{value:null},uSunCol:{value:new Col()},uAmbU:{value:new Col()},uAmbD:{value:new Col()},uCam:{value:new V3()},uGlow:{value:1},uCheap:{value:0},uGF:{value:18},uRope:{value:0},uWear:{value:0},uCalm:{value:0}};
+  uNoise:{value:null},uInfo:{value:null},uSunCol:{value:new Col()},uAmbU:{value:new Col()},uAmbD:{value:new Col()},uCam:{value:new V3()},uGlow:{value:1},uCheap:{value:0},uGF:{value:18},uRope:{value:0},uWear:{value:0},uCalm:{value:0},uThru:{value:0},uCaus:{value:0}};
 const C3=THREE.ShaderChunk;
 // uCheap: four compares made by the chip in place of five turned by a noise angle, which cost a sine and cosine each
 {const hook='shadow = (\n',code=C3.shadowmap_pars_fragment,at=code.indexOf('#if defined( SHADOWMAP_TYPE_PCF )',code.indexOf('vogelDiskSample( int')),from=code.indexOf(hook,at),to=code.indexOf('* 0.2;',from)+6;

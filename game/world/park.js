@@ -95,6 +95,8 @@ const pondMat=Std({color:0x1c3a3a,roughness:.06,metalness:.1},'pond',s=>{s.fragm
 const lanternMat=Std({vertexColors:true,roughness:.55},'lantern',s=>{s.uniforms.uSwayN={value:1};s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uTime;uniform vec3 uWind;varying float vL;')
   .replace('#include <begin_vertex>',`#include <begin_vertex>
   ${LANTERN_SWAY}`);
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float uGlow;varying float vL;').replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=vL*vColor.rgb*vec3(1.6,1.,.7)*uGlow*(1.05+.35*sin(vFogW.y*1.3));')});
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float uGlow,uThru;uniform vec3 uSunCol;varying float vL;').replace('#include <emissivemap_fragment>',`totalEmissiveRadiance+=vL*vColor.rgb*vec3(1.6,1.,.7)*uGlow*(1.05+.35*sin(vFogW.y*1.3));
+  // paper is thinnest to the eye where it faces it, so the flame shows there, and the low sun comes through from behind
+  if(uThru>.5){float face=max(dot(normal,normalize(vViewPosition)),0.),sunny=max(-dot(normal,normalize((viewMatrix*vec4(uSunDir,0.)).xyz)),0.);totalEmissiveRadiance+=vL*vec3(1.,.36,.1)*(uGlow*(1.1*pow(face,3.)-.25)+uSunCol*.12*sunny*face);}`)});
 const hung=hangLanterns(lanterns,lanternMat);scene.add(...hung.sizes);lodHooks.push(hung.near);
 const lampL=[0,1].map(()=>{const l=new THREE.PointLight(0xff8a4a,0,13,1.6);scene.add(l);return l});
