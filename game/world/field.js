@@ -53,7 +53,7 @@ const skinTex=paintTex(256,256,(x,w)=>{const c=w/2,g=x.createRadialGradient(c,c,
 const sakeTex=paintTex(512,256,(x,w,h)=>{x.fillStyle='#e9dcbb';x.fillRect(0,0,w,h);x.strokeStyle='#b89c62';for(let i=0;i<w;i+=7){x.beginPath();x.moveTo(i,0);x.lineTo(i,h);x.stroke()}
   for(let i=0;i<3;i++){const X=(i+.5)*w/3;x.fillStyle='#b3261c';x.beginPath();x.arc(X,h/2,62,0,TAU);x.fill();x.fillStyle='#fff6e8';x.font='700 84px "Hiragino Mincho ProN","Songti SC",serif';x.textAlign='center';x.textBaseline='middle';x.fillText('酒',X,h/2+4)}});
 const COVER_MAT={stone:MAT.stone,lacq:MAT.lacq,wood:MAT.wood,tile:MAT.tile,gold:MAT.gold,paint:MAT.paint,glow:MAT.glow,
-  carve:Std({map:carveTex,normalMap:carveNor,roughness:.84,vertexColors:true},'carve'),
+  carve:rubbed('carve',{map:carveTex,normalMap:carveNor,roughness:.84},'.1','.7'),
   glaze:Std({map:scaleTex,normalMap:scaleNor,roughness:.2,metalness:.12,vertexColors:true},'glaze'),
   skin:Std({map:skinTex,roughness:.8,vertexColors:true},'skin'),
   sake:Std({map:sakeTex,roughness:.8,vertexColors:true},'sake')};

@@ -1,16 +1,19 @@
 'use strict';
 /* ================= the park's sites: materials, merged batches and signs ================= */
-const grime=(k,o)=>Std({vertexColors:true,...o},k,s=>{s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uNoise;').replace('#include <color_fragment>',`#include <color_fragment>
+const grime=(k,o,wear='uWear')=>Std({vertexColors:true,...o},k,s=>{s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uNoise;uniform float uWear;').replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+ roughnessFactor=clamp(mix(roughnessFactor,${WORN},${wear}),.05,1.);`).replace('#include <color_fragment>',`#include <color_fragment>
  float rn=texture2D(uNoise,(vFogW.xz+vFogW.y*.7)*.31).r,rf=texture2D(uNoise,vec2(vFogW.x+vFogW.y*.23,vFogW.z+vFogW.y*.31)*.9).a;diffuseColor.rgb*=.68+.36*rn+.26*rf;`)});
 const latticeTex=(()=>{const[c,x]=cv(256);x.fillStyle='#ffdca0';x.fillRect(0,0,256,256);const g=x.createRadialGradient(128,140,10,128,140,190);g.addColorStop(0,'rgba(255,245,215,.9)');g.addColorStop(1,'rgba(226,140,60,.55)');x.fillStyle=g;x.fillRect(0,0,256,256);x.strokeStyle='#3c1710';x.lineWidth=7;
   for(const i of[0,1,2,3,4,5,6]){x.strokeRect(i*21,i*21,256-i*42,256-i*42)}x.lineWidth=6;for(const p of[64,128,192]){x.beginPath();x.moveTo(p,0);x.lineTo(p,256);x.moveTo(0,p);x.lineTo(256,p);x.stroke()}x.lineWidth=16;x.strokeRect(0,0,256,256);return ctex(c,REP)})();
+// a picture whose alpha holds the height: raised parts are rubbed smooth, grooves stay dull
+const rubbed=(k,o,lo,hi)=>Std({vertexColors:true,...o},k,s=>{s.fragmentShader=s.fragmentShader.replace('#include <roughnessmap_fragment>',`float roughnessFactor=roughness*mix(1.25,.6,smoothstep(${lo},${hi},diffuseColor.a));`)});
 const MAT={
-  paint:grime('paint',{roughness:.62}),lacq:grime('lacq',{roughness:.32}),stone:grime('stone',{roughness:.88}),
-  wood:Std({map:woodTex,normalMap:woodNor,roughness:.75,vertexColors:true}),
+  paint:grime('paint',{roughness:.62}),lacq:grime('lacq',{roughness:.32}),stone:grime('stone',{roughness:.88},'1.'),
+  wood:rubbed('wood',{map:woodTex,normalMap:woodNor,roughness:.75},'.74','.92'),
   tile:Std({map:tileTex,normalMap:tileNor,roughness:.5,vertexColors:true,side:THREE.DoubleSide}),
   gold:Std({vertexColors:true,metalness:.85,roughness:.34}),
   glow:M(new THREE.MeshStandardMaterial({map:latticeTex,emissiveMap:latticeTex,emissive:0xffffff,emissiveIntensity:.35,roughness:.6,vertexColors:true})),
-  hull:Std({map:woodTex,roughness:.7,vertexColors:true,side:THREE.DoubleSide}),
+  hull:rubbed('wood',{map:woodTex,roughness:.7,side:THREE.DoubleSide},'.74','.92'),
   lamp:M(new THREE.MeshStandardMaterial({vertexColors:true,emissive:0xffb35c,emissiveIntensity:1.2}))};
 const batch=new Map();
 function stash(B,at,world){for(const k in B.g)for(const[g,m,c]of B.g[k]){const e=m.elements,q=k+' '+floor(((at?at[0]:e[12])+40)/56)+' '+floor(((at?at[1]:e[14])-50)/56);let l=batch.get(q);if(!l)batch.set(q,l=[]);l.push([g,world?new M4().multiplyMatrices(world,m):m,c])}}
