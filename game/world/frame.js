@@ -13,7 +13,7 @@ function placeSun(p,E,slack,play){ // true when the kept shadow map is redrawn t
   // step the square by whole texels along the light's own axes, so shadow edges stay put
   const t=2*E/sun.shadow.mapSize.x;_sx.crossVectors(UP,d).normalize();_sy.crossVectors(d,_sx);const a=p.x*_sx.x+p.z*_sx.z,b=p.x*_sy.x+p.z*_sy.z,da=Math.round(a/t)*t-a,db=Math.round(b/t)*t-b;
   sun.target.position.set(p.x,0,p.z).addScaledVector(_sx,da).addScaledVector(_sy,db);sun.position.copy(sun.target.position).addScaledVector(d,120);sun.updateMatrixWorld();sun.target.updateMatrixWorld();shadowTrees(p.x,p.z,E);return true}
-function renderFrame(o){renderer.info.reset();frameN++;const m=mood,d=U.uSunDir.value,eye=U.uCam.value;
+function renderFrame(o){renderer.info.reset();frameN++;const m=mood,d=U.uSunDir.value,eye=U.uCam.value;U.uCalm.value=o.live?1:0;
   cam.updateMatrixWorld(true);eye.setFromMatrixPosition(cam.matrixWorld);_fr.setFromProjectionMatrix(_m2.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));updateLOD(eye);grass.follow(eye,_fr);gPet.follow(eye,_fr);vmSun.position.copy(d);
   const baked=placeSun(o.pos,o.shadow,o.slack,o.live);if(baked||o.live&&frameN%GFX.playerShadowEvery===0)shadowMap.needsUpdate=true;
   // one heavy pass a frame: the mirror waits when the shadows were just redrawn

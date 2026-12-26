@@ -3,6 +3,8 @@
 const uvs=(g,u,v=u)=>{const a=g.attributes.uv;for(let i=0;i<a.count;i++)a.setXY(i,a.getX(i)*u,a.getY(i)*v);return g};
 const panel=(B,w,h,x,y,z,ry,c=0xc4bdb0)=>B.add('carve',rbox(w,h,.04,.008,1),x,y,z,c,0,ry);
 const GLAZE=0x1c7f8c,JADE=0x2c7a5c,STONE=0xb9b2a6,PALE=0xd2ccc0,SLATE=0x7d776e,CANE=0x6f9a3a,BRONZE=0x8a6a34,IRON=0x1a1512,PLASTER=0xeee9dd,ROOF=0x2f3a44,URUSHI=0x15100d,SNOW=0xf6f4ee,INDIGO=0x4a6390;
+// brighter than white, for the wood picture they colour is dark: it leaves about a sixth of the light
+const AMBER=new Col(0xffb648).multiplyScalar(2.6),HONEY=new Col(0xd8863e).multiplyScalar(1.7);
 // a flat-sided solid on a ring of [x,z,...] corners, from height y0 to y1, its corners drawn in toward the middle by s0 and s1
 function frustum(B,mat,ring,y0,y1,s0,s1,color){const P=[],U=[],n=ring.length/2,at=(i,y,s)=>[ring[i%n*2]*s,y,ring[i%n*2+1]*s];
   const tri=(a,b,c)=>{const u=b.map((v,k)=>v-a[k]),w=c.map((v,k)=>v-a[k]),out=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];
@@ -16,6 +18,9 @@ function frustum(B,mat,ring,y0,y1,s0,s1,color){const P=[],U=[],n=ring.length/2,a
 function barrel(B,y,r,h){B.add('sake',lathe([[r*.9,0],[r,h*.22],[r,h*.76],[r*.9,h]],40),0,y,0);for(const k of[.1,.23,.77,.9])B.add('wood',new THREE.TorusGeometry(r*(k<.15||k>.85?.94:.99),.016,8,40),0,y+h*k,0,0xb8914a,PI/2);
   B.add('wood',cyl(r*.9,r*.9,.02,36),0,y+h-.01,0,0xd9b77a);B.add('wood',cyl(r*.9,r*.9,.02,36),0,y+.01,0,0x8a6a40)}
 
+// a red lacquer plate with a gold blossom, radius r, on the face that looks along s: the mark that names a wooden piece from across the field
+function crest(B,x,y,z,r,s){B.add('lacq',cyl(r,r,.018,40),x,y,z*s,0xc22a1c,PI/2);B.add('gold',new THREE.TorusGeometry(r*.9,.014,6,40),x,y,(z+.01)*s,GOLD);
+  for(let i=0;i<5;i++){const a=i*TAU/5;B.add('gold',sph(1,12,8),x+sin(a)*r*.4,y+cos(a)*r*.4,(z+.01)*s,GOLD,0,0,-a,[r*.21,r*.33,.012])}}
 const norm3=(x,y,z)=>{const l=hypot(x,y,z)||1;return[x/l,y/l,z/l]};
 // hit shapes: b box [x,y,z,hx,hy,hz,turn], p flat-sided [y0,y1,top,x,z,...], l turned profile [[y,r],..] about the upright axis, d drum lying along x [r,halfLength,y]
 function inShape(p,x,y,z){
@@ -81,14 +86,14 @@ const BK={
     {b:[-DL-.15,.25,dragonZ(DL),.22,.25,.2]},{b:[-.45+DL,1.12,dragonZ(DL),.4,.44,.38]},{b:[DL+.2,.82,dragonZ(DL),.65,.8,.48]},{b:[DL+1.3,.83,dragonZ(DL),.45,.37,.28]}],
   solid:b=>[...dragonRun.map(q=>cBox(b.x+q.x,b.z+q.z,q.half,.47*q.k,-2,9,q.turn)),cBox(b.x+DL+.7,b.z+dragonZ(DL),1.05,.52)]},
  tansu:{cls:'tall',h:1.8,rad:.92,
-  build(B){B.add('wood',rbox(1.42,1.74,1.02,.02,1),0,.9,0,0x8a4a28);for(const y of[.05,.64,1.22,1.77])B.add('wood',box(1.46,.06,1.07),0,y,0,0x3a2416);
-    for(const s of[-1,1]){for(const[y,n]of[[.345,1],[.93,2],[1.5,3]])for(let i=0;i<n;i++){const w=1.34/n,x=-.67+w*(i+.5);B.add('wood',rbox(w-.04,.48,.03,.008,1),x,y,s*.515,0xb06a36);B.add('lacq',box(.13,.1,.012),x,y+.08,s*.531,IRON);B.add('gold',new THREE.TorusGeometry(.055,.012,6,16),x,y+.03,s*.546,BRONZE)}
-      for(const q of[-1,1])for(const y of[.1,.64,1.22,1.72])B.add('lacq',box(.14,.13,.012),q*.65,y,s*.536,IRON)}},
+  build(B){B.add('wood',rbox(1.42,1.74,1.02,.02,1),0,.9,0,HONEY);for(const y of[.05,.64,1.22,1.77])B.add('wood',box(1.46,.06,1.07),0,y,0,0x3a2416);
+    for(const s of[-1,1]){for(const[y,n]of[[.345,1],[.93,2],[1.5,3]])for(let i=0;i<n;i++){const w=1.34/n,x=-.67+w*(i+.5);B.add('wood',rbox(w-.04,.48,.03,.008,1),x,y,s*.515,AMBER);B.add('lacq',box(.13,.1,.012),x,y+.08,s*.531,IRON);B.add('gold',new THREE.TorusGeometry(.055,.012,6,16),x,y+.03,s*.546,BRONZE)}
+      for(const q of[-1,1])for(const y of[.1,.64,1.22,1.72])B.add('lacq',box(.14,.13,.012),q*.65,y,s*.536,IRON);crest(B,0,.93,.562,.36,s)}},
   hit:[{b:[0,.9,0,.73,.9,.535]}],solid:b=>[cBoxW(b,.73,.535)]},
  cart:{cls:'crouch',h:1.5,rad:1.72,
-  build(B){B.add('wood',rbox(3,1.16,1.3,.02,1),0,.84,0,0x8a4a28);B.add('wood',box(3.04,.08,1.34),0,1.46,0,0x3a2416);B.add('wood',box(2.8,.26,1.2),0,.13,0,0x3a2416);
-    for(const s of[-1,1]){for(let r=0;r<2;r++)for(let i=0;i<4;i++){const x=(i-1.5)*.73,y=.6+r*.54;B.add('wood',rbox(.68,.48,.03,.008,1),x,y,s*.655,0xb06a36);B.add('lacq',box(.15,.11,.012),x,y+.07,s*.672,IRON);B.add('gold',new THREE.TorusGeometry(.06,.012,6,16),x,y,s*.688,BRONZE)}
-      for(const q of[-1,1]){const x=q;B.add('wood',new THREE.TorusGeometry(.24,.05,8,28),x,.29,s*.71,0x3a2416);for(let k=0;k<4;k++)B.add('wood',box(.44,.05,.04),x,.29,s*.71,0x4a2f1c,0,0,k*PI/4);B.add('gold',sph(.06,10,8),x,.29,s*.73,BRONZE)}}},
+  build(B){B.add('wood',rbox(3,1.16,1.3,.02,1),0,.84,0,HONEY);B.add('wood',box(3.04,.08,1.34),0,1.46,0,0x3a2416);B.add('wood',box(2.8,.26,1.2),0,.13,0,0x3a2416);
+    for(const s of[-1,1]){for(let r=0;r<2;r++)for(let i=0;i<4;i++){const x=(i-1.5)*.73,y=.6+r*.54;B.add('wood',rbox(.68,.48,.03,.008,1),x,y,s*.655,AMBER);B.add('lacq',box(.15,.11,.012),x,y+.07,s*.672,IRON);B.add('gold',new THREE.TorusGeometry(.06,.012,6,16),x,y,s*.688,BRONZE)}
+      for(const q of[-1,1]){const x=q;B.add('wood',new THREE.TorusGeometry(.24,.05,8,28),x,.29,s*.71,0x3a2416);for(let k=0;k<4;k++)B.add('wood',box(.44,.05,.04),x,.29,s*.71,0x4a2f1c,0,0,k*PI/4);B.add('gold',sph(.06,10,8),x,.29,s*.73,BRONZE)}crest(B,0,.88,.705,.4,s)}},
   hit:[{b:[0,.875,0,1.52,.625,.67]},{b:[0,.13,0,1.4,.13,.6]},...[-1,1].flatMap(x=>[-1,1].map(s=>({b:[x,.29,s*.71,.29,.29,.05]})))],solid:b=>[cBoxW(b,1.52,.76)]},
  keep:{cls:'tall',h:1.85,rad:1.1,
   build(B){frustum(B,'stone',box4(.72,.72),0,.5,1,.88,STONE);B.add('paint',box(1.12,.6,1.12),0,.8,0,PLASTER);
@@ -164,7 +169,7 @@ const BK={
   ladder(B){for(const s of[-1,1]){B.bar('wood',[s*.36,0,-.18],[s*.24,1.5,-.66],.035,.035,0x7a4a2c);B.bar('wood',[s*.36,0,-1.15],[s*.24,1.5,-.7],.03,.03,0x7a4a2c)}
     for(let k=1;k<=3;k++){const y=RUNG*k;B.add('lacq',rbox(.68-.05*k,.06,.17,.012,1),0,y-.03,-.2-.48*y/1.5,RED)}B.add('lacq',rbox(.54,.07,.16,.012,1),0,1.5,-.68,RED)},
   // hung from the origin, so it swings about its hanger
-  chime(B){const out=[[.02,-.18],[.14,-.2],[.2,-.28],[.21,-.52],[.27,-.64],[.3,-.68]];B.bar('gold',[0,0,0],[0,-.2,0],.03,.03,GOLD);B.add('gold',lathe(out,28),0,0,0,BRONZE);B.add('gold',lathe([...out].reverse(),28),0,0,0,0x3a2c16);
+  chime(B){const out=[[.02,-.18],[.14,-.2],[.2,-.28],[.21,-.52],[.27,-.64],[.3,-.68]];B.bar('gold',[0,0,0],[0,-.2,0],.03,.03,GOLD);B.add('gold',lathe(out,28),0,0,0,0x3a2c16);B.add('gold',lathe([...out].reverse(),28),0,0,0,0xf2b330);
     B.add('gold',new THREE.TorusGeometry(.3,.028,8,32),0,-.68,0,GOLD,PI/2);B.add('gold',sph(.06,10,8),0,-.68,0,GOLD);B.bar('lacq',[0,-.68,0],[0,-1.05,.05],.016,.016,DRED);B.add('lacq',sph(.05,10,8),0,-1.07,.05,DRED)},
   hit:[...[1,2,3].map(k=>({b:[0,RUNG*k-.03,-.2-.32*RUNG*k,.34-.025*k,.03,.085]})),{b:[0,1.5,-.68,.27,.035,.08]},
     ...[-1,1].flatMap(s=>[0,1,2].flatMap(i=>[{b:[s*(.34-.04*i),.25+.5*i,-.26-.16*i,.04,.25,.085]},{b:[s*(.34-.04*i),.25+.5*i,-1.07+.15*i,.035,.25,.08]}])),
