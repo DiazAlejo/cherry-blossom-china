@@ -799,6 +799,10 @@ test('names the chosen key on the park hint, Controls tab and bell tip', async (
   await play(6);
   await value(`(() => { const f = ladderFoot(OTB.game.you.team); Object.assign(OTB.me, { x: f.x, z: f.z, yaw: f.yaw }); Object.assign(OTB.game.you, { x: f.x, z: f.z }); })(); OTB.step(1 / 60, true)`);
   assert.match(await text('#tip'), /G/);
+  await key('keydown', 'KeyG');
+  await play(0.5);
+  assert.match(await text('#tip'), /Keep holding G\./);
+  await key('keyup', 'KeyG');
   assert.deepEqual(page.errors, []);
 });
 

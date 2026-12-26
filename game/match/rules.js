@@ -56,7 +56,7 @@ const game={on:false,skill:1,chars:[],you:null,phase:'idle',t:0,clock:180,score:
    else if((!a||!b)&&!this.cleared){this.cleared={team:a?0:1,t:RING_TIME};big('Field cleared',`${RING_TIME} seconds to ring the bell`);clearTimeout(big.t);big.t=setTimeout(()=>big(''),2200);audio?.horn(.7)}
    else if(this.cleared&&(this.cleared.t-=dt)<=0)this.cutscene(this.cleared.team)}},
  // what the player is told about the bell
- bellTip(){const y=this.you;if(this.phase!=='live'||net)return'';if(y.climb!=null)return`Keep holding F. Step ${min(3,floor(y.climb/STEP)+1)} of 3`;
+ bellTip(){const y=this.you;if(this.phase!=='live'||net)return'';if(y.climb!=null)return`Keep holding ${bindLabel('climb')}. Step ${min(3,floor(y.climb/STEP)+1)} of 3`;
   const left=this.cleared?Math.ceil(this.cleared.t):0;if(canClimb(this.chars,y))return left?`Hold ${bindLabel('climb')} to climb  ${left} s`:`Hold ${bindLabel('climb')} to climb to the bell`;
   if(left)return this.cleared.team===y.team?`Ring the Herons bell  ${left} s`:`Your side is out  ${left} s`;return climberOf(this.chars,1-y.team)?'A Heron is climbing your bell':''}};
 function separate(L,you){for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.out||b.out||a.climb!=null||b.climb!=null)continue;const dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz);if(d<.6&&d>.001){const k=(.6-d)/d*.5;if(a!==you){a.x-=dx*k;a.z-=dz*k}if(b!==you){b.x+=dx*k;b.z+=dz*k}}}}
