@@ -29,11 +29,11 @@ const deep={
   float lit=0.,s=(end-from)/24.;if(s>0.){vec3 q=(toSun*vec4(o+d*(from+s*grain(floor(gl_FragCoord.xy))),1.)).xyz,dq=mat3(toSun)*d*s;
    for(int i=0;i<24;i++){vec2 e=min(q.xy,1.-q.xy);float w=smoothstep(0.,.06,min(e.x,e.y));if(w>0.)lit+=w*texture(tSun,vec3(q.xy,min(q.z,.9999)));q+=dq;}}
   gl_FragColor=vec4(lit*max(s,0.),min(z,900.),lit/24.,1.);}`);
- // spreads both over the full picture, taking only neighbours at the same distance: the light is added, the shade multiplied
+ // spreads both over the full picture, taking only neighbours at the same distance. A rope thinner than the small pictures' pixels has none, and is left as drawn: the light is added, the shade multiplied
  deep.pLay=fs({tz,k,eye,tc:{value:deep.corner.texture},ts:{value:deep.shaft.texture},px:{value:new THREE.Vector4()},corners:{value:0},rays:{value:0},uSunDir:U.uSunDir,uSunCol:U.uSunCol},AT+`uniform sampler2D tc,ts;uniform vec4 px;uniform float corners,rays;uniform vec3 uSunDir,uSunCol;uniform mat4 eye;
  void main(){vec3 p=at(v);float z=min(-p.z,900.),shade=1.;vec3 light=vec3(0.);
-  if(corners>.5&&z<42.){float s=0.,n=1e-4;for(int i=0;i<16;i++){vec2 q=texture2D(tc,v+(vec2(i&3,i>>2)-1.5)*px.xy).rg;float w=max(1e-4,1.-abs(q.g-z)/(.03+.02*z));s+=q.r*w;n+=w;}shade=s/n;}
-  if(rays>0.){float s=0.,n=1e-4,f=0.;for(int i=0;i<16;i++){vec3 q=texture2D(ts,v+(vec2(i&3,i>>2)-1.5)*px.zw).rgb;float w=max(1e-4,1.-abs(q.g-z)/(.2+.12*z));s+=q.r*w;f+=q.b*w;n+=w;}f/=n;
+  if(corners>.5&&z<42.){float s=.05,n=.05;for(int i=0;i<16;i++){vec2 q=texture2D(tc,v+(vec2(i&3,i>>2)-1.5)*px.xy).rg;float w=max(0.,1.-abs(q.g-z)/(.03+.02*z));s+=q.r*w;n+=w;}shade=s/n;}
+  if(rays>0.){float s=0.,n=.05,f=0.;for(int i=0;i<16;i++){vec3 q=texture2D(ts,v+(vec2(i&3,i>>2)-1.5)*px.zw).rgb;float w=max(0.,1.-abs(q.g-z)/(.2+.12*z));s+=q.r*w;f+=q.b*w;n+=w;}f/=n;
    // strongest where the eye looks through sun and shade both, so beams show and open air stays clear
    // the sky keeps a third: it has its own glow round the sun
    float ahead=max(dot(normalize(mat3(eye)*p),uSunDir),0.);light=uSunCol*rays*(1.-exp(-s/n*.045))*(.05+.2*ahead*ahead)*(.25+5.*f*(1.-f))*mix(1.,.3,smoothstep(60.,300.,z));}
