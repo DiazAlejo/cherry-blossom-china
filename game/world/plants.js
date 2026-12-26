@@ -28,12 +28,14 @@ const barkMat=Std({color:0x59443c,roughness:.95},'bark',s=>{s.fragmentShader=s.f
   .replace('#include <map_fragment>','float bk=texture2D(uNoise,vec2(vFogW.x+vFogW.z,vFogW.y*3.4)*.55).a,b2=texture2D(uNoise,vec2(vFogW.x-vFogW.z,vFogW.y)*.9).r;diffuseColor.rgb*=.45+.9*bk;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.23,.14),smoothstep(.55,.75,b2)*.5);')});
 const SWAY=`{float ph=dot(vec2(instanceMatrix[3][0],instanceMatrix[3][2]),vec2(.13,.17));vec3 sw=vec3(sin(uTime*1.1+ph+position.y*.4),sin(uTime*1.9+position.x*1.3+ph)*.35,cos(uTime*.9+ph+position.x*.6));
  float k=clamp((position.y-1.)*.022,0.,.2)*(.35+length(uWind)*.22);transformed+=(sw+vec3(uWind.x,0.,uWind.z)*.25)*k;transformed+=vec3(sin(uTime*4.+position.y*9.+position.x*7.),cos(uTime*4.6+position.z*8.),0.)*.006*length(uWind);}`;
+// sun through a leaf, a blade or a petal, strongest with the sun ahead of the eye. k: how much the leaf lets by
+const THRU=k=>`{vec3 L=normalize((viewMatrix*vec4(uSunDir,0.)).xyz);float bl=pow(max(dot(normalize(-vViewPosition),L),0.),3.)*.9+.22;outgoingLight+=diffuseColor.rgb*uSunCol*bl*${k};}`;
 function foliage(tex,trans,key){return Lam({map:tex,side:THREE.DoubleSide,vertexColors:true,alphaTest:.42,alphaToCoverage:true},'fol'+key,s=>{
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uTime;uniform vec3 uWind;').replace('#include <begin_vertex>','#include <begin_vertex>\n#ifdef USE_INSTANCING\n'+SWAY+'\n#endif');
   s.fragmentShader=s.fragmentShader.replace('#include <common>',AMBU+'uniform vec3 uSunCol;')
   .replace('#include <map_fragment>',`vec4 tc=texture2D(map,vMapUv);vec2 ts=fwidth(vMapUv)*vec2(textureSize(map,0));tc.a*=1.+clamp(log2(max(ts.x,ts.y)),0.,5.)*.34;diffuseColor*=tc;`)
   .replace('#include <normal_fragment_begin>','vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
-  .replace('#include <opaque_fragment>',`{vec3 L=normalize((viewMatrix*vec4(uSunDir,0.)).xyz);float bl=pow(max(dot(normalize(-vViewPosition),L),0.),3.)*.9+.22;outgoingLight+=diffuseColor.rgb*uSunCol*bl*${trans};${AMB}}
+  .replace('#include <opaque_fragment>',`${THRU(trans)}${AMB}
   #include <opaque_fragment>`)})}
 const blossomMat=foliage(blossomTex,'.17','b'),leafMat=foliage(leafTex,'.12','l');
 const CH={depth:4,kids:[4,2,2,2],sp:[.38,.88],trunk:1.75,rad:.23,droop:.32,leafFrom:2,cards:640,size:.4,fuzz:.42,first:1.05};
@@ -89,7 +91,9 @@ const rockGeo=(()=>{const g=new THREE.IcosahedronGeometry(1,3),p=g.attributes.po
   // icosahedron vertices are unshared; average them by position so the rock reads weathered, not faceted
   const mp={},n=g.attributes.normal;for(let i=0;i<p.count;i++){const k=[p.getX(i),p.getY(i),p.getZ(i)].map(v=>v.toFixed(3)).join();(mp[k]??=new V3()).add(_v.fromBufferAttribute(n,i));mp[k].i??=[];mp[k].i.push(i)}for(const k in mp){const v=mp[k].clone().normalize();mp[k].i.forEach(i=>n.setXYZ(i,v.x,v.y,v.z))}return g})();
 const STONEN=`float rn=texture2D(uNoise,(vFogW.xz+vFogW.y*.7)*.35).r,rf=texture2D(uNoise,(vFogW.zx*1.1+vFogW.y)*1.3).a;diffuseColor.rgb*=.55+.6*rn+.35*rf;`;
-const rockMat=Std({color:0x8d8780,roughness:.9},'rock',s=>{s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uNoise;').replace('#include <map_fragment>',STONEN+'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.17,.07),smoothstep(.5,.66,rn)*.55);')});
+// Wear: where feet, hands and rain have rubbed a surface it shines, and elsewhere it stays dull. The noise is the one the colour already read
+const WORN='roughnessFactor*mix(1.25+.3*(rf-.5),.5,smoothstep(.36,.66,rn))';
+const rockMat=Std({color:0x8d8780,roughness:.9},'rock',s=>{s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uNoise;').replace('#include <map_fragment>',STONEN+'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.17,.07),smoothstep(.5,.66,rn)*.55);').replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\n roughnessFactor=clamp(${WORN},.05,1.);`)});
 {const L=[];for(let z=-98;z<98;z+=2.1){const x=shoreX(z)+rr(1.2,3.6);if(abs(z+20)<4.5||abs(z-60)<8||abs(z+52)<7||R()<.3)continue;L.push([x,z,rr(.4,1.15)])}
   for(let a=0;a<TAU;a+=.13){const r=rr(20.5,22.5),x=ISLE.x+cos(a)*r,z=ISLE.z+sin(a)*r;if(x<ISLE.x-14&&abs(z-ISLE.z)<4.5||abs(x-112)<4&&z>0)continue;L.push([x,z,rr(.5,1.3)])}
   const I=new THREE.InstancedMesh(rockGeo,rockMat,L.length);L.forEach(([x,z,s],i)=>{I.setMatrixAt(i,new M4().compose(new V3(x,groundY(x,z)+.12*s,z),new Q4().setFromEuler(new Euler(rr(-.3,.3),R()*TAU,rr(-.3,.3))),new V3(s*rr(.8,1.3),s,s)));cCirc(x,z,s*.85,-9,groundY(x,z)+s)});I.castShadow=I.receiveShadow=true;scene.add(I)}
@@ -111,7 +115,7 @@ const grassMat=Lam({color:0x6f8c3d,side:THREE.DoubleSide,vertexColors:true},'gra
   if(abs(bp.x)<${(FX+.4).toFixed(2)}&&abs(bp.y)<${(FZ+.4).toFixed(2)})gs=.05*(.7+.6*aI.w)*smoothstep(13.,8.,ds);
   float ga=aI.w*6.28;vec3 transformed=vec3(position.x*cos(ga)-position.z*sin(ga),position.y,position.x*sin(ga)+position.z*cos(ga));float wv=texture2D(uNoise,bp*.02-uWind.xz*uTime*.02).r;
   transformed.xz+=uWind.xz*position.y*position.y*(wv*.35-.05)+vec2(sin(uTime*3.+aI.z*20.),0.)*.03*position.y;transformed=transformed*vec3(1.,gs,1.)*vec3(gs>0.?1.:0.);transformed.xz*=.7+gs;transformed+=vec3(aI.x,nf.x-.015,aI.y);vT=aI.w;`);
-  s.fragmentShader=s.fragmentShader.replace('#include <common>',AMBU+'varying float vT;').replace('#include <opaque_fragment>',AMB+'#include <opaque_fragment>').replace('#include <map_fragment>','diffuseColor.rgb*=mix(vec3(.85,1.,.7),vec3(1.25,1.12,.8),vT);').replace('#include <normal_fragment_begin>','vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')});
+  s.fragmentShader=s.fragmentShader.replace('#include <common>',AMBU+'uniform vec3 uSunCol;uniform float uThru;varying float vT;').replace('#include <opaque_fragment>',AMB+THRU('.3*uThru')+'\n#include <opaque_fragment>').replace('#include <map_fragment>','diffuseColor.rgb*=mix(vec3(.85,1.,.7),vec3(1.25,1.12,.8),vT);').replace('#include <normal_fragment_begin>','vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')});
 // GRASS_MOST times the lawn's 639 tufts a cell, over cells enough to reach the farthest level's grass
 const GRASS_MOST=1.9,grass=wrapCells(Math.ceil(23000/36*GRASS_MOST)*144,12,7.2,[grassGeo,grassFar],grassMat,18,13);
 /* petals: one mesh on the ground, one in the air */

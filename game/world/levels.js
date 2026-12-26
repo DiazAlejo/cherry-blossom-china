@@ -1,19 +1,21 @@
 'use strict';
 /* ================= graphics levels ================= */
 // Players, vests, darts, cover, the field, haze, view distance and light are in no row, so no level shows more of a match than another.
+// The shafts of High are laid only beyond the nets while a match runs, and its corner shade takes less than half the light of a corner.
+// wear: rubbed paint and lacquer. thru: sun through grass and lantern paper. caustics: 1 still, 2 moving. corners and shafts: world/depth.js
 // px: the most pixels drawn, then the smaller budgets late frames step down to.
 const LEVELS={
-  low:   {px:[1.05e6,.82e6,.6e6], aa:0,filter:1,rcas:.7,shadow:2048,soft:0,playerShadowEvery:2,mirror:.3, mirrorEvery:3,matchMirror:false,cull:true, glowShift:1,grass:.62,grassFar:18,near:24,fullFar:false,petals:600, charNear:5,rope:1},
-  medium:{px:[2.3e6,1.75e6,1.3e6],aa:2,filter:1,rcas:0, shadow:2048,soft:1,playerShadowEvery:1,mirror:.42,mirrorEvery:2,matchMirror:true, cull:false,glowShift:0,grass:1,  grassFar:26,near:36,fullFar:true, petals:1200,charNear:9,rope:0},
-  high:  {px:[8.3e6,6.2e6,4.7e6,3.5e6],aa:4,filter:0,rcas:0,shadow:4096,soft:1,playerShadowEvery:1,mirror:.7,mirrorEvery:1,matchMirror:true,cull:false,glowShift:0,grass:1.9,grassFar:40,near:60,fullFar:true,petals:2400,charNear:9,rope:0}};
+  low:   {px:[1.05e6,.82e6,.6e6], aa:0,filter:1,rcas:.7,shadow:2048,soft:0,playerShadowEvery:2,mirror:.3, mirrorEvery:3,matchMirror:false,cull:true, glowShift:1,grass:.62,grassFar:18,near:24,fullFar:false,petals:600, charNear:5,rope:1,wear:0,thru:0,caustics:0,corners:0,shafts:0},
+  medium:{px:[2.3e6,1.75e6,1.3e6],aa:2,filter:1,rcas:0, shadow:2048,soft:1,playerShadowEvery:1,mirror:.42,mirrorEvery:2,matchMirror:true, cull:false,glowShift:0,grass:1,  grassFar:26,near:36,fullFar:true, petals:1200,charNear:9,rope:0,wear:1,thru:1,caustics:1,corners:0,shafts:0},
+  high:  {px:[8.3e6,6.2e6,4.7e6,3.5e6],aa:4,filter:0,rcas:0,shadow:4096,soft:1,playerShadowEvery:1,mirror:.7,mirrorEvery:1,matchMirror:true,cull:false,glowShift:0,grass:1.9,grassFar:40,near:60,fullFar:true,petals:2400,charNear:9,rope:0,wear:1,thru:1,caustics:2,corners:1,shafts:1}};
 const RANK=['low','medium','high'];
 let GFX=LEVELS.low;  // the row now drawn
 
 // The one place a row reaches the renderer. warm: at a token size, only so that the chip builds the row's pipelines while the game loads
 function applyLevel(name,step=0,warm=false){const L=LEVELS[name];GFX=warm?{...L,px:[2e5],shadow:1024}:{...L};
-  if(post.main.samples!==L.aa){post.main.samples=L.aa;post.main.dispose()}
+  if(post.main.samples!==L.aa){post.main.dispose();post.main.samples=L.aa;post.main.depthTexture=L.corners||L.shafts?new THREE.DepthTexture(8,8):null}
   if(sun.shadow.mapSize.x!==GFX.shadow){sun.shadow.mapSize.set(GFX.shadow,GFX.shadow);sun.shadow.map?.dispose();sun.shadow.map=null;kept.setSize(GFX.shadow,GFX.shadow)}
-  U.uCheap.value=L.soft?0:1;U.uRope.value=L.rope;U.uGF.value=L.grassFar;pOut.uniforms.fx.value=L.filter;pOut.uniforms.rcas.value=L.rcas;
+  U.uCheap.value=L.soft?0:1;U.uRope.value=L.rope;U.uWear.value=L.wear;U.uThru.value=L.thru;U.uCaus.value=L.caustics;U.uGF.value=L.grassFar;pOut.uniforms.fx.value=L.filter;pOut.uniforms.rcas.value=L.rcas;
   grass.far=L.grassFar;grass.share(L.grass/GRASS_MOST);
   for(const f of forest){f.lL.geometry=L.fullFar?f.g.loL2:f.g.loL;f.fL.geometry=L.fullFar?f.g.faL2:f.g.faL}
   GFX.pixels=GFX.px[min(step,GFX.px.length-1)];shadowDue=true;lodAt.set(1e9,0,0);resize()}

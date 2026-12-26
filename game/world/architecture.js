@@ -5,6 +5,7 @@ const lanterns=[];  // [x,y,z,scale] hang points
 const lant=(x,y,z,s=1)=>{const[a,b]=loc(x,z);lanterns.push([a,S.y+y,b,s])};
 // Curved tiled roof between an outer eave ring and an inner ring, eaves flying up at the corners.
 function roof(B,O,I,y,h,o={}){const n=O.length,lift=o.lift??.55,far=B.far,plain=o.plain||far,ns=far?n>4?4:8:14,nv=far?3:8,nr=far?3:6,top=blank(),bot=blank();
+  B.eaves.push({y:y+B.T.elements[13],ring:O.map(([x,z])=>{const p=_v3.set(x,0,z).applyMatrix4(B.T);return[p.x,p.z]})});
   const P=(i,s,v,d=0)=>{const a=O[i],b=O[(i+1)%n],c=I[i],e=I[(i+1)%n],k=pow(abs(2*s-1),4)*(1-v)**2,X=mix(mix(a[0],b[0],s),mix(c[0],e[0],s),v)*(1+k*.045),Z=mix(mix(a[1],b[1],s),mix(c[1],e[1],s),v)*(1+k*.045);return new V3(X,y+h*(.42*v+.58*v*v)+lift*k-d,Z)};
   for(let i=0;i<n;i++){const L=hypot(O[(i+1)%n][0]-O[i][0],O[(i+1)%n][1]-O[i][1]),SL=hypot(O[i][0]-I[i][0],O[i][1]-I[i][1],h);
     for(const[g,d]of[[top,0],[bot,.13]]){const b=g.p.length/3;for(let v=0;v<=nv;v++)for(let s=0;s<=ns;s++){const p=P(i,s/ns,v/nv,d),e=.01,A=P(i,s/ns+e,v/nv,d).sub(P(i,s/ns-e,v/nv,d)),C=P(i,s/ns,v/nv+e,d).sub(P(i,s/ns,v/nv-e,d)),N=C.cross(A).normalize();if(N.y<0)N.negate();if(d)N.negate();
@@ -36,7 +37,7 @@ function frieze(B,a,b,y){const L=hypot(b[0]-a[0],b[1]-a[1]),r=atan2(-(b[1]-a[1])
   const m=max(2,Math.round(L/.8));for(let i=0;i<=m;i++){const x=mix(a[0],b[0],i/m),z=mix(a[1],b[1],i/m);B.add('paint',box(.16,.16,.5),x,y+.27,z,BLUE,0,r);B.add('paint',box(.42,.13,.18),x,y+.4,z,GREEN,0,r)}}
 const edges=(P,f)=>P.forEach((a,i)=>f(a,P[(i+1)%P.length],i));
 function hall(B,{w,d,floors=1,fh=3.6,plat=.45,open=false,front=1}){
-  B.add('stone',box(w+2.6,plat+.98,d+2.6),0,plat/2-.51,0,GREY);B.add('stone',box(w+2.9,.14,d+2.9),0,plat-.07,0,0xb8b2a8);deck(0,0,w/2+1.45,d/2+1.45,plat,0,'stone');  // the plinth's top lies 2 cm under the paving cap
+  B.add('stone',box(w+2.6,plat+.98,d+2.6),0,plat/2-.51,0,GREY);B.add('stone',new THREE.BoxGeometry(w+2.9,.14,d+2.9,B.far?1:Math.ceil(w/1.2),1,B.far?1:Math.ceil(d/1.2)),0,plat-.07,0,0xb8b2a8);deck(0,0,w/2+1.45,d/2+1.45,plat,0,'stone');  // the plinth's top lies 2 cm under the paving cap
   for(let i=0;i<2;i++){B.add('stone',box(4.4-i*.01,plat*(i?.66:.33),.42),0,plat*(i?.33:.165),(d/2+1.45+.62-i*.4)*front,0xb8b2a8)}deck(0,(d/2+1.75)*front,2.2,.4,plat*.5,0,'stone');
   let y=plat,W=w,D=d;
   for(let f=0;f<floors;f++){const last=f===floors-1,iw=W-(f?.5:2.2),id=D-(f?.5:2.2),O=rect(W,D),In=rect(iw,id),H1=f?fh*.8:fh;

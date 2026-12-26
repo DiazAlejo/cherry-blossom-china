@@ -7,6 +7,24 @@
 - Players are jointed plastic army men in foam-dart vests. **Target:** green army men whose vest shows the team. **Today:** yellow or blue plastic by team, with a vest colour each player picks. The difference is an [open question](../PRD.md#7-open-questions).
 - Darts take the team's colour and are toys: they stay where they land.
 - `character.html` and `blaster.html` are the source of the models.
+- In a match the players, cover, blasters and bell hold the strongest colours. What lies beyond the nets loses a third of its colour on every level.
+- Each piece of cover has one strong colour or one large marking that can be read from across the field.
+
+### Effects by graphics level
+
+| Effect | Low | Medium | High |
+| --- | --- | --- | --- |
+| Light on the edges of players and blasters, the same for both teams | Yes | Yes | Yes |
+| Wear on wood, stone and paving: rubbed parts shine, the rest stays dull | Yes | Yes | Yes |
+| Shade under roofs and at the foot of cover, painted once at load | Yes | Yes | Yes |
+| Wear on paint and lacquer | No | Yes | Yes |
+| Sun through grass and lantern paper | No | Yes | Yes |
+| Light on the bed of shallow water | No | Still | Moves with the waves |
+| Shade in corners, worked out each frame at half size | No | No | Yes |
+| Light shafts read from the shadow map at quarter size | No | No | Yes |
+
+- An effect on Low must not make it slower than Low was before the graphics levels. One that does moves to Medium.
+- No effect may hide a player on one level who shows on another. During a match, shafts are drawn only behind the field, never in front of a player.
 
 ## Sound
 

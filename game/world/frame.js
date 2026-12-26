@@ -1,7 +1,7 @@
 'use strict';
 let frameN=0,shadowDue=true;
 function resize(){const w=innerWidth,h=innerHeight,pr=min(devicePixelRatio||1,sqrt(GFX.pixels/(w*h)));renderer.setPixelRatio(pr);renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();const W=max(2,floor(w*pr)),Q=max(2,floor(h*pr));post.main.setSize(W,Q);
-  let a=W>>GFX.glowShift,b=Q>>GFX.glowShift;post.d.forEach((r,i)=>{a=max(2,a>>1);b=max(2,b>>1);r.setSize(a,b);if(i<4)post.u[i].setSize(a,b)});post.ray.forEach(r=>r.setSize(max(2,W>>2),max(2,Q>>2)));refl.rt.setSize(max(2,floor(W*GFX.mirror)),max(2,floor(Q*GFX.mirror)));pOut.uniforms.px.value.set(1/W,1/Q)}
+  let a=W>>GFX.glowShift,b=Q>>GFX.glowShift;post.d.forEach((r,i)=>{a=max(2,a>>1);b=max(2,b>>1);r.setSize(a,b);if(i<4)post.u[i].setSize(a,b)});post.ray.forEach(r=>r.setSize(max(2,W>>2),max(2,Q>>2)));refl.rt.setSize(max(2,floor(W*GFX.mirror)),max(2,floor(Q*GFX.mirror)));pOut.uniforms.px.value.set(1/W,1/Q);if(post.main.depthTexture)deep.size(W,Q)}
 addEventListener('resize',resize);
 const _fr=new THREE.Frustum(),lakeBox=new THREE.Box3(new V3(48,WY-.1,-300),new V3(700,WY+.1,300)),_sp=new V3();
 const sunAt=new V3(1e9,0,0),_sx=new V3(),_sy=new V3();
@@ -13,15 +13,17 @@ function placeSun(p,E,slack,play){ // true when the kept shadow map is redrawn t
   // step the square by whole texels along the light's own axes, so shadow edges stay put
   const t=2*E/sun.shadow.mapSize.x;_sx.crossVectors(UP,d).normalize();_sy.crossVectors(d,_sx);const a=p.x*_sx.x+p.z*_sx.z,b=p.x*_sy.x+p.z*_sy.z,da=Math.round(a/t)*t-a,db=Math.round(b/t)*t-b;
   sun.target.position.set(p.x,0,p.z).addScaledVector(_sx,da).addScaledVector(_sy,db);sun.position.copy(sun.target.position).addScaledVector(d,120);sun.updateMatrixWorld();sun.target.updateMatrixWorld();shadowTrees(p.x,p.z,E);return true}
-function renderFrame(o){renderer.info.reset();frameN++;const m=mood,d=U.uSunDir.value,eye=U.uCam.value;
+function renderFrame(o){renderer.info.reset();frameN++;const m=mood,d=U.uSunDir.value,eye=U.uCam.value;U.uCalm.value=o.live?1:0;
   cam.updateMatrixWorld(true);eye.setFromMatrixPosition(cam.matrixWorld);_fr.setFromProjectionMatrix(_m2.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));updateLOD(eye);grass.follow(eye,_fr);gPet.follow(eye,_fr);vmSun.position.copy(d);
   const baked=placeSun(o.pos,o.shadow,o.slack,o.live);if(baked||o.live&&frameN%GFX.playerShadowEvery===0)shadowMap.needsUpdate=true;
   // one heavy pass a frame: the mirror waits when the shadows were just redrawn
   const mirrorOff=o.live&&!GFX.matchMirror,every=o.live?o.reflEvery:GFX.mirrorEvery;waterMat.uniforms.uRefl.value=mirrorOff?0:1;
   if(!baked&&!mirrorOff&&every&&frameN%every===0&&_fr.intersectsBox(lakeBox))renderReflection();
   waterMat.uniforms.fogDensity.value=scene.fog.density;
-  fieldCull.set(GFX.cull&&o.live&&fieldCull.box.containsPoint(eye));renderer.autoClear=false;renderer.setRenderTarget(post.main);renderer.clear();renderer.render(scene,cam);
-  if(o.vm){renderer.clearDepth();renderer.render(vmScene,o.vm)}
+  fieldCull.set(GFX.cull&&o.live&&fieldCull.box.containsPoint(eye));renderer.autoClear=false;renderer.setRenderTarget(post.main);renderer.clear();
+  // the depth is copied out once, from the world alone: the arms drawn next to the eye have a depth of their own
+  post.main.resolveDepthBuffer=!!post.main.depthTexture;renderer.render(scene,cam);post.main.resolveDepthBuffer=false;if(post.main.depthTexture)deep.draw(o);
+  if(o.vm){renderer.setRenderTarget(post.main);renderer.clearDepth();renderer.render(vmScene,o.vm)}
   fieldCull.set(false);
   if(!GFX.aa){const gl=renderer.getContext();gl.invalidateFramebuffer(gl.FRAMEBUFFER,[gl.DEPTH_ATTACHMENT])}  // nothing reads the finished picture's depth
   // on Low the glow starts at quarter size and takes one step fewer
