@@ -63,7 +63,9 @@ function coverGeo(B){const keys=Object.keys(B.g),parts=keys.map(k=>B.geo(k)),G=n
   for(const[a,n]of[['position',3],['normal',3],['uv',2],['color',3]]){const out=new Float32Array(nv*n);let v=0;for(const g of parts){out.set(g.attributes[a].array,v);v+=g.attributes[a].array.length}G.setAttribute(a,new THREE.BufferAttribute(out,n))}
   const I=new Uint32Array(ni);let v=0,q=0;parts.forEach((g,m)=>{const x=g.index.array;for(let i=0;i<x.length;i++)I[q+i]=x[i]+v;G.addGroup(q,x.length,m);q+=x.length;v+=g.attributes.position.count});G.setIndex(new THREE.BufferAttribute(I,1));
   return[G,keys.map(k=>COVER_MAT[k])]}
-function bunker(type,x,z,r){const P=BK[type];let K=kinds.get(type);if(!K){const B=new Build();P.build(B);const[geo,mats]=coverGeo(B);kinds.set(type,K={geo,mats,dress:P.dress?.(),n:0,list:[]});if(P.ladder){P.ladder(B);K.solid=coverGeo(B)[0]}}  // darts stick to frame and ladder alike
+// the ground takes light from the foot of whatever stands on it
+function shadeFoot(g){const P=g.attributes.position,K=g.attributes.color;for(let i=0;i<P.count;i++){const k=mix(.68,1,ss(0,.5,P.getY(i)));K.setXYZ(i,K.getX(i)*k,K.getY(i)*k,K.getZ(i)*k)}}
+function bunker(type,x,z,r){const P=BK[type];let K=kinds.get(type);if(!K){const B=new Build();P.build(B);const[geo,mats]=coverGeo(B);shadeFoot(geo);kinds.set(type,K={geo,mats,dress:P.dress?.(),n:0,list:[]});if(P.ladder){P.ladder(B);K.solid=coverGeo(B)[0]}}  // darts stick to frame and ladder alike
   const m=new THREE.Object3D();m.position.set(x,0,z);m.rotation.y=r;m.updateMatrixWorld(true);
   const o={type,cls:P.cls,x,z,r,m,kind:K,h:P.h,rad:P.rad,inside:(x,y,z)=>{if(P.span&&(abs(x)>P.span[0]||abs(z)>P.span[1]))return null;for(const p of P.hit){const n=inShape(p,x,y,z);if(n)return n}return null},c:cos(r),s:sin(r)};K.list.push(o);K.n++;bunkers.push(o);o.solids=P.solid(o);return o}
 // where each piece stands is data shared with the server, in backend/shared/maps.ts

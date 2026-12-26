@@ -5,7 +5,7 @@ const toGeo=o=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new
 const blank=()=>({p:[],n:[],u:[],i:[],c:[]});
 const _c=new Col(),_m=new M4(),_m2=new M4(),_q=new Q4(),_e=new Euler(),_v=new V3(),_v2=new V3(),_v3=new V3(),ONE=new V3(1,1,1),UP=new V3(0,1,0);
 // far: for what is seen from 75 m and more. Round parts get fewer sides, and the building code leaves out what is thinner than a pixel there
-class Build{constructor(far=false){this.g={};this.T=new M4();this.far=far}
+class Build{constructor(far=false){this.g={};this.T=new M4();this.far=far;this.eaves=[]}
   add(mat,geo,x=0,y=0,z=0,c=0xffffff,rx=0,ry=0,rz=0,s){_m.compose(_v.set(x,y,z),_q.setFromEuler(_e.set(rx,ry,rz)),s?_v2.set(...s):ONE);return this.addM(mat,geo,_m,c)}
   addM(mat,geo,m,c=0xffffff){(this.g[mat]??=[]).push([geo,new M4().multiplyMatrices(this.T,m),new Col(c)]);return this}
   bar(mat,a,b,r0,r1,c,s=8){const A=new V3(...a),B=new V3(...b),d=B.clone().sub(A),l=d.length();_m.compose(A.add(B).multiplyScalar(.5),_q.setFromUnitVectors(UP,d.divideScalar(l)),ONE);return this.addM(mat,this.far?cyl(r1,r0,l,4,true):cyl(r1,r0,l,s),_m,c)}
