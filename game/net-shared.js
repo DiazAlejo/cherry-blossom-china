@@ -669,7 +669,7 @@ var NetShared = (() => {
   var LIFT = BLASTERS.map((b) => tan(solve(b.zero, b.v)));
 
   // shared/protocol.ts
-  var PROTOCOL_VERSION = 6;
+  var PROTOCOL_VERSION = 7;
   var TYPE = { input: 1, ping: 2, shot: 3, reload: 4, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 };
   var HEADER = 2;
   var PLAYER_BYTES = 51;

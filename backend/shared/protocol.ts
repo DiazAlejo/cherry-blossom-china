@@ -3,7 +3,7 @@ import { BLASTERS } from './darts.ts';
 import type { Input, MoveState } from './movement.ts';
 
 /** Bump whenever a layout below changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5 } as const;
 

@@ -34,7 +34,7 @@ test('a full hub snapshot carries every player', () => {
 test('another version, a cut message and an unknown type are refused', () => {
   const good = encodeClient({ type: 'ping', time: 1 });
   assert.throws(() => decodeClient(Uint8Array.from([1, ...good.slice(1)])), /version/);
-  assert.throws(() => decodeClient(Uint8Array.from([5, ...good.slice(1)])), /version/);
+  assert.throws(() => decodeClient(Uint8Array.from([6, ...good.slice(1)])), /version/);
   assert.throws(() => decodeClient(good.slice(0, 4)), /length/);
   assert.throws(() => decodeClient(Uint8Array.from([good[0], 200])), /unknown/);
 });

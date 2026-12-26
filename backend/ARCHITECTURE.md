@@ -44,7 +44,7 @@ The browser asks for a dart: which blaster, which way, whether sights are up, an
 
 Not decided here yet: wind, hits on walkers in the hub, and the bodies of jumping, sliding or leaning players. A match walks with the game's pace, jump, slide, kneel, lean, cover, dive and vault. Dive and vault refuse shots, and hit bodies follow hop and the vault pose. The hub still uses the earlier two-dimensional walk.
 
-The messages are at protocol version 6, whose welcome names the room's field. Snapshots carry hop, vertical speed, slide, lean, the buttons last applied, and the dive, vault and recovery timers. The game's online mode (`game/online.js`) walks in a match on them; it does not yet send shots or show the server's hits.
+The messages are at protocol version 7, whose welcome names the room's field. Snapshots carry hop, vertical speed, slide, lean, the buttons last applied, and the dive, vault and recovery timers. The game's online mode (`game/online.js`) walks in a match on them; it does not yet send shots or show the server's hits.
 
 Cloudflare bills incoming messages, 20 to a request: six players at 30 a second is 32,400 requests an hour. Local runs hold 60 Hz; Cloudflare timing is unmeasured.
 
