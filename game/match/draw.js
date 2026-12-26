@@ -18,9 +18,9 @@ game.camera=function(dt){const y=this.you;if(this.filmed)return this.film();if(y
   if(!y.out){if(this.wasOut)this.wasOut=false;this.specPos=null;tip(this.bellTip())}
   gun.draw(dt)};
 // first person on the ladder: the eyes of the posed body, so the view climbs with it
-game.climbView=function(dt){const y=this.you,m=climbBeat(y.climb);_v3.copy(y.eye);_v3.x-=TEAM[y.team].dir*(.06+.24*m.reach);_v3.y-=.18*m.reach;  // at the top the eye would be inside the bell
+game.climbView=function(dt){const y=this.you,m=climbBeat(y.climb);_v3.copy(y.eye);_v3.x-=TEAM[y.team].dir*.06;
   this.eye=(this.eye??cam.position.clone()).lerp(_v3,1-exp(-14*dt));cam.position.copy(this.eye);
-  if(m.reach>0&&m.cheer<1)me.pitch=damp(me.pitch,.42,5,dt);cam.rotation.set(me.pitch,me.yaw,-m.wobble*.8);setFov(settings.fov);tip(this.bellTip());gun.draw(dt)};
+  if(m.reach>0&&m.cheer<1)me.pitch=damp(me.pitch,.3,5,dt);cam.rotation.set(me.pitch,me.yaw,-m.wobble*.8);setFov(settings.fov);tip(this.bellTip());gun.draw(dt)};
 // the cut scene: from beside the ladder, drawing closer
 game.film=function(){const c=this.chars.find(c=>c.climb!=null),d=this.filmDir,k=ss(0,CLIMB+1.5,c?c.climb:CLIMB+1.5);
   cam.position.set(d*(BELL_X-mix(3.4,2.4,k)),mix(1.7,2.5,k),mix(4.4,3,k));cam.lookAt(d*(BELL_X+.2),mix(1.5,2.3,k),0);setFov(56);tip('');gun.draw(0)};

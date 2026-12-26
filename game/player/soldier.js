@@ -4,9 +4,11 @@ const BN=18,BIND=(b=>[b.pelvis,[0,1.28,0],[0,b.neck[1],0],b.upperArmL,b.foreArmL
 const INV=[...BIND.map(b=>new M4().makeTranslation(-b[0],-b[1],-b[2])),...fingerInverse('L',new V3(...BIND[5])),...fingerInverse('R',new V3(...BIND[8])),...[4,4,7,7,3,6].map(i=>new M4().makeTranslation(-BIND[i][0],-BIND[i][1],-BIND[i][2]))]; // after the 18 body bones come the finger joints, the two rolls of each sleeve, half the hand's and all of it, and the shoulders, which slide with the arm but turn with the chest, left side first
 const bodyGeo=model('body',true),bodyFar=model('bodyFar',true);
 // built on first use: the arm bones are 3 to 8, the finger joints and sleeve rolls follow BN, and the two shoulders come last
-const lazy=f=>{let g;return()=>g??=f()},OWN={climb:lazy(()=>bodyPart(b=>b!==2)),stand:lazy(()=>bodyPart(b=>b!==2&&!(b>=3&&b<=8)&&(b<BN||b>=INV.length-2)))};
-// the triangles of the body that move with the bones `keep` accepts
-function bodyPart(keep){const bone=bodyGeo.attributes.skinIndex,I=bodyGeo.index,n=I?I.count:bone.count,at=i=>I?I.getX(i):i,out=[];for(let i=0;i<n;i+=3){const t=[at(i),at(i+1),at(i+2)];if(t.every(v=>keep(bone.getX(v))))out.push(...t)}
+// On the ladder the body is not set back, so the camera is inside the collar: chest triangles above this rest height, in metres, would fill the view
+const COLLAR=1.35;
+const lazy=f=>{let g;return()=>g??=f()},OWN={climb:lazy(()=>bodyPart((b,y)=>b!==2&&!(b===1&&y>COLLAR))),stand:lazy(()=>bodyPart(b=>b!==2&&!(b>=3&&b<=8)&&(b<BN||b>=INV.length-2)))};
+// the triangles of the body whose every corner `keep` accepts, by the bone it moves with and its rest height
+function bodyPart(keep){const bone=bodyGeo.attributes.skinIndex,rest=bodyGeo.attributes.position,I=bodyGeo.index,n=I?I.count:bone.count,at=i=>I?I.getX(i):i,out=[];for(let i=0;i<n;i+=3){const t=[at(i),at(i+1),at(i+2)];if(t.every(v=>keep(bone.getX(v),rest.getY(v))))out.push(...t)}
   const g=new THREE.BufferGeometry();for(const[k,a]of Object.entries(bodyGeo.attributes))g.setAttribute(k,a);g.setIndex(out);return g}
 const BACK=.3;  // metres your own body stands behind the camera, so looking down shows chest, legs and feet instead of the inside of the collar
 const numberTex=n=>{const[c,x]=cv(256,200);x.fillStyle='#000';x.fillRect(0,0,256,200);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font=`800 190px ${COND}`;x.fillText(n,128,108,236);x.fillStyle='#000';x.translate(128,100);x.rotate(-.16);x.fillRect(-160,10,320,6);return ctex(c,{colorSpace:THREE.NoColorSpace})};

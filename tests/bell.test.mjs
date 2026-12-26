@@ -162,7 +162,8 @@ test('a teammate who is climbing when the countdown ends is the one the cut scen
 const HELD = {
   rail: { L: [[-0.294, 1.24, -0.58], [0.08, 1, -0.32]], R: [[0.294, 1.24, -0.58], [-0.08, 1, -0.32]] },
   'top rung': { L: [[0, 1.5, -0.65], [1, 0, 0]], R: [[0, 1.5, -0.65], [1, 0, 0]] },
-  rope: { L: [[0, 2.7, -0.53], [0, 1, 0]], R: [[0, 2.7, -0.53], [0, 1, 0]] },
+  // the left hand stays on the ladder's top while the right one rings
+  rope: { L: [[0, 1.5, -0.65], [1, 0, 0]], R: [[0, 2.53, -0.57], [0, 1, 0]] },
 };
 // how far the middle joint of each of the four fingers is from that line
 const fingersFrom = (side, [point, along]) => value(`[1, 4, 7, 10].map((i) => {
@@ -210,6 +211,48 @@ test('in first person you see your own torso, legs and feet, and whole arms on t
   await hold('keydown');
   await play(1);
   assert.deepEqual(has(await ownBones(), [1, 2, 3, 4, 6, 7, 11, 14]), [1, 3, 4, 6, 7, 11, 14]);
+});
+
+// Intent: a bug in this change. On the ladder the inside of your own collar was drawn across the middle of the view.
+test('your own collar does not cover the view while you climb', async () => {
+  await goToTheirLadder();
+  await value('OTB.me.pitch = 0.05');
+  await hold('keydown');
+  let at = 0;
+  for (const time of [0.6, 1.9, 3.85]) {
+    await play(time - at);
+    at = time;
+    // the picture's lower middle, which the arms and the rest of the body leave open, with your own body drawn and without
+    const covered = await value(`(() => { const { you } = OTB.game, small = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const look = (shown) => { you.own.visible = shown; OTB.step(0); const from = OTB.renderer.domElement, w = from.width, h = from.height;
+        small.drawImage(from, w * 0.4, h * 0.6, w * 0.2, h * 0.35, 0, 0, 100, 100); return small.getImageData(0, 0, 100, 100).data; };
+      const without = look(false), drawn = look(true);
+      return drawn.filter((v, i) => i % 4 === 0 && Math.abs(v - without[i]) > 24).length / 10000; })()`);
+    assert.ok(covered < 0.02, `own body across ${(covered * 100).toFixed(0)}% of the lower middle ${time} s up the ladder`);
+  }
+});
+
+// Intent: the user's words about the ring, "why is the character reaching back ... the arms go back that dose not look normal":
+// the bell is in front of and above the climber, and no arm goes behind the head.
+// Distances are along the way the climber faces, so more is further in front.
+const arms = () => value(`(() => { const { you } = OTB.game, ahead = (p) => -(p.x - you.x) * Math.sin(you.yaw) - (p.z - you.z) * Math.cos(you.yaw), head = you.J[2];
+  return { head: ahead(head), top: you.hd2.y, sides: [3, 6].map((b) => ({ shoulder: [you.J[b].y, ahead(you.J[b])], elbow: [you.J[b + 1].y, ahead(you.J[b + 1])], hand: [you.J[b + 2].y, ahead(you.J[b + 2])] })) }; })()`);
+const behind = ({ head, sides }) => sides.flatMap(({ shoulder, elbow, hand }, side) => [['elbow', elbow], ['hand', hand]]
+  .filter(([, [y, front]]) => y > shoulder[0] && (front < shoulder[1] || front < head)).map(([joint]) => `${'LR'[side]} ${joint}`));
+
+test('no arm goes behind the head on the ladder, at the bell or cheering', async () => {
+  await goToTheirLadder();
+  await hold('keydown');
+  for (let tenth = 1; tenth <= 60; tenth++) {
+    await play(0.1);
+    assert.deepEqual(behind(await arms()), [], `${tenth / 10} s after the climb began`);
+    if (tenth === 39) {
+      const { top, sides: [left, right] } = await arms();
+      // one hand is up at the bell, in front of its shoulder, and the other stays low on the ladder
+      assert.ok(right.hand[0] > top - 0.1 && right.elbow[1] > right.shoulder[1] && right.hand[1] > right.shoulder[1] + 0.1, `ringing arm: shoulder ${right.shoulder}, elbow ${right.elbow}, hand ${right.hand}`);
+      assert.ok(left.hand[0] < left.shoulder[0], `other hand at ${left.hand}`);
+    }
+  }
 });
 
 // Intent: a bug in this change. Once the bell had been drawn, a dart hitting its ladder or frame crashed the game.
