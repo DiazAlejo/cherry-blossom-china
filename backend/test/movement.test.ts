@@ -209,9 +209,10 @@ test('every place in a hub arrives on the temple floor, clear of the posts and o
   const spots = Array.from({ length: HUB_CAPACITY }, (_, slot) => hubSpawn(slot));
   for (const [i, spot] of spots.entries()) {
     assert.ok(Math.abs(spot.x) < 7.1 && Math.abs(spot.z) < 7.1 && spot.y === 0.5, `place ${i}`);
-    const at = { x: spot.x, z: spot.z };
+    // A centimetre aside, because someone exactly in the middle of a post is pushed no way out of it.
+    const at = { x: spot.x + 0.01, z: spot.z };
     clearSolids(at, spot.y, HUB_BOUNDS.solids);
-    assert.deepEqual(at, { x: spot.x, z: spot.z }, `place ${i} is inside something`);
+    assert.deepEqual(at, { x: spot.x + 0.01, z: spot.z }, `place ${i} is inside something`);
     for (const other of spots.slice(0, i)) assert.ok(Math.hypot(other.x - spot.x, other.z - spot.z) > 1, `place ${i} is on another`);
   }
 });
