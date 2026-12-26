@@ -8,7 +8,8 @@ Object.assign(menu,{
   this.hero?.show(on);gate.visible=on||app.mode==='game';dartI.visible=trailI.visible=!on&&app.mode==='game'},
  view(dt){this.film(dt);setFov(40);return fieldView(4,null,1)},
  ready(){$('#play').disabled=false;$('#play').textContent='Play match';this.show('title');
-  if(picked!==null)$('#field [aria-pressed=true]').focus()},
+  if(document.documentElement.classList.contains('fromdoor'))this.play();  // the choices were made on the hub's title
+  else if(picked)$('#field [aria-pressed=true]').focus()},
  mode(m){if(m===app.mode)return;  // leaving a match puts the walker back where they stood, so only a real change may run it
   app.mode=m;quality.reset();game.show(m==='game')},
  resume(){this.hide();app.active=true;app.free=false;$('#hud').hidden=app.mode!=='game';$('#pausebtn').hidden=false;canvas.focus();lockPointer()},
@@ -20,11 +21,11 @@ $('#play').onclick=$('#again').onclick=()=>menu.play();$('#resume').onclick=()=>
 for(const b of $$('#menu .quit'))b.onclick=()=>menu.quit();
 // The world is built once, around the field, so another field loads the page again; what was chosen here comes back with it.
 // Arrows pass over fields on the way to one, so they load only after a pause or on leaving the row.
-let picked=null,picking=0;
-try{picked=sessionStorage.getItem('field-picked');sessionStorage.removeItem('field-picked')}catch{}  // a browser that keeps nothing
-function loadField(){clearTimeout(picking);picking=0;if(settings.field===MAP.id)return;try{sessionStorage.setItem('field-picked',game.skill)}catch{}location.reload()}
-for(const{id,name}of NetShared.MAPS){const b=document.createElement('button');b.dataset.v=id;b.textContent=name;b.setAttribute('aria-pressed',id===MAP.id);b.disabled=!!ROOM_FIELD;
-  b.onclick=()=>{settings.field=id;applySettings();$$('#field button').forEach(x=>x.setAttribute('aria-pressed',x===b));clearTimeout(picking);if(menu.arrowing)picking=setTimeout(loadField,700);else loadField()};$('#field').append(b)}
-if(picked!==null){game.skill=+picked;$$('#skill button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===picked))}
-$$('#skill button').forEach(b=>b.onclick=()=>{$$('#skill button').forEach(x=>x.setAttribute('aria-pressed',x===b));game.skill=+b.dataset.v});
+let picked=false,picking=0;
+try{picked=!!sessionStorage.getItem('field-picked');sessionStorage.removeItem('field-picked')}catch{}  // a browser that keeps nothing
+function loadField(){clearTimeout(picking);picking=0;if(settings.field===MAP.id)return;try{sessionStorage.setItem('field-picked',1)}catch{}location.reload()}
+fieldRow(MAP.id,()=>{clearTimeout(picking);if(menu.arrowing)picking=setTimeout(loadField,700);else loadField()});
+if(ROOM_FIELD)for(const b of $$('#field button'))b.disabled=true;
 $('#menu').addEventListener('focusin',e=>{if(picking&&!e.target.closest('#field'))loadField()});
+// A match from the arena door starts with no press on this page, and a browser lets sound run only after one.
+for(const type of['pointerdown','keydown'])addEventListener(type,()=>{if(audio?.ctx.state!=='running')wake()},true);

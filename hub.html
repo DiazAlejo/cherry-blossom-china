@@ -78,7 +78,8 @@
   <p class="kicker rule">Off the Break <span lang="zh">花间战</span></p>
   <div class="items">
     <button class="item primary" id="enter" data-row>Enter the hub</button>
-    <button class="item" id="play" data-row>Play match</button>
+    <div class="choice" id="skill" data-row role="group" aria-labelledby="skillname"><span id="skillname">Opponents</span><button data-v="0">Rookie</button><button data-v="1">Club</button><button data-v="2">Pro</button></div>
+    <div class="choice" id="field" data-row role="group" aria-labelledby="fieldname"><span id="fieldname">Field</span></div>
     <div class="choice" id="vest" data-row role="group" aria-labelledby="vestname"><span id="vestname">Your vest</span></div>
     <button class="item" data-row data-open="sound">Settings</button>
     <button class="item" data-row data-open="controls">Controls</button>
@@ -112,12 +113,13 @@ const $ = (id) => document.getElementById(id);
 /* ============================================================================
    1. MAP   metres; x east, y up, z south, the spawn at the origin
    Follows the sketch: store strip on the left, spawn in the middle, range strip
-   on the right with its targets up the lane, gun field through the top.
+   on the right with its targets up the lane, the 3v3 arena's door at the top.
    ========================================================================== */
 const MAP = {
   west: -34.1, east: 36, north: -17.6, south: 20.6,
   store: { x0: -33.3, x1: -22.6, z0: -15, z1: 15 },
   range: { x0: 22.6, x1: 35.2, line: 9, back: 19.8, end: -17.2 },
+  door: { half: 3.65, z: -18.1 }, // of the 3v3 arena, in the north gate
   lane: { half: 3.9, z0: -17.6, z1: -27.4 },
   field: { x0: -20, x1: 20, z0: -48, z1: -27.4 },
 };
@@ -127,7 +129,6 @@ const ZONES = [
   { id: 'spawn', name: 'Spawn temple', x0: -7.1, x1: 7.1, z0: -7.1, z1: 7.1 },
   { id: 'shooting', name: 'Firing range: shooting area', x0: 22.9, x1: 35.2, z0: 9.6, z1: 19.6 },
   { id: 'store', name: 'Blossom Mart', x0: -33.3, x1: -22.6, z0: -15, z1: 15 },
-  { id: 'field', name: 'Gun field', x0: -20, x1: 20, z0: -48, z1: -27.4 },
 ];
 const SPAWN = { x: 0, z: 1.1, yaw: 0 };
 // Same speeds as the game's player, so distances feel the same here.
@@ -612,7 +613,7 @@ Object.assign(globalThis, {
 });
 await loadGame('blaster', 'ui/settings', 'ui/binds', 'world/levels', 'audio', 'blaster/darts', 'model-data'); await loadGame('blaster', 'blaster/blasters');
 await loadGame('blaster', 'blaster/assembly', 'player/hands', 'player/soldier', 'blaster/gun');
-await loadGame('menu', 'ui/settings-screen', 'ui/menu');
+await loadGame('menu', 'net-shared', 'ui/settings-screen', 'ui/menu');
 const packed = modelBytes;
 // A shape with four tags at each point in s: color slot, bone, edge wear, shade.
 const piece = memo((name) => {
@@ -963,7 +964,7 @@ const CELL = (() => {
   C.mart = S.cell(1160, 160, (x, w, h) => { bg(x, w, h, '#fffaf4'); blossom(x, 96, 84, 62, '#e85a86', '#fffaf4'); text(x, 'BLOSSOM MART', 450, 84, 116, '#178a80', COND, 800, 560); text(x, '樱花便利店', 906, 84, 54, '#e85a86', SANS, 800, 270); text(x, '24', 1106, 84, 70, '#ff6a2b', COND, 800); });
   C.stripes = S.cell(64, 160, (x, w) => { bg(x, w, 160, '#fffaf4'); for (const [y, c] of [[22, '#178a80'], [62, '#e85a86'], [102, '#ff6a2b']]) { x.fillStyle = c; x.fillRect(0, y, w, 34); } });
   C.range = S.cell(1018, 193, (x, w, h) => { bg(x, w, h, '#f1e4c6'); edge(x, w, h, '#9c2313', 9, 6); text(x, '练习靶场', 190, 99, 74, '#9c2313', SERIF, 900); text(x, 'FIRING RANGE', 694, 100, 108, '#2b1c16', COND, 800, 560); });
-  C.gate = S.cell(1018, 193, (x, w, h) => { bg(x, w, h, '#17323f'); edge(x, w, h, '#d9a63f', 9, 6); text(x, '软弹对战场', 220, 99, 72, '#f3cf7a', SERIF, 900); text(x, 'GUN FIELD', 700, 100, 116, '#f3cf7a', COND, 800, 560); });
+  C.gate = S.cell(1018, 193, (x, w, h) => { bg(x, w, h, '#17323f'); edge(x, w, h, '#d9a63f', 9, 6); text(x, '软弹对战场', 220, 99, 72, '#f3cf7a', SERIF, 900); text(x, '3V3 ARENA', 700, 100, 116, '#f3cf7a', COND, 800, 560); });
   C.enter = S.cell(768, 256, (x, w, h) => { bg(x, w, h, '#c4402a'); x.fillStyle = '#fff6e6'; for (let i = -1; i < 18; i++) { x.beginPath(); x.moveTo(i * 48, 0); x.lineTo(i * 48 + 24, 0); x.lineTo(i * 48 + 8, 34); x.lineTo(i * 48 - 16, 34); x.fill(); x.beginPath(); x.moveTo(i * 48, h - 34); x.lineTo(i * 48 + 24, h - 34); x.lineTo(i * 48 + 8, h); x.lineTo(i * 48 - 16, h); x.fill(); } text(x, 'SHOOTING AREA', w / 2, 104, 88, '#fff6e6', COND, 800, w - 60); text(x, 'Blasters out only past this line', w / 2, 178, 44, '#fff6e6', COND, 700, w - 60); });
   C.aisle = [['FOAM DARTS', '软弹 · 八色', '#ff6a2b'], ['VESTS & HELMETS', '背心 · 头盔', '#ff6a2b'], ['SNACKS', '零食 · 方便面', '#178a80'], ['FIRST AID & GEAR', '急救 · 护具', '#178a80']].map(([a, b, c]) => S.cell(500, 121, (x, w, h) => { bg(x, w, h, c); text(x, a, w / 2, 46, 60, '#fff', COND, 800, w - 30); text(x, b, w / 2, 96, 30, '#fff6e6', SANS, 700, w - 30); }));
   C.menu = [['SAKURA LATTE', '3', 'PEACH SLUSH', '2'], ['MEAT BUN', '2', 'RICE BALL', '2'], ['72 DARTS', '6', 'O-RING SET', '3']].map((m, k) => S.cell(400, 104, (x, w, h) => { bg(x, w, h, ['#5a2c22', '#1f5b50', '#1b2a4a'][k]); [0, 1].forEach((i) => { x.textBaseline = 'middle'; x.font = `800 38px ${COND}`; x.fillStyle = '#fff6e6'; x.textAlign = 'left'; x.fillText(m[i * 2], 18, 30 + i * 44); x.textAlign = 'right'; x.fillStyle = '#ffd03a'; x.fillText(m[i * 2 + 1], w - 18, 30 + i * 44); }); }));
@@ -1012,7 +1013,7 @@ function buildShell() { // everything the weather reaches
     ['#17857b', '#e85a86', '#4a4f55'].forEach((c, i) => { const x = -2.6 - i * 0.6; k.add('white2', box(0.54, 0.98, 0.5, 0.03, 0.5), x, 0.61, 0.42, 0xd7dbde); k.add('white2', box(0.44, 0.2, 0.012), x, 0.88, 0.675, new Color(c)); k.add('paint', cyl(0.09, 0.09, 0.012, 18), x, 0.88, 0.684, 0x15171a, PI / 2); }); k.solid(-3.2, 0.42, 0.9, 0.28, 0, 1.4);
     for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) { const x = -6.1 - i * 0.5, y = 0.42 + j * 0.62; k.add('white2', box(0.46, 0.6, 0.42, 0.02), x, y, 0.4, [0xe85a86, 0xff6a2b, 0x17857b, 0xf2c230, 0x3a6fc0][(i + j * 2) % 5]); k.add('white2', box(0.38, 0.27, 0.02), x, y + 0.12, 0.605, 0xdfe8ec); for (let c = 0; c < 9; c++) k.add('paint', ball(0.045, 8, 6), x - 0.13 + (c % 4) * 0.087 + (c > 6 ? 0.04 : 0), y + 0.04 + floor(c / 4) * 0.078, 0.62, pick([RED, 0xf2c230, TEAL, PINK, WHITE])); k.add('paint', cyl(0.05, 0.05, 0.03, 14), x - 0.08, y - 0.14, 0.62, 0xe8eaec, PI / 2); k.add('paint', box(0.13, 0.1, 0.012), x + 0.1, y - 0.18, 0.615, INK); } k.solid(-7.1, 0.4, 1.25, 0.24, 0, 1.5);
   });
-  // Tall sign at the corner by the way to the gun field, readable from the plaza both ways.
+  // Tall sign at the corner by the arena door, readable from the plaza both ways.
   k.within(FRONT.x + 1.9, 0, -13.9, 0, () => { for (const s of [-0.5, 0.5]) k.add('steel', box(0.14, 5.6, 0.14, 0.01), s, 2.8, 0, 0xc4c9cd); k.add('stone', box(1.7, 0.3, 0.6, 0.03), 0, 0.15, 0, STONE2); k.add('white2', box(2.1, 2.8, 0.34, 0.03, 0.8), 0, 5.6, 0, 0xf2f2ee); for (const f of [0, PI]) k.add('signGlow', panel(2.0, 2.7, CELL.pylon), 0, 5.6, f ? -0.176 : 0.176, 0xffffff, 0, f); k.solid(0, 0, 0.9, 0.32, 0, 4); });
   return k;
 }
@@ -1116,7 +1117,7 @@ function glassCase(k, x, z, w, h, rows, fill) { // warm counter case
 
 /* ============================================================================
    10. GROUNDS
-   Plaza, boundary walls, the way to the gun field, planting. The field itself is
+   Plaza, boundary walls, the arena door, planting. The field itself is
    a plain stand-in: the match map belongs to the game.
    ========================================================================== */
 // Three rings around one middle: the hub, blossom trees on a rising slope, and the city on top of it.
@@ -1156,7 +1157,7 @@ function buildGrounds() {
   const k = new Kit('grounds'), M = MAP, { half: LH, z1: LZ } = M.lane, F = M.field;
   const pave = (x0, z0, x1, z1, step) => k.add('paving', sheet(shape(), ceil((x1 - x0) / step), ceil((z1 - z0) / step), (a, b) => [mix(x0, x1, a), 0, mix(z0, z1, b)], (a, b, p) => [p[0], p[2]], [0, 1, 0]), 0, 0, 0, 0xffffff);
   pave(M.west, M.north, M.range.x0, M.south, 0.36); pave(-LH, LZ, LH, M.north, 0.36);
-  // Boundary, open only where the way to the gun field leaves.
+  // Boundary, open only at the gate, which the arena door fills.
   wall(k, M.west, M.south, M.east, M.south); wall(k, M.west, M.south, M.west, M.north); wall(k, M.east, M.north, M.east, M.south); wall(k, M.west, M.north, -LH, M.north); wall(k, LH, M.north, M.east, M.north);
   for (const s of [-1, 1]) wall(k, s * LH, M.north - 0.21, s * LH, LZ);
   // Gate.
@@ -1168,6 +1169,16 @@ function buildGrounds() {
     for (const s of [-1, 1]) k.add('paint', box(9.3, 0.13, 0.13, 0, 0.8), 0, 4.95, s * 1.0, RED); k.add('plaster', box(9.4, 0.04, 2.6, 0, 0.6), 0, 5.03, 0, WHITE);
     gable(k, { len: 9.8, half: 1.75, y: 4.98, h: 1.15, rows: 4, ridgeW: 0.34, ridgeH: 0.46, boards: DEEP }); for (const s of [-1, 1]) { const g = shape(); face(g, [[s * 4.7, 5.02, -1.2], [s * 4.7, 5.02, 1.2], [s * 4.7, 5.85, 0]], [s, 0, 0]); k.add('plaster', g, 0, 0, 0, WHITE); }
     for (const s of [-1, 1]) paperLantern(k, s * 1.9, 3.45, 0.02, 0.85);
+  });
+  // The arena door: two tall leaves with gold studs, shut. Walking into it starts a match.
+  k.within(0, 0, M.door.z, 0, () => {
+    k.add('stone', box(2 * M.door.half, 0.08, 0.5, 0.02, 0.6), 0, 0.04, 0, STONE); k.add('lacquer', box(2 * M.door.half, 0.2, 0.2, 0.02, 0.6), 0, 3.5, 0, RED); k.add('wood', box(0.3, 3.32, 0.06), 0, 1.74, -0.08, DWOOD);
+    for (const s of [-1, 1]) {
+      k.add('lacquer', box(3.2, 3.32, 0.1, 0.015, 0.5), s * 1.62, 1.74, 0, DEEP); k.add('lacquer', box(0.4, 3.32, 0.14, 0.015, 0.5), s * 3.44, 1.74, 0, RED);
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 9; j++) if (i || j !== 3) k.add('gold', ball(0.055, 8, 6), s * (0.4 + i * 0.52), 0.42 + j * 0.34, 0.06, GOLD);
+      k.add('gold', cyl(0.17, 0.17, 0.05, 20), s * 0.4, 1.44, 0.07, GOLD, PI / 2); k.add('gold', ring(0.13, 0.02), s * 0.4, 1.32, 0.12, GOLD);
+    }
+    k.solid(0, 0, M.door.half, 0.12, 0, 5);
   });
   // Planting, lanterns and seats around the plaza, clear of both crossing paths.
   bed(k, -14.6, -11.6, 5.2, 4.6, [[0, 0, 'cherry', 1.12]]); bed(k, 14.6, -11.6, 5.2, 4.6, [[0, 0, 'maple', 1.05]]); bed(k, -14.6, 13.4, 5.2, 4.6, [[0, 0, 'maple', 1.1]]); bed(k, 14.6, 13.4, 5.2, 4.6, [[0, 0, 'cherry', 1.15]]);
@@ -1525,13 +1536,19 @@ function pushOut(p, y) { // moves p clear of every solid; three times, so corner
     p.x = o.x + u * o.c + w * o.s; p.z = o.z - u * o.s + w * o.c;
   }
 }
+const atDoor = () => abs(me.x) < MAP.door.half && me.z - MOVE.radius < MAP.door.z + 0.15; // touching it: its front is 12 cm out
+let leaving = false;
+function enterArena() { leaving = true; keys.clear(); $('veil').textContent = 'Entering the arena…'; $('veil').classList.remove('gone'); location.href = 'index.html#match'; }
+addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }); // the browser's Back brings this page as it was left, at the door with the veil up
 const keys = new Set(), WALK = { forward: 'f', back: 'b', left: 'l', right: 'r', sprint: 'run', leanLeft: 'leanL', leanRight: 'leanR' }, walkKey = (code) => WALK[actionOf(code)]; // the player's own keys, from Settings
 function step(dt) {
+  if (leaving) return;
   const f = keys.has('f') - keys.has('b'), s = keys.has('r') - keys.has('l'), l = hypot(f, s) || 1, aims = held && gun.ads > 0.5, runs = keys.has('run') && !aims, v = runs ? MOVE.sprint : aims ? MOVE.aim : MOVE.walk, S = sin(me.yaw), C = cos(me.yaw), k = 1 - exp(-MOVE.accel * dt);
   me.vx += ((-S * f + C * s) / l * v - me.vx) * k; me.vz += ((-C * f - S * s) / l * v - me.vz) * k;
   for (let n = ceil(hypot(me.vx, me.vz) * dt / 0.15) || 1, i = 0; i < n; i++) { const p = { x: me.x + me.vx * dt / n, z: me.z + me.vz * dt / n }; pushOut(p, me.y); me.x = p.x; me.z = p.z; me.y = floorAt(p.x, p.z, me.y); }
   gun.sprint = runs && f > 0 && hypot(me.vx, me.vz) > 4 && gun.q <= 0; // a run lowers the blaster, a shot asked for raises it
   me.eye += (me.y + MOVE.eye - me.eye) * (1 - exp(-14 * dt)); me.lean += ((keys.has('run') ? 0 : keys.has('leanR') - keys.has('leanL')) - me.lean) * (1 - exp(-10 * dt));
+  if (atDoor()) enterArena();
 }
 const inSolid = (x, y, z, r) => solids.some((o) => { if (y < o.y0 || y > o.y1) return false; const a = x - o.x, b = z - o.z; return o.r ? hypot(a, b) < o.r + r : abs(a * o.c - b * o.s) < o.hx + r && abs(a * o.s + b * o.c) < o.hz + r; });
 function lookOut() { // the camera at the player's eye, leaning as in the game: 46 cm out, 7 cm down, 9 degrees over, and never into a wall
@@ -1587,10 +1604,10 @@ const FLAGS = location.hash.slice(1).split('&'), VIEWER = FLAGS.includes('views'
 const orbit = new OrbitControls(camera, canvas); Object.assign(orbit, { enableDamping: true, dampingFactor: 0.08, maxPolarAngle: PI * 0.495, minDistance: 1.5, maxDistance: 320, zoomToCursor: true });
 const touch = matchMedia('(pointer: coarse)').matches, CONTROLS = 'Click to shoot, hold the right button to aim, R to reload, G to put the blaster away.', LOOK = () => touch ? 'Drag to look around.' : `${locked() ? 'Move' : 'Click, then move'} the mouse to look. ${['forward', 'left', 'back', 'right'].map((a) => bindName(binds[a][0])).join(' ')} to walk, ${bindLabel('sprint')} to run, ${bindName(binds.leanLeft[0])} and ${bindName(binds.leanRight[0])} to lean, Esc ${VIEWER ? 'to let go' : 'for the menu'}.`, ORBIT = touch ? 'Drag to turn, pinch to zoom.' : 'Drag to turn, scroll to zoom, right-drag to move.';
 const VIEWS = {
-  hub: { at: [2, 5.5, -5], from: [40, 34, 56], fov: 42, label: ORBIT }, above: { at: [1, 0, -34], from: [30, 196, 164], fov: 50, label: ORBIT }, map: { at: [1, 0, -13.6], from: [1, 242, -13.5], fov: 20, label: 'North is up. The gun field is a plain stand-in.' },
+  hub: { at: [2, 5.5, -5], from: [40, 34, 56], fov: 42, label: ORBIT }, above: { at: [1, 0, -34], from: [30, 196, 164], fov: 50, label: ORBIT }, map: { at: [1, 0, -13.6], from: [1, 242, -13.5], fov: 20, label: 'North is up. The field behind the arena door is a plain stand-in.' },
   temple: { at: [0, 11.2, 0], from: [19, 6, 36], fov: 42, close: true }, range: { at: [28.9, 0.45, -4], from: [28.9, 2.8, 12.45], fov: 66, close: true }, store: { at: [-24, 2.6, 0], from: [-6.5, 3.4, 12.5], fov: 50, close: true }, inside: { at: [-31.5, 1.3, -1.7], from: [-23.0, 2.3, -2.2], fov: 78, close: true }, walk: { get fov() { return settings.fov - 4; } }, // as in a match
 };
-const TAGS = [['Store', -28, 3, 0], ['Spawn', 0, 24, 0], ['Range', 28.9, 5, 4], ['Gun field', 0, 0, -37.7]].map(([t, ...p]) => { const e = document.createElement('span'); e.className = 'panel'; e.textContent = t; $('tags').append(e); return { e, p: new V3(...p) }; });
+const TAGS = [['Store', -28, 3, 0], ['Spawn', 0, 24, 0], ['Range', 28.9, 5, 4], ['3v3 arena', 0, 0, -37.7]].map(([t, ...p]) => { const e = document.createElement('span'); e.className = 'panel'; e.textContent = t; $('tags').append(e); return { e, p: new V3(...p) }; });
 let view = '', zone = '', placeTimer = 0, said = '', aimed = false, refused = -1e9, entered = 0;
 function hint(t = '') { if (t === said) return; said = t; $('hint').hidden = !t; $('hint').textContent = t; }
 const locked = () => document.pointerLockElement === canvas, ray = new THREE.Raycaster(), spot = new THREE.Vector2();
@@ -1598,7 +1615,7 @@ const onButton = (x, y, reach, slack) => { ray.setFromCamera(spot.set(x, y), cam
 function advise(now) { // the line at the foot of the walk
   if (now - refused < 2600 && !held) return 'Blasters come out only in the shooting area of the firing range.';
   if (aimed) return `${locked() && !held ? 'Click or press F' : 'Press F'} to ${moving ? 'stop' : 'start'} the moving targets.`;
-  if (held) return heldFor < 7 && !away ? CONTROLS : ''; if (!touch && inArea()) return 'Press G to pull out your blaster.'; return locked() && now - entered > 8000 ? '' : LOOK();
+  if (held) return heldFor < 7 && !away ? CONTROLS : ''; if (!touch && inArea()) return 'Press G to pull out your blaster.'; if (abs(me.x) < 5 && me.z < MAP.north + 7) return 'Walk into the door to start a 3v3 match.'; return locked() && now - entered > 8000 ? '' : LOOK();
 }
 function show(name) { // a narrow window steps back to fit the view in, or widens it where something stands behind the camera
   view = name; const o = VIEWS[name], walk = name === 'walk', narrow = max(1, 1.4 / camera.aspect); for (const b of document.querySelectorAll('#views button')) b.setAttribute('aria-pressed', b.dataset.view === name);
@@ -1634,11 +1651,11 @@ Object.assign(menu, {
   cover() { keys.clear(); putAway(true); hint(); clearTimeout(placeTimer); $('place').classList.remove('on'); for (const id of ['cross', 'ammo']) $(id).hidden = true; },
   stage(on) { this.hero.show(on); if (on) { camera.fov = 40; camera.near = 0.08; camera.updateProjectionMatrix(); if (locked()) document.exitPointerLock(); } },
   enter() { this.hide(); show('walk'); canvas.focus(); lock(); },
-  pause() { if (!app.screen) this.show('title'); },
+  pause() { if (!app.screen && !leaving) this.show('title'); }, // leaving the page frees the pointer too
 });
 if (!VIEWER) {
   menu.hero = new Char(0, 0); green(menu.hero.paint); menu.hero.show(false); // it stands in the temple's shade, so it needs no shadow in the still shadow map
-  $('enter').onclick = () => menu.enter(); $('play').onclick = () => { location.href = 'index.html#match'; };
+  $('enter').onclick = () => menu.enter(); fieldRow(NetShared.mapOf(settings.field).id);
 }
 quality.apply(); applySettings(); app.ready = true;
 

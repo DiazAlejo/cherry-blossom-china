@@ -6,9 +6,9 @@ About 10-15 players. A new arrival joins the fullest hub with room. Players see 
 
 **Layout:** spawn temple in the middle with its ground floor open, store on the left, shooting range on the right, the arena with its big 3v3 door at the top. Trees and a neon city ring it and cannot be entered.
 
-**Title screen:** the game opens in the hub with the title over it. It holds the vest, settings and controls, and one press starts the walk. Esc brings it back. Walking the park is not offered.
+**Title screen:** the game opens in the hub with the title over it. It holds the vest, the bots' level and the field for a match against bots, settings and controls, and one press starts the walk. It has no way to start a match: you walk to the arena door. Esc brings it back. Walking the park is not offered.
 
-**Today:** the game starts in `hub.html`, a first-person walk for one player through the temple, store and range, open to everyone until sign-in exists. Play match on the title opens the match's set-up screen, and every way out of a match leads back to the hub. The server's hub room still uses a placeholder square and a limit of 20.
+**Today:** the game starts in `hub.html`, a first-person walk for one player through the temple, store and range, open to everyone until sign-in exists. Walking into the arena door starts a match against bots at once, with no queue, and every way out of a match leads back to the hub. The server's hub room still uses a placeholder square and a limit of 20.
 
 ## Shooting range
 
