@@ -48,5 +48,6 @@ function makeAudio(){const A=globalThis.soundDevice??new (window.AudioContext||w
     horn(l=.9){const t=now(),g=out({v:.32,bus:'music',verb:.8});for(const f of[311,392,466]){const o=A.createOscillator(),h=A.createGain(),b=A.createBiquadFilter();o.type='sawtooth';o.frequency.value=f*(1+Math.random()*.004);b.type='lowpass';b.frequency.value=1900;h.gain.setValueAtTime(0.0001,t);h.gain.linearRampToValueAtTime(.4,t+.03);h.gain.setValueAtTime(.4,t+l);h.gain.exponentialRampToValueAtTime(.0001,t+l+.18);o.connect(b).connect(h).connect(g);o.start(t);o.stop(t+l+.2)}},
     chord(win){const t=now();(win?[0,2,4,7]:[4,2,0]).forEach((n,i)=>pluck(PENT[n]*(win?1:.5),t+i*.13,.6))}};
   api.mix();return api}
-// built while the page loads, so the first click does not stall on it
-built=makeAudio();if(built.ctx.state==='running')built.ctx.suspend();
+// built while the page loads, so the first click does not stall on it. Held until then, though a browser may let it run
+// at once. Where Web Audio is off this fails, and the game loads without it: an error here would stop the files after this one
+try{built=makeAudio();built.ctx.suspend()}catch{}

@@ -1379,3 +1379,14 @@ test('stays silent in a match from the arena door until the first key', async ()
   await until(`audio?.ctx.state === 'running'`);
   assert.deepEqual(page.errors, []);
 });
+
+// Intent: a browser with no Web Audio still loads the game and plays without sound, as it did before sound was built at load.
+test('loads and plays where the browser has no Web Audio', async (t) => {
+  const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: 'delete window.AudioContext; delete window.webkitAudioContext' });
+  t.after(() => send('Page.removeScriptToEvaluateOnNewDocument', { identifier }));
+  await open();
+  await until(ready);
+  assert.deepEqual(page.errors, []);
+  await click('#play');
+  assert.equal(await value('OTB.app.mode'), 'game');
+});
