@@ -22,6 +22,8 @@ export const dragonRun = Array.from({ length: 23 }, (_, i) => {
 
 const box4 = (hx: number, hz: number) => [-hx, -hz, hx, -hz, hx, hz, -hx, hz];
 const FUJI = [-1.045, -0.915, 1.045, -0.915, 0, 0.915], FUJI_S = [-0.84, -0.73, 0.84, -0.73, 0, 0.73];
+// height between the bell ladder's three steps, in metres, as game/world/covers.js has it
+const RUNG = 0.7 / 3;
 const screenLeaf = [0, 1, 2, 3].map((i) => [(i - 1.5) * 0.512, i & 1 ? -0.6 : 0.6]);
 
 export const KINDS: Record<string, Kind> = {
@@ -43,6 +45,12 @@ export const KINDS: Record<string, Kind> = {
   log: { h: 0.75, rad: 1.6, hit: [{ d: [0.275, 1.56, 0.48] }, { b: [0, 0.12, 0, 1.4, 0.12, 0.15] }] },
   bamboo: { h: 2.3, rad: 1.15, hit: [{ b: [0, 0.18, 0, 0.29, 0.18, 1.04] }, { b: [0, 1.27, 0, 0.155, 0.91, 1.04] }] },
   planter: { h: 1.1, rad: 1.95, hit: [0, PI / 2].flatMap((r) => [{ b: [0, 0.38, 0, 1.83, 0.38, 0.6, r] }, { b: [0, 0.91, 0, 1.71, 0.19, 0.39, r] }]) },
+  bell: {
+    h: 3.9, rad: 1.4,
+    hit: [...[1, 2, 3].map((k) => ({ b: [0, RUNG * k - 0.03, -0.2 - 0.32 * RUNG * k, 0.34 - 0.025 * k, 0.03, 0.085] })), { b: [0, 1.5, -0.68, 0.27, 0.035, 0.08] },
+      ...[-1, 1].flatMap((s) => [0, 1, 2].flatMap((i) => [{ b: [s * (0.34 - 0.04 * i), 0.25 + 0.5 * i, -0.26 - 0.16 * i, 0.04, 0.25, 0.085] }, { b: [s * (0.34 - 0.04 * i), 0.25 + 0.5 * i, -1.07 + 0.15 * i, 0.035, 0.25, 0.08] }])),
+      ...[-1, 1].map((s) => ({ b: [s * 1.05, 1.875, -0.62, 0.08, 1.875, 0.08] })), { b: [0, 3.62, -0.62, 1.35, 0.075, 0.075] }, { b: [0, 3.34, -0.62, 1.15, 0.04, 0.04] }, { b: [0, 3.12, -0.62, 0.22, 0.25, 0.22] }],
+  },
 };
 
 const at = (type: string, x: number, z: number, r = 0): Placement => ({ type, x, z, r });
@@ -61,6 +69,7 @@ export const COVER: Placement[] = [
   ...[1, -1].flatMap((s) => [
     ...HALF.map(([type, x, z, r]) => at(type, s * x, z, s * r)),
     ...[-1.04, 1.04].map((z) => at('bamboo', s * (18.29 - 0.35), z, 0)),
+    at('bell', s * (18.29 - 1.9), 0, (-s * PI) / 2),
   ]),
 ];
 

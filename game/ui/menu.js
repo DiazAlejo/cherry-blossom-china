@@ -14,7 +14,7 @@ const menu={hero:null,from:'title',since:0,
  // the match's own figures and darts leave the picture while a menu is up, and come back as they were
  stage(on){game.chars.forEach(c=>c.setAside(on));
   this.hero?.show(on);gate.visible=on||app.mode==='game';dartI.visible=trailI.visible=!on&&app.mode==='game'},
- view(dt){const h=this.hero,t=U.uTime.value;Object.assign(h,HERO,{ready:.25,land:.04+.04*sin(t*1.6)});h.pose(dt);flagWave(t);
+ view(dt){const h=this.hero,t=U.uTime.value;Object.assign(h,HERO,{ready:.25,land:.04+.04*sin(t*1.6)});h.pose(dt);
   cam.position.set(EYEPOINT.x+sin(t*.11)*.16,EYEPOINT.y+sin(t*.07)*.04,EYEPOINT.z);cam.rotation.set(0,0,0);cam.lookAt(AIM);
   // a narrow window turns the camera back onto the soldier, who otherwise stands off the right edge
   const a=cam.aspect;if(a<1.5)cam.rotateY(-(1.5-a)*.3);setFov(40);return fieldView(4,null,1)},

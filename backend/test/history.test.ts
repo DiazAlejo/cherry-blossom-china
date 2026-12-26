@@ -36,7 +36,8 @@ test('a match room holds every step of the last second and nothing older', async
   });
   assert.deepEqual(rates, [60, 60, 60, 30]);
 
-  const walk = { forward: 0, right: 127, yaw: 0, pitch: 0, buttons: 0 };
+  // Down the end line, where no cover stands in the way from any starting place in this half.
+  const walk = { forward: 127, right: 0, yaw: 0, pitch: 0, buttons: 0 };
   let seq = 0;
   for (let ms = 1; ms <= 2000; ms++) {
     if (ms % 33 === 0) {
@@ -49,10 +50,10 @@ test('a match room holds every step of the last second and nothing older', async
   const now = match.status().tick;
   assert.ok(now >= 118 && now <= 121, `${now} steps in two seconds`);
   const { history } = match.members.get('p1');
-  const xs = Array.from({ length: 61 }, (_, i) => history.at(now - 60 + i).x);
-  assert.equal(xs.at(-1), match.status().players[0].x);
-  // Walking right without a pause, so two equal neighbours would mean a message was spent in a single step.
-  assert.ok(xs.slice(1).every((x, i) => x > xs[i]), 'moved on every step');
+  const zs = Array.from({ length: 61 }, (_, i) => history.at(now - 60 + i).z);
+  assert.equal(zs.at(-1), match.status().players[0].z);
+  // Walking forward without a pause, so two equal neighbours would mean a message was spent in a single step.
+  assert.ok(zs.slice(1).every((z, i) => z < zs[i]), 'moved on every step');
   assert.equal(history.at(now - 61), null);
   assert.equal(history.at(now + 1), null);
 });

@@ -36,8 +36,8 @@
 |---|---|---|
 | GAME-01 | First person, 3v3, first to 4 points | Built offline |
 | GAME-02 | One hit puts you out until the next point; no respawn inside it | Built offline; server tags, no next point |
-| GAME-03 | A point is won by ringing the bell at the other side's start, after a climb | Planned: today a centre flag or clearing the field |
-| GAME-04 | A cleared field gives 20 seconds to ring, then the game rings it | Planned |
+| GAME-03 | A point is won by ringing the bell at the other side's start, after a climb | Built offline |
+| GAME-04 | A cleared field gives 20 seconds to ring, then the game rings it | Built offline |
 | GAME-05 | After 3 minutes the side with more players standing wins; level means no point | Built offline |
 | GAME-06 | Reset, spawn, countdown, play, record, next point or end | Built offline; countdown only on the server |
 | GAME-07 | Out players watch a living teammate and can switch; they cannot act | Built offline |

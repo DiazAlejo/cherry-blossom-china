@@ -74,15 +74,14 @@ The first release is playable when every requirement in [REQUIREMENTS.md](REQUIR
 ## 7. Open questions
 
 1. Match length: the game plays first to 4 points of up to 3 minutes, which can run past 20 minutes. Is that right, or should it be first to 3 to stay within 5-15 minutes?
-2. Does the 20-second rule after a cleared field stay, so that clearing the other side always ends in a point?
-3. What does the store sell: cosmetics only, or also the consumables on its shelves? Do any of them change play?
-4. What do coins cost, what does a match earn, and which payment provider takes real money?
-5. Which sign-in provider?
-6. Should a soldier be green for everyone with the team shown by the vest? Today the plastic is yellow or blue by team and the vest is the player's choice.
-7. What happens when a player leaves for good in mid-match: a bot, or a short-handed team? Is there any penalty?
-8. Do both bells rung at the same moment give the point to the first the server hears, or to nobody?
-9. Can a guest join a private game from a shared link, given that guests get only the base game?
-10. Can Cloudflare meet the delay and placement targets?
+2. What does the store sell: cosmetics only, or also the consumables on its shelves? Do any of them change play?
+3. What do coins cost, what does a match earn, and which payment provider takes real money?
+4. Which sign-in provider?
+5. Should a soldier be green for everyone with the team shown by the vest? Today the plastic is yellow or blue by team and the vest is the player's choice.
+6. What happens when a player leaves for good in mid-match: a bot, or a short-handed team? Is there any penalty?
+7. Do both bells rung at the same moment give the point to the first the server hears, or to nobody?
+8. Can a guest join a private game from a shared link, given that guests get only the base game?
+9. Can Cloudflare meet the delay and placement targets?
 
 ## 8. Later
 

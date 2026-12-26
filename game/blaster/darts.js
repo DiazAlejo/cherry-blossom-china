@@ -60,8 +60,8 @@ function stick(d,st,o){ // from _at, _n and _f: lean halfway back to the way it 
   _a.copy(_f).multiplyScalar(.65).addScaledVector(_n,-.35).normalize();const c=-_a.dot(_n);if(c<LEAN){_a.addScaledVector(_n,c);const l=_a.length();l>1e-5?_a.multiplyScalar(sqrt(1-LEAN*LEAN)/l).addScaledVector(_n,-LEAN):_a.copy(_n).negate()}
   d.q.setFromUnitVectors(_l.set(0,0,-1),_a);d.m.compose(_at,d.q,ONE);_l.copy(_n).applyQuaternion(_q.copy(d.q).conjugate());tiltCup(d,-_l.x/_l.z,-_l.y/_l.z);d.st=st;d.live=false;d.o=o;d.put=true;
   let n=0,old=d;for(let i=0;i<dTop;i++){const q=darts[i];if(q.st>1&&q.by===d.by){n++;if(q.id<old.id)old=q}}if(n>DKEEP)dropDart(old)}
-const KNOCK={dragon:'stone',planter:'stone',keep:'stone',fuji:'stone',fujiS:'stone',taiko:'drum',tansu:'wood',cart:'wood',casks:'wood',barrel:'wood',shrine:'wood',byobu:'wood',log:'wood',bamboo:'wood'};
-function stickBunker(d,b,na){const g=b.kind.geo,M=b.m.matrixWorld,k=min(.35,_o.distanceTo(d.from));let close=false;hitI=-1;near[0]=k+.6;aim(0,M,_w.copy(_o).addScaledVector(_f,-k),_f);scan(g,0);
+const KNOCK={dragon:'stone',planter:'stone',keep:'stone',fuji:'stone',fujiS:'stone',taiko:'drum',tansu:'wood',cart:'wood',casks:'wood',barrel:'wood',shrine:'wood',byobu:'wood',log:'wood',bamboo:'wood',bell:'wood'};
+function stickBunker(d,b,na){const g=b.kind.solid??b.kind.geo,M=b.m.matrixWorld,k=min(.35,_o.distanceTo(d.from));let close=false;hitI=-1;near[0]=k+.6;aim(0,M,_w.copy(_o).addScaledVector(_f,-k),_f);scan(g,0);
   _l.set(na[0]*b.c+na[2]*b.s,na[1],-na[0]*b.s+na[2]*b.c);const vn=max(0,-d.v.dot(_l));if(vn>2)audio?.thup(b.knock??KNOCK[b.type],d.p,min(1,vn/14));
   if(hitI<0){near[0]=.9;_at.copy(_o).addScaledVector(_l,.3);aim(0,M,_at,_n.copy(_l).negate());scan(g,0)}if(hitI<0){near[0]=9;aim(0,M,_o,_f);scan(g,0,close=true)}
   _a.copy(_f);face(close);_f.copy(_a).applyQuaternion(_q.copy(b.m.quaternion).conjugate());if(b.type==='bamboo'&&_at.x*b.x*b.c<0&&abs(_at.y-1.04)<.525&&abs(b.z+_at.z*b.c)<1.05)_at.x=Math.sign(_at.x)*.237; // the start station board hangs in front of the wall

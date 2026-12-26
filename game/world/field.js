@@ -63,7 +63,7 @@ function coverGeo(B){const keys=Object.keys(B.g),parts=keys.map(k=>B.geo(k)),G=n
   for(const[a,n]of[['position',3],['normal',3],['uv',2],['color',3]]){const out=new Float32Array(nv*n);let v=0;for(const g of parts){out.set(g.attributes[a].array,v);v+=g.attributes[a].array.length}G.setAttribute(a,new THREE.BufferAttribute(out,n))}
   const I=new Uint32Array(ni);let v=0,q=0;parts.forEach((g,m)=>{const x=g.index.array;for(let i=0;i<x.length;i++)I[q+i]=x[i]+v;G.addGroup(q,x.length,m);q+=x.length;v+=g.attributes.position.count});G.setIndex(new THREE.BufferAttribute(I,1));
   return[G,keys.map(k=>COVER_MAT[k])]}
-function bunker(type,x,z,r){const P=BK[type];let K=kinds.get(type);if(!K){const B=new Build();P.build(B);const[geo,mats]=coverGeo(B);kinds.set(type,K={geo,mats,dress:P.dress?.(),n:0,list:[]})}
+function bunker(type,x,z,r){const P=BK[type];let K=kinds.get(type);if(!K){const B=new Build();P.build(B);const[geo,mats]=coverGeo(B);kinds.set(type,K={geo,mats,dress:P.dress?.(),n:0,list:[]});if(P.ladder){P.ladder(B);K.solid=coverGeo(B)[0]}}  // darts stick to frame and ladder alike
   const m=new THREE.Object3D();m.position.set(x,0,z);m.rotation.y=r;m.updateMatrixWorld(true);
   const o={type,cls:P.cls,x,z,r,m,kind:K,h:P.h,rad:P.rad,inside:(x,y,z)=>{if(P.span&&(abs(x)>P.span[0]||abs(z)>P.span[1]))return null;for(const p of P.hit){const n=inShape(p,x,y,z);if(n)return n}return null},c:cos(r),s:sin(r)};K.list.push(o);K.n++;bunkers.push(o);o.solids=P.solid(o);return o}
 // The NXL 2026 World Cup layout scaled by 0.8, as [piece, x, z, turn]. HALF is the Herons' side and the Foxes' side is its
@@ -78,18 +78,17 @@ const MIDDLE=[['barrel',0,7.73,0],['cart',0,4.85,PI/2],['cart',0,-1.19,PI/2],['b
 for(const[t,x,z,r]of MIDDLE)bunker(t,x,z,r);
 for(const s of[1,-1]){for(const[t,x,z,r]of HALF)bunker(t,s*x,z,s*r);
   // two bamboo walls end to end behind each start
-  for(const z of[-1.04,1.04])bunker('bamboo',s*(FX-.35),z,0)}
+  for(const z of[-1.04,1.04])bunker('bamboo',s*(FX-.35),z,0);
+  bunker('bell',s*(FX-1.9),0,-s*PI/2)}
 for(const K of kinds.values())for(const[geo,mat]of[[K.geo,K.mats],...(K.dress??[])]){const I=new THREE.InstancedMesh(geo,mat,K.n);K.list.forEach((b,i)=>I.setMatrixAt(i,b.m.matrixWorld));I.castShadow=I.receiveShadow=true;scene.add(I)}
 {for(const s of[-1,1]){const t=plaqueTex2(s<0?0:1),m=new THREE.Mesh(new THREE.PlaneGeometry(2.1,1.05),Std({map:t,roughness:.4}));m.position.set(s*(FX-.35-.236),1.04,0);m.rotation.y=-s*PI/2;scene.add(m)}}
 function plaqueTex2(i){const[c,x]=cv(1024,512);x.fillStyle=TEAM[i].c;x.fillRect(0,0,1024,512);x.strokeStyle='#e8c983';x.lineWidth=14;x.strokeRect(20,20,984,472);x.lineWidth=5;x.strokeRect(42,42,940,428);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font=`800 200px ${COND}`;x.fillText(i?'HERONS':'FOXES',512,200);x.font=`700 96px ${COND}`;x.fillText('START STATION',512,380);return ctex(c)}
-// centre flag
-const flag={g:new THREE.Group(),state:'centre',by:null,home(){this.state='centre';this.by=null;this.g.position.set(0,2.7,0);this.g.rotation.set(0,0,0)}};
-{const B=new Build();B.bar('paint',[0,0,0],[0,3.1,0],.035,.028,0xf4efe6,10);B.add('gold',sph(.06,10,8),0,3.13,0,GOLD);stash(B);const[c,x]=cv(256,160);x.fillStyle='#fff6f2';x.fillRect(0,0,256,160);x.fillStyle='#e6278c';for(let i=0;i<5;i++){x.save();x.translate(128,80);x.rotate(i*TAU/5);x.beginPath();x.moveTo(0,-8);x.bezierCurveTo(-38,-30,-28,-66,-5,-63);x.lineTo(0,-53);x.lineTo(5,-63);x.bezierCurveTo(28,-66,38,-30,0,-8);x.fill();x.restore()}
-  flag.cloth=new THREE.Mesh(new THREE.PlaneGeometry(1.05,.66,14,6).translate(.525,0,0),Std({map:ctex(c),roughness:.8,side:THREE.DoubleSide}));flag.cloth.castShadow=true;flag.g.add(flag.cloth);flag.g.position.set(0,2.7,0);scene.add(flag.g)}
+// the moving half of each bell. team is the side that climbs it: the one whose start is at the other end
+const BELLS=bunkers.filter(b=>b.type==='bell').map(b=>{const make=(part,x,y,z)=>{const B=new Build();BK.bell[part](B);const[geo,mats]=coverGeo(B),m=new THREE.Mesh(geo,mats);m.castShadow=m.receiveShadow=true;m.rotation.order='YXZ';m.position.set(x,y,z);m.rotation.y=b.r;scene.add(m);return m};
+  return{team:b.x>0?0:1,x:b.x,ladder:make('ladder',b.x,0,0),bell:make('chime',b.x-.62*b.s,3.57,-.62*b.c)}});
 const FIELD=scene.children.slice(fieldFrom);
 { // soft shade on the turf under each piece of cover, painted once over the turf's own picture. The shadow blur draws it: not every browser filters a canvas
   const W=1024,H=Math.round(W*(NZ+.24)/(NX+.24)),k=W/((NX+.24)*2),[c,x]=cv(W,H);x.fillStyle='#000';x.fillRect(0,0,W,H);x.shadowColor='#fff';x.shadowBlur=.7*k;x.shadowOffsetX=W;x.fillStyle='#fff';
   for(const b of bunkers)for(const o of b.solids){x.save();x.setTransform(1,0,0,1,o.x*k+W/2-W,o.z*k+H/2);x.beginPath();
     if(o.r!==undefined)x.arc(0,0,(o.r+.12)*k,0,TAU);else{x.rotate(-atan2(o.s,o.c));x.rect(-(o.hx+.12)*k,-(o.hz+.12)*k,(o.hx+.12)*2*k,(o.hz+.12)*2*k)}x.fill();x.restore()}
   coverShade.value=ctex(c,{flipY:false,colorSpace:THREE.NoColorSpace})}
-function flagWave(t){const p=flag.cloth.geometry.attributes.position,w=min(1,.35+mood.wind.length()*.3);for(let j=0;j<=6;j++)for(let i=0;i<=14;i++){const u=i/14,k=j*15+i;p.setZ(k,sin(u*7-t*7+j*.25)*.13*u*w);p.setY(k,.33-j*.11-(1-w)*.5*u*u-u*.04)}p.needsUpdate=true;flag.cloth.geometry.computeVertexNormals()}

@@ -2,7 +2,10 @@
 /* first-person arms: the same plastic hands and forearms the soldiers have */
 const armPaint={c:{value:null},m:{value:null}},armMat=paintMat(armPaint),handMat=paintMat(armPaint,{skin:true});
 const hands=Object.fromEntries(['R','L'].map(k=>{const wrist=new THREE.Bone(),joints=fingerBones(k,wrist),g=new THREE.SkinnedMesh(model('hand'+k,true),handMat),arm=new THREE.Mesh(model('fore'+k),armMat);g.bind(new THREE.Skeleton([wrist,...joints,arm],[new M4(),...fingerInverse(k,new V3()),new M4()]),new M4());for(const o of[g,arm]){o.visible=o.frustumCulled=false;vmScene.add(o)}vmScene.add(wrist);return[k,{g,arm,wrist,joints}]}));
-// Only the forearm is drawn, so each shoulder trails its hand by BEHIND: from a fixed one the elbow folds when the hand is near, and the forearm drops out from behind the wrist
+// the upper arms are the body's, moved so each shoulder is at its mesh's origin
+for(const[k,b]of[['L',3],['R',6]]){const g=bodyPart(i=>i===b).clone().applyMatrix4(INV[b]);  // a copy: what a plain mesh draws is dropped from memory once uploaded, and the body needs its arrays
+ const m=hands[k].upper=new THREE.Mesh(g,armMat);m.visible=m.frustumCulled=false;vmScene.add(m)}
+// Each shoulder trails its hand by BEHIND: from a fixed one the elbow folds when the hand is near, and the forearm drops out from behind the wrist
 const BEHIND=.48,SHOULDER={R:new V3(.26,-.34,0),L:new V3(-.15,-.27,0)},ELBOW={R:new V3(.45,-1,.1),L:new V3(-.6,-1,.1)},upperArm=new THREE.Object3D(),foreArm=new THREE.Object3D(),_h=new V3(),_hq=new Q4();
 const spentMag={g:null,v:new V3(),t:9};for(const P of vmG){P.spent=P.mag.clone();P.spent.visible=false;vmScene.add(P.spent)}
 const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,lower:0,swapT:0,next:0,state:[],ly:0,lp:0,trig:0,q:0,sway:0,rack:0,off:0,old:0,
@@ -11,7 +14,7 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
  refill(){this.state=BL.map(b=>({mag:LOAD-1,spare:b.mags,chamber:true}));this.rel=this.swapT=this.q=this.rack=0;this.cy=9;this.lower=0;this.primed=true;this.kickZ=this.kickP=0},
  get s(){return this.state[this.id]},
  // a press asks for one dart. It waits at most .15 s for the blaster to be ready, and holding the button asks for nothing more
- press(){if(app.active&&app.mode==='game'&&!game.you.out&&(game.phase==='live'||game.phase==='won'))this.q=.15},
+ press(){if(app.active&&app.mode==='game'&&!game.you.out&&game.you.climb==null&&(game.phase==='live'||game.phase==='won'))this.q=.15},
  swap(i){if(i===this.id||this.swapT>0||this.rel)return;this.next=i;this.q=0;this.swapT=.5;this.swapped=false;audio?.mag(2)},
  reload(){const b=BL[this.id],s=this.s;if(this.rel||s.spare<=0||s.mag+s.chamber>=LOAD||this.swapT>0)return;this.rel=1e-4;this.q=0},
  fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+.1||this.rel||this.swapT>0||this.run>.5)return;if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
@@ -27,7 +30,7 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
   if(this.q>0){if(can&&this.fire())this.q=0;else this.q-=dt}
   const wantAds=(app.mouse&4)&&!this.rel&&this.swapT<=0&&can;this.ads=damp(this.ads,wantAds?1:0,13,dt);this.run=damp(this.run,this.sprint?1:0,10,dt)},
  drop(P,n){const g=P.spent;if(spentMag.g)spentMag.g.visible=false;P.mag.getWorldPosition(g.position);P.mag.getWorldQuaternion(g.quaternion);const f=g.children[P.mag.children.indexOf(P.foam)];f.count=n;f.instanceColor.copy(P.foam.instanceColor).needsUpdate=true;spentMag.g=g;spentMag.v.set(-.25,-.7,.05);spentMag.t=0},
- draw(dt){const you=game.you,vis=!you.out,P=vmG[this.id],b=BL[this.id],s=this.s;vmG.forEach((g,i)=>g.g.visible=vis&&i===this.id);for(const h of[hands.R,hands.L])h.g.visible=h.arm.visible=vis;if(!vis){if(spentMag.g)spentMag.g.visible=false;return}
+ draw(dt){const you=game.you,vis=!you.out&&!game.filmed&&you.climb==null,P=vmG[this.id],b=BL[this.id],s=this.s;vmG.forEach((g,i)=>g.g.visible=vis&&i===this.id);for(const h of[hands.R,hands.L])h.g.visible=h.arm.visible=h.upper.visible=vis;if(!vis){if(spentMag.g)spentMag.g.visible=false;return}
   armPaint.c.value=you.paint.c.value;armPaint.m.value=you.paint.m.value;vmCam.aspect=cam.aspect;vmCam.fov=mix(58,44,this.ads);vmCam.updateProjectionMatrix();
   const dy=angDiff(this.ly,me.yaw),dp=me.pitch-this.lp;this.ly=me.yaw;this.lp=me.pitch;this.sx=damp(this.sx+clamp(dy,-.1,.1)*.5,0,9,dt);this.sy=damp(this.sy+clamp(dp,-.1,.1)*.5,0,9,dt);this.kickZ=damp(this.kickZ,0,15,dt);this.kickP=damp(this.kickP,0,11,dt);this.trig=damp(this.trig,(app.mouse&1)||pressed('Enter')?.8:0,24,dt);
   this.sway=damp(this.sway,clamp((me.vx*cos(me.yaw)-me.vz*sin(me.yaw))/4,-1,1),7,dt);
@@ -47,6 +50,8 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
   const old=R0>=MAG.out&&R0<MAG.drop,fresh=R0>=MAG.fresh&&R0<MAG.home;P.mag.visible=!(R0>=MAG.drop&&R0<MAG.fresh);P.showDarts(old?this.old:fresh?LOAD-s.chamber:max(0,s.mag-(loading?1:0)),fresh||old?1:rise,you.team);
   if(old||fresh)carryMag(_h,_hq,P.mag.position,P.mag.quaternion);else{P.mag.position.copy(MAGC);P.mag.quaternion.identity()}P.g.updateMatrixWorld(true);
   this.off=damp(this.off,R0||r>.3||sw?1:0,16,dt);bend(rh.joints,GRIP.trigger.F,this.off>.02?ALONG:SQUEEZE,this.off>.02?this.off:this.trig);
-  const hold=(k,at,turn)=>{const h=hands[k];h.wrist.quaternion.copy(P.g.quaternion).multiply(turn);h.wrist.position.copy(at).applyMatrix4(P.g.matrixWorld);_v2.copy(h.wrist.position);SHOULDER[k].z=_v2.z+BEHIND;ik(upperArm,foreArm,SHOULDER[k],_v2,ARM[0],ARM[1],ELBOW[k],-1);h.arm.position.copy(h.wrist.position);rollArm(h.arm.quaternion,foreArm.quaternion,h.wrist.quaternion)};
+  const hold=(k,at,turn)=>{const h=hands[k];h.wrist.quaternion.copy(P.g.quaternion).multiply(turn);h.wrist.position.copy(at).applyMatrix4(P.g.matrixWorld);_v2.copy(h.wrist.position);SHOULDER[k].z=_v2.z+BEHIND;ik(upperArm,foreArm,SHOULDER[k],_v2,ARM[0],ARM[1],ELBOW[k],-1);h.arm.position.copy(h.wrist.position);rollArm(h.arm.quaternion,foreArm.quaternion,h.wrist.quaternion);
+   // hung from the forearm's own elbow end, so the two stay joined when the wrist is out of reach
+   h.upper.quaternion.copy(upperArm.quaternion);h.upper.position.copy(h.wrist.position).add(_v2.set(0,ARM[1],0).applyQuaternion(h.arm.quaternion)).add(_v2.set(0,ARM[0],0).applyQuaternion(upperArm.quaternion))};
   hold('R',GRIP.trigger.at,GRIP.trigger.turn);hold('L',_h,_hq);
   if(spentMag.g){spentMag.t+=dt;spentMag.v.y-=AIR.g*dt;spentMag.g.position.addScaledVector(spentMag.v,dt);spentMag.g.rotation.x+=dt*2.2;spentMag.g.visible=spentMag.t<.7}}};

@@ -8,7 +8,7 @@ const fail=m=>{$('#err').hidden=false;$('#err').textContent=m};
 const FILES=[
  ['core','world/ground','world/renderer','world/textures','world/build','world/terrain','world/plants','world/architecture','world/lanterns','world/sites','world/park','world/sky-water','ui/settings','world/levels','world/frame','audio','world/covers','world/field','blaster/darts','model-data','net-shared'],
  ['blaster/blasters'],
- ['blaster/assembly','player/hands','player/soldier','match/bots','match/rules','match/draw','player/movement','blaster/gun','online','ui/hud','player/state','ui/menu','ui/controls','player/walk','player/steps','world/ambience','main']];
+ ['blaster/assembly','player/hands','player/soldier','player/climb','match/bell','match/bots','match/rules','match/draw','player/movement','blaster/gun','online','ui/hud','player/state','ui/menu','ui/controls','player/walk','player/steps','world/ambience','main']];
 
 const load=name=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=`game/${name}.js`;s.async=false;s.onload=ok;s.onerror=no;document.body.append(s)});
 

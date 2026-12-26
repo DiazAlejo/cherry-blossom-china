@@ -22,6 +22,6 @@ The online server runs only on a local computer so far: see [backend/README.md](
 
 ## Check
 
-- Game: `node --test tests/game.test.mjs tests/levels.test.mjs tests/hub.test.mjs` needs Node 24 and Playwright's Chromium (`npx playwright install chromium`).
+- Game: `node --test tests/game.test.mjs tests/levels.test.mjs tests/hub.test.mjs tests/bell.test.mjs` needs Node 24 and Playwright's Chromium (`npx playwright install chromium`).
 - Online play: `npm ci` in `backend/`, then `node --test tests/online.test.mjs` from the root.
 - Server: `npm run check` in `backend/`.

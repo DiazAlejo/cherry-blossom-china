@@ -36,6 +36,8 @@ const dragonRun=Array.from({length:23},(_,i)=>{const x0=-DL+i,x1=x0+1,z0=dragonZ
 // corners of a rectangle and of the two mountains, whose peak leans toward +z
 const box4=(hx,hz)=>[-hx,-hz,hx,-hz,hx,hz,-hx,hz],FUJI=[-1.045,-.915,1.045,-.915,0,.915],FUJI_S=[-.84,-.73,.84,-.73,0,.73];
 const screenLeaf=[0,1,2,3].map(i=>[(i-1.5)*.512,i&1?-.6:.6]);
+// height between the bell ladder's three steps, in metres: low enough that a climber on the third stands under and behind the bell
+const RUNG=.7/3;
 // h: top of the piece. rad: circle round it for dart and sight tests
 const BK={
  dragon:{cls:'low',h:1.85,rad:13.6,span:[13.3,1],
@@ -154,7 +156,20 @@ const BK={
     for(let i=0;i<blooms.c.length;i+=3){blooms.c[i]*=pink.r;blooms.c[i+1]*=pink.g;blooms.c[i+2]*=pink.b}
     return[[toGeo(leaves),leafMat],[toGeo(blooms),blossomMat]]},
   hit:[0,PI/2].flatMap(r=>[{b:[0,.38,0,1.83,.38,.6,r]},{b:[0,.91,0,1.71,.19,.39,r]}]),
-  solid:b=>[cBoxW(b,1.83,.6),cBoxW(b,1.83,.6,PI/2)]}};
+  solid:b=>[cBoxW(b,1.83,.6),cBoxW(b,1.83,.6,PI/2)]},
+ // the bell's red timber frame; its ladder runs ahead along -Z. The ladder and bell are built apart so they can move
+ bell:{cls:'start',h:3.9,rad:1.4,
+  build(B){for(const s of[-1,1]){B.bar('lacq',[s*1.05,0,-.62],[s*1.05,3.75,-.62],.08,.08,RED,10);B.add('stone',rbox(.3,.14,.3,.03,1),s*1.05,.07,-.62,STONE);B.add('gold',sph(.12,12,8),s*1.05,3.86,-.62,GOLD)}
+    B.bar('lacq',[-1.35,3.62,-.62],[1.35,3.62,-.62],.075,.075,RED,10);B.bar('gold',[-1.15,3.34,-.62],[1.15,3.34,-.62],.04,.04,GOLD,10)},
+  ladder(B){for(const s of[-1,1]){B.bar('wood',[s*.36,0,-.18],[s*.24,1.5,-.66],.035,.035,0x7a4a2c);B.bar('wood',[s*.36,0,-1.15],[s*.24,1.5,-.7],.03,.03,0x7a4a2c)}
+    for(let k=1;k<=3;k++){const y=RUNG*k;B.add('lacq',rbox(.68-.05*k,.06,.17,.012,1),0,y-.03,-.2-.48*y/1.5,RED)}B.add('lacq',rbox(.54,.07,.16,.012,1),0,1.5,-.68,RED)},
+  // hung from the origin, so it swings about its hanger
+  chime(B){const out=[[.02,-.18],[.14,-.2],[.2,-.28],[.21,-.52],[.27,-.64],[.3,-.68]];B.bar('gold',[0,0,0],[0,-.2,0],.03,.03,GOLD);B.add('gold',lathe(out,28),0,0,0,BRONZE);B.add('gold',lathe([...out].reverse(),28),0,0,0,0x3a2c16);
+    B.add('gold',new THREE.TorusGeometry(.3,.028,8,32),0,-.68,0,GOLD,PI/2);B.add('gold',sph(.06,10,8),0,-.68,0,GOLD);B.bar('lacq',[0,-.68,0],[0,-1.05,.05],.016,.016,DRED);B.add('lacq',sph(.05,10,8),0,-1.07,.05,DRED)},
+  hit:[...[1,2,3].map(k=>({b:[0,RUNG*k-.03,-.2-.32*RUNG*k,.34-.025*k,.03,.085]})),{b:[0,1.5,-.68,.27,.035,.08]},
+    ...[-1,1].flatMap(s=>[0,1,2].flatMap(i=>[{b:[s*(.34-.04*i),.25+.5*i,-.26-.16*i,.04,.25,.085]},{b:[s*(.34-.04*i),.25+.5*i,-1.07+.15*i,.035,.25,.08]}])),
+    ...[-1,1].map(s=>({b:[s*1.05,1.875,-.62,.08,1.875,.08]})),{b:[0,3.62,-.62,1.35,.075,.075]},{b:[0,3.34,-.62,1.15,.04,.04]},{b:[0,3.12,-.62,.22,.25,.22]}],
+  solid:b=>{const at=(x,z)=>[b.x+x*b.c+z*b.s,b.z-x*b.s+z*b.c];return[cBox(...at(0,-.75),.38,.4,-2,9,b.r),...[-1,1].map(s=>cCirc(...at(s*1.05,-.62),.12,-2,9))]}}};
 const cCircW=(b,r)=>cCirc(b.x,b.z,r,-2,9),cBoxW=(b,hx,hz,r=0)=>cBox(b.x,b.z,hx,hz,-2,9,b.r+r);
 // a mountain blocks a walker as three slabs that narrow toward its peak
 const mountain=(b,hx,hz)=>[-1,0,1].map(k=>cBox(b.x+sin(b.r)*k*hz*2/3,b.z+cos(b.r)*k*hz*2/3,hx*(2-k)/3,hz/3,-2,9,b.r));

@@ -14,15 +14,13 @@ Lantern Foxes (orange) against Stone Herons (teal), three each. The field copies
 
 ## Winning a point
 
-**Built today:** tag out all three opponents, or carry the centre flag to their start station.
-
-**Planned, replacing that:** only ringing a bell scores.
+Only ringing a bell scores. Built offline; the server does not judge it yet.
 
 - A bell hangs over a three-step ladder at each start. You ring the other side's.
 - Hold F to climb, about 4 seconds, blaster away. Letting go or being tagged drops you and resets the climb. One climber per ladder.
 - If one side is all out, the other has 20 seconds to ring; then a short scene rings it for them.
 
-**Either way:** after 3 minutes the side with more players standing wins the point; level sides, or everyone out together, score nothing.
+After 3 minutes the side with more players standing wins the point; level sides, or everyone out together, score nothing.
 
 ## Out players
 
@@ -41,7 +39,7 @@ The camera follows a living teammate; click or Space moves to the next. Out play
 | Q, E | Lean |
 | R | Swap magazine |
 | 1, 2, 3 | Change blaster |
-| F | Take the flag (climb, once the bell is in) |
+| F (held) | Climb to the other side's bell |
 | Esc, M, O | Pause, mute, settings |
 
 ## Blasters

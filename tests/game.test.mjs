@@ -145,7 +145,8 @@ test('resumes a paused match, ends it on quit, and starts a new one from the res
 
   await play(6);
   await value('OTB.game.score = [3, 2]; OTB.game.chars.filter((c) => c.team === 1).forEach((c) => (c.out = true))');
-  await play(3);
+  // a cleared field scores only at the bell, after the countdown and its cut scene
+  await play(27);
   assert.equal(await screen(), 'result');
   assert.equal(await text('#verdict'), 'Victory');
   assert.deepEqual(await value("[...document.querySelectorAll('#result .final b')].map((b) => b.textContent)"), ['4', '2']);
@@ -598,11 +599,12 @@ test('a walker gets from every cover spot to every other along the path found fo
 });
 
 // Intent: darts stick on what is seen. The two walls behind a start sign meet, so none passes through its middle.
+// The bell and its ladder stand in front of each sign, so these darts start behind them.
 test('a dart at the middle of either start sign, or just above it, stops there', async () => {
   await match();
   const hit = await value(`[-1, 1].flatMap((s) => [1.04, 1.9].map((y) => {
     clearDarts();
-    const d = fireDart(new V3(s * (FX - 2), y, 0), new V3(s, 0, 0), 30, 0, game.you);
+    const d = fireDart(new V3(s * (FX - .7), y, 0), new V3(s, 0, 0), 30, 0, game.you);
     for (let i = 0; i < 60 && d.st === 1; i++) stepDarts(1 / 120);
     return d.who?.type ?? 'nothing';
   }))`);
