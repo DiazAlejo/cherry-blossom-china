@@ -24,7 +24,7 @@ const tag = (team) => value(`for (const c of OTB.game.chars) if (c.team === ${te
 // A live match in which the bots stand still, so the test alone decides who does what.
 beforeEach(async () => {
   errors.length = 0;
-  await page.open();
+  await page.open(undefined, undefined, { drawLoad: false });
   await page.until(`!!window.OTB && !document.querySelector('#play').disabled`);
   await value(`OTB.hold(true); OTB.brain.tick = () => {}; document.querySelector('#play').click()`);
   await play(6);
