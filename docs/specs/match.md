@@ -39,6 +39,8 @@ The camera follows a living teammate; click or Space moves to the next. Out play
 
 ## Controls
 
+The table is the default. The Controls tab edits one saved table; each action can take a key, a mouse button, or the wheel. Two actions on the same key show a warning. Restore defaults puts the table back. On-screen prompts name the chosen key. Raw mouse is on by default: the game asks for unadjusted pointer motion and still holds the pointer if the browser refuses it.
+
 | Key | Action |
 |---|---|
 | W A S D | Move |

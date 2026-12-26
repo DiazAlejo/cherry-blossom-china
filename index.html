@@ -63,6 +63,7 @@
 <label class="set" data-row data-help="How far the view turns when you move the mouse."><span>Look speed</span><input type="range" data-s="look" min="0.2" max="3" step="0.05"><output></output></label>
 <label class="set" data-row data-help="Look speed while you aim down the sight."><span>Speed while aiming</span><input type="range" data-s="aim" min="0.2" max="2" step="0.05"><output></output></label>
 <label class="set tick" data-row data-help="Pushing the mouse forward looks down."><span>Invert up and down</span><input type="checkbox" data-s="invert"><output></output></label>
+<label class="set tick" data-row data-help="Uses the mouse motion the operating system reports, with no acceleration. If the browser refuses it, the game still holds the pointer."><span>Raw mouse</span><input type="checkbox" data-s="rawMouse"><output></output></label>
   </div>
   <div role="tabpanel" data-panel="picture" hidden>
 <div class="set choice" id="graphics" data-row role="group" aria-labelledby="gq"><span id="gq">Graphics quality</span><button data-v="auto">Auto</button><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button></div>
@@ -70,9 +71,12 @@
 <label class="set" data-row data-help="How wide you see. Wider shows more and makes far things smaller."><span>Field of view</span><input type="range" data-s="fov" min="60" max="100" step="1"><output></output></label>
 <label class="set tick" data-row data-help="A small frames-per-second reading in the top left corner."><span>Show frame rate</span><input type="checkbox" data-s="frameRate"><output></output></label>
   </div>
-  <div role="tabpanel" data-panel="controls" class="keylists" hidden>
-    <div><h3>Match</h3><dl><dt>W A S D</dt><dd>move</dd><dt>Shift</dt><dd>sprint</dd><dt>Click</dt><dd>fire</dd><dt>Right click</dt><dd>aim down sights</dd><dt>Enter</dt><dd>fire, if the pointer stays free</dd><dt>Space</dt><dd>jump or get up</dd><dt>C / X / Z</dt><dd>crouch, kneel, crawl</dd><dt>C sprinting</dt><dd>slide</dd><dt>Q / E</dt><dd>lean left or right</dd><dt>R</dt><dd>swap magazine</dd><dt>1 2 3</dt><dd>change blaster</dd><dt>Hold F</dt><dd>climb to their bell</dd></dl></div>
-    <div><h3>Park walk</h3><dl><dt>W A S D</dt><dd>walk</dd><dt>Shift</dt><dd>hurry</dd><dt>Mouse</dt><dd>look, or drag</dd></dl><h3>Anywhere</h3><dl><dt>Esc</dt><dd>pause or go back</dd><dt>M</dt><dd>mute</dd><dt>O</dt><dd>settings</dd></dl><h3>The match</h3><p>Three against three, one hit and you are out. Ring the bell at their start station. Clear them all and you have 20 seconds.</p></div>
+  <div role="tabpanel" data-panel="controls" hidden>
+    <p class="bindwarn" id="bindwarn" hidden></p>
+    <div id="bindlist"></div>
+    <p class="note">Esc pauses or goes back. Choose a row, then press a key, a mouse button, or the wheel.</p>
+    <p class="note" id="firenote">The mouse looks, or drag if the pointer stays free. Crouch while sprinting to slide. Enter fires if the pointer stays free.</p>
+    <p class="note">Three against three, one hit and you are out. Ring the bell at their start station. Clear them all and you have 20 seconds.</p>
   </div>
   </div>
   <p class="help" id="help" aria-live="polite"></p>

@@ -6,7 +6,7 @@ const HINTS={title:[['↑↓','Select'],['Enter','Confirm']],pause:[['↑↓','S
 const[HX,HZ]=MAP.menu,HERO={x:4.25+HX,z:5.5+HZ,yaw:PI+.35},EYEPOINT=new V3(3.45+HX,1.45,9.1+HZ),AIM=new V3(3.25+HX,1.12,5.5+HZ);
 const menu={hero:null,from:'title',since:0,
  get root(){return app.screen&&$('#'+app.screen)},
- show(name){const was=app.screen;app.screen=name;app.active=false;app.keys={};app.mouse=0;gun.q=0;this.since=performance.now();if(!was)this.stage(true);
+ show(name){const was=app.screen,listening=this.listen;app.screen=name;app.active=false;app.keys={};app.mouse=0;app.wheel=null;this.listen=null;if(listening)drawBinds();gun.q=0;this.since=performance.now();if(!was)this.stage(true);
   $('#menu').hidden=false;$('#menu').dataset.screen=name;for(const s of $$('#menu .screen'))s.hidden=s.id!==name;$('#hud').hidden=true;$('#pausebtn').hidden=true;hint('');$('#place').style.opacity=0;placeNow=null;
   $('#keys').innerHTML=HINTS[name].map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('');
   this.quiet=true;(name==='settings'?$('#settings [aria-selected=true]'):$(`#${name} .primary`)).focus({preventScroll:true});this.quiet=false},
@@ -24,14 +24,14 @@ const menu={hero:null,from:'title',since:0,
   app.mode=m;quality.reset();game.show(m==='game')},
  resume(){this.hide();app.active=true;app.free=false;$('#hud').hidden=app.mode!=='game';$('#pausebtn').hidden=false;canvas.focus();lockPointer()},
  play(){if(!app.ready)return;this.hide();this.mode('game');game.start();this.resume()},
- walk(){if(!app.ready)return;this.hide();this.mode('walk');this.resume();hint('W A S D to walk. Hold Shift to hurry.')},
+ walk(){if(!app.ready)return;this.hide();this.mode('walk');this.resume();hint(`${bindName(binds.forward[0])} ${bindName(binds.left[0])} ${bindName(binds.back[0])} ${bindName(binds.right[0])} to walk. Hold ${bindLabel('sprint')} to hurry.`)},
  pause(){if(!app.active)return;const match=app.mode==='game';$('#standing').textContent=match?`Lantern Foxes ${game.score[0]} · Stone Herons ${game.score[1]}`:'Cherry Blossom China';$('#quitnote').hidden=!match;this.show('pause');if(document.pointerLockElement)document.exitPointerLock()},
  quit(){this.hide();if(app.mode==='game'){game.end();this.mode('walk')}this.show('title')},
  result(){const[a,b]=game.score;$('#verdict').textContent=a>b?'Victory':'Defeat';$('#result .final .a').textContent=a;$('#result .final .b').textContent=b;this.show('result');if(document.pointerLockElement)document.exitPointerLock()},
  settings(tab){if(!app.ready)return;if(app.active)this.pause();if(app.screen!=='settings')this.from=app.screen??'title';this.tab(tab);this.show('settings')},
  back(){this.show(this.from)},
- tab(name){for(const b of $$('#settings [data-tab]')){const on=b.dataset.tab===name;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1}for(const p of $$('#settings [data-panel]'))p.hidden=p.dataset.panel!==name;$('#help').textContent='';$('#help').hidden=true},
- help(row){const t=row?.dataset.help??'';$('#help').textContent=t;$('#help').hidden=!t},
+ tab(name){if(this.listen){this.listen=null;drawBinds()}for(const b of $$('#settings [data-tab]')){const on=b.dataset.tab===name;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1}for(const p of $$('#settings [data-panel]'))p.hidden=p.dataset.panel!==name;$('#help').textContent='';$('#help').hidden=true},
+ help(row){if(this.listen)return;const t=row?.dataset.help??'';$('#help').textContent=t;$('#help').hidden=!t},
  rows(){return[...this.root.querySelectorAll('[data-row]')].filter(r=>!r.closest('[hidden]')&&!this.entry(r)?.disabled)},
  entry(row){return row.matches('button,input')?row:row.querySelector('input,[aria-pressed=true],[aria-selected=true],button')},
  move(step){const L=this.rows(),i=L.findIndex(r=>r.contains(document.activeElement)),r=L[i<0?0:(i+step+L.length)%L.length];if(r)this.entry(r).focus()},
@@ -43,8 +43,8 @@ const menu={hero:null,from:'title',since:0,
   else if(k==='Enter'){if(at?.type==='checkbox'){e.preventDefault();at.click()}else if(!this.root.contains(at)){e.preventDefault();this.root.querySelector('.primary')?.click()}}
   else if(e.repeat)return;
   else if(k==='Escape'){if(app.screen==='settings'){audio.menu('back');this.back()}else if(app.screen==='pause'&&performance.now()-this.since>200){audio.menu('back');this.resume()}}  // the Esc that freed the pointer may arrive just after it paused
-  else if(k==='KeyM')toggleMute();
-  else if(k==='KeyO'){if(app.screen==='settings')this.back();else this.settings('sound')}
+  else if(bound('mute',k))toggleMute();
+  else if(bound('settings',k)){if(app.screen==='settings')this.back();else this.settings('sound')}
   else if(k==='KeyR'&&app.screen==='settings')restoreDefaults()}};
 $('#play').onclick=()=>menu.play();$('#enter').onclick=()=>menu.walk();$('#hub').onclick=()=>{location.href='hub.html#walk'};$('#again').onclick=()=>menu.play();$('#resume').onclick=()=>menu.resume();$('#back').onclick=()=>menu.back();$('#pausebtn').onclick=()=>menu.pause();
 for(const b of $$('#menu .quit'))b.onclick=()=>menu.quit();

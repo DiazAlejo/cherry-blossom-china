@@ -76,7 +76,7 @@ test('the match walk uses the game page’s pace, jump, slide, air, lean and fie
   const [, slideSpeed] = /const k=([\d.]+)\/v/.exec(page)!;
   const [, slideDrag] = /exp\(-([\d.]+)\*dt\)/.exec(page)!;
   const [, air] = /stance\.air\?PACE\*([\d.]+)/.exec(page)!;
-  const [, lean] = /pressed\('KeyE'\)-pressed\('KeyQ'\).*?,([\d.]+),dt\)/.exec(page)!;
+  const [, lean] = /held\('leanRight'\)-held\('leanLeft'\).*?,([\d.]+),dt\)/.exec(page)!;
   assert.equal(MOVE.pace, Number(pace));
   assert.equal(MOVE.jump, Number(jump));
   assert.equal(MOVE.slide, Number(slide));

@@ -28,11 +28,11 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
   if(this.rack&&this.rack<1)this.rack=max(0,this.rack-dt*4);
   if(this.swapT>0){this.swapT-=dt;if(this.swapT<.25&&!this.swapped){this.swapped=true;this.rack=0;this.id=this.next;this.primed=this.s.chamber||!this.s.mag;this.cy=this.primed?9:.1;this.pk=0}}
   if(this.q>0){if(can&&this.fire())this.q=0;else this.q-=dt}
-  const wantAds=(app.mouse&4)&&!this.rel&&this.swapT<=0&&can;this.ads=damp(this.ads,wantAds?1:0,13,dt);this.run=damp(this.run,this.sprint?1:0,10,dt)},
+  const wantAds=held('aim')&&!this.rel&&this.swapT<=0&&can;this.ads=damp(this.ads,wantAds?1:0,13,dt);this.run=damp(this.run,this.sprint?1:0,10,dt)},
  drop(P,n){const g=P.spent;if(spentMag.g)spentMag.g.visible=false;P.mag.getWorldPosition(g.position);P.mag.getWorldQuaternion(g.quaternion);const f=g.children[P.mag.children.indexOf(P.foam)];f.count=n;f.instanceColor.copy(P.foam.instanceColor).needsUpdate=true;spentMag.g=g;spentMag.v.set(-.25,-.7,.05);spentMag.t=0},
  draw(dt){const you=game.you,vis=!you.out&&!game.filmed&&you.climb==null,P=vmG[this.id],b=BL[this.id],s=this.s;vmG.forEach((g,i)=>g.g.visible=vis&&i===this.id);for(const h of[hands.R,hands.L])h.g.visible=h.arm.visible=h.upper.visible=vis;if(!vis){if(spentMag.g)spentMag.g.visible=false;return}
   armPaint.c.value=you.paint.c.value;armPaint.m.value=you.paint.m.value;vmCam.aspect=cam.aspect;vmCam.fov=mix(58,44,this.ads);vmCam.updateProjectionMatrix();
-  const dy=angDiff(this.ly,me.yaw),dp=me.pitch-this.lp;this.ly=me.yaw;this.lp=me.pitch;this.sx=damp(this.sx+clamp(dy,-.1,.1)*.5,0,9,dt);this.sy=damp(this.sy+clamp(dp,-.1,.1)*.5,0,9,dt);this.kickZ=damp(this.kickZ,0,15,dt);this.kickP=damp(this.kickP,0,11,dt);this.trig=damp(this.trig,(app.mouse&1)||pressed('Enter')?.8:0,24,dt);
+  const dy=angDiff(this.ly,me.yaw),dp=me.pitch-this.lp;this.ly=me.yaw;this.lp=me.pitch;this.sx=damp(this.sx+clamp(dy,-.1,.1)*.5,0,9,dt);this.sy=damp(this.sy+clamp(dp,-.1,.1)*.5,0,9,dt);this.kickZ=damp(this.kickZ,0,15,dt);this.kickP=damp(this.kickP,0,11,dt);this.trig=damp(this.trig,held('fire')?.8:0,24,dt);
   this.sway=damp(this.sway,clamp((me.vx*cos(me.yaw)-me.vz*sin(me.yaw))/4,-1,1),7,dt);
   const a=this.ads,r=this.run,R0=this.rel,rt=R0?ss(0,.17,R0)*(1-ss(.78,1,R0)):0,rk=min(1,this.rack*1.2),sw=this.swapT>0?sin(PI*clamp(this.swapT/.5)):0,bb=me.bob*PI,bA=me.bobA*(1-a*.85),br=sin(U.uTime.value*1.7)*.0016*(1-a*.6),L=stance.lean,hip=1-a*.8;
   // going up the blaster lags behind, coming down it sinks into the arms, and a sidestep rolls it a little

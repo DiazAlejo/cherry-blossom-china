@@ -13,7 +13,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 #menu{position:fixed;inset:0;z-index:20;overflow:auto;font-family:var(--cond);font-weight:700;font-size:18px;
  background:linear-gradient(90deg,rgba(24,14,18,.94) 0,rgba(24,14,18,.72) 34%,rgba(24,14,18,0) 66%),linear-gradient(0deg,rgba(24,14,18,.7),rgba(24,14,18,0) 30%)}
 #menu[data-screen=pause],#menu[data-screen=result]{background:linear-gradient(90deg,rgba(24,14,18,.95) 0,rgba(24,14,18,.78) 40%,rgba(52,14,18,.35) 100%)}
-#menu[data-screen=settings]{background:rgba(30,16,20,.86)}
+#menu[data-screen=settings]{background:rgba(30,16,20,.86);bottom:72px;scroll-padding-top:56px;scroll-padding-bottom:12px}  /* the list is taller than the window, so the menu stops above the key strip; top padding keeps a focused row below the sticky warning */
 .screen{padding:clamp(28px,8vh,72px) clamp(20px,6.4vw,110px) 90px;animation:enter .22s ease-out}
 #title{padding-bottom:64px}  /* just clears #keys, so a 640 px high window shows every row without scrolling */
 @media(max-height:700px){#title .item{padding-block:9px}#title .items{gap:2px;margin-top:16px}}
@@ -47,6 +47,7 @@ h2{font-size:clamp(44px,9vh,84px);font-weight:800;text-transform:uppercase;lette
 .final{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 26px;margin:14px 0 0;text-transform:uppercase;letter-spacing:.24em}
 .final b{font-size:clamp(56px,10vh,96px);line-height:1;letter-spacing:0}.final .a{color:var(--flame)}.final .b{color:#5fd6e3}
 #keys{position:fixed;left:clamp(20px,6.4vw,110px);bottom:26px;margin:0;display:flex;flex-wrap:wrap;gap:8px 28px;text-transform:uppercase;letter-spacing:.16em;pointer-events:none}
+#menu[data-screen=settings] #keys{left:0;right:0;bottom:0;min-height:72px;align-items:center;padding:16px clamp(20px,6.4vw,110px) 22px;background:rgba(30,16,20,.96)}  /* opaque band so a scrolled row cannot print through Select */
 #keys span{display:flex;align-items:center;gap:10px}
 kbd{font:inherit;min-width:40px;text-align:center;border:1px solid rgba(255,246,242,.4);border-radius:3px;padding:2px 9px}
 
@@ -72,11 +73,12 @@ kbd{font:inherit;min-width:40px;text-align:center;border:1px solid rgba(255,246,
 .set input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:26px;margin-top:-4px;background:transparent}
 .set input[type=range]::-moz-range-thumb{width:10px;height:26px;border:0;background:transparent}
 .set input[type=checkbox]{width:28px;height:28px;accent-color:var(--fox);justify-self:start}
-.keylists{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 40px}
-.keylists h3{margin:0 0 8px;color:var(--flame);text-transform:uppercase;letter-spacing:.24em;font-size:18px}
-.keylists dl{display:grid;grid-template-columns:auto 1fr;gap:3px 18px;margin:0 0 18px}
-.keylists dt{letter-spacing:.06em}.keylists dd,.keylists p{margin:0;font-family:var(--sans);font-weight:500;line-height:1.35}
-#settings>.help{grid-column:2;grid-row:4;align-self:start;margin:28px 0 0;padding:16px 18px;background:rgba(18,10,13,.82);border-top:3px solid var(--flame);font-family:var(--sans);font-weight:500;line-height:1.55}
+.set.bind{grid-template-columns:minmax(150px,300px) 1fr}
+.bindkeys{display:flex;gap:8px;justify-content:flex-end}
+.bindkeys button{min-width:96px;min-height:40px;padding:6px 12px;border:1px solid rgba(255,246,242,.3);text-transform:uppercase;letter-spacing:.08em;font-weight:800;font-size:18px}
+.bindwarn{position:sticky;top:0;z-index:2;margin:0 0 12px;padding:8px 16px;background:#7a221e;font-family:var(--sans);font-weight:500;font-size:18px}  /* stays in view while the list scrolls; opaque so a row cannot print through */
+#settings [data-panel=controls] .note{margin:12px 0 0}
+#settings>.help{grid-column:2;grid-row:4;align-self:start;position:sticky;top:0;z-index:2;margin:28px 0 0;padding:16px 18px;background:#120a0d;border-top:3px solid var(--flame);font-family:var(--sans);font-weight:500;line-height:1.55}  /* stays in view with the warning; opaque so a scrolled row cannot print through */
 #back,#defaults{justify-self:start;margin-top:14px;padding:8px 18px;border:1px solid rgba(255,246,242,.3);text-transform:uppercase;letter-spacing:.16em;font-weight:800}
 #settings>#defaults{grid-row:5;grid-column:1;justify-self:end}#settings>#back{grid-row:5}
 
@@ -112,8 +114,8 @@ kbd{font:inherit;min-width:40px;text-align:center;border:1px solid rgba(255,246,
 
 /* a touch screen has the pause button in the corner, so the tag messages start under it */
 @media(pointer:coarse){#pausebtn{display:block}#feed{top:64px}}
-@media(max-width:900px){#settings{display:block}#settings>.help{margin-top:14px}.who{display:none}#feed{top:64px}.set{grid-template-columns:130px 1fr 64px;gap:10px;padding-inline:12px 18px;letter-spacing:.06em}.set.choice{flex-wrap:wrap}}
-@media(max-width:560px){#keys{display:none}#score{gap:9px;padding-inline:16px}#hint{bottom:110px}.items .choice{margin-left:0;gap:6px}#vest button{width:34px}.choice>span{min-width:100%}}
+@media(max-width:900px){#settings{display:block}#settings>.help{margin-top:14px;top:auto;bottom:0}#menu[data-screen=settings]{bottom:108px;scroll-padding-bottom:120px}#menu[data-screen=settings] #keys{min-height:108px}.who{display:none}#feed{top:64px}.set{grid-template-columns:130px 1fr 64px;gap:10px;padding-inline:12px 18px;letter-spacing:.06em}.set.choice{flex-wrap:wrap}}  /* help stays after the list so rows do not move when it appears; sticky bottom keeps it in view; 108px is the key strip wrapped to two lines */
+@media(max-width:560px){#keys{display:none}#menu[data-screen=settings]{bottom:0}#score{gap:9px;padding-inline:16px}#hint{bottom:110px}.items .choice{margin-left:0;gap:6px}#vest button{width:34px}.choice>span{min-width:100%}}
 @media(max-width:560px){h2{font-size:44px;letter-spacing:.04em}.kicker{letter-spacing:.16em}.rule{gap:8px;font-size:19px}.rule::before{width:20px}.rule span{white-space:nowrap}
  .set{grid-template-columns:1fr 60px;row-gap:2px}.set>span,.set.choice>span{grid-column:1/-1;min-width:100%}.set.tick{grid-template-columns:1fr 60px}.set.tick>span{grid-column:1}.set.tick input{grid-column:1}}
 @media(prefers-reduced-motion:reduce){.screen{animation:none}.item{transition:none}#feed div{animation:none}}

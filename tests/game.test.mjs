@@ -685,3 +685,203 @@ test('a dart at the middle of either start sign, or just above it, stops there',
   }))`);
   assert.deepEqual(hit, ['bamboo', 'bamboo', 'bamboo', 'bamboo']);
 });
+
+// Intent: "Raw mouse switch in settings, on by default".
+test('shows Raw mouse on by default', async () => {
+  await fresh();
+  await value(`OTB.menu.settings('mouse')`);
+  assert.equal(await value(`document.querySelector('[data-s=rawMouse]').checked`), true);
+  assert.equal(await value(`document.querySelector('[data-s=rawMouse]').nextElementSibling.textContent`), 'On');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "refusal of raw input still locks the pointer".
+test('falls back to a normal pointer lock when raw input is refused', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await value(`(() => {
+    const canvas = document.querySelector('canvas'), calls = [];
+    canvas.requestPointerLock = function (opts) {
+      calls.push(opts ? { unadjustedMovement: !!opts.unadjustedMovement } : null);
+      if (opts && opts.unadjustedMovement) { document.dispatchEvent(new Event('pointerlockerror')); return Promise.reject(new DOMException('refused', 'NotAllowedError')); }
+      Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => canvas });
+      document.dispatchEvent(new Event('pointerlockchange'));
+      return Promise.resolve();
+    };
+    window.__lockCalls = calls;
+  })()`);
+  await click('#play');
+  await until('OTB.app.locked === true');
+  assert.deepEqual(await value('window.__lockCalls'), [{ unadjustedMovement: true }, null]);
+  assert.equal(await value('OTB.app.locked'), true);
+  assert.equal(await value('OTB.app.free'), false);
+  assert.equal(await shown('#hint'), false);
+  assert.deepEqual(page.errors, []);
+});
+
+const bindForwardToI = async () => {
+  await value(`OTB.menu.settings('controls')`);
+  await value(`document.querySelector('[data-bind=forward][data-slot="0"]').click()`);
+  await key('keydown', 'KeyI');
+  await key('keyup', 'KeyI');
+};
+
+// Intent: "a chosen key works in park and match after a reload".
+test('walks the park with a rebound key after a reload', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await bindForwardToI();
+  await open();
+  await until(ready);
+  await value('OTB.hold(true)');
+  assert.equal(await value('binds.forward[0]'), 'KeyI');
+  await click('#enter');
+  const from = await value('[OTB.me.x, OTB.me.z]');
+  await key('keydown', 'KeyI');
+  await play(2);
+  await key('keyup', 'KeyI');
+  const afterI = await value('[OTB.me.x, OTB.me.z]');
+  assert.ok(Math.hypot(afterI[0] - from[0], afterI[1] - from[1]) > 3, `I walked from ${from} to ${afterI}`);
+  await key('keydown', 'KeyW');
+  await play(1);
+  await key('keyup', 'KeyW');
+  const afterW = await value('[OTB.me.x, OTB.me.z]');
+  assert.ok(Math.hypot(afterW[0] - afterI[0], afterW[1] - afterI[1]) < 0.4, `W still walked from ${afterI} to ${afterW}`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "a chosen key works in park and match after a reload".
+test('moves in a match with a rebound key after a reload', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await bindForwardToI();
+  await open();
+  await until(ready);
+  await value('OTB.hold(true)');
+  await click('#play');
+  await play(6);
+  const from = await value('[OTB.me.x, OTB.me.z]');
+  await key('keydown', 'KeyI');
+  await play(1);
+  await key('keyup', 'KeyI');
+  const to = await value('[OTB.me.x, OTB.me.z]');
+  assert.ok(Math.hypot(to[0] - from[0], to[1] - from[1]) > 1, `I moved from ${from} to ${to}`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "on-screen prompts name the chosen key".
+test('names the chosen key on the park hint, Controls tab and bell tip', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await bindForwardToI();
+  await value(`OTB.menu.settings('controls')`);
+  await value(`document.querySelector('[data-bind=climb][data-slot="0"]').click()`);
+  await key('keydown', 'KeyG');
+  await key('keyup', 'KeyG');
+  assert.match(await value(`document.querySelector('[data-bind=forward][data-slot="0"]').textContent`), /I/);
+  assert.match(await value(`document.querySelector('[data-bind=climb][data-slot="0"]').textContent`), /G/);
+  assert.match(await text('[data-panel=controls]'), /Three against three/);
+  assert.match(await text('[data-panel=controls]'), /Enter fires if the pointer stays free/);
+  await value(`(() => {
+    const canvas = document.querySelector('canvas');
+    canvas.requestPointerLock = function () {
+      Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => canvas });
+      document.dispatchEvent(new Event('pointerlockchange'));
+      return Promise.resolve();
+    };
+  })()`);
+  await click('#back');
+  await click('#enter');
+  assert.match(await text('#hint'), /I/);
+  await value('OTB.menu.pause()');
+  await click('#pause .quit');
+  await click('#play');
+  await play(6);
+  await value(`(() => { const f = ladderFoot(OTB.game.you.team); Object.assign(OTB.me, { x: f.x, z: f.z, yaw: f.yaw }); Object.assign(OTB.game.you, { x: f.x, z: f.z }); })(); OTB.step(1 / 60, true)`);
+  assert.match(await text('#tip'), /G/);
+  await key('keydown', 'KeyG');
+  await play(0.5);
+  assert.match(await text('#tip'), /Keep holding G\./);
+  await key('keyup', 'KeyG');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "with a warning on a double use".
+test('warns when two actions share a key', async () => {
+  await fresh();
+  await value(`OTB.menu.settings('controls')`);
+  await value(`document.querySelector('[data-bind=prone][data-slot="0"]').scrollIntoView({ block: 'center' })`);
+  await value(`document.querySelector('[data-bind=prone][data-slot="0"]').click()`);
+  await key('keydown', 'ControlLeft');
+  assert.equal(await shown('#help'), true);
+  assert.match(await text('#help'), /Ctrl, Alt and Command cannot be used/);
+  const help = await value(`(() => { const r = document.querySelector('#help').getBoundingClientRect(); const menu = document.querySelector('#menu').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, menuTop: menu.top, menuBottom: menu.bottom }; })()`);
+  assert.ok(help.top >= help.menuTop && help.bottom <= help.menuBottom, `help ${help.top}-${help.bottom} outside menu ${help.menuTop}-${help.menuBottom}`);
+  await key('keydown', 'KeyC');
+  await key('keyup', 'KeyC');
+  assert.equal(await shown('#bindwarn'), true);
+  assert.match(await text('#bindwarn'), /C/);
+  const warn = await value(`(() => { const r = document.querySelector('#bindwarn').getBoundingClientRect(); const menu = document.querySelector('#menu').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, menuTop: menu.top, menuBottom: menu.bottom }; })()`);
+  assert.ok(warn.top >= warn.menuTop && warn.bottom <= warn.menuBottom, `warning ${warn.top}-${warn.bottom} outside menu ${warn.menuTop}-${warn.menuBottom}`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "and a Restore defaults".
+test('restores the default keys', async () => {
+  await fresh();
+  await bindForwardToI();
+  await click('#defaults');
+  assert.equal(await value('binds.forward[0]'), 'KeyW');
+  assert.equal(await value(`document.querySelector('[data-bind=forward][data-slot="0"]').textContent`), 'W');
+  await value(`(() => {
+    const canvas = document.querySelector('canvas');
+    canvas.requestPointerLock = function () {
+      Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => canvas });
+      document.dispatchEvent(new Event('pointerlockchange'));
+      return Promise.resolve();
+    };
+  })()`);
+  await click('#back');
+  await click('#enter');
+  assert.match(await text('#hint'), /Hold Shift to hurry/);
+  assert.doesNotMatch(await text('#hint'), /Shift \/ Shift/);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "Add mouse wheel and side buttons as choices".
+test('binds an action to the wheel and a side button', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await value(`OTB.menu.settings('controls')`);
+  await value(`document.querySelector('[data-bind=reload][data-slot="0"]').click()`);
+  await value(`dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true }))`);
+  assert.equal(await value('binds.reload[0]'), 'WheelUp');
+  assert.equal(await value(`document.querySelector('[data-bind=reload][data-slot="0"]').textContent`), 'Wheel up');
+  await value(`document.querySelector('[data-bind=jump][data-slot="0"]').click()`);
+  // A real side-button press, with the pointer still on the listening button, in a tab that already has history.
+  const jumpBtn = await value(`(() => { const r = document.querySelector('[data-bind=jump][data-slot="0"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: jumpBtn.x, y: jumpBtn.y, button: 'back', buttons: 8, clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: jumpBtn.x, y: jumpBtn.y, button: 'back', buttons: 0, clickCount: 1 });
+  assert.equal(await value('binds.jump[0]'), 'Mouse3');
+  assert.equal(await value(`document.querySelector('[data-bind=jump][data-slot="0"]').textContent`), 'Side button');
+  assert.match(await value('location.href'), /index\.html/);
+  await click('#back');
+  await click('#play');
+  await play(6);
+  await key('keydown', 'Enter');
+  await play(0.2);
+  await key('keyup', 'Enter');
+  await play(1);
+  await value(`dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true }))`);
+  await play(0.3);
+  assert.ok(await value('gun.rel') > 0, 'wheel up reloads');
+  await play(1);
+  const href = await value('location.href');
+  const view = await value(`(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: view.x, y: view.y, button: 'back', buttons: 8, clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: view.x, y: view.y, button: 'back', buttons: 0, clickCount: 1 });
+  await play(0.2);
+  assert.equal(await value('location.href'), href, 'side button stays in the match');
+  assert.equal(await value('stance.air'), true, 'side button jumps');
+  assert.deepEqual(page.errors, []);
+});
