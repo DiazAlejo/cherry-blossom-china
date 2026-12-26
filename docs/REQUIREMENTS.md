@@ -58,7 +58,6 @@
 
 - Run-and-gun hip fire with an optional scope, and faster darts.
 - Three more maps (Shoot House, Shipment, PSP Dallas) in the same Japanese cover, chosen at match start.
-- New Low, Medium and High graphics levels.
 
 ## Filed ideas, not yet approved to build here
 
