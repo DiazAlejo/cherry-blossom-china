@@ -1,7 +1,8 @@
-// Walk solids for the match field, mirrored from the game page's `BK.solid` footprints.
+// Walk solids for the match fields, mirrored from the game page's `BK.solid` footprints.
 // test/mirror.test.ts compares the two, so change both together. Metres, x east, z south.
 
-import { COVER, DL, dragonRun, dragonZ } from './cover.ts';
+import { DL, dragonRun, dragonZ } from './cover.ts';
+import { placements, type MapData, type Placement } from './maps.ts';
 
 const { PI, abs, cos, hypot, sin } = Math;
 
@@ -17,7 +18,7 @@ const local = (place: { x: number; z: number; r: number }, lx: number, lz: numbe
   return box(place.x + lx * c + lz * s, place.z - lx * s + lz * c, hx, hz, place.r + turn);
 };
 
-const pieceSolids = (place: (typeof COVER)[number]): WalkSolid[] => {
+const pieceSolids = (place: Placement): WalkSolid[] => {
   const { type, x, z, r } = place;
   if (type === 'dragon') {
     return [
@@ -51,13 +52,24 @@ const pieceSolids = (place: (typeof COVER)[number]): WalkSolid[] => {
   return [];
 };
 
-export const WALK: WalkSolid[] = COVER.flatMap(pieceSolids);
+const walks = new Map<MapData, WalkSolid[]>();
+
+export function walkOf(map: MapData): WalkSolid[] {
+  let walk = walks.get(map);
+  if (!walk) walks.set(map, (walk = placements(map).flatMap(pieceSolids)));
+  return walk;
+}
+
+const cm = (v: number) => Math.round(v * 100) / 100;
+
+/** The netting stands 2.2 m outside the painted field; a walker stays half a metre inside it. */
+export const matchBounds = (map: MapData) => ({ x: cm(map.fx + 1.7), z: cm(map.fz + 1.7), walk: walkOf(map) });
 
 /** Pushes `p` out of every walk solid it overlaps, twice, as the game page does. */
-export function pushOut(p: { x: number; z: number }, rad: number): boolean {
+export function pushOut(p: { x: number; z: number }, rad: number, walk: WalkSolid[]): boolean {
   let hit = false;
   for (let it = 0; it < 2; it++) {
-    for (const o of WALK) {
+    for (const o of walk) {
       const dx = p.x - o.x, dz = p.z - o.z;
       if ('r' in o) {
         const d = hypot(dx, dz), R1 = o.r + rad;

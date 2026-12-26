@@ -14,7 +14,7 @@ function applySettings(){audio?.mix();$('#fps').hidden=!settings.frameRate;
   if($('#settings').contains(document.activeElement))menu.help(document.activeElement.closest('.set'));for(const b of $$('#vest button'))b.setAttribute('aria-pressed',b.dataset.v===settings.vest);game.you?.wear(settings.vest);menu.hero?.wear(settings.vest);
   try{localStorage.setItem('park-settings',JSON.stringify(settings))}catch{}}  // a private window may refuse to keep them
 function toggleMute(){settings.mute=!settings.mute;applySettings()}
-function restoreDefaults(){Object.assign(settings,DEFAULTS,{vest:settings.vest});quality.choose();applySettings()}
+function restoreDefaults(){Object.assign(settings,DEFAULTS,{vest:settings.vest,field:settings.field});quality.choose();applySettings()}
 const SAMPLE={volume:a=>a.fire(0),blasters:a=>a.fire(0),steps:a=>{a.foot('stone',2);setTimeout(()=>a.foot('stone',2),330)},music:a=>a.chord(true)};  // heard when a sound slider is let go
 for(const e of $$('#settings [data-s]')){const k=e.dataset.s;e.oninput=()=>{settings[k]=e.type==='checkbox'?e.checked:+e.value;applySettings()};if(k in SAMPLE||k==='nature')e.onchange=()=>{wake();SAMPLE[k]?.(audio)}}
 for(const[k,v]of Object.entries(FIG.vests)){const b=document.createElement('button'),i=document.createElement('i'),hex=n=>'#'+n.toString(16).padStart(6,'0');b.dataset.v=k;b.title=k[0].toUpperCase()+k.slice(1);b.setAttribute('aria-label',b.title+' vest');i.style.background=`linear-gradient(90deg,${hex(v.hex[0])} 62%,${hex(v.hex[1])} 62%)`;b.append(i);b.onclick=()=>{settings.vest=k;applySettings()};$('#vest').append(b)}

@@ -1,5 +1,5 @@
 import { MOVE, type RoomKind } from './config.ts';
-import { pushOut } from './solids.ts';
+import { pushOut, type WalkSolid } from './solids.ts';
 
 export const BUTTON = { sprint: 1, crouch: 2, prone: 4, kneel: 8, jump: 16, leanLeft: 32, leanRight: 64 } as const;
 
@@ -19,7 +19,8 @@ export interface MoveState {
   hop: number; vy: number; slide: number; lean: number; held: number;
 }
 
-export interface Bounds { x: number; z: number }
+/** A walkable area, and in a match the cover standing in it. */
+export interface Bounds { x: number; z: number; walk?: WalkSolid[] }
 
 export const emptyMove = (): MoveState => ({
   x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, vy: 0, slide: 0, lean: 0, held: 0,
@@ -128,7 +129,7 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
     const n = Math.max(1, Math.ceil(Math.hypot(vx, vz) * h / 0.12));
     for (let s = 0; s < n; s++) {
       const p = { x: x + vx * h / n, z: z + vz * h / n };
-      pushOut(p, RADIUS);
+      pushOut(p, RADIUS, bounds.walk ?? []);
       x = p.x;
       z = p.z;
     }

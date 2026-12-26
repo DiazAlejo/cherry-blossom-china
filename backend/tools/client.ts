@@ -22,7 +22,7 @@ export const signIn = (base: string, name: string, key: string, headers?: Record
 export const joinHub = (base: string, player: Player) =>
   expect(call<{ room: string; ticket: string }>(base, 'POST', '/api/hub/join', {}, player.token));
 
-export interface Matched { status: 'matched'; room: string; team: number; ticket: string }
+export interface Matched { status: 'matched'; room: string; team: number; map: string; ticket: string }
 
 /** Asks until the match is formed, which is also what keeps a place in the queue. */
 export async function joinMatch(base: string, player: Player): Promise<Matched> {

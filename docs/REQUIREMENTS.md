@@ -42,6 +42,7 @@
 | GAME-06 | Reset, spawn, countdown, play, record, next point or end | Built offline; countdown only on the server |
 | GAME-07 | Out players watch a living teammate and can switch; they cannot act | Built offline |
 | GAME-08 | Offline matches against bots at three skill levels | Built |
+| GAME-09 | Four fields in the same Japanese cover (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the title screen; online rooms take them in turn |
 
 ## Server and data
 
@@ -57,7 +58,6 @@
 ## Approved additions, not on main
 
 - Run-and-gun hip fire with an optional scope, and faster darts.
-- Three more maps (Shoot House, Shipment, PSP Dallas) in the same Japanese cover, chosen at match start.
 
 ## Filed ideas, not yet approved to build here
 

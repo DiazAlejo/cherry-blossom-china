@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { EYE, FIELD } from '../server/combat.ts';
-import { BOUNDS, MOVE } from '../shared/config.ts';
-import { COVER, inCover, KINDS } from '../shared/cover.ts';
-import { WALK } from '../shared/solids.ts';
+import { EYE, fieldOf } from '../server/combat.ts';
+import { MOVE } from '../shared/config.ts';
+import { coverOf, KINDS } from '../shared/cover.ts';
+import { MAPS, placements } from '../shared/maps.ts';
+import { matchBounds, walkOf } from '../shared/solids.ts';
 import { BLASTERS, DART, fly, launch, stepDart } from '../shared/darts.ts';
 
 // The game files that hold the copied numbers and rules.
@@ -21,6 +22,13 @@ const run = (names: Record<string, unknown>, body: string) => new Function(...Ob
 const { PI, abs, atan2, cos, hypot, max, sin } = Math;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const math = { PI, abs, atan2, cos, hypot, max, sin, mix, clamp: (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)) };
+// The shared data as the page gets it: the built script, not the source the server reads.
+const NetShared = new Function(`${readFileSync(new URL('../../game/net-shared.js', import.meta.url), 'utf8')};return NetShared`)();
+/** The half field the page builds when this one is picked on the title screen. */
+const pageHalf = (id: string): [number, number] => {
+  const lines = between('const ROOM_FIELD=', '// water level');
+  return run({ NetShared, location: { hash: '' }, settings: { field: id } }, `${lines}\nreturn [FX,FZ]`);
+};
 
 test('the darts, blasters, sight lift and eye heights are the game page’s', () => {
   const AIR = run(math, `return ${between('const AIR=', ',DART={').slice('const AIR='.length)}`);
@@ -53,10 +61,12 @@ test('the cover is the game page’s', () => {
   }));
   assert.deepEqual(KINDS, kinds);
 
-  const placed: unknown[] = [];
-  run({ ...math, FX: 18.29, bunker: (type: string, x: number, z: number, r: number) => placed.push({ type, x, z, r }) },
-    between('const HALF=', 'for(const K of kinds'));
-  assert.deepEqual(COVER, placed);
+  for (const map of MAPS) {
+    const placed: unknown[] = [];
+    run({ NetShared, MAP: NetShared.mapOf(map.id), bunker: (type: string, x: number, z: number, r: number) => placed.push({ type, x, z, r }) },
+      between('for(const{type,x,z,r}of', 'for(const K of kinds'));
+    assert.deepEqual(placed, placements(map), map.id);
+  }
 });
 
 test('the match walk uses the game page’s pace, jump, slide, air, lean and field clamp', () => {
@@ -74,36 +84,58 @@ test('the match walk uses the game page’s pace, jump, slide, air, lean and fie
   assert.equal(MOVE.slideDrag, Number(slideDrag));
   assert.equal(MOVE.air, Number(air));
   assert.equal(MOVE.lean, Number(lean));
-  const [, fx, fz] = /FX=([\d.]+), FZ=([\d.]+)/.exec(page)!;
-  const nx = Number(fx) + 2.2, nz = Number(fz) + 2.2;
-  assert.deepEqual([BOUNDS.match.x, BOUNDS.match.z], [Number((nx - 0.5).toFixed(2)), Number((nz - 0.5).toFixed(2))]);
+  const [, margin] = /NX=FX\+([\d.]+),NZ=FZ\+\1,/.exec(page)!;
+  for (const map of MAPS) {
+    const bounds = matchBounds(map);
+    assert.deepEqual([bounds.x, bounds.z], pageHalf(map.id).map((v) => Number((v + Number(margin) - 0.5).toFixed(2))), map.id);
+  }
 });
 
 test('the walk solids are the game page’s cover footprints at each placement', () => {
   const shared = between('const DL=', 'const BK={');
   const pieces = between('const BK={', 'const cCircW');
   const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({x,z,hx,hz,c:cos(turn),s:sin(turn)});const cCirc=(x,z,r)=>({x,z,r});const cBoxW=(b,hx,hz,turn=0)=>({x:b.x,z:b.z,hx,hz,c:cos(b.r+turn),s:sin(b.r+turn)});const cCircW=(b,r)=>({x:b.x,z:b.z,r});const BK={${pieces.slice('const BK={'.length)};${/^const mountain=.*$/m.exec(page)![0]}\nreturn BK`);
-  const solids: { x: number; z: number; hx?: number; hz?: number; r?: number; c?: number; s?: number }[] = [];
-  for (const place of COVER) {
-    for (const solid of kinds[place.type].solid({ ...place, c: cos(place.r), s: sin(place.r) })) solids.push(solid);
+  for (const map of MAPS) {
+    const solids: { x: number; z: number; hx?: number; hz?: number; r?: number; c?: number; s?: number }[] = [];
+    for (const place of placements(map)) {
+      for (const solid of kinds[place.type].solid({ ...place, c: cos(place.r), s: sin(place.r) })) solids.push(solid);
+    }
+    const walk = walkOf(map);
+    assert.equal(walk.length, solids.length, map.id);
+    for (const [i, solid] of solids.entries()) {
+      const ours = walk[i], piece = `${map.id} piece ${i}`;
+      assert.ok(Math.abs(ours.x - solid.x) < 1e-9 && Math.abs(ours.z - solid.z) < 1e-9, `${piece} at ${ours.x}, ${ours.z} is not ${solid.x}, ${solid.z}`);
+      if (solid.r !== undefined) {
+        assert.ok('r' in ours && ours.r === solid.r, `${piece} is not circle ${solid.r}`);
+      } else {
+        assert.ok('hx' in ours && ours.hx === solid.hx && ours.hz === solid.hz, `${piece} is not box ${solid.hx} by ${solid.hz}`);
+        assert.ok(Math.abs(ours.c - solid.c!) < 1e-9 && Math.abs(ours.s - solid.s!) < 1e-9, `${piece} turn ${ours.c}, ${ours.s} is not ${solid.c}, ${solid.s}`);
+      }
+    }
   }
-  assert.equal(WALK.length, solids.length);
-  for (const [i, solid] of solids.entries()) {
-    const ours = WALK[i];
-    assert.ok(Math.abs(ours.x - solid.x) < 1e-9 && Math.abs(ours.z - solid.z) < 1e-9, `piece ${i} at ${ours.x}, ${ours.z} is not ${solid.x}, ${solid.z}`);
-    if (solid.r !== undefined) {
-      assert.ok('r' in ours && ours.r === solid.r, `piece ${i} is not circle ${solid.r}`);
-    } else {
-      assert.ok('hx' in ours && ours.hx === solid.hx && ours.hz === solid.hz, `piece ${i} is not box ${solid.hx} by ${solid.hz}`);
-      assert.ok(Math.abs(ours.c - solid.c!) < 1e-9 && Math.abs(ours.s - solid.s!) < 1e-9, `piece ${i} turn ${ours.c}, ${ours.s} is not ${solid.c}, ${solid.s}`);
+});
+
+// Intent: the approved maps keep the spot 1.7 m in from each end clear, for the ladder there.
+// An empty plan leaves only what stands at every end: the walls, and the bell with its ladder.
+test('leaves 1.2 m clear round the spot 1.7 m in from each end of every field', () => {
+  for (const map of MAPS) {
+    for (const x of [-(map.fx - 1.7), map.fx - 1.7]) {
+      const ends = new Set(walkOf({ ...map, once: [], half: [] }).map((o) => JSON.stringify(o)));
+      for (const o of walkOf(map).filter((solid) => !ends.has(JSON.stringify(solid)))) {
+        const gap = 'r' in o ? hypot(x - o.x, o.z) - o.r
+          : hypot(max(abs((x - o.x) * o.c - -o.z * o.s) - o.hx, 0), max(abs((x - o.x) * o.s + -o.z * o.c) - o.hz, 0));
+        assert.ok(gap >= 1.2, `${map.id}: a piece at ${o.x}, ${o.z} is ${gap.toFixed(2)} m from the spot at ${x}`);
+      }
     }
   }
 });
 
 test('the field’s limits and a dart’s flight are the game page’s', () => {
-  const [, fx, fz] = /FX=([\d.]+), FZ=([\d.]+)/.exec(page)!;
   const [, margin] = /NX=FX\+([\d.]+),NZ=FZ\+\1,/.exec(page)!;
-  assert.deepEqual([FIELD.x, FIELD.z].map((v) => v.toFixed(3)), [fx, fz].map((v) => (Number(v) + Number(margin)).toFixed(3)));
+  for (const map of MAPS) {
+    const field = fieldOf(map);
+    assert.deepEqual([field.x, field.z].map((v) => v.toFixed(3)), pageHalf(map.id).map((v) => (v + Number(margin)).toFixed(3)), map.id);
+  }
 
   const theirs = run(math, `return ${between('DART={', '; // darts fall').slice('DART='.length)}`);
   const k = 0.5 * 1.225 * theirs.cd * PI * theirs.r ** 2 / theirs.m;
@@ -144,24 +176,27 @@ test('what counts as inside cover is what the game page counts', () => {
   const norm3 = run(math, `${between('const norm3=', '// hit shapes')}return norm3`);
   const inShape = run({ ...math, norm3 }, `${between('function inShape(p,x,y,z){', '// one long dragon')}return inShape`);
   const inside = between('inside:(x,y,z)=>{', ',c:cos(r)').slice('inside:'.length);
-  const bunkers = COVER.map(({ type, x, z, r }) => ({
-    x, z, ...KINDS[type], c: cos(r), s: sin(r), inside: run({ abs, inShape, P: KINDS[type] }, `return ${inside}`),
-  }));
-  // The game's own test of one point of a flight, asked about a flight of no length.
-  const p = { x: 0, y: 0, z: 0 };
-  const insideAt = run({ _pp: p, _sg: { x: 0, y: 0, z: 0 } }, `${between('function insideAt(b,t)', 'function outside')}return insideAt`);
+  for (const map of MAPS) {
+    const inCover = coverOf(map);
+    const bunkers = placements(map).map(({ type, x, z, r }) => ({
+      x, z, ...KINDS[type], c: cos(r), s: sin(r), inside: run({ abs, inShape, P: KINDS[type] }, `return ${inside}`),
+    }));
+    // The game's own test of one point of a flight, asked about a flight of no length.
+    const p = { x: 0, y: 0, z: 0 };
+    const insideAt = run({ _pp: p, _sg: { x: 0, y: 0, z: 0 } }, `${between('function insideAt(b,t)', 'function outside')}return insideAt`);
 
-  const differ: number[][] = [];
-  let covered = 0;
-  for (p.x = -23; p.x <= 23; p.x += 0.17) {
-    for (p.z = -18; p.z <= 18; p.z += 0.17) {
-      for (p.y = 0.05; p.y < 3; p.y += 0.17) {
-        const there = bunkers.some((b) => insideAt(b, 0));
-        if (there) covered++;
-        if (there !== inCover(p.x, p.y, p.z)) differ.push([p.x, p.y, p.z]);
+    const differ: number[][] = [];
+    let covered = 0;
+    for (p.x = -map.fx; p.x <= map.fx; p.x += 0.17) {
+      for (p.z = -map.fz; p.z <= map.fz; p.z += 0.17) {
+        for (p.y = 0.05; p.y < 3; p.y += 0.17) {
+          const there = bunkers.some((b) => insideAt(b, 0));
+          if (there) covered++;
+          if (there !== inCover(p.x, p.y, p.z)) differ.push([p.x, p.y, p.z]);
+        }
       }
     }
+    assert.ok(covered > 1000, `only ${covered} points were in cover, so the comparison says little`);
+    assert.deepEqual(differ.slice(0, 5), [], map.id);
   }
-  assert.ok(covered > 1000, `only ${covered} points were in cover, so the comparison says little`);
-  assert.deepEqual(differ.slice(0, 5), []);
 });

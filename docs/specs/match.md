@@ -2,7 +2,18 @@
 
 ## Teams and field
 
-Lantern Foxes (orange) against Stone Herons (teal), three each. The field copies a tournament paintball layout with Japanese cover pieces, inside nets. A player's start is at their team's end.
+Lantern Foxes (orange) against Stone Herons (teal), three each. A player's start is at their team's end.
+
+Every field is inside nets and built from the same Japanese cover pieces. `backend/shared/maps.ts` owns the layouts.
+
+| Field | Copies | Size (m) |
+|---|---|---|
+| Tournament | NXL 2026 World Cup layout | 36.6 x 29.3 |
+| Shoot House | The shoot house arena | 45.7 x 36.6 |
+| Shipment | The container yard | 45.7 x 36.6 |
+| PSP Dallas | PSP Dallas Open 2013 layout | 45.7 x 36.6 |
+
+Offline, the title screen picks the field. Online, each new match room takes the next one.
 
 ## A point
 

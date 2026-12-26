@@ -75,18 +75,16 @@ const account = () => signIn(server.url, `walker-${++named}`, server.key, { 'CF-
 async function match(hash) {
   const players = [];
   for (let i = 0; i < 6; i++) players.push(await account());
-  for (const w of windows) {
-    await w.send('Page.navigate', { url: 'about:blank' });
-    await w.send('Page.navigate', { url: `${PAGE}#${hash}` });
-    await w.until(`!!window.OTB && !document.querySelector('#play').disabled`);
-  }
   // Asked for in turn first, so that the two windows are on opposite teams and face each other.
   for (const p of players.slice(0, 2)) await call(server.url, 'POST', '/api/queue', {}, p.token);
   const bots = Promise.all(players.slice(2).map((p, i) => startBot(server.url, 'match', p, i)));
   const places = await Promise.all(players.slice(0, 2).map((p) => joinMatch(server.url, p)));
+  // The room is in the address the window opens with, so the page builds that room's field.
   for (const [i, w] of windows.entries()) {
-    await w.value(`location.hash = ${JSON.stringify(`#${hash}&room=${socketUrl(server.url, places[i].ticket)}`)};
-      document.querySelector('#play').click()`);
+    await w.send('Page.navigate', { url: 'about:blank' });
+    await w.send('Page.navigate', { url: `${PAGE}#${hash}&room=${socketUrl(server.url, places[i].ticket)}` });
+    await w.until(`!!window.OTB && !document.querySelector('#play').disabled`);
+    await w.value(`document.querySelector('#play').click()`);
   }
   return { players, bots: await bots };
 }
@@ -194,6 +192,53 @@ for (const lag of [0, 80, 120]) {
     }
   });
 }
+
+// Intent: each extra map plays online: the server names the room's field, and both windows build it and walk it.
+test('matches take the fields in turn, and each window builds the one its room plays', async (t) => {
+  const built = [];
+  for (let i = 0; i < 4; i++) {
+    const { bots } = await match('debug');
+    t.after(() => bots.forEach((b) => b.stop()));
+    for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
+    const fields = await Promise.all(windows.map((w) => w.value('[NetShared.MAPS[OTB.net.map].id, MAP.id, FX, FZ]')));
+    assert.deepEqual(fields[0], fields[1]);
+    const [named, drawn, fx, fz] = fields[0];
+    assert.equal(drawn, named);
+    assert.deepEqual([fx, fz], named === 'tournament' ? [18.29, 14.63] : [22.86, 18.29], named);
+    // In front of the two bamboo walls behind the start, back into them, then sideways to the edge of the field.
+    // Online spawns stand wider apart than those walls, and the bell's posts, 1.05 m off the middle, bar the way there.
+    const outward = [];
+    await Promise.all(windows.map(async (w, k) => {
+      // right is south for the team that faces east, and north for the other
+      const code = await w.value(`(OTB.me.z > 0) === (OTB.me.x < 0) ? 'KeyA' : 'KeyD'`);
+      outward[k] = code === 'KeyA' ? 'KeyD' : 'KeyA';
+      await key(w, 'keydown', code);
+      await w.until('Math.abs(OTB.me.z) < 1.9');
+      await key(w, 'keyup', code);
+    }));
+    await hold('KeyS', 1500);
+    const backed = await Promise.all(windows.map((w) => w.value('Math.abs(OTB.me.x)')));
+    await Promise.all(windows.map((w, k) => key(w, 'keydown', outward[k])));
+    await wait(7000);
+    await Promise.all(windows.map((w, k) => key(w, 'keyup', outward[k])));
+    await wait(1000);
+    const slots = await Promise.all(windows.map((w) => w.value('OTB.net.slot')));
+    for (const [k, w] of windows.entries()) {
+      const [x, z] = await w.value('[OTB.me.x, OTB.me.z]');
+      // The other window draws this player where the server has them. The largest correction would not do: a dropped
+      // frame makes one of a few steps with page and server in full agreement.
+      const [sx, sz] = await windows[1 - k].value(`(c => [c.x, c.z])(OTB.online.seats[${slots[k]}])`);
+      const [wall, edge] = named === 'tournament' ? [17.33, 16.33] : [21.9, 19.99];
+      assert.ok(Math.abs(backed[k] - wall) < 0.05, `${named}: ${w.name} backed to ${backed[k]}, the wall stops at ${wall}`);
+      assert.ok(Math.abs(Math.abs(z) - edge) < 0.05, `${named}: ${w.name} walked sideways to ${Math.abs(z)}, the field ends at ${edge}`);
+      assert.ok(Math.hypot(sx - x, sz - z) < 0.05, `${named}: the server has ${w.name} at ${sx}, ${sz}, the page at ${x}, ${z}`);
+    }
+    built.push(named);
+    for (const w of windows) assert.deepEqual(w.errors, [], named);
+    bots.forEach((b) => b.stop());
+  }
+  assert.deepEqual(built.toSorted(), ['dallas', 'shipment', 'shoothouse', 'tournament']);
+});
 
 test('a line with jitter and held-up packets stays connected and says how long it had nothing fresh', async (t) => {
   const { bots } = await match('debug&lag=80&jitter=20&hold=300');

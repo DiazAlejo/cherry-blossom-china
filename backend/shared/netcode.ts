@@ -1,5 +1,7 @@
-import { BOUNDS, MIN_VIEW_DELAY, type RoomKind } from './config.ts';
-import { emptyMove, step, type Input, type MoveState } from './movement.ts';
+import { HUB_BOUNDS, MIN_VIEW_DELAY, type RoomKind } from './config.ts';
+import { MAPS } from './maps.ts';
+import { matchBounds } from './solids.ts';
+import { emptyMove, step, type Bounds, type Input, type MoveState } from './movement.ts';
 import { decodeServer, encodeClient, quantizeInput, type ServerMessage, type SnapshotPlayer } from './protocol.ts';
 import type { Transport } from './transport.ts';
 
@@ -25,9 +27,11 @@ export class Predictor {
   private offset = { x: 0, z: 0, hop: 0 };
   private dt: number;
   private kind: RoomKind;
+  private bounds: Bounds;
 
-  constructor(kind: RoomKind, inputHz: number) {
+  constructor(kind: RoomKind, inputHz: number, bounds: Bounds) {
     this.kind = kind;
+    this.bounds = bounds;
     this.dt = 1 / inputHz;
   }
 
@@ -48,7 +52,7 @@ export class Predictor {
       && input.buttons === last.buttons && state.vx * state.vx + state.vz * state.vz < 1e-4
       && state.hop === 0 && state.vy === 0 && state.slide === 0 && Math.abs(state.lean) < 1e-3) return null;
     this.seq++;
-    step(state, input, this.dt, BOUNDS[this.kind], state, this.kind);
+    step(state, input, this.dt, this.bounds, state, this.kind);
     return input;
   }
 
@@ -61,7 +65,7 @@ export class Predictor {
     state.yaw = authoritative.yaw; state.pitch = authoritative.pitch; state.stance = authoritative.stance;
     state.hop = authoritative.hop; state.vy = authoritative.vy; state.slide = authoritative.slide;
     state.lean = authoritative.lean; state.held = authoritative.held;
-    for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, BOUNDS[this.kind], state, this.kind);
+    for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, this.bounds, state, this.kind);
     const dx = wasX - state.x, dz = wasZ - state.z, dh = wasHop - state.hop;
     this.lastCorrection = first ? 0 : Math.hypot(dx, dz);
     this.largestCorrection = Math.max(this.largestCorrection, this.lastCorrection);
@@ -157,6 +161,8 @@ export class RoomClient {
   sendHz = 0;
   snapshotHz = 0;
   tickHz = 0;
+  /** The match's field, its index in maps.ts. */
+  map = 0;
   rttMs = 0;
   /** Milliseconds of `frame` for which others had nothing newer to be drawn towards. */
   staleMs = 0;
@@ -288,9 +294,10 @@ export class RoomClient {
     switch (message.type) {
       case 'welcome':
         if (!message.tickHz || !message.snapshotHz || !message.inputHz || !message.sendHz) return this.refuse();
-        ({ slot: this.slot, team: this.team, tickHz: this.tickHz, snapshotHz: this.snapshotHz, inputHz: this.inputHz, sendHz: this.sendHz } = message);
+        if (!MAPS[message.map]) return this.refuse();
+        ({ slot: this.slot, team: this.team, map: this.map, tickHz: this.tickHz, snapshotHz: this.snapshotHz, inputHz: this.inputHz, sendHz: this.sendHz } = message);
         this.roster.set(message.slot, { team: message.team, name: '' });
-        this.predictor = new Predictor(this.kind, message.inputHz);
+        this.predictor = new Predictor(this.kind, message.inputHz, this.kind === 'hub' ? HUB_BOUNDS : matchBounds(MAPS[message.map]));
         this.onReady();
         // onReady may leave a room it did not want, and nothing is said after onClose.
         if (!this.closed) this.onRoster();

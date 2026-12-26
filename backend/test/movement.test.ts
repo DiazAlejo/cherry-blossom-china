@@ -3,17 +3,18 @@
 // PACE 22, jump, slide, kneel, lean, and cover. The hub keeps the earlier two-dimensional walk.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BOUNDS, MOVE } from '../shared/config.ts';
+import { HUB_BOUNDS, MOVE } from '../shared/config.ts';
+import { MAPS } from '../shared/maps.ts';
 import { BUTTON, emptyMove, step, type Input, type MoveState } from '../shared/movement.ts';
-import { pushOut } from '../shared/solids.ts';
+import { matchBounds, pushOut } from '../shared/solids.ts';
 
 const still: MoveState = { ...emptyMove(), x: -20, z: 16 };
 const press = (over: Partial<Input>): Input => ({ seq: 1, forward: 127, right: 0, yaw: -Math.PI / 2, pitch: 0, buttons: 0, ...over });
-const field = BOUNDS.match;
+const field = matchBounds(MAPS[0]);
 
 function after(seconds: number, input: Input, dt = 1 / 30, kind: 'match' | 'hub' = 'match', start = still) {
   let state = start;
-  for (let i = 0; i < Math.round(seconds / dt); i++) state = step(state, input, dt, kind === 'hub' ? BOUNDS.hub : field, undefined, kind);
+  for (let i = 0; i < Math.round(seconds / dt); i++) state = step(state, input, dt, kind === 'hub' ? HUB_BOUNDS : field, undefined, kind);
   return state;
 }
 const speed = (s: MoveState) => Math.hypot(s.vx, s.vz);
@@ -96,7 +97,7 @@ test('a match player is pushed out of the planter and cannot stand inside it', (
   // walking into the notch between two arms, which stops a walker more than a metre short of the middle
   assert.ok(state.z > -15 && Math.hypot(state.x - 5.12, state.z + 12.2) > 1, `still at ${state.x}, ${state.z}`);
   const middle = { x: 5.12, z: -12.2 };
-  assert.equal(pushOut(middle, 0.32), true);
+  assert.equal(pushOut(middle, 0.32, field.walk), true);
 });
 
 test('a match player cannot walk through a chest, the dragon, or past the field net', () => {
@@ -108,12 +109,12 @@ test('a match player cannot walk through a chest, the dragon, or past the field 
   assert.ok(dragon.z > -9, `walked into the dragon at z ${dragon.z}`);
   let net = { ...emptyMove(), x: -18.5, z: -14 };
   for (let i = 0; i < 90; i++) net = step(net, press({ yaw: 0 }), 1 / 30, field, undefined, 'match');
-  assert.equal(net.z, -BOUNDS.match.z);
+  assert.equal(net.z, -field.z);
 });
 
 test('hub walking still uses the hub bounds and does not jump, slide or meet match cover', () => {
   let state = emptyMove();
-  for (let i = 0; i < 30; i++) state = step(state, press({ yaw: 0, buttons: BUTTON.jump | BUTTON.crouch }), 1 / 30, BOUNDS.hub, undefined, 'hub');
+  for (let i = 0; i < 30; i++) state = step(state, press({ yaw: 0, buttons: BUTTON.jump | BUTTON.crouch }), 1 / 30, HUB_BOUNDS, undefined, 'hub');
   assert.equal(state.hop, 0);
   assert.equal(state.slide, 0);
   assert.ok(state.z < -1, `hub player stayed at ${state.z}`);

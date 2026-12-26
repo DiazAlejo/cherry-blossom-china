@@ -1,13 +1,13 @@
-// The match field's cover, mirrored from the game page's `BK` hit shapes and `bunker()` placements; test/mirror.test.ts
-// compares the two, so change both together. Metres, x east, y up, z south.
+// The match fields' cover: hit shapes mirrored from the game page's `BK`; test/mirror.test.ts compares the two,
+// so change both together. Where the pieces stand is in maps.ts. Metres, x east, y up, z south.
+
+import { placements, type MapData } from './maps.ts';
 
 /** b box [x,y,z,hx,hy,hz,turn], p flat-sided [y0,y1,top,x,z,...], l turned profile [[y,r],..] about the upright axis, d drum lying along x [r,halfLength,y] */
 export type Shape = { b: number[] } | { p: number[] } | { l: number[][] } | { d: number[] };
 
 /** h: top of the piece. rad: circle round it. span: a tighter box for the one long piece. */
 export interface Kind { h: number; rad: number; span?: number[]; hit: Shape[] }
-
-export interface Placement { type: string; x: number; z: number; r: number }
 
 const { PI, abs, atan2, cos, hypot, sin } = Math;
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -53,26 +53,6 @@ export const KINDS: Record<string, Kind> = {
   },
 };
 
-const at = (type: string, x: number, z: number, r = 0): Placement => ({ type, x, z, r });
-
-// The NXL 2026 World Cup layout scaled by 0.8: the Herons' half, which the Foxes' half mirrors.
-const HALF: [string, number, number, number][] = [
-  ['fuji', 12.69, 8.97, -PI / 2], ['fujiS', 9.16, 10.34, 0], ['fuji', 6.11, 11.46, 0], ['fuji', 2.01, 11.46, 0],
-  ['keep', 5.56, 7.82, 0], ['keep', 10.42, 2.4, 0], ['keep', 15.34, -5.4, 0], ['keep', 12.84, -7.1, 0],
-  ['casks', 15.37, 6.06, 0], ['casks', 3.68, 2.88, 0], ['barrel', 0.8, 2.2, 0],
-  ['tansu', 14.6, 0, PI / 2], ['tansu', 8.94, -11.55, PI / 2], ['shrine', 4.32, -3.47, PI / 2], ['byobu', 8.31, -2.44, PI / 2], ['byobu', 1.49, -11.55, PI / 2],
-  ['log', 7.34, -4.22, 2.17], ['log', 5.94, -6.25, 2.167], ['log', 2.6, -8.53, 2.518], ['taiko', 4.56, -7.3, 0], ['planter', 5.12, -12.2, PI / 4],
-];
-
-export const COVER: Placement[] = [
-  at('barrel', 0, 7.73), at('cart', 0, 4.85, PI / 2), at('cart', 0, -1.19, PI / 2), at('barrel', 0, -6.9), at('dragon', 0, -9.56),
-  ...[1, -1].flatMap((s) => [
-    ...HALF.map(([type, x, z, r]) => at(type, s * x, z, s * r)),
-    ...[-1.04, 1.04].map((z) => at('bamboo', s * (18.29 - 0.35), z, 0)),
-    at('bell', s * (18.29 - 1.9), 0, (-s * PI) / 2),
-  ]),
-];
-
 function inShape(p: Shape, x: number, y: number, z: number): boolean {
   if ('b' in p) {
     const [cx, cy, cz, hx, hy, hz, turn = 0] = p.b;
@@ -107,15 +87,23 @@ function inShape(p: Shape, x: number, y: number, z: number): boolean {
   return hypot(x, z) < mix(r0, r1, (y - y0) / (y1 - y0 || 1));
 }
 
-const pieces = COVER.map((p) => ({ ...p, ...KINDS[p.type], c: cos(p.r), s: sin(p.r) }));
+const covers = new Map<MapData, (x: number, y: number, z: number) => boolean>();
 
-export function inCover(x: number, y: number, z: number): boolean {
-  for (const piece of pieces) {
-    const dx = x - piece.x, dz = z - piece.z;
-    if (y > piece.h + 0.05 || dx * dx + dz * dz > piece.rad * piece.rad * 1.1) continue;
-    const u = dx * piece.c - dz * piece.s, w = dx * piece.s + dz * piece.c;
-    if (piece.span && (abs(u) > piece.span[0] || abs(w) > piece.span[1])) continue;
-    if (piece.hit.some((shape) => inShape(shape, u, y, w))) return true;
-  }
-  return false;
+/** Whether a point is inside a piece of one field's cover. */
+export function coverOf(map: MapData): (x: number, y: number, z: number) => boolean {
+  let inside = covers.get(map);
+  if (inside) return inside;
+  const pieces = placements(map).map((p) => ({ ...p, ...KINDS[p.type], c: cos(p.r), s: sin(p.r) }));
+  inside = (x, y, z) => {
+    for (const piece of pieces) {
+      const dx = x - piece.x, dz = z - piece.z;
+      if (y > piece.h + 0.05 || dx * dx + dz * dz > piece.rad * piece.rad * 1.1) continue;
+      const u = dx * piece.c - dz * piece.s, w = dx * piece.s + dz * piece.c;
+      if (piece.span && (abs(u) > piece.span[0] || abs(w) > piece.span[1])) continue;
+      if (piece.hit.some((shape) => inShape(shape, u, y, w))) return true;
+    }
+    return false;
+  };
+  covers.set(map, inside);
+  return inside;
 }

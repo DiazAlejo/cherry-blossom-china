@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
-import { BOUNDS, BURST_SECONDS, HISTORY_SECONDS, RATES, type RoomKind } from '../shared/config.ts';
-import type { MoveState } from '../shared/movement.ts';
+import { BURST_SECONDS, HISTORY_SECONDS, RATES, type RoomKind } from '../shared/config.ts';
+import type { Bounds, MoveState } from '../shared/movement.ts';
 import type { RoomStatus } from '../shared/status.ts';
 import { decodeClient, encodeServer, type ClientMessage, type ServerMessage, type SnapshotPlayer } from '../shared/protocol.ts';
 import { Authority } from './authority.ts';
@@ -37,6 +37,9 @@ export abstract class Room extends DurableObject<Env> {
   /** Whether this ticket may take a place now. */
   protected abstract admit(ticket: Ticket): Promise<boolean>;
   protected abstract spawn(team: number, slot: number): MoveState;
+  protected abstract bounds(): Bounds;
+  /** The match's field, as `welcome` names it. */
+  protected mapIndex(): number { return 0; }
   protected abstract connected(member: Member): void;
   protected abstract disconnected(member: Member): void;
   protected abstract phase(): { phase: number; remainingMs: number };
@@ -126,7 +129,7 @@ export abstract class Room extends DurableObject<Env> {
       const slot = this.freeSlot();
       member = {
         playerId: ticket.playerId, name: ticket.name, team: ticket.team, slot,
-        authority: new Authority(this.spawn(ticket.team, slot), rates.inputHz, BOUNDS[this.kind], rates.inputHz / rates.sendHz, this.kind),
+        authority: new Authority(this.spawn(ticket.team, slot), rates.inputHz, this.bounds(), rates.inputHz / rates.sendHz, this.kind),
         history: new History(rates.tickHz * HISTORY_SECONDS),
         out: null, socket: null, allowance: 0, allowanceAt: 0,
       };
@@ -145,7 +148,7 @@ export abstract class Room extends DurableObject<Env> {
     });
     socket.addEventListener('error', gone);
 
-    this.send(current, encodeServer({ type: 'welcome', slot: current.slot, team: current.team, ...rates }));
+    this.send(current, encodeServer({ type: 'welcome', slot: current.slot, team: current.team, map: this.mapIndex(), ...rates }));
     for (const other of this.present()) {
       this.send(current, encodeServer({ type: 'joined', slot: other.slot, team: other.team, name: other.name }));
       if (other.out) this.send(current, encodeServer(other.out));

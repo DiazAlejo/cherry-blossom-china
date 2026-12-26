@@ -25,7 +25,7 @@ npm run sim -- --match 6 --hub 20 --seconds 30
 
 ## Walk in a match from the game
 
-The game's online mode is off unless its address names a room: `index.html#room=<ws address with a ticket>`. A ticket comes from the match queue, which needs six players, and works once. `tests/online.test.mjs` does all of this with two browser windows: `node --test tests/online.test.mjs` from the repository root, after `npm ci` here.
+The game's online mode is off unless its address names a room: `index.html#room=<ws address with a ticket>`. A ticket comes from the match queue, which needs six players, and works once. It names the match's field: open the page with the room already in its address, or the page reloads to build that field and Play must be pressed again. `tests/online.test.mjs` does all of this with two browser windows: `node --test tests/online.test.mjs` from the repository root, after `npm ci` here.
 
 A page opened from disk names `null` as its origin, so a local server needs `ALLOWED_ORIGINS=null` in `.dev.vars`. Never set that on a deployed server: any sandboxed page can claim it.
 
@@ -45,7 +45,7 @@ The end-to-end tests start their own server with throwaway storage, so `npm run 
 
 | Folder | Holds |
 |---|---|
-| `shared/` | Rules, movement, darts, cover, binary messages and the browser's netcode. No Three.js or Cloudflare imports. |
+| `shared/` | Rules, fields, movement, darts, cover, binary messages and the browser's netcode. No Three.js or Cloudflare imports. |
 | `server/` | The Worker, the lobby, hub and match rooms, tickets. |
 | `tools/` | Simulated players and the test page. |
 | `migrations/` | Database tables. |

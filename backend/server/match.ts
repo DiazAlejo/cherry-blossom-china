@@ -1,5 +1,7 @@
 import { JOIN_DEADLINE_MS, LOBBY_RETRY_MS, RATES, RECONNECT_MS, TEAM_SIZE, TEAMS, type RoomKind } from '../shared/config.ts';
+import { MAPS, mapOf } from '../shared/maps.ts';
 import { PHASE, type ClientMessage } from '../shared/protocol.ts';
+import { matchBounds } from '../shared/solids.ts';
 import { bodyOf, Combat, EYE } from './combat.ts';
 import { matchSpawn, newMatch, startCountdown, tickMatch } from './match-rules.ts';
 import { Room, type Member } from './room.ts';
@@ -8,6 +10,8 @@ import type { Ticket } from './tokens.ts';
 
 interface Saved {
   room: string;
+  /** The field's id, chosen by the lobby. */
+  map: string;
   /** Connected players, kept so that a restart of this room, which drops them silently, can be noticed. */
   present: string[];
   /** Players with a place who are not connected, and when that place lapses. */
@@ -22,11 +26,14 @@ interface Saved {
 export class MatchRoom extends Room {
   protected readonly kind: RoomKind = 'match';
   private match = newMatch();
-  private combat = new Combat(RATES.match.tickHz);
+  private map = MAPS[0];
+  private combat = new Combat(RATES.match.tickHz, this.map);
 
   /** Called once by the lobby. Places are saved so they outlast a restart of this room. */
-  async open(room: string, playerIds: string[]): Promise<void> {
+  async open(room: string, playerIds: string[], map: string): Promise<void> {
     const saved = await this.load(room);
+    saved.map = map;
+    this.build(map);
     const deadline = Date.now() + JOIN_DEADLINE_MS;
     for (const id of playerIds) if (!saved.present.includes(id)) saved.away[id] = deadline;
     saved.opened = true;
@@ -39,13 +46,24 @@ export class MatchRoom extends Room {
     const id = ticket.playerId;
     if (saved.closed || saved.gone.includes(id) || (saved.away[id] ?? Infinity) < Date.now()) return false;
     if (!this.members.has(id) && this.members.size >= TEAM_SIZE * TEAMS) return false;
+    // A restarted room has forgotten which field it is on.
+    this.build(saved.map);
     delete saved.away[id];
     if (!saved.present.includes(id)) saved.present.push(id);
     await this.save(saved);
     return true;
   }
 
-  protected spawn(team: number, slot: number) { return matchSpawn(team, slot); }
+  protected spawn(team: number, slot: number) { return matchSpawn(team, slot, this.map); }
+  protected bounds() { return matchBounds(this.map); }
+  protected override mapIndex() { return MAPS.indexOf(this.map); }
+
+  private build(id: string): void {
+    const map = mapOf(id);
+    if (map === this.map) return;
+    this.map = map;
+    this.combat = new Combat(RATES.match.tickHz, map);
+  }
 
   protected connected(): void {
     this.ctx.waitUntil(this.load().then((saved) => this.startIfReady(saved)));
@@ -141,7 +159,7 @@ export class MatchRoom extends Room {
   }
 
   private async load(room = ''): Promise<Saved> {
-    const saved = (await this.ctx.storage.get<Saved>('match')) ?? { room, present: [], away: {}, gone: [], closed: false, opened: false };
+    const saved = (await this.ctx.storage.get<Saved>('match')) ?? { room, map: MAPS[0].id, present: [], away: {}, gone: [], closed: false, opened: false };
     saved.room ||= room;
     return saved;
   }

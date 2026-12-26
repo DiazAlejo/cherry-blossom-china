@@ -16,6 +16,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 #menu[data-screen=settings]{background:rgba(30,16,20,.86)}
 .screen{padding:clamp(28px,8vh,72px) clamp(20px,6.4vw,110px) 90px;animation:enter .22s ease-out}
 #title{padding-bottom:64px}  /* just clears #keys, so a 640 px high window shows every row without scrolling */
+@media(max-height:700px){#title .item{padding-block:9px}#title .items{gap:2px;margin-top:16px}}
 @keyframes enter{from{opacity:0;transform:translateX(-28px)}}
 h1,h2{margin:0;line-height:1.05}
 h1{font-family:var(--serif);font-size:clamp(34px,min(4.4vw,8vh),84px);text-shadow:0 3px 24px rgba(20,12,16,.7)}
@@ -35,6 +36,8 @@ h2{font-size:clamp(44px,9vh,84px);font-weight:800;text-transform:uppercase;lette
 .choice>span{min-width:150px;text-transform:uppercase;letter-spacing:.2em;color:var(--pink)}
 .choice button{min-height:40px;padding:6px 18px;border:1px solid rgba(255,246,242,.25);text-transform:uppercase;letter-spacing:.14em;font-weight:800}
 .choice button[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+/* four names in one row, ending before the soldier on the title screen */
+#field button{padding-inline:10px;letter-spacing:.06em}
 #vest button{width:38px;padding:0;border:0;transform:skewX(-8deg)}
 #vest i{display:block;width:100%;height:36px;border:1px solid rgba(255,246,242,.4)}
 #vest button[aria-pressed=true]{background:none;box-shadow:0 0 0 3px var(--paper)}

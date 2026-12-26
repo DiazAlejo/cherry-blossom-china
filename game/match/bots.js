@@ -17,14 +17,13 @@ function findPath(a,b){if(walkable(a,b))return[b];const[s0,s1]=freeCell(a),[e0,e
 // half the east-west and north-south reach of what blocks a walker at a piece
 const footprint=b=>{let x=0,z=0;for(const s of b.solids){const c=abs(s.c??1),n=abs(s.s??0);x=max(x,abs(s.x-b.x)+(s.r??c*s.hx+n*s.hz));z=max(z,abs(s.z-b.z)+(s.r??n*s.hx+c*s.hz))}return[x,z]};
 const COVER=[0,1].map(t=>{const d=TEAM[t].dir,depth=x=>(x*d+FX)/(2*FX);return bunkers.filter(b=>b.type!=='bamboo'&&b.type!=='log'&&b.type!=='bell').flatMap(b=>{if(b.type==='dragon')return[-10,-7.5,-3,3,7.5,10].map(x=>({b,x,z:b.z+dragonZ(x)-1,depth:depth(x),st:'prone',up:true}));
-  const[x,z]=footprint(b);return[{b,x:b.x-d*(x+.45),z:b.z,depth:depth(b.x),st:b.cls==='tall'?'stand':'crouch',side:(z+.28)/.82}]}).filter(s=>!blocked[cellOf(s.x,s.z)[1]*NW+cellOf(s.x,s.z)[0]])});
+  const[x,z]=footprint(b);return[{b,x:b.x-d*(x+.45),z:b.z,depth:depth(b.x),st:b.cls==='tall'?'stand':'crouch',side:(z+.28)/.82}]}).filter(s=>abs(s.x)<FX&&abs(s.z)<FZ&&!blocked[cellOf(s.x,s.z)[1]*NW+cellOf(s.x,s.z)[0]])});
 
 const SK=[{err:.05,react:.75,dodge:.12,agg:.55},{err:.03,react:.45,dodge:.34,agg:1},{err:.017,react:.25,dodge:.62,agg:1.35}];
-const PLAN=[[11.4,2.4],[7.5,-10.6],[6.5,7.8]]; // opening spots, one per player, as [metres toward the own end, z]: middle, dragon side and mountain side
 
 /* bots: run to cover, wait, lean out, shoot with a real firing solution, duck from darts they see */
 const brain={
- open(c){const[a,z]=PLAN[c.i],x=-TEAM[c.team].dir*a,far=s=>hypot(s.x-x,s.z-z);this.go(c,COVER[c.team].reduce((m,s)=>far(s)<far(m)?s:m))},
+ open(c){const[a,z]=MAP.plan[c.i],x=-TEAM[c.team].dir*a,far=s=>hypot(s.x-x,s.z-z);this.go(c,COVER[c.team].reduce((m,s)=>far(s)<far(m)?s:m))},
  go(c,s){if(!s)return;c.spot=s;c.path=findPath(c,s);c.mode='go';c.tm=0},
  taken:(s,c)=>game.chars.some(o=>o!==c&&!o.out&&(o===game.you?hypot(o.x-s.x,o.z-s.z)<1.3:o.spot===s)),
  ringing:c=>game.chars.some(o=>o!==c&&o!==game.you&&o.team===c.team&&!o.out&&(o.mode==='ring'||o.climb!=null)),
