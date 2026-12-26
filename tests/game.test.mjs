@@ -1212,6 +1212,18 @@ test('a sprinting prone dives, a jump over the log vaults, and walking prone sti
   await up('KeyZ');
   await up('KeyW');
 
+  // Aiming is not sprinting, so the key drops in place.
+  await value('Object.assign(me, { x: -20, z: 16, yaw: -Math.PI / 2, vx: 0, vz: 0 }); stance.reset(); app.mouse = 4');
+  await down('ShiftLeft');
+  await down('KeyW');
+  await play(0.5);
+  await down('KeyZ');
+  const aimed = await value('({ dive: stance.dive, st: stance.st })');
+  assert.deepEqual(aimed, { dive: 0, st: 'prone' });
+  await up('KeyZ');
+  await up('KeyW');
+  await up('ShiftLeft');
+  await value('app.mouse = 0');
   await value('Object.assign(me, { x: 7.34, z: -5.2, yaw: Math.PI, vx: 0, vz: 0 }); stance.reset(); gun.refill()');
   await down('KeyW');
   await play(0.15);
@@ -1226,7 +1238,14 @@ test('a sprinting prone dives, a jump over the log vaults, and walking prone sti
   assert.ok(vaulting.vault > 0, `vault ${vaulting.vault}`);
   assert.ok(vaulting.ready < 0.4, `blaster ready ${vaulting.ready}`);
   assert.equal(vaulting.shot, undefined);
-  await play(0.4);
+  // Step by step to the landing: the last step still moves at the vault's own pace, as the server moves it.
+  const pace = await value(`(() => {
+    const during = Math.hypot(me.vx, me.vz);
+    for (let i = 0; i < 60 && stance.vault > 0; i++) OTB.step(1 / 60, false);
+    return { during, landing: Math.hypot(me.vx, me.vz) };
+  })()`);
+  assert.ok(Math.abs(pace.landing - pace.during) < 0.01, `vault pace ${pace.during}, landing step ${pace.landing}`);
+  await play(0.2);
   const over = await value('({ x: me.x, z: me.z, vault: stance.vault, hop: stance.hop })');
   assert.equal(over.vault, 0);
   assert.ok(over.z > -4.22, `landed at z ${over.z}`);
@@ -1239,30 +1258,37 @@ test('a sprinting prone dives, a jump over the log vaults, and walking prone sti
 
 // Intent: bots use dive and vault at low rates and still finish points.
 test('bots sometimes dive and sometimes vault, without doing either constantly', async () => {
-  await open();
-  await until(ready);
-  await value('OTB.hold(true)');
-  // A fixed random sequence: a bot dives only on a rare roll, so a free one can pass a whole watch without any.
-  await value('(() => { let s = 1; Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })()');
-  await click('#play');
-  await play(6);
-  const seen = await value(`(() => {
-    let dives = 0, vaults = 0, burst = false;
-    const was = game.chars.map((c) => ({ dive: 0, vault: 0, lastDive: -99, lastVault: -99 }));
-    for (let i = 0; i < 180 * 60; i++) {
-      game.score[0] = game.score[1] = 0;
-      OTB.step(1 / 60, false);
-      game.chars.forEach((c, n) => {
-        if (c === game.you) return;
-        if ((c.dive ?? 0) > 0 && was[n].dive <= 0) { dives++; if (i / 60 - was[n].lastDive < 4) burst = true; was[n].lastDive = i / 60; }
-        if ((c.vault ?? 0) > 0 && was[n].vault <= 0) { vaults++; if (i / 60 - was[n].lastVault < 3) burst = true; was[n].lastVault = i / 60; }
-        was[n].dive = c.dive ?? 0; was[n].vault = c.vault ?? 0;
-      });
-    }
-    return { dives, vaults, burst };
-  })()`);
-  assert.ok(seen.dives >= 1, `bot dives ${seen.dives}`);
-  assert.ok(seen.vaults >= 1, `bot vaults ${seen.vaults}`);
-  assert.equal(seen.burst, false, 'bots dived or vaulted in a burst');
-  assert.deepEqual(page.errors, []);
+  // Three fixed random sequences, so one unlucky run of rare rolls cannot decide the result and a failure repeats.
+  const totals = { dives: 0, vaults: 0, points: 0 };
+  for (const seed of [1, 2, 3]) {
+    await open();
+    await until(ready);
+    await value('OTB.hold(true)');
+    await value(`(() => { let s = ${seed}; Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })()`);
+    await click('#play');
+    await play(6);
+    const seen = await value(`(() => {
+      let dives = 0, vaults = 0, points = 0, burst = false, phase = game.phase;
+      const was = game.chars.map((c) => ({ dive: 0, vault: 0, lastDive: -99, lastVault: -99 }));
+      for (let i = 0; i < 300 * 60; i++) {
+        game.score[0] = game.score[1] = 0;  // so that no side takes the match and ends the watch
+        OTB.step(1 / 60, false);
+        if (game.phase === 'won' && phase !== 'won') points++;
+        phase = game.phase;
+        game.chars.forEach((c, n) => {
+          if (c === game.you) return;
+          if ((c.dive ?? 0) > 0 && was[n].dive <= 0) { dives++; if (i / 60 - was[n].lastDive < 4) burst = true; was[n].lastDive = i / 60; }
+          if ((c.vault ?? 0) > 0 && was[n].vault <= 0) { vaults++; if (i / 60 - was[n].lastVault < 3) burst = true; was[n].lastVault = i / 60; }
+          was[n].dive = c.dive ?? 0; was[n].vault = c.vault ?? 0;
+        });
+      }
+      return { dives, vaults, points, burst };
+    })()`);
+    assert.equal(seen.burst, false, 'bots dived or vaulted in a burst');
+    for (const kind in totals) totals[kind] += seen[kind];
+    assert.deepEqual(page.errors, []);
+  }
+  assert.ok(totals.dives >= 1, `bot dives ${totals.dives}`);
+  assert.ok(totals.vaults >= 1, `bot vaults ${totals.vaults}`);
+  assert.ok(totals.points >= 3, `points finished ${totals.points}`);
 });

@@ -73,6 +73,35 @@ function hubStep(state: MoveState, input: Input, dt: number, bounds: Bounds, out
   return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop: 0, vy: 0, slide: 0, lean: 0, held: input.buttons, dive: 0, vault: 0, recover: 0 });
 }
 
+/**
+ * A move's timer one step on. It ends when under a hundredth of a step is left: rounding, in the sum or in a
+ * snapshot's 32-bit copy, would otherwise add a step on one side and not the other.
+ */
+export function runDown(left: number, dt: number): number {
+  return left - dt < dt / 100 ? 0 : left - dt;
+}
+
+/** The way a dive or vault goes: the keys, else the run already under way, else where the player looks. */
+function heading(asked: boolean, wx: number, wz: number, vx: number, vz: number, yaw: number): [number, number] {
+  const moving = Math.hypot(vx, vz) > 0.4;
+  const x = asked ? wx : moving ? vx : -Math.sin(yaw);
+  const z = asked ? wz : moving ? vz : -Math.cos(yaw);
+  const length = Math.hypot(x, z) || 1;
+  return [x / length, z / length];
+}
+
+/** Moves `at` for `h` seconds in hops too short to skip through cover, then holds it on the field. */
+function walkAlong(at: { x: number; z: number }, vx: number, vz: number, h: number, bounds: Bounds): void {
+  const hops = Math.max(1, Math.ceil(Math.hypot(vx, vz) * h / 0.12));
+  for (let s = 0; s < hops; s++) {
+    at.x += vx * h / hops;
+    at.z += vz * h / hops;
+    pushOut(at, RADIUS, bounds.walk ?? []);
+  }
+  at.x = clamp(at.x, -bounds.x, bounds.x);
+  at.z = clamp(at.z, -bounds.z, bounds.z);
+}
+
 function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, out: MoveState): MoveState {
   let { x, z, vx, vz, hop, vy, slide, lean, stance, dive, vault, recover } = state;
   const held = state.held;
@@ -84,8 +113,7 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
   if (!busy && rose(input.buttons, held, BUTTON.jump)) {
     if (stance === 2) stance = 1;
     else if (hop <= 0 && vy <= 0 && recover <= 0) {
-      const dirX = asked ? wx : Math.hypot(vx, vz) > 0.4 ? vx : -Math.sin(input.yaw);
-      const dirZ = asked ? wz : Math.hypot(vx, vz) > 0.4 ? vz : -Math.cos(input.yaw);
+      const [dirX, dirZ] = heading(asked, wx, wz, vx, vz, input.yaw);
       const over = asked || Math.hypot(vx, vz) > 1.2 ? vaultAhead(walk, x, z, dirX, dirZ) : null;
       if (over) {
         vault = MOVE.vault;
@@ -94,9 +122,8 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
         hop = 0;
         vy = 0;
         const speed = over.dist / MOVE.vault;
-        const len = Math.hypot(dirX, dirZ) || 1;
-        vx = (dirX / len) * speed;
-        vz = (dirZ / len) * speed;
+        vx = dirX * speed;
+        vz = dirZ * speed;
       } else {
         stance = 0;
         slide = 0;
@@ -115,16 +142,14 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
     hop = 0;
     vy = 0;
     recover = 0;
-    const dirX = asked ? wx : Math.hypot(vx, vz) > 0.4 ? vx : -Math.sin(input.yaw);
-    const dirZ = asked ? wz : Math.hypot(vx, vz) > 0.4 ? vz : -Math.cos(input.yaw);
-    const len = Math.hypot(dirX, dirZ) || 1;
+    const [dirX, dirZ] = heading(asked, wx, wz, vx, vz, input.yaw);
     const speed = MOVE.dive / MOVE.diveTime;
-    vx = (dirX / len) * speed;
-    vz = (dirZ / len) * speed;
+    vx = dirX * speed;
+    vz = dirZ * speed;
   }
 
   if (dive > 0) {
-    dive = Math.max(0, dive - dt);
+    dive = runDown(dive, dt);
     const t = 1 - dive / MOVE.diveTime;
     hop = 4 * MOVE.diveHop * t * (1 - t);
     stance = 2;
@@ -133,15 +158,9 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
     const parts = Math.max(1, Math.ceil(dt / SUBSTEP - 1e-6));
     const h = dt / parts;
     for (let i = 0; i < parts; i++) {
-      const n = Math.max(1, Math.ceil(Math.hypot(vx, vz) * h / 0.12));
-      for (let s = 0; s < n; s++) {
-        const p = { x: x + vx * h / n, z: z + vz * h / n };
-        pushOut(p, RADIUS, walk);
-        x = p.x;
-        z = p.z;
-      }
-      x = clamp(x, -bounds.x, bounds.x);
-      z = clamp(z, -bounds.z, bounds.z);
+      const at = { x, z };
+      walkAlong(at, vx, vz, h, bounds);
+      ({ x, z } = at);
     }
     if (dive <= 0) {
       hop = 0;
@@ -153,9 +172,9 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
       z = p.z;
     }
   } else if (vault > 0) {
-    vault = Math.max(0, vault - dt);
+    vault = runDown(vault, dt);
     const t = 1 - vault / MOVE.vault;
-    hop = Math.sin(Math.PI * t) * (MOVE.vaultMax + 0.15);
+    hop = Math.sin(Math.PI * t) * (MOVE.vaultMax + MOVE.vaultClear);
     stance = 0;
     slide = 0;
     vy = 0;
@@ -195,7 +214,7 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
     if (sprinting && low && slide <= 0 && asked) stance = 0;
 
     if (recover > 0) {
-      recover = Math.max(0, recover - dt);
+      recover = runDown(recover, dt);
       stance = 2;
     }
 
@@ -214,15 +233,9 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
         vx += (wx * speed - vx) * blend;
         vz += (wz * speed - vz) * blend;
       }
-      const n = Math.max(1, Math.ceil(Math.hypot(vx, vz) * h / 0.12));
-      for (let s = 0; s < n; s++) {
-        const p = { x: x + vx * h / n, z: z + vz * h / n };
-        pushOut(p, RADIUS, walk);
-        x = p.x;
-        z = p.z;
-      }
-      x = clamp(x, -bounds.x, bounds.x);
-      z = clamp(z, -bounds.z, bounds.z);
+      const at = { x, z };
+      walkAlong(at, vx, vz, h, bounds);
+      ({ x, z } = at);
     }
   }
 

@@ -105,13 +105,14 @@ test('the match walk uses the game page’s pace, jump, slide, air, lean, dive, 
   assert.equal(MOVE.slideDrag, Number(slideDrag));
   assert.equal(MOVE.air, Number(air));
   assert.equal(MOVE.lean, Number(lean));
-  const [, dive, diveTime, diveHop, vault, vaultMax, recover] = /const DIVE=([\d.]+),DIVETIME=([\d.]+),DIVEHOP=([\d.]+),VAULT=([\d.]+),VAULTMAX=([\d.]+),RECOVER=([\d.]+)/.exec(page)!;
+  const [, dive, diveTime, diveHop, vault, vaultMax, recover, vaultClear] = /const DIVE=([\d.]+),DIVETIME=([\d.]+),DIVEHOP=([\d.]+),VAULT=([\d.]+),VAULTMAX=([\d.]+),RECOVER=([\d.]+),VAULTCLEAR=([\d.]+)/.exec(page)!;
   assert.equal(MOVE.dive, Number(dive));
   assert.equal(MOVE.diveTime, Number(diveTime));
   assert.equal(MOVE.diveHop, Number(diveHop));
   assert.equal(MOVE.vault, Number(vault));
   assert.equal(MOVE.vaultMax, Number(vaultMax));
   assert.equal(MOVE.recover, Number(recover));
+  assert.equal(MOVE.vaultClear, Number(vaultClear));
   const [, margin] = /NX=FX\+([\d.]+),NZ=FZ\+\1,/.exec(page)!;
   for (const map of MAPS) {
     const bounds = matchBounds(map);
@@ -177,7 +178,6 @@ test('vaulting low cover is the game page’s', () => {
         assert.equal(there === null, here === null, spot);
         if (!there || !here) continue;
         vaults++;
-        assert.equal(there.h, here.h, spot);
         assert.ok(Math.abs(there.dist - here.dist) < 1e-9, `${spot}: ${there.dist} is not ${here.dist}`);
       }
     }

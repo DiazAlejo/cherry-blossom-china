@@ -137,6 +137,17 @@ test('pressing prone while walking still drops in place', () => {
   assert.ok(Math.hypot(state.x - from.x, state.z - from.z) < 0.2);
 });
 
+test('a dive, its recovery and a vault last the same steps when replayed from a snapshot’s 32-bit timers', () => {
+  const rounded = (s: MoveState): MoveState => ({ ...s, dive: Math.fround(s.dive), vault: Math.fround(s.vault), recover: Math.fround(s.recover) });
+  for (const [timer, start, steps] of [['dive', { dive: MOVE.diveTime }, 27], ['recover', { recover: MOVE.recover }, 21], ['vault', { vault: MOVE.vault }, 30]] as const) {
+    for (const through of [(s: MoveState) => s, rounded]) {
+      let state: MoveState = through({ ...still, ...start }), taken = 0;
+      for (; state[timer] > 0 && taken < 60; taken++) state = through(step(state, press({ forward: 0 }), 1 / 60, field, undefined, 'match'));
+      assert.equal(taken, steps, `${timer} ${through === rounded ? 'from a snapshot' : 'on the server'}`);
+    }
+  }
+});
+
 test('a jump into the log vaults over it and lands clear', () => {
   let state = { ...emptyMove(), x: 7.34, z: -5.2, yaw: Math.PI };
   const over = vaultAhead(field.walk!, state.x, state.z, 0, 1);

@@ -27,6 +27,7 @@ var NetShared = (() => {
     faultyTransport: () => faultyTransport,
     mapOf: () => mapOf,
     placements: () => placements,
+    runDown: () => runDown,
     ticketMap: () => ticketMap,
     webSocketTransport: () => webSocketTransport
   });
@@ -34,7 +35,7 @@ var NetShared = (() => {
   // shared/config.ts
   var MIN_VIEW_DELAY = 4 / 60;
   var SESSION_TTL_MS = 12 * 60 * 6e4;
-  var MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22, jump: 3.1, slide: 0.75, slideSpeed: 7.4, slideDrag: 1.9, air: 0.08, lean: 10, dive: 2.5, diveTime: 0.45, diveHop: 0.32, vault: 0.5, vaultMax: 1.1, recover: 0.35 };
+  var MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22, jump: 3.1, slide: 0.75, slideSpeed: 7.4, slideDrag: 1.9, air: 0.08, lean: 10, dive: 2.5, diveTime: 0.45, diveHop: 0.32, vault: 0.5, vaultMax: 1.1, vaultClear: 0.15, recover: 0.35 };
   var HUB_BOUNDS = { x: 40, z: 40 };
 
   // shared/maps.ts
@@ -368,7 +369,7 @@ var NetShared = (() => {
     if (!hit || dist < 0.55 || dist > 4.2) return null;
     const land = { x: x + dx * dist, z: z + dz * dist };
     if (walk.some((o) => overlaps(land, RADIUS, o))) return null;
-    return { h: low.h, dist };
+    return { dist };
   }
   function pushOut(p, rad, walk) {
     let hit = false;
@@ -478,6 +479,26 @@ var NetShared = (() => {
     }
     return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop: 0, vy: 0, slide: 0, lean: 0, held: input.buttons, dive: 0, vault: 0, recover: 0 });
   }
+  function runDown(left, dt) {
+    return left - dt < dt / 100 ? 0 : left - dt;
+  }
+  function heading(asked, wx, wz, vx, vz, yaw) {
+    const moving = Math.hypot(vx, vz) > 0.4;
+    const x = asked ? wx : moving ? vx : -Math.sin(yaw);
+    const z = asked ? wz : moving ? vz : -Math.cos(yaw);
+    const length = Math.hypot(x, z) || 1;
+    return [x / length, z / length];
+  }
+  function walkAlong(at, vx, vz, h, bounds) {
+    const hops = Math.max(1, Math.ceil(Math.hypot(vx, vz) * h / 0.12));
+    for (let s = 0; s < hops; s++) {
+      at.x += vx * h / hops;
+      at.z += vz * h / hops;
+      pushOut(at, RADIUS2, bounds.walk ?? []);
+    }
+    at.x = clamp(at.x, -bounds.x, bounds.x);
+    at.z = clamp(at.z, -bounds.z, bounds.z);
+  }
   function matchStep(state, input, dt, bounds, out) {
     let { x, z, vx, vz, hop, vy, slide, lean, stance, dive, vault, recover } = state;
     const held = state.held;
@@ -488,8 +509,7 @@ var NetShared = (() => {
     if (!busy && rose(input.buttons, held, BUTTON.jump)) {
       if (stance === 2) stance = 1;
       else if (hop <= 0 && vy <= 0 && recover <= 0) {
-        const dirX = asked ? wx : Math.hypot(vx, vz) > 0.4 ? vx : -Math.sin(input.yaw);
-        const dirZ = asked ? wz : Math.hypot(vx, vz) > 0.4 ? vz : -Math.cos(input.yaw);
+        const [dirX, dirZ] = heading(asked, wx, wz, vx, vz, input.yaw);
         const over = asked || Math.hypot(vx, vz) > 1.2 ? vaultAhead(walk, x, z, dirX, dirZ) : null;
         if (over) {
           vault = MOVE.vault;
@@ -498,9 +518,8 @@ var NetShared = (() => {
           hop = 0;
           vy = 0;
           const speed = over.dist / MOVE.vault;
-          const len = Math.hypot(dirX, dirZ) || 1;
-          vx = dirX / len * speed;
-          vz = dirZ / len * speed;
+          vx = dirX * speed;
+          vz = dirZ * speed;
         } else {
           stance = 0;
           slide = 0;
@@ -518,15 +537,13 @@ var NetShared = (() => {
       hop = 0;
       vy = 0;
       recover = 0;
-      const dirX = asked ? wx : Math.hypot(vx, vz) > 0.4 ? vx : -Math.sin(input.yaw);
-      const dirZ = asked ? wz : Math.hypot(vx, vz) > 0.4 ? vz : -Math.cos(input.yaw);
-      const len = Math.hypot(dirX, dirZ) || 1;
+      const [dirX, dirZ] = heading(asked, wx, wz, vx, vz, input.yaw);
       const speed = MOVE.dive / MOVE.diveTime;
-      vx = dirX / len * speed;
-      vz = dirZ / len * speed;
+      vx = dirX * speed;
+      vz = dirZ * speed;
     }
     if (dive > 0) {
-      dive = Math.max(0, dive - dt);
+      dive = runDown(dive, dt);
       const t = 1 - dive / MOVE.diveTime;
       hop = 4 * MOVE.diveHop * t * (1 - t);
       stance = 2;
@@ -535,15 +552,9 @@ var NetShared = (() => {
       const parts = Math.max(1, Math.ceil(dt / SUBSTEP - 1e-6));
       const h = dt / parts;
       for (let i = 0; i < parts; i++) {
-        const n = Math.max(1, Math.ceil(Math.hypot(vx, vz) * h / 0.12));
-        for (let s = 0; s < n; s++) {
-          const p = { x: x + vx * h / n, z: z + vz * h / n };
-          pushOut(p, RADIUS2, walk);
-          x = p.x;
-          z = p.z;
-        }
-        x = clamp(x, -bounds.x, bounds.x);
-        z = clamp(z, -bounds.z, bounds.z);
+        const at = { x, z };
+        walkAlong(at, vx, vz, h, bounds);
+        ({ x, z } = at);
       }
       if (dive <= 0) {
         hop = 0;
@@ -555,9 +566,9 @@ var NetShared = (() => {
         z = p.z;
       }
     } else if (vault > 0) {
-      vault = Math.max(0, vault - dt);
+      vault = runDown(vault, dt);
       const t = 1 - vault / MOVE.vault;
-      hop = Math.sin(Math.PI * t) * (MOVE.vaultMax + 0.15);
+      hop = Math.sin(Math.PI * t) * (MOVE.vaultMax + MOVE.vaultClear);
       stance = 0;
       slide = 0;
       vy = 0;
@@ -597,7 +608,7 @@ var NetShared = (() => {
       const low = stance === 1 || stance === 3;
       if (sprinting2 && low && slide <= 0 && asked) stance = 0;
       if (recover > 0) {
-        recover = Math.max(0, recover - dt);
+        recover = runDown(recover, dt);
         stance = 2;
       }
       const speed = stance === 0 ? sprinting2 ? MOVE.sprint : MOVE.walk : stance === 2 ? MOVE.prone : MOVE.crouch;
@@ -615,15 +626,9 @@ var NetShared = (() => {
           vx += (wx * speed - vx) * blend;
           vz += (wz * speed - vz) * blend;
         }
-        const n = Math.max(1, Math.ceil(Math.hypot(vx, vz) * h / 0.12));
-        for (let s = 0; s < n; s++) {
-          const p = { x: x + vx * h / n, z: z + vz * h / n };
-          pushOut(p, RADIUS2, walk);
-          x = p.x;
-          z = p.z;
-        }
-        x = clamp(x, -bounds.x, bounds.x);
-        z = clamp(z, -bounds.z, bounds.z);
+        const at = { x, z };
+        walkAlong(at, vx, vz, h, bounds);
+        ({ x, z } = at);
       }
     }
     const sprinting = sprintHeld && !prone && dive <= 0;

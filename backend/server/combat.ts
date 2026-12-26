@@ -96,7 +96,7 @@ export function rewindSteps(now: number, viewTick: number, tickHz: number): numb
 function coveredSince(path: Vec[], seen: MoveState, present: MoveState, inCover: ReturnType<typeof coverOf>): boolean {
   const end = path.at(-1)!;
   const dx = present.x - seen.x, dz = present.z - seen.z;
-  const dy = end.y * (EYE[bodyOf(present)] / EYE[bodyOf(seen)] - 1);
+  const dy = (end.y - seen.hop) * (EYE[bodyOf(present)] / EYE[bodyOf(seen)]) + present.hop - end.y;
   const lengths = path.map((p, i) => (i ? Math.hypot(p.x - path[i - 1].x, p.y - path[i - 1].y, p.z - path[i - 1].z) : 0));
   const total = lengths.reduce((sum, length) => sum + length, 0) || 1;
   let travelled = 0;

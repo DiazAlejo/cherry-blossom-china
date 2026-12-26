@@ -37,7 +37,7 @@ export const REGION = 'us-east';
 export const LOCATION_HINT = 'enam';
 
 // Metres and seconds copied from the game's player movement, except accel, which is the hub's earlier walk.
-export const MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22, jump: 3.1, slide: 0.75, slideSpeed: 7.4, slideDrag: 1.9, air: 0.08, lean: 10, dive: 2.5, diveTime: 0.45, diveHop: 0.32, vault: 0.5, vaultMax: 1.1, recover: 0.35 } as const;
+export const MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22, jump: 3.1, slide: 0.75, slideSpeed: 7.4, slideDrag: 1.9, air: 0.08, lean: 10, dive: 2.5, diveTime: 0.45, diveHop: 0.32, vault: 0.5, vaultMax: 1.1, vaultClear: 0.15, recover: 0.35 } as const;
 
 /** Half extents of the hub's walkable area, a placeholder. A match's come from its field. */
 export const HUB_BOUNDS = { x: 40, z: 40 } as const;

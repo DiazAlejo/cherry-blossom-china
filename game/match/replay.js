@@ -6,7 +6,7 @@
 const replay=(()=>{
 const HZ=30,KEEP=5,SHOW=4,HOLD=.8,FLY=64,PATH=96,
   // what a pose reads as it stands; the reload's phase and the climb follow them
-  FIELDS=['x','y','z','yaw','pitch','vx','vz','crouch','kneel','prone','slide','air','land','lean','ready','kick','spd','ph','outT'],
+  FIELDS=['x','y','z','yaw','pitch','vx','vz','crouch','kneel','prone','slide','air','land','lean','dive','vault','recover','ready','kick','spd','ph','outT'],
   YAW=FIELDS.indexOf('yaw'),REL=FIELDS.length,CLB=REL+1,CW=CLB+1,DW=9,  // floats a player takes, and a dart in the air
   DARTS=1+SIDE*2*CW,W=DARTS+FLY*DW,N=KEEP*HZ+4;  // a sample is how many darts, the players, then the darts
 // behind the shooter, to their side and above: the first that sees both of you is used

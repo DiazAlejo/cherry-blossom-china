@@ -51,13 +51,15 @@ The table is the default. The Controls tab edits one saved table; each action ca
 | Shift | Sprint |
 | Click / Enter | Fire one dart |
 | Right click | Aim down the scope |
-| Space | Jump or get up |
-| C, X, Z | Crouch, kneel, crawl; C while sprinting slides |
+| Space | Jump or get up; moving into low cover vaults it |
+| C, X, Z | Crouch, kneel, crawl; C while sprinting slides, Z while sprinting dives |
 | Q, E | Lean |
 | R | Swap magazine |
 | 1, 2, 3 | Change blaster |
 | F (held) | Climb to the other side's bell |
 | Esc, M, O | Pause, mute, settings |
+
+A dive throws you about 2.5 m into prone and takes a short recovery. A vault carries you over cover up to about 1.1 m in about half a second with the blaster down. No dart leaves during either or during the recovery. These distances are starting values to tune by play.
 
 ## Blasters
 
@@ -73,7 +75,7 @@ Hip fire is the normal way to shoot, and the scope is optional. A hip shot goes 
 
 ## Bots
 
-Offline bots move between cover, lean, shoot with a real dart path and duck from darts, at Rookie, Club or Pro. They neither see nor shoot through cover, however thin, and hold fire while their muzzle reaches into or past it. **Planned:** the same bot logic fills online places and private games, sends the same input a player does, knows nothing extra and is marked as a bot.
+Offline bots move between cover, lean, shoot with a real dart path and duck from darts, now and then dive or vault, at Rookie, Club or Pro. They neither see nor shoot through cover, however thin, and hold fire while their muzzle reaches into or past it. **Planned:** the same bot logic fills online places and private games, sends the same input a player does, knows nothing extra and is marked as a bot.
 
 ## Online
 

@@ -59,13 +59,14 @@ const brain={
     c.adv-=dt;if(c.adv<0&&c.mode==='hide'){const odds=game.alive(c.team)-game.alive(1-c.team);c.adv=rr(7,15)/(1+max(0,odds)*.8)/sk.agg;if((odds>=1||game.clock<120)&&s.depth>.25&&!this.ringing(c)&&!climberOf(game.chars,c.team)&&Math.random()<.5)this.ring(c);else if(Math.random()<.45+.3*max(0,odds))this.advance(c)}
     if(c.mode!=='ring'&&!c.path&&!c.alarm){const dx=hx-c.x,dz=hz-c.z,l=hypot(dx,dz);if(l>.06){sp=min(2.6,l*7);mx=dx/l;mz=dz/l}}}
   if(c.duck>0){if(c.path?.length||c.mode==='ring'){mx+=-sin(c.yaw+PI/2)*c.dside*.9;mz+=-cos(c.yaw+PI/2)*c.dside*.9;cr=max(cr,.6)}else{cr=1;if(s?.st==='prone')pr=1}}
-  c.recover=max(0,(c.recover??0)-dt);c.diveWait=max(0,(c.diveWait??0)-dt);c.vaultWait=max(0,(c.vaultWait??0)-dt);
-  if((c.dive??0)<=0&&(c.vault??0)<=0&&c.recover<=0&&c.diveWait<=0&&(c.duck>0||c.path?.length)&&sp>4&&Math.random()<dt*.05){c.dive=.45;c.diveWait=8;pr=1;rd=0;const l=hypot(mx,mz)||1;c.vx=mx/l*(2.5/.45);c.vz=mz/l*(2.5/.45)}
-  if((c.dive??0)<=0&&(c.vault??0)<=0&&c.recover<=0&&c.vaultWait<=0&&sp>2){let over=vaultAhead(c.x,c.z,mx,mz);if(!over)for(const b of bunkers){if(b.kind.h<.4||b.kind.h>1.1||hypot(b.x-c.x,b.z-c.z)>2.2)continue;over=vaultAhead(c.x,c.z,b.x-c.x,b.z-c.z);if(over){mx=b.x-c.x;mz=b.z-c.z;break}}if(over&&Math.random()<dt*.25){c.vault=.5;c.vaultWait=6;rd=0;cr=1;const l=hypot(mx,mz)||1,speed=over.dist/.5;c.vx=mx/l*speed;c.vz=mz/l*speed}}
+  c.recover=NetShared.runDown(c.recover??0,dt);c.diveWait=max(0,(c.diveWait??0)-dt);c.vaultWait=max(0,(c.vaultWait??0)-dt);
+  if((c.dive??0)<=0&&(c.vault??0)<=0&&c.recover<=0&&c.diveWait<=0&&(c.duck>0||c.path?.length)&&sp>4&&Math.random()<dt*.05){c.dive=DIVETIME;c.diveWait=8;pr=1;rd=0;const l=hypot(mx,mz)||1;c.vx=mx/l*(DIVE/DIVETIME);c.vz=mz/l*(DIVE/DIVETIME)}
+  // rolled first: searching for cover walks every piece, and a line to one may only move a bot that vaults
+  if((c.dive??0)<=0&&(c.vault??0)<=0&&c.recover<=0&&c.vaultWait<=0&&sp>2&&Math.random()<dt*.25){let ax=mx,az=mz,over=vaultAhead(c.x,c.z,ax,az);if(!over)for(const b of bunkers){if(b.kind.h<.4||b.kind.h>VAULTMAX||hypot(b.x-c.x,b.z-c.z)>2.2)continue;over=vaultAhead(c.x,c.z,b.x-c.x,b.z-c.z);if(over){ax=b.x-c.x;az=b.z-c.z;break}}if(over){mx=ax;mz=az;c.vault=VAULT;c.vaultWait=6;rd=0;cr=1;const l=hypot(mx,mz)||1,speed=over.dist/VAULT;c.vx=mx/l*speed;c.vz=mz/l*speed}}
   const diving=c.dive>0,vaulting=c.vault>0;
-  if(diving){c.dive=max(0,c.dive-dt);pr=1;rd=0;c.y=4*.32*(1-c.dive/.45)*(c.dive/.45)}
-  else if(vaulting){c.vault=max(0,c.vault-dt);rd=0;cr=1;c.y=sin(PI*(1-c.vault/.5))*(1.1+.15)}
+  if(diving){c.dive=NetShared.runDown(c.dive,dt);pr=1;rd=0;c.y=4*DIVEHOP*(1-c.dive/DIVETIME)*(c.dive/DIVETIME)}
+  else if(vaulting){c.vault=NetShared.runDown(c.vault,dt);rd=0;cr=1;c.y=sin(PI*(1-c.vault/VAULT))*(VAULTMAX+VAULTCLEAR)}
   else{if(c.recover>0){pr=1;rd=0}c.y=0}
-  if(diving||vaulting){const p={x:c.x+c.vx*dt,z:c.z+c.vz*dt};if(diving)pushOut(p,.32,0);c.x=clamp(p.x,-NX+.4,NX-.4);c.z=clamp(p.z,-NZ+.4,NZ-.4);if(c.dive<=0&&c.vault<=0){pushOut(p,.32,0);c.x=p.x;c.z=p.z;c.y=0;if(diving)c.recover=.35}}
+  if(diving||vaulting){const p={x:c.x+c.vx*dt,z:c.z+c.vz*dt};if(diving)pushOut(p,.32,0);c.x=clamp(p.x,-NX+.4,NX-.4);c.z=clamp(p.z,-NZ+.4,NZ-.4);if(c.dive<=0&&c.vault<=0){pushOut(p,.32,0);c.x=p.x;c.z=p.z;c.y=0;if(diving)c.recover=RECOVER}}
   else{c.vx=damp(c.vx,mx*sp,9,dt);c.vz=damp(c.vz,mz*sp,9,dt);step2(c,dt)}
   c.yaw+=clamp(angDiff(c.yaw,wy)*min(1,dt*11),-9*dt,9*dt);c.pitch=damp(c.pitch,wp,9,dt);c.crouch=diving||c.recover>0?1:damp(c.crouch,cr,8,dt);c.kneel=damp(c.kneel,cr>.7&&!pr&&sp<.4?1:0,6,dt);c.prone=diving||c.recover>0?1:damp(c.prone,pr,7,dt);c.lean=damp(c.lean,ln,8,dt);c.ready=damp(c.ready,rd,9,dt)}};

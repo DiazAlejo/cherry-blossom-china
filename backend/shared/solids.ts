@@ -89,7 +89,7 @@ function firstAlong(walk: WalkSolid[], x: number, z: number, dx: number, dz: num
 }
 
 /** Low cover in the move direction that a vault can carry the player over, or null. */
-export function vaultAhead(walk: WalkSolid[], x: number, z: number, dx: number, dz: number): { h: number; dist: number } | null {
+export function vaultAhead(walk: WalkSolid[], x: number, z: number, dx: number, dz: number): { dist: number } | null {
   const length = hypot(dx, dz);
   if (length < 0.1) return null;
   dx /= length;
@@ -111,7 +111,7 @@ export function vaultAhead(walk: WalkSolid[], x: number, z: number, dx: number, 
   if (!hit || dist < 0.55 || dist > 4.2) return null;
   const land = { x: x + dx * dist, z: z + dz * dist };
   if (walk.some((o) => overlaps(land, RADIUS, o))) return null;
-  return { h: low.h, dist };
+  return { dist };
 }
 
 /** Pushes `p` out of every walk solid it overlaps, twice, as the game page does. */
