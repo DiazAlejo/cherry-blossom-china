@@ -25,7 +25,7 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
   // thin cover or a hub wall can sit between the eye and a muzzle that has already poked out the far side; bunkerHit sees both, and a hip dart then leaves from the eye so it still follows the look
   let through=false;for(let k=.1;k<D;k+=.05){_v3.copy(eye).addScaledVector(L,k);if(bunkerHit(_v3.x,_v3.y,_v3.z)){through=true;break}}
   const dir=cam.getWorldDirection(new V3()),look=firstLook(eye,dir);
-  if(through||bunkerHit(mz.x,mz.y,mz.z)||!segClear(mz,look))mz.copy(eye);
+  if(through||bunkerHit(mz.x,mz.y,mz.z)||!segClear(mz,look,.05))mz.copy(eye);
   const aim=(this.ads>.5?eye.clone().addScaledVector(dir,b.zero):look.clone()).sub(mz).normalize(),sp=this.spread();aim.y+=this.lift(b)*hypot(aim.x,aim.z);aim.x+=gauss()*sp;aim.y+=gauss()*sp;aim.z+=gauss()*sp;aim.normalize();
   const v=b.v*(1+gauss()*.025);fireDart(mz,aim,v,game.you.team,game.you,b.stab);s.chamber=false;this.cy=0;this.primed=false;this.pk=0;this.trig=1;this.kickZ=1;this.kickP=1;game.you.kick=1;audio?.fire(this.id);return true},
  tick(dt,can){const b=BL[this.id],s=this.s,P=vmG[this.id];this.cy+=dt;

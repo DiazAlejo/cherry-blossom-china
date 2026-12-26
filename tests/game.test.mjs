@@ -973,35 +973,65 @@ test('sends a hip dart toward the look line and past own cover', async () => {
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: a muzzle that pokes through the thin start-station bamboo still starts on the near side, from the hip and scoped.
-test('keeps a hip or scoped dart behind the start-station bamboo', async () => {
+// Intent: a shot the hip dot can see clears the shooter's own folding screen. The leaves are 0.06 m thick, so a 0.1 m step can miss one the muzzle has poked through.
+test('keeps a hip or scoped dart behind the folding screen', async () => {
   await still();
   const seen = await value(`(() => {
-    const wall = bunkers.find((b) => b.type === 'bamboo' && b.x < 0 && b.z > 0);
-    const face = wall.x + 0.29, rows = [];
-    for (const ads of [0, 1]) for (const dist of [0.38, 0.42, 0.46]) {
-      me.x = face + dist; me.z = wall.z; me.y = groundY(me.x, me.z); me.vx = me.vz = 0; me.yaw = Math.PI / 2; me.pitch = 0;
-      stance.reset(); gun.refill(); gun.id = 0; gun.ads = ads; gun.run = 0; gun.cy = 9; app.mouse = ads ? 4 : 0;
-      for (let i = 0; i < 12; i++) OTB.step(1 / 60, false);
-      me.x = face + dist; me.z = wall.z; me.y = groundY(me.x, me.z);
+    const screens = bunkers.filter((b) => b.type === 'byobu');
+    const rows = [];
+    const pose = (wall, st, ads, axis, side, dist) => {
+      if (axis === 'x') { me.x = wall.x + side * dist; me.z = wall.z; me.yaw = side > 0 ? Math.PI / 2 : -Math.PI / 2; }
+      else { me.x = wall.x; me.z = wall.z + side * dist; me.yaw = side > 0 ? 0 : Math.PI; }
+      me.y = groundY(me.x, me.z); me.vx = me.vz = 0; me.pitch = 0;
+      stance.reset(); stance.set(st);
+      gun.refill(); gun.id = 0; gun.ads = ads; gun.run = 0; gun.cy = 9; app.mouse = ads ? 4 : 0;
+      for (let i = 0; i < 16; i++) OTB.step(1 / 60, false);
+      if (axis === 'x') { me.x = wall.x + side * dist; me.z = wall.z; }
+      else { me.x = wall.x; me.z = wall.z + side * dist; }
+      me.y = groundY(me.x, me.z);
       gun.draw(1 / 60); cam.updateMatrixWorld(true);
-      const dir = cam.getWorldDirection(new V3());
-      clearDarts(); gun.refill(); gun.cy = 9; gun.fire();
-      const dart = darts.find((d) => d.st === 1);
-      const shot = dart ? dart.v.clone().normalize() : null;
-      rows.push({ ads, dist, past: dart ? dart.p.x < wall.x - 0.29 : true, along: shot ? shot.dot(dir) : -1, fromEye: dart ? dart.p.distanceTo(cam.position) : 99 });
+    };
+    for (const wall of screens) for (const st of ['crouch', 'kneel']) for (const ads of [0, 1]) {
+      for (const axis of ['x', 'z']) for (const side of [1, -1]) for (const dist of [0.28, 0.36, 0.44, 0.52, 0.64]) {
+        pose(wall, st, ads, axis, side, dist);
+        const mz = vmG[gun.id].g.localToWorld(AT.muzzle.clone()); mz.applyMatrix4(cam.matrixWorld);
+        const eye = cam.position.clone(), dir = cam.getWorldDirection(new V3());
+        const look = firstLook(eye, dir);
+        const lookFar = look.distanceTo(eye);
+        const mzHit = !!bunkerHit(mz.x, mz.y, mz.z);
+        const through = !segClear(eye, mz, 0.05);
+        const over = st === 'kneel' && lookFar > 2 && look.y > 1.05 && mz.y < 1.1;
+        const missed01 = segClear(mz, look, 0.1) && !segClear(mz, look, 0.05);
+        if (!(mzHit || through || over || missed01)) continue;
+        clearDarts(); gun.refill(); gun.cy = 9; gun.fire();
+        const dart = darts.find((d) => d.st === 1);
+        const fromEye = dart ? dart.p.distanceTo(eye) : 99;
+        const shot = dart ? dart.v.clone().normalize() : null;
+        rows.push({
+          st, ads, dist, mzHit, through, over, missed01, lookFar, fromEye,
+          past: !dart || (fromEye > 0.2 && !segClear(eye, dart.p, 0.05)),
+          along: shot ? shot.dot(dir) : -1,
+        });
+      }
     }
-    app.mouse = 0; return { rows, wallX: wall.x };
+    app.mouse = 0; stance.reset();
+    return { rows, screens: screens.length };
   })()`);
+  assert.ok(seen.screens > 0, 'the field has no folding screen');
+  assert.ok(seen.rows.length > 0, 'no folding-screen pose put the muzzle in or through a leaf');
   for (const row of seen.rows) {
-    assert.equal(row.past, false, `ads ${row.ads} at ${row.dist} m started past the bamboo`);
-    assert.ok(row.along > 0.9, `ads ${row.ads} at ${row.dist} m aimed along ${row.along}`);
+    assert.equal(row.past, false, `${row.st} ads ${row.ads} at ${row.dist} m started past the folding screen`);
+    assert.ok(row.along > 0.9, `${row.st} ads ${row.ads} at ${row.dist} m aimed along ${row.along}`);
+    if (row.mzHit || row.through || row.over) {
+      assert.ok(row.fromEye < 0.2, `${row.st} ads ${row.ads} at ${row.dist} m left ${row.fromEye} m from the eye`);
+    }
   }
-  assert.ok(seen.rows.some((row) => row.fromEye < 0.2), 'no shot started from the eye, so the muzzle never poked through the bamboo');
+  assert.ok(seen.rows.some((row) => row.fromEye < 0.2), 'no shot started from the eye, so the muzzle never poked through a folding-screen leaf');
+  assert.ok(seen.rows.some((row) => row.over), 'no kneeling look saw over the folding screen while the muzzle sat below its top');
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: the captain kept today's scope and asked to remove the 15, 20 and 25 marks; one press still fires one dart from a load of 25.
+// Intent: the scope keeps its zoom and walk speed without the 15, 20 and 25 m marks; one press fires one dart from a load of 25.
 test('keeps today\'s scope, drops the 15 20 25 marks, and fires one dart a press', async () => {
   await still();
   const seen = await value(`(() => {
