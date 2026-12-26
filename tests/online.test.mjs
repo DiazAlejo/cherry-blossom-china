@@ -206,17 +206,21 @@ test('matches take the fields in turn, and each window builds the one its room p
     assert.equal(drawn, named);
     assert.deepEqual([fx, fz], named === 'tournament' ? [18.29, 14.63] : [22.86, 18.29], named);
     // In front of the two bamboo walls behind the start, back into them, then sideways to the edge of the field.
-    // Online spawns stand wider apart than those walls.
-    await Promise.all(windows.map(async (w) => {
+    // Online spawns stand wider apart than those walls, and the bell's posts, 1.05 m off the middle, bar the way there.
+    const outward = [];
+    await Promise.all(windows.map(async (w, k) => {
       // right is south for the team that faces east, and north for the other
       const code = await w.value(`(OTB.me.z > 0) === (OTB.me.x < 0) ? 'KeyA' : 'KeyD'`);
+      outward[k] = code === 'KeyA' ? 'KeyD' : 'KeyA';
       await key(w, 'keydown', code);
-      await w.until('Math.abs(OTB.me.z) < 1');
+      await w.until('Math.abs(OTB.me.z) < 1.9');
       await key(w, 'keyup', code);
     }));
     await hold('KeyS', 1500);
     const backed = await Promise.all(windows.map((w) => w.value('Math.abs(OTB.me.x)')));
-    await hold('KeyD', 7000);
+    await Promise.all(windows.map((w, k) => key(w, 'keydown', outward[k])));
+    await wait(7000);
+    await Promise.all(windows.map((w, k) => key(w, 'keyup', outward[k])));
     await wait(1000);
     const slots = await Promise.all(windows.map((w) => w.value('OTB.net.slot')));
     for (const [k, w] of windows.entries()) {
