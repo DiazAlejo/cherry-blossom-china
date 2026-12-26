@@ -42,6 +42,7 @@
 | GAME-06 | Reset, spawn, countdown, play, record, next point or end | Built offline; countdown only on the server |
 | GAME-07 | Out players watch a living teammate and can switch; they cannot act | Built offline |
 | GAME-08 | Offline matches against bots at three skill levels | Built |
+| GAME-09 | Four fields in the same Japanese cover (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the title screen; online rooms take them in turn |
 | GAME-10 | Raw mouse on by default, with a fallback lock if the browser refuses it, and rebindable keys, mouse buttons and the wheel in the park and the offline match | Built |
 
 ## Server and data

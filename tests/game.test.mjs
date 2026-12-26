@@ -770,16 +770,16 @@ test('moves in a match with a rebound key after a reload', async () => {
 });
 
 // Intent: "on-screen prompts name the chosen key".
-test('names the chosen key on the park hint, Controls tab and flag tip', async () => {
+test('names the chosen key on the park hint, Controls tab and bell tip', async () => {
   await fresh();
   await value('OTB.hold(true)');
   await bindForwardToI();
   await value(`OTB.menu.settings('controls')`);
-  await value(`document.querySelector('[data-bind=flag][data-slot="0"]').click()`);
+  await value(`document.querySelector('[data-bind=climb][data-slot="0"]').click()`);
   await key('keydown', 'KeyG');
   await key('keyup', 'KeyG');
   assert.match(await value(`document.querySelector('[data-bind=forward][data-slot="0"]').textContent`), /I/);
-  assert.match(await value(`document.querySelector('[data-bind=flag][data-slot="0"]').textContent`), /G/);
+  assert.match(await value(`document.querySelector('[data-bind=climb][data-slot="0"]').textContent`), /G/);
   assert.match(await text('[data-panel=controls]'), /Three against three/);
   assert.match(await text('[data-panel=controls]'), /Enter fires if the pointer stays free/);
   await value(`(() => {
@@ -797,7 +797,7 @@ test('names the chosen key on the park hint, Controls tab and flag tip', async (
   await click('#pause .quit');
   await click('#play');
   await play(6);
-  await value(`Object.assign(OTB.me, { x: 0, z: 0 }); OTB.step(1 / 60, true)`);
+  await value(`(() => { const f = ladderFoot(OTB.game.you.team); Object.assign(OTB.me, { x: f.x, z: f.z, yaw: f.yaw }); Object.assign(OTB.game.you, { x: f.x, z: f.z }); })(); OTB.step(1 / 60, true)`);
   assert.match(await text('#tip'), /G/);
   assert.deepEqual(page.errors, []);
 });
