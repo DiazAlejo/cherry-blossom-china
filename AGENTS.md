@@ -2,7 +2,7 @@
 
 ## Stack
 - three.js 0.188: the scene, the models and the view. Built.
-- Rapier: physics and body movement, for players and darts, on the page and the match server. Planned.
+- Rapier: player movement on the page and the server, and the server's cover checks for darts. Built. Dart flight keeps its own formula.
 - postprocessing: the screen effects. Planned.
 - meshoptimizer: simplifies and packs the models the bake tool writes, and unpacks them in the pages. Built.
 - Vite 8: builds and serves the pages (`npm start`, `npm run build`); `vite.config.js` joins the plain scripts of each page. Built.
