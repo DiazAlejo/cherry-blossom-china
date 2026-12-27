@@ -62,7 +62,7 @@
 | NET-04 | Matchmaking and match rooms in US East; delay, tick rate and ping measured on Cloudflare | Partly: placement hint in place; nothing measured on Cloudflare yet |
 | DATA-01 | Keep accounts, owned and equipped items, matches, players, scores and completion | Partly: accounts, guest profiles, the equipped vest, matches and players |
 | ACC-01 | Guests get everything except the store; signed-in players get everything ([spec](specs/hub.md#accounts)) | Built, enforced by the server; the store and private games it speaks of are Planned |
-| ACC-02 | Sign in with Google; the server keeps the Google subject, never the email | Built; while the registration at Google is in testing, it works on local addresses only |
+| ACC-02 | Sign in with Google; the server keeps the Google subject, never the email | Built; the registration at Google lists local addresses only, so the site's address must be added before it opens |
 | ACC-03 | Guest device profile: a searchable name#1234, saved stats and a one-time link code (10 minutes) to add another device; identified by a key in the browser, never by IP address | Built; the stats are the online matches played until results are saved |
 
 ## Filed ideas, not yet approved to build here
