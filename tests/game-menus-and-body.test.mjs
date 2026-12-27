@@ -4,7 +4,7 @@ import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { copyWithout } from './page.mjs';
-import { openGame, page, FIELDS, POSES, TOUCHING, addFingerGaps, addPosed, click, down, focused, fresh, key, match, open, openField, play, press, ready, screen, send, shown, still, text, until, up, value } from './game-helpers.mjs';
+import { openGame, page,  key, FIELDS, POSES, TOUCHING, addFingerGaps, addPosed, click, down, focused, fresh, match, open, openField, play, press, ready, screen, send, shown, still, text, trustedClick, until, up, uploaded, value } from './game-helpers.mjs';
 
 before(openGame);
 beforeEach(() => { page.errors.length = 0; });
@@ -535,4 +535,69 @@ test('muffles a footstep that cover blocks', async () => {
   assert.ok(muffled.behind.length && muffled.behind.every((hz) => hz > 0), `behind cover: ${muffled.behind}`);
   assert.ok(muffled.open.length && muffled.open.every((hz) => hz === 0), `in the open: ${muffled.open}`);
   assert.deepEqual(page.errors, []);
+});
+
+// Intent: bots finish points on every field without getting stuck. A spot sealed off by pieces gets a path
+// straight through one of them, and a walker pushes against it for good.
+test('a walker gets from every cover spot to every other along the path found for it', async () => {
+  for (const field of FIELDS) {
+  await openField(field);
+  const stuck = await value(`COVER.flatMap((spots) => spots.flatMap((a) => spots.filter((b) => {
+    const path = findPath(a, b), c = { x: a.x, z: a.z };
+    for (let i = 0; i < 1800 && path.length; i++) {
+      const dx = path[0].x - c.x, dz = path[0].z - c.z, l = Math.hypot(dx, dz);
+      if (l < .28) { path.shift(); continue; }
+      c.vx = dx / l * 5.3; c.vz = dz / l * 5.3; step2(c, 1 / 60);
+    }
+    return a !== b && path.length > 0;
+  }).map((b) => [a.x, a.z, b.x, b.z].map((n) => n.toFixed(1)).join())))`);
+  assert.deepEqual(stuck.slice(0, 5), [], `${field}: a walker never arrives for ${stuck.length} pairs of spots`);
+  }
+  await value('localStorage.clear()');
+});
+
+// Intent: draw a real match frame, with the first-person view, before Play is enabled, so the first one uploads nothing new.
+test('uploads nothing new for the first match frame after Play', async () => {
+  await open();
+  await until(ready);
+  await value('OTB.step(1 / 60)'); // the title is on screen before anyone can press Play
+  const before = await uploaded();
+  await click('#play');
+  await value('OTB.step(1 / 60)');
+  assert.deepEqual(await uploaded(), before);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: build the sound while the page loads, suspended, and only resume it on the first click.
+test('builds the sound silent while loading and starts it on the first click', async () => {
+  await open();
+  await until(ready);
+  assert.deepEqual(await value('[audio, built.ctx.state]'), [null, 'suspended']);
+  await trustedClick('#play');
+  await until(`audio?.ctx.state === 'running'`);
+  assert.equal(await value('audio === built'), true);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: a match entered from the hub's arena door has had no click, so it schedules no sound until one.
+test('stays silent in a match from the arena door until the first key', async () => {
+  await open(undefined, '#match&debug');
+  await until(`!!window.OTB && OTB.app.mode === 'game'`);
+  await value('OTB.hold(true)');
+  await play(1);
+  assert.equal(await value('audio'), null);
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyW', key: 'w' });
+  await until(`audio?.ctx.state === 'running'`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: a browser with no Web Audio still loads the game and plays without sound, as it did before sound was built at load.
+test('loads and plays where the browser has no Web Audio', async (t) => {
+  const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: 'delete window.AudioContext; delete window.webkitAudioContext' });
+  t.after(() => send('Page.removeScriptToEvaluateOnNewDocument', { identifier }));
+  await open();
+  await until(ready);
+  assert.deepEqual(page.errors, []);
+  await click('#play');
+  assert.equal(await value('OTB.app.mode'), 'game');
 });
