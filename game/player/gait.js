@@ -9,6 +9,7 @@ const GAIT_STEP=1/120;  // seconds: a longer picture is walked in steps this sho
 const TOO_FAST=9;  // m/s: nothing moves a soldier this fast, so it is a jump to a new place and the boots come along
 const SKIM=.035;  // metres a swinging boot keeps over the ground, or its toe would scrape along it
 const PASS=.14,PASS_PACE=60;  // metres a swinging boot keeps to its own side of the other, or the calves would meet, and how fast it goes round
+const CRAWL=1.05;  // steps heard for a metre crawled
 const VAULT_DROP=2;  // m/s: how fast the body meets the ground after a vault, which lets itself down
 const SWINGS=0,STEPS=1,CATCHES=2,HANGS=3;  // a boot off the ground: in a stride, adjusting on the spot, recovering, or with no ground under the body
 // The way a foot goes from leaving the ground to landing, in 16 parts: `u` how far along, `h` how high in metres, `f` its pitch in radians.
@@ -32,8 +33,8 @@ const newFoot=sd=>({sd,down:true,quiet:false,mode:SWINGS,t:9,T:.2,
   ax:0,ay:0,az:0,af:0,aw:0,         // the ankle seen from the body, its height over a flat boot's, and the boot's pitch and turn
   ex:0,ey:0,ez:0,ef:0,ea:0,         // how far it was from its plan when it left, which fades while it swings
   px:0,pz:0});                       // how far it is going round the other boot
-// `ph` counts cycles and is never wrapped; `steps` counts boots put down. A start picks the boot that leaves, and `behind` is what the body and the view still have to catch up, in cycles. The last row is what the pose reads
-const newGait=(ph=0)=>({ph,behind:0,steps:0,go:null,x:null,z:0,y:0,yaw:0,vx:0,vz:0,ax:0,az:0,vy:0,way:0,back:false,dir:1,hip:-.25,idle:0,clock:0,w:0,air:0,fine:true,flying:false,aloft:false,top:0,sink:0,sinkV:0,drop:0,row:new Float64Array(12),low:new Float64Array(12),feet:[newFoot(-1),newFoot(1)],
+// `ph` counts cycles and is never wrapped; `steps` counts boots put down. `behind` is how far the body and the view are off it, in cycles: a start picks the boot that leaves, and a crawl moves the legs faster. The last row is what the pose reads
+const newGait=(ph=0,back=false)=>({ph,behind:0,steps:0,go:null,x:null,z:0,y:0,yaw:0,vx:0,vz:0,ax:0,az:0,vy:0,way:0,back,dir:1,hip:-.25,idle:0,clock:0,w:0,air:0,fine:true,flying:false,aloft:false,top:0,sink:0,sinkV:0,drop:0,row:new Float64Array(12),low:new Float64Array(12),feet:[newFoot(-1),newFoot(1)],
   height:.945,side:0,fore:0,turn:0,list:0,lean:0,roll:0,counter:0});
 const wrap1=x=>x-floor(x);
 function atSpeed(T,v,o){let i=0;while(i<T.length-2&&v>T[i+1][0])i++;const a=T[i],b=T[i+1],t=clamp((v-a[0])/(b[0]-a[0]));for(let k=1;k<12;k++)o[k]=mix(a[k],b[k],t)}
@@ -87,19 +88,21 @@ function stepGait(s,c,dt,fine=true){
   if(hypot(vx,vz)>TOO_FAST){for(const f of s.feet)if(f.down)standBoot(s,f);x=s.x=c.x;z=s.z=c.z;s.yaw=c.yaw;for(const f of s.feet)if(f.down)plantBoot(s,f);vx=c.vx;vz=c.vz;yaw=c.yaw}
   for(let i=1;i<=n;i++){const k=i/n;s.x=mix(x,c.x,k);s.z=mix(z,c.z,k);s.y=mix(y,c.y,k);s.yaw=yaw===c.yaw?yaw:yaw+turn*k;s.vy=damp(s.vy,(c.y-y)/dt,25,dt/n);walkOn(s,c,dt/n,vx,vz,fine)}}
 // on the ladder nobody walks: the next step starts from wherever the body is then
-function restGait(s){if(s.x===null)return;s.x=s.go=null;s.flying=s.aloft=false;s.sink=s.sinkV=0;for(const f of s.feet){f.x=null;f.down=true}}
+function restGait(s){if(s.x===null)return;s.x=s.go=null;s.back=s.flying=s.aloft=false;s.sink=s.sinkV=0;for(const f of s.feet){f.x=null;f.down=true}}
 function walkOn(s,c,dt,vx,vz,fine){const cr=c.crouch*(1-c.air),g=s.row,sy=sin(s.yaw),cy=cos(s.yaw),crawls=c.prone>.5;s.clock+=dt;
   // the velocity and the push the body feels, both smoothed
   const ox=s.vx,oz=s.vz;s.vx=damp(s.vx,vx,20,dt);s.vz=damp(s.vz,vz,20,dt);if(dt>0){s.ax=damp(s.ax,clamp((s.vx-ox)/dt,-14,14),7,dt);s.az=damp(s.az,clamp((s.vz-oz)/dt,-14,14),7,dt)}
   const v=hypot(s.vx,s.vz),ahead=-(s.vx*sy+s.vz*cy),right=s.vx*cy-s.vz*sy,start=s.go===null;
   atSpeed(UPRIGHT,v,g);if(cr>.001){atSpeed(LOW,v,s.low);for(let k=1;k<12;k++)g[k]=mix(g[k],s.low[k],cr)}
   // `way` is the line walked along, turned from ahead. Going back along it runs the cycle backwards instead of turning the hips round
-  if(v>.35){const to=atan2(-right,ahead),from=angDiff(PI,to),walks=s.go;s.back=abs(to)>1.95?true:abs(from)>1.95||!walks?false:abs(angDiff(s.way,from))<abs(angDiff(s.way,to));const want=s.back?from:to;s.way=walks?damp(s.way,want,11,dt):want}
+  if(v>.35){const to=atan2(-right,ahead),from=angDiff(PI,to),walks=s.go;s.back=abs(to)>1.95?true:abs(from)>1.95?false:!walks?start&&s.back:abs(angDiff(s.way,from))<abs(angDiff(s.way,to));const want=s.back?from:to;s.way=walks?damp(s.way,want,11,dt):want}
   s.dir=start?(s.back?-1:1):damp(s.dir,s.back?-1:1,14,dt);
   s.idle=v<.6&&hypot(vx,vz)<1.5?s.idle+dt:0;const go=s.go?s.idle<.07:v>.45,changed=!start&&(go!==s.go||fine!==s.fine);s.fine=fine;
   if(go&&!s.go&&!start){const q=sin(s.way)*(s.back?-1:1),p=cos(s.way)*(s.back?-1:1),L=s.feet[0],R=s.feet[1],left=abs(q)>.7?q>0:L.ax*q+L.az*p>=R.ax*q+R.az*p;const was=s.ph;s.ph=floor(s.ph)+(s.back?(left?.98:.48):wrap1(g[AT_SPEED.duty]+(left?.02:.52)));s.behind+=was-s.ph;s.behind-=Math.round(s.behind)}  // the boot further behind leaves first, or to the side the one on that side
-  s.go=go;s.behind=damp(s.behind,0,10,dt);
-  if(crawls||c.vault>0){const was=floor(s.ph*2);s.ph+=v/waveLength(c,v)*dt;if(crawls&&floor(s.ph*2)!==was)s.steps++}else if(go)s.ph+=s.dir*v*dt/g[AT_SPEED.length];
+  s.go=go;if(!crawls)s.behind=damp(s.behind,0,10,dt);
+  if(crawls||c.vault>0){const was=s.ph+s.behind,legs=v/waveLength(c,v)*dt;s.ph+=legs;
+    if(crawls){s.behind+=min(v,7)*CRAWL/2*dt-legs;if(floor(2*(s.ph+s.behind))!==floor(2*was))s.steps++;s.behind-=Math.round(s.behind)}}  // the legs of a crawl run far faster than it sounds and sways the view
+  else if(go)s.ph+=s.dir*v*dt/g[AT_SPEED.length];
   if(go)s.hip=damp(s.hip,clamp(s.way*mix(.62,.5,ss(4,6,v)),-1.05,.6),start?1e3:10,start?1:dt);
   else{let mean=0;for(const f of s.feet)mean+=angDiff(s.yaw,f.yaw)/2+(f.sd>0?.31:.01)*mix(1,.6,cr);if(!start)s.hip=damp(s.hip,clamp(mean*.75-.2,-.95,.5),14,dt)}  // turning on the spot, the boots stay and the hips give before a boot steps round
   const aloft=s.flying||c.vault>0,landed=s.aloft&&!aloft,off=aloft&&!s.aloft;s.aloft=aloft;

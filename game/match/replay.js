@@ -5,9 +5,9 @@
 // them back once that picture is drawn, so the match runs on underneath and nothing that decides it sees the past
 const replay=(()=>{
 const HZ=30,KEEP=5,SHOW=4,HOLD=.8,FLY=64,PATH=96,
-  // what a pose reads as it stands; the reload's phase and the climb follow them
+  // what a pose reads as it stands; the reload's phase, the climb and whether the stride runs backwards follow them
   FIELDS=['x','y','z','yaw','pitch','vx','vz','crouch','kneel','prone','slide','air','lean','dive','vault','recover','ready','kick','spd','ph','outT'],
-  YAW=FIELDS.indexOf('yaw'),PHASE=FIELDS.indexOf('ph'),REL=FIELDS.length,CLB=REL+1,CW=CLB+1,DW=9,  // floats a player takes, and a dart in the air
+  YAW=FIELDS.indexOf('yaw'),PHASE=FIELDS.indexOf('ph'),REL=FIELDS.length,CLB=REL+1,BWD=CLB+1,CW=BWD+1,DW=9,  // floats a player takes, and a dart in the air
   DARTS=1+SIDE*2*CW,W=DARTS+FLY*DW,N=KEEP*HZ+4;  // a sample is how many darts, the players, then the darts
 // behind the shooter, to their side and above: the first that sees both of you is used
 const VIEWS=[[2.9,.9,2.1],[2.9,-.9,2.1],[1.9,.7,2.7],[1.2,.5,3.3]];
@@ -18,7 +18,7 @@ let head=0,count=0,due=0,tag=null,applied=false,held=null,walked=-1;  // walked:
 const own=[],spot=new V3(),gaze=new V3(),want=new V3(),chest=new V3(),body=new V3(),p=new V3(),v=new V3(),b3=new V3(),q=new Q4();
 const slot=k=>(head-count+k+N)%N;  // where sample k is kept, 0 the oldest
 function sample(){const o=head*W,t=api.time;times[head]=t;
-  for(let j=0;j<game.chars.length;j++){const c=game.chars[j],a=o+1+j*CW;for(let i=0;i<FIELDS.length;i++)buf[a+i]=c[FIELDS[i]];buf[a+REL]=c===game.you?gun.rel:c.rel>0?1-c.rel:0;buf[a+CLB]=c.climb??-1}
+  for(let j=0;j<game.chars.length;j++){const c=game.chars[j],a=o+1+j*CW;for(let i=0;i<FIELDS.length;i++)buf[a+i]=c[FIELDS[i]];buf[a+REL]=c===game.you?gun.rel:c.rel>0?1-c.rel:0;buf[a+CLB]=c.climb??-1;buf[a+BWD]=c.gait.back?1:0}
   let m=0;for(let i=0;i<dTop;i++){const d=darts[i];
     if(d.st===1&&m<FLY){const a=o+DARTS+m++*DW;buf[a]=i;buf[a+1]=d.id;d.p.toArray(buf,a+2);d.v.toArray(buf,a+5);buf[a+8]=d.t}
     else if(d.st>1&&stuckId[i]!==d.id){stuckId[i]=d.id;stuckAt[i]=t}}
@@ -30,10 +30,11 @@ function past(c,j,a,b,f){const A=a+1+j*CW,B=b+1+j*CW,near=f<.5?A:B;for(let i=0;i
   c.climb=l0>=0&&l1>=0?mix(l0,l1,f):buf[near+CLB]<0?null:buf[near+CLB];
   if(c===game.you)gun.rel=R;else c.rel=R>0?1-R:0}
 // the players at time t, between the samples in slots ka and kb, keeping their own values to put back. Where a boot stands depends on the way that led there, so the replay has a gait of its own,
-// which walks the recorded path from its oldest sample and passes through each one, or a slow picture would cut the corners
+// which walks the recorded path from its oldest sample and passes through each one, or a slow picture would cut the corners.
+// It starts in the middle of a stride, and which way round a sidestep runs depends on the moves before it, so a sample says both
 function players(t,ka,kb,f){const fresh=walked<0;
   for(let j=0;j<game.chars.length;j++){const c=game.chars[j],s=own[j]??={};for(const k of FIELDS)s[k]=c[k];s.rel=c===game.you?gun.rel:c.rel;s.climb=c.climb;s.gait=c.gait;
-    if(fresh)s.past=newGait(buf[slot(0)*W+1+j*CW+PHASE]/TAU);c.gait=s.past;let from=fresh?times[slot(0)]:walked;
+    if(fresh){const a=slot(0)*W+1+j*CW;s.past=newGait(buf[a+PHASE]/TAU,buf[a+BWD]>0)}c.gait=s.past;let from=fresh?times[slot(0)]:walked;
     for(let k=0;k<count;k++){const o=slot(k),at=times[o];if(at>=t)break;if(!fresh&&at<=from)continue;past(c,j,o*W,o*W,0);if(c.climb!=null)restGait(c.gait);else stepGait(c.gait,c,at-from,c.near);from=at}
     past(c,j,ka*W,kb*W,f);c.pose(t-from)}
   walked=t}

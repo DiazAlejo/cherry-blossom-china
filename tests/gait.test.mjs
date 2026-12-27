@@ -141,9 +141,10 @@ test('puts the same boots in the same places at 30, 60 and 120 pictures a second
 });
 
 // Intent: "Replays re-pose past moments, so the state must be rebuilt from the recorded path", so a replayed boot stands where the live one stood.
-test('replays the strides as they were walked', async () => {
+// He sidesteps, and whether he came to it walking ahead or back decides which way round the stride runs; the recording can start after that.
+for (const back of [false, true]) test(`replays the strides as they were walked by one who came ${back ? 'back' : 'ahead'}`, async () => {
   // the replay looks from close by, so he is walked in full detail too
-  assert.ok(await tagged(`GFX.charNear = 99; window.lived = []; const s = game.chars[5], pose = s.pose; s.pose = function (dt) { pose.call(this, dt); lived.push({ t: replay.time, feet: [11, 14].map((j) => this.J[j].toArray()), hips: this.J[0].y}); }`), 'the dart tags you');
+  assert.ok(await tagged(`GFX.charNear = 99; window.lived = []; const s = game.chars[5]; const y = game.you, to = ${back ? 1 : -1}; for (let i = 90; i > 0; i--) { Object.assign(s, { x: y.x + 8 - to * i / 60, z: y.z + 3 + i / 60, vx: to, vz: -1, yaw: Math.PI / 2 }); OTB.step(1 / 60, false); } s.vx = 0; const pose = s.pose; s.pose = function (dt) { pose.call(this, dt); lived.push({ t: replay.time, feet: [11, 14].map((j) => this.J[j].toArray()), hips: this.J[0].y}); }`), 'the dart tags you');
   await play(1.5);
   const seen = await value(`(() => {
     const s = game.chars[5], real = renderFrame, off = [], hips = [], own = s.gait; delete s.pose; let kept = true;
@@ -159,7 +160,7 @@ test('replays the strides as they were walked', async () => {
     return { pictures: hips.length, usual: off[Math.floor(off.length * 0.95)], worst: off.at(-1), hips: Math.max(...hips), kept }; })()`);
   const said = `centimetres: ${JSON.stringify(seen)}`;
   assert.ok(seen.pictures > 200, said);
-  assert.ok(seen.usual < 6 && seen.worst < 12 && seen.hips < 1.5, said); // a boot in the air covers 5 cm in a picture, and a replay has half the match's samples
+  assert.ok(seen.usual < 1 && seen.worst < 6 && seen.hips < 1, said); // a replay has half the match's samples, so a boot can leave a picture late
   assert.ok(seen.kept, 'between pictures he has the stride of the match');
   assert.deepEqual(page.errors, []);
 });
@@ -176,5 +177,24 @@ test('sounds your own step as your boot comes down', async () => {
     app.keys = {}; return { heard, landed }; })()`);
   assert.ok(seen.landed.length >= 6 && seen.landed.length <= 9, `2.5 s at 3.9 m/s is about 8 steps of 1.25 m, not ${seen.landed.length}`);
   assert.deepEqual(seen.heard, seen.landed);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the owner asked to leave prone alone, so your own crawl keeps the pace it had before the gait: 1.05 steps a metre, heard and seen in the view.
+test('keeps the pace of your own crawl, and of the view with it', async () => {
+  await match();
+  const seen = await value(`(() => {
+    let steps = 0, bobbed = 0, most = 0, was = 0; audio.foot = (kind, loud, at) => { if (!at) steps++; };
+    // how far the view's wave moved in a picture; two are one whole wave, which cannot be seen
+    const look = () => { const by = me.bob - was, seen = by - 2 * Math.round(by / 2); was = me.bob; bobbed += seen; most = Math.max(most, Math.abs(seen)); };
+    const go = (seconds) => { for (let i = 0; i < seconds * 60; i++) { OTB.step(1 / 60, false); look(); } };
+    Object.assign(me, { x: -14, z: 0, yaw: -PI / 2 }); stance.st = 'prone'; go(1); app.keys = { KeyW: true }; go(1);
+    steps = bobbed = most = 0; const from = me.x; go(6); const crawl = { steps, bobbed, most, way: me.x - from };
+    most = 0; stance.st = 'stand'; go(1.5); app.keys = {}; return { crawl, up: most, prone: game.you.prone }; })()`);
+  const said = JSON.stringify(seen), { steps, bobbed, way, most } = seen.crawl;
+  assert.ok(way > 4, `metres crawled: ${said}`);
+  assert.ok(Math.abs(steps - way * 1.05) <= 1, `steps against the metres: ${said}`);
+  assert.ok(Math.abs(bobbed - way * 1.05) < 0.1 && most < 0.05, `the view against the metres: ${said}`);
+  assert.ok(seen.prone < 0.1 && seen.up < 0.25, `getting up, the view does not jump: ${said}`);
   assert.deepEqual(page.errors, []);
 });
