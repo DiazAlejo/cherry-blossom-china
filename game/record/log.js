@@ -1,7 +1,8 @@
 'use strict';
 /* ================= what happened in a round, and the recorder's own switch and file. Both pages load this ================= */
 // Lengths are metres and times seconds. `n` counts the steps of the round, from 1, and `t` is the time they add up to.
-const round3=v=>Math.round(v*1e3)/1e3,place3=v=>[round3(v.x),round3(v.y),round3(v.z)];
+// A file keeps no minus zero, so `+0` drops it here too: a log must equal the same log read back from its file
+const round3=v=>Math.round(v*1e3)/1e3+0,place3=v=>[round3(v.x),round3(v.y),round3(v.z)];
 // A player's number for the whole file: 0 to 2 are the Foxes and 3 to 5 the Herons. You are 0
 const seatOf=c=>c.team*NetShared.TEAM_SIZE+c.i;
 // The log only reads the match, after each step, so writing it cannot change what it writes about. The recorder, the step replay and tools/bot-rounds.mjs share it
