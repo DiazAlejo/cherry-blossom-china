@@ -22,6 +22,10 @@
 - A footstep sounds as its boot comes down. A crawl sounds, and sways your view, about once a metre.
 - A replay walks the recorded path again, so its strides are the ones that were walked.
 - Soldiers beyond the full-detail distance skip the roll of the boot from heel to toe.
+- `game/player/soldier-state.js` names what a soldier is doing from the fields the game already keeps: standing, moving, crouched, kneeling, prone, sliding, diving, vaulting, in the air, climbing, reloading or knocked out.
+- When that state changes, `game/player/soldier-fade.js` fades the last drawn pose into the new one, joint by joint, over 0.12 to 0.25 seconds set for each pair of states. No joint turns more than 35 degrees against the body in a 60th of a second, at 30, 60 or 120 pictures a second.
+- While a pose fades, both hands stay on the blaster and a boot the stride holds down stays where it is. On the ladder and when knocked out, a hand that lets go moves with its arm.
+- A soldier put somewhere else, more than 1.2 m from one picture to the next, stands in the new pose at once. A replay fades by itself and starts without a fade.
 - `BODY_MOVE`, 100 percent today, scales the bounce, sway, pelvis turn, list and lean.
 
 ### Effects by graphics level

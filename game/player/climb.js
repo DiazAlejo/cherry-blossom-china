@@ -32,8 +32,7 @@ function poseClimb(c){const B=c.bones,t=c.climb,{k,f,lead,reach,pull,cheer,wobbl
     const low=sd<0?reach:0;K.a.set(sd*.196,.148+.05*ring-.04*low,.008-.05*ring-.07*low).applyQuaternion(K.qS).add(K.cp);K.pole.set(sd,-.6,mix(.5,-.6,ring));setArm(c,sd,K.a,at,q)}
   // the blaster hangs across the back
   K.qG.setFromEuler(rE.set(PI/2,0,.6,'ZXY'));K.g.set(.02,0,.24).applyQuaternion(K.qS).add(K.cp);
-  for(const o of[c.gun,c.fullGun]){o.position.copy(K.g);o.quaternion.copy(K.qG)}c.magazine.quaternion.copy(K.qG);c.magazine.position.copy(MAGC).applyQuaternion(K.qG).add(K.g);c.kick=0;
-  settle(c)}
+  for(const o of[c.gun,c.fullGun]){o.position.copy(K.g);o.quaternion.copy(K.qG)}c.magazine.quaternion.copy(K.qG);c.magazine.position.copy(MAGC).applyQuaternion(K.qG).add(K.g);c.kick=c.legs=0}
 // the ladder rocks under its climber and the bell swings on their pulls
 function moveBells(chars){for(const b of BELLS){const c=climberOf(chars,b.team),m=c?climbBeat(c.climb):null,w=m?m.wobble*.25:0,s=m?m.swing*.38:0;
   if(b.ladder.rotation.z===w&&b.bell.rotation.x===s)continue;b.ladder.rotation.z=w;b.bell.rotation.x=s;b.ladder.updateMatrixWorld(true);b.bell.updateMatrixWorld(true)}}

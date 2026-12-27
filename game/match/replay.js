@@ -18,7 +18,7 @@ let head=0,count=0,due=0,tag=null,applied=false,held=null,walked=-1;  // walked:
 const own=[],spot=new V3(),gaze=new V3(),want=new V3(),chest=new V3(),body=new V3(),p=new V3(),v=new V3(),b3=new V3(),q=new Q4();
 const slot=k=>(head-count+k+N)%N;  // where sample k is kept, 0 the oldest
 function sample(){const o=head*W,t=api.time;times[head]=t;
-  for(let j=0;j<game.chars.length;j++){const c=game.chars[j],a=o+1+j*CW;for(let i=0;i<FIELDS.length;i++)buf[a+i]=c[FIELDS[i]];buf[a+REL]=c===game.you?gun.rel:c.rel>0?1-c.rel:0;buf[a+CLB]=c.climb??-1;buf[a+BWD]=c.gait.back?1:0}
+  for(let j=0;j<game.chars.length;j++){const c=game.chars[j],a=o+1+j*CW;for(let i=0;i<FIELDS.length;i++)buf[a+i]=c[FIELDS[i]];buf[a+REL]=reloadOf(c);buf[a+CLB]=c.climb??-1;buf[a+BWD]=c.gait.back?1:0}
   let m=0;for(let i=0;i<dTop;i++){const d=darts[i];
     if(d.st===1&&m<FLY){const a=o+DARTS+m++*DW;buf[a]=i;buf[a+1]=d.id;d.p.toArray(buf,a+2);d.v.toArray(buf,a+5);buf[a+8]=d.t}
     else if(d.st>1&&stuckId[i]!==d.id){stuckId[i]=d.id;stuckAt[i]=t}}
@@ -28,14 +28,16 @@ function past(c,j,a,b,f){const A=a+1+j*CW,B=b+1+j*CW,near=f<.5?A:B;for(let i=0;i
   // a reload or a climb that began or ended between the two samples takes the nearer one, never a blend of them
   const r0=buf[A+REL],r1=buf[B+REL],R=abs(r1-r0)>.5?buf[near+REL]:mix(r0,r1,f),l0=buf[A+CLB],l1=buf[B+CLB];
   c.climb=l0>=0&&l1>=0?mix(l0,l1,f):buf[near+CLB]<0?null:buf[near+CLB];
+  if(l0>=0!==l1>=0)for(let i=0;i<=YAW;i++)c[FIELDS[i]]=buf[near+i];  // the ladder takes hold of a player, and lets go, at another place than where they stood
   if(c===game.you)gun.rel=R;else c.rel=R>0?1-R:0}
 // the players at time t, between the samples in slots ka and kb, keeping their own values to put back. Where a boot stands depends on the way that led there, so the replay has a gait of its own,
 // which walks the recorded path from its oldest sample and passes through each one, or a slow picture would cut the corners.
-// It starts in the middle of a stride, and which way round a sidestep runs depends on the moves before it, so a sample says both
+// It starts in the middle of a stride, and which way round a sidestep runs depends on the moves before it, so a sample says both.
+// It fades from pose to pose on its own too, and the first picture has none before it to fade from
 function players(t,ka,kb,f){const fresh=walked<0;
-  for(let j=0;j<game.chars.length;j++){const c=game.chars[j],s=own[j]??={};for(const k of FIELDS)s[k]=c[k];s.rel=c===game.you?gun.rel:c.rel;s.climb=c.climb;s.gait=c.gait;
-    if(fresh){const a=slot(0)*W+1+j*CW;s.past=newGait(buf[a+PHASE]/TAU,buf[a+BWD]>0)}c.gait=s.past;let from=fresh?times[slot(0)]:walked;
-    for(let k=0;k<count;k++){const o=slot(k),at=times[o];if(at>=t)break;if(!fresh&&at<=from)continue;past(c,j,o*W,o*W,0);if(c.climb!=null)restGait(c.gait);else stepGait(c.gait,c,at-from,c.near);from=at}
+  for(let j=0;j<game.chars.length;j++){const c=game.chars[j],s=own[j]??={};for(const k of FIELDS)s[k]=c[k];s.rel=c===game.you?gun.rel:c.rel;s.climb=c.climb;s.gait=c.gait;s.fade=c.fade;
+    if(fresh){const a=slot(0)*W+1+j*CW;s.past=newGait(buf[a+PHASE]/TAU,buf[a+BWD]>0);s.pastFade??=newFade();clearFade(s.pastFade)}c.gait=s.past;c.fade=s.pastFade;let from=fresh?times[slot(0)]:walked;
+    for(let k=0;k<count;k++){const o=slot(k),at=times[o];if(at>=t)break;if(!fresh&&at<=from)continue;past(c,j,o*W,o*W,0);if(c.climb!=null)restGait(c.gait);else stepGait(c.gait,c,at-from,c.near);c.fade.t+=at-from;from=at}
     past(c,j,ka*W,kb*W,f);c.pose(t-from)}
   walked=t}
 // the darts at time t, between the samples in slots ka and kb: in the air, stuck by then, or not there yet
@@ -91,7 +93,7 @@ const api={on:false,time:0,at:0,
     cam.position.copy(spot.lerp(want,ease));cam.lookAt(gaze.lerp(torso(you,chest),ease));setFov(50);return true},  // narrower than in play, so you at the far end are not a speck
   // after the picture: everything goes back to how the match has it
   restore(){if(!applied)return;applied=false;pathI.visible=false;
-    for(let j=0;j<game.chars.length;j++){const c=game.chars[j],s=own[j];for(const k of FIELDS)c[k]=s[k];c.climb=s.climb;c.gait=s.gait;if(c===game.you)gun.rel=s.rel;else c.rel=s.rel;c.pose(0)}
+    for(let j=0;j<game.chars.length;j++){const c=game.chars[j],s=own[j];for(const k of FIELDS)c[k]=s[k];c.climb=s.climb;c.gait=s.gait;c.fade=s.fade;if(c===game.you)gun.rel=s.rel;else c.rel=s.rel;c.pose(0)}
     moveBells(game.chars);for(let i=0;i<dTop;i++){const d=darts[i];if(!d.st)dropDart(d);else d.put=true}drawDarts()},
   stop(){this.on=false;tag=null;show(false)},
   // a key or a click: true when there was a replay to end
