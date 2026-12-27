@@ -97,9 +97,10 @@ test('passes over the field row when the address names a room', async () => {
   assert.equal(await value('document.activeElement.closest(".choice").id'), 'skill');
 });
 
-// Intent: above cover only the helmet shows, and it takes the vest's colour, so blue and yellow vests "cannot be worn in matches".
+// Intent: the helmet shows above cover and takes the vest's colour, so blue and yellow vests "cannot be worn in matches".
 test('dresses a player who picked blue or yellow in orange for a match, and keeps the pick for the hub', async () => {
   const helmet = (who) => value(`${who}.paint.c.value[FIG.slots.findIndex((s) => s.name === 'vestMain')].toArray().slice(0, 3)`);
+  await fresh();
   const orange = await value('FIG.vests.orange.colors[0]');
   for (const vest of ['blue', 'yellow']) {
     await value(`localStorage.setItem('park-settings', JSON.stringify({ vest: '${vest}' }))`);

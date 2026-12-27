@@ -1,4 +1,4 @@
-// Intent: above cover only the helmet shows, and it takes the vest's colour, so blue and yellow vests "cannot be worn in
+// Intent: the helmet shows above cover and takes the vest's colour, so blue and yellow vests "cannot be worn in
 // matches", while the hub shows every vest as picked.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
