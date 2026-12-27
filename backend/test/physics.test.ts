@@ -92,7 +92,7 @@ test('a ray stops at cover where the dart rules say cover is, and nowhere else',
   assert.ok(met > 1000, `only ${met} rays met anything`);
 });
 
-test('a player walks round one who stands still, who is not moved, and through nobody while vaulting', () => {
+test('a player walks round one who stands still, who is not moved', () => {
   const field = matchBounds(mapOf('tournament')), standing = { x: -10, z: 13 };
   const bounds = { ...field, others: () => [standing] };
   let state: MoveState = { ...emptyMove(), x: -13, z: 13.05 }, nearest = Infinity;
