@@ -31,19 +31,18 @@ npm run sim -- --match 6 --hub 15 --seconds 30
 npm run hub -- Ines
 ```
 
-Open it within 30 seconds; it works once. Do it again with another name for a second window, or run the simulated players to fill the hub. The server needs `ALLOWED_ORIGINS=null`, as below. `tests/hub-online.test.mjs` does all of this by itself.
+Open it within 30 seconds; it works once. Do it again with another name for a second window, or run the simulated players to fill the hub. The server needs `ALLOWED_ORIGINS=http://127.0.0.1:5173`, as below. `tests/hub-online.test.mjs` does all of this by itself.
 
 ## Walk in a match from the game
 
 The game's online mode is off unless its address names a room: `index.html#room=<ws address with a ticket>`. A ticket comes from the match queue, which needs six players, and works once. It names the match's field: open the page with the room already in its address, or the page reloads to build that field and Play must be pressed again. `tests/online.test.mjs` does all of this with two browser windows: `node --test tests/online.test.mjs` from the repository root, after `npm ci` here.
 
-A page opened from disk names `null` as its origin, so a local server needs `ALLOWED_ORIGINS=null` in `.dev.vars`. Never set that on a deployed server: any sandboxed page can claim it.
+The game's pages come from Vite at `http://127.0.0.1:5173` (`npm start` in the repository root), so a local server needs `ALLOWED_ORIGINS=http://127.0.0.1:5173` in `.dev.vars`. Never allow `null` on a deployed server: any sandboxed page can claim it.
 
 Add `#debug&lag=80&jitter=10&hold=200` before `&room=` to add that many milliseconds of round trip, of uneven arrival and of a stop every five seconds, and to show ping, correction size and time without fresh data.
 
 After moving, adding or removing a wall or floor in `game/hub/`, run `node tools/bake-hub-shape.mjs` from the repository root and commit `shared/hub-shape.ts`: it is what the server walks.
 
-After changing `shared/`, run `npm run build:game` and commit `game/net-shared.js`.
 
 ## Check it
 

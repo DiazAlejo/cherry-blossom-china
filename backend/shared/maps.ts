@@ -1,4 +1,4 @@
-// Every match field, as data. The server reads it here and the game page from net-shared.js, so the two cannot differ.
+// Every match field, as data. The server reads it here and the game page through browser.ts, so the two cannot differ.
 // x: metres east. z: metres south. r: turn. `once` rows stand on the halfway line; each `half` row is the Herons'
 // side and is mirrored for the Foxes.
 

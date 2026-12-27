@@ -30,7 +30,7 @@ The browser sends intentions (direction, look, stance, jump and lean) numbered i
 
 The room applies inputs with `shared/movement.ts`, and only as fast as real time passes. A match message carries two inputs, which the room applies one a step unless more are waiting. The browser runs the same function at once, then replays unanswered input on top of each correction. Others are drawn in the past, between two snapshots: about 67 ms in a match and 133 ms in the hub. A correction under a metre is eased in.
 
-The game page is not built, so it loads this netcode as `game/net-shared.js`, made from `shared/` by `npm run build:game` and committed. `npm run check` fails while it is out of date.
+The game page imports this netcode directly: `game/` reads it through `shared/browser.ts`, which Vite bundles into the page. The page and the server run the same code, so there is no generated copy to keep in step.
 
 ## Fields
 

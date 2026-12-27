@@ -1,5 +1,13 @@
 # Project practices
 
+## Stack
+- three.js 0.188: the scene, the models and the view. Built.
+- Rapier: physics and body movement, for players and darts, on the page and the match server. Planned.
+- postprocessing: the screen effects. Planned.
+- meshoptimizer: packs the models the bake tool writes. Planned.
+- Vite 8: builds and serves the pages (`npm start`, `npm run build`); `vite.config.js` joins the plain scripts of each page. Built.
+- Playwright: the browser tests and tools, on Playwright's own Chromium. The tests drive their own browser today; the Playwright library is planned.
+
 ## Reuse
 - Reuse existing code that works instead of rewriting it; extend or share it.
 - Make it work first, then optimize. Measure before and after an optimization.
@@ -7,8 +15,9 @@
 ## Assets
 - character.html and blaster.html are the source of the models. After changing either, run tools/bake-models.mjs and commit models.js with it. Never edit models.js by hand.
 - Run the bake and browser tests with Playwright's Chromium, not the installed Google Chrome. The bake finds it in Playwright's cache by itself; CHROME overrides it.
-- After moving, adding or removing a wall or floor in game/hub/, run tools/bake-hub-shape.mjs, then npm run build:game in backend/, and commit both files: the server walks that shape.
-- All pages use one Three.js version. Upgrade them together.
+- After moving, adding or removing a wall or floor in game/hub/, run tools/bake-hub-shape.mjs and commit backend/shared/hub-shape.ts: the server walks that shape.
+- All pages use one Three.js version, from the root package.json. Upgrade them together.
+- The game's plain scripts are listed in each page's HTML, in load order. Add a new file there, after the files it needs.
 - Draw repeated things with instancing or merged geometry.
 
 ## Game logic

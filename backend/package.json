@@ -8,7 +8,6 @@
   "scripts": {
     "setup": "node scripts/setup.ts",
     "dev": "npm run build:page && wrangler d1 migrations apply DB --local && wrangler dev",
-    "build:game": "node tools/game-script.ts",
     "build:page": "esbuild tools/page/page.ts --bundle --format=esm --outfile=tools/page/public/page.js --log-level=warning",
     "sim": "node tools/sim.ts",
     "hub": "node tools/hub-link.ts",

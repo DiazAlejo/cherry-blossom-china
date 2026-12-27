@@ -11,7 +11,7 @@ const spotAt = (x, z) => MAP.spots.xs.findIndex((s) => hypot(x - s, z - MAP.spot
 let onSpot = -1; // stepping onto a spot opens its menu once; standing on it does not open it again
 let leaving = false;
 function enterArena(size = '') { // size: '2v1' for two on your side against one, and three a side without it
-  leaving = true; keys.clear(); $('veil').textContent = 'Entering the arena…'; $('veil').classList.remove('gone'); location.href = `index.html#match${size && `&size=${size}`}`;
+  leaving = true; keys.clear(); $('veil').textContent = 'Entering the arena…'; $('veil').classList.remove('gone'); location.href = `index.html#match${size && `&size=${size}`}${hub.FLAGS.includes('debug') ? '&debug' : ''}`; // the tests read the match's names only with debug, so it carries the flag
 }
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }); // the browser's Back brings this page as it was left, with the veil up
 const keys = new Set(), WALK = { forward: 'f', back: 'b', left: 'l', right: 'r', sprint: 'run', leanLeft: 'leanL', leanRight: 'leanR' }, walkKey = (code) => WALK[actionOf(code)]; // the player's own keys, from Settings

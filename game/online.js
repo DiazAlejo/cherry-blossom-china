@@ -1,7 +1,7 @@
 'use strict';
 /* ================= online match ================= */
 /* Off unless the address names a room: #room=wss://… with its ticket. The server owns every place and the phase, and nothing decorative is sent.
-   The netcode is backend/shared, built into net-shared.js. Online darts are drawn on this screen only and tag nobody.
+   The netcode is backend/shared, which the page imports through backend/shared/browser.ts. Online darts are drawn on this screen only and tag nobody.
    With #debug, lag=, jitter= and hold= (milliseconds) make the connection worse, and a line shows how it is doing */
 let net=null;
 const online={seats:Array(6).fill(null),used:'',at:{x:0,z:0,yaw:0,pitch:0,stance:0,hop:0,slide:0,lean:0,dive:0,vault:0,recover:0},say:{forward:0,right:0,yaw:0,pitch:0,buttons:0},readout:null,

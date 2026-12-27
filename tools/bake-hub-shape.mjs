@@ -1,5 +1,5 @@
 // Writes what the hub's walls and floors are for the server, read from the hub page that builds them:
-//   node tools/bake-hub-shape.mjs && npm --prefix backend run build:game
+//   node tools/bake-hub-shape.mjs
 // Run it after anything in game/hub/ that adds, moves or removes a solid or a deck. tests/hub.test.mjs fails until then.
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +19,7 @@ export const READ_SHAPE = `(() => {
 if (import.meta.main) {
   const page = await openPage('hub.html');
   try {
-    await page.open(undefined, '#debug&views');
+    await page.open('#debug&views');
     await page.until('!!window.HUB');
     const { solids, decks } = await page.value(READ_SHAPE);
     const rows = (list) => list.map((o) => `  { ${Object.entries(o).map(([k, v]) => `${k}: ${v}`).join(', ')} },\n`).join('');
