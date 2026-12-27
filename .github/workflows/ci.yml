@@ -159,12 +159,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
 
       - name: Game dependencies
         run: npm ci
 
       - name: Install Playwright Chromium
         run: npx playwright@1.66.1 install chromium --with-deps
+
+      - name: Backend dependencies for the test that compares the page's places with the server's
+        working-directory: backend
+        run: npm ci
 
       - name: Game browser tests, moves, strides, pose changes and replays
         run: node --test tests/game-moves-and-replays.test.mjs tests/gait.test.mjs tests/pose-changes.test.mjs

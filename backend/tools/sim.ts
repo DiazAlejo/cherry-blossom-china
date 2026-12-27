@@ -11,7 +11,7 @@ import { joinHub, joinMatch, signIn, socketUrl, type Player } from './client.ts'
 
 export interface Bot { client: RoomClient; room: string; arrivals: number[]; ticks: number[]; inputSends: number[]; corrections: number[]; seenAt: Map<number, { x: number; z: number; moved: number; updates: number; changed: number }>; stop(): void }
 
-export async function startBot(base: string, kind: RoomKind, player: Player, index: number): Promise<Bot> {
+export async function startBot(base: string, kind: RoomKind, player: Player, index: number, walks = true): Promise<Bot> {
   const place = kind === 'match' ? await joinMatch(base, player) : await joinHub(base, player);
   const transport = await connectWebSocket(socketUrl(base, place.ticket));
   const client = new RoomClient(transport, kind);
@@ -45,7 +45,7 @@ export async function startBot(base: string, kind: RoomKind, player: Player, ind
       const due = Math.floor(((performance.now() - started) / 1000) * client.inputHz);
       for (; sent < due; sent++) {
         const yaw = index + (sent / client.inputHz) * 1.2;
-        client.tick({ forward: 127, right: 0, yaw, pitch: 0, buttons: 0 });
+        client.tick({ forward: walks ? 127 : 0, right: 0, yaw, pitch: 0, buttons: 0 });
       }
     }, 5);
   };

@@ -74,12 +74,12 @@ after(async () => {
 const account = () => signIn(server.url, `walker-${++named}`, server.key, { 'CF-Connecting-IP': `10.1.0.${named}` });
 
 /** Two windows and four simulated players, matched and on the field. */
-async function match(hash) {
+async function match(hash, botsWalk = true) {
   const players = [];
   for (let i = 0; i < 6; i++) players.push(await account());
   // Asked for in turn first, so that the two windows are on opposite teams and face each other.
   for (const p of players.slice(0, 2)) await call(server.url, 'POST', '/api/queue', {}, p.token);
-  const bots = Promise.all(players.slice(2).map((p, i) => startBot(server.url, 'match', p, i)));
+  const bots = Promise.all(players.slice(2).map((p, i) => startBot(server.url, 'match', p, i, botsWalk)));
   const places = await Promise.all(players.slice(0, 2).map((p) => joinMatch(server.url, p)));
   // The room is in the address the window opens with, so the page builds that room's field.
   for (const [i, w] of windows.entries()) {
@@ -361,7 +361,7 @@ test('dive and vault work online at 80 ms delay with no visible jump', async (t)
   let bots;
   for (let turn = 0; turn < 4; turn++) {
     bots?.forEach((bot) => bot.stop());
-    ({ bots } = await match('debug&lag=80'));
+    ({ bots } = await match('debug&lag=80', false)); // a teammate walking into the diver would push them
     if (await windows[0].value('MAP.id') === 'tournament') break;
   }
   t.after(() => {
@@ -431,6 +431,11 @@ test('dive and vault work online at 80 ms delay with no visible jump', async (t)
     const stuck = await left.value('({ x: OTB.net.predictor.state.x, z: OTB.net.predictor.state.z })');
     assert.fail(`walk to ${tx}, ${tz} stuck at ${stuck.x}, ${stuck.z}`);
   };
+  // Straight along the sideline runs into the side of the bell's ladder.
+  if (await left.value('OTB.net.predictor.state.z > 0')) {
+    await walkTo(side * 15.85, 2.5, 0.2);
+    await walkTo(side * 15.85, -2.5, 0.2);
+  }
   await walkTo(side * 16.8, -8.2, 0.7);
   await walkTo(side * 7.34, -8.2, 0.7);
   const start = await walkTo(side * 7.34, -5.2, 0.45);
