@@ -3,7 +3,7 @@
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { openGame, page,  key, FIELDS, POSES, TOUCHING, addArmAngles, addFingerGaps, addPosed, click, down, focused, fresh, match, open, openField, play, press, ready, screen, send, shown, still, text, trustedClick, until, up, uploaded, value } from './game-helpers.mjs';
+import { openGame, page,  key, FIELDS, POSES, TOUCHING, addArmAngles, addFingerGaps, addPosed, click, down, focused, fresh, match, open, openField, play, press, ready, screen, shown, still, text, trustedClick, until, up, uploaded, value } from './game-helpers.mjs';
 
 before(openGame);
 beforeEach(() => { page.errors.length = 0; });
@@ -116,11 +116,8 @@ test('dresses a player who picked blue or yellow in orange for a match, and keep
 });
 
 // Intent: the game still opens in a browser that keeps nothing, as its settings already allow.
-test('reaches the set-up screen when the browser refuses storage', async (t) => {
-  await send('Page.enable');
-  const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { get() { throw new DOMException('denied', 'SecurityError'); } });` });
-  t.after(() => send('Page.removeScriptToEvaluateOnNewDocument', { identifier }));
-  await open();
+test('reaches the set-up screen when the browser refuses storage', async () => {
+  await open(undefined, { drawLoad: false, beforeLoad: `for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { get() { throw new DOMException('denied', 'SecurityError'); } });` });
   await until(ready);
   assert.equal(await screen(), 'title');
   assert.deepEqual(page.errors, []);
@@ -167,13 +164,13 @@ test('shows only the score and the darts during a match', async () => {
 
 // Intent: the audit's approved part "Say what went wrong", with the brief's "On-screen panels cover at most 2% of the match screen".
 test('keeps the score and dart panels within 2% of the screen in the windows players use', async (t) => {
-  t.after(() => send('Emulation.clearDeviceMetricsOverride'));
+  t.after(() => page.resetViewport());
   await fresh();
   await value('app.locked = true');
   await click('#play');
   await play(6.5);
   for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 650], [1280, 720], [1280, 600]]) {
-    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await page.viewport({ width, height });
     const covered = await value(`['#score', '#gun'].reduce((sum, s) => { const b = document.querySelector(s).getBoundingClientRect(); return sum + b.width * b.height; }, 0) / innerWidth / innerHeight`);
     assert.ok(covered > 0.005 && covered <= 0.02, `${width} x ${height}: ${(covered * 100).toFixed(2)}%`);
   }
@@ -334,7 +331,7 @@ test('changes settings by keyboard from the title and from pause, and keeps them
 
 // Intent: the approved plan: smallest text 18 px at 1080p, and no slide between screens for who asks for less motion.
 test('keeps menu and match text at 18 px or more, and stills the screens under reduced motion', async () => {
-  await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+  await page.viewport({ width: 1920, height: 1080 });
   await fresh();
   await value('OTB.hold(true)');
   const small = () => value(`[...document.querySelectorAll('body *')].filter((e) => e.checkVisibility() && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 18).map((e) => e.outerHTML.slice(0, 60))`);
@@ -346,14 +343,14 @@ test('keeps menu and match text at 18 px or more, and stills the screens under r
   }
   const animation = () => value("getComputedStyle(document.querySelector('#settings')).animationName");
   assert.equal(await animation(), 'enter');
-  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await page.reducedMotion(true);
   assert.equal(await animation(), 'none');
-  await send('Emulation.setEmulatedMedia', { features: [] });
+  await page.reducedMotion(false);
   await click('#back');
   await click('#play');
   await play(6.5);
   assert.deepEqual(await small(), []);
-  await send('Emulation.clearDeviceMetricsOverride');
+  await page.resetViewport();
   assert.deepEqual(page.errors, []);
 });
 
@@ -831,7 +828,7 @@ test('stays silent in a match from the arena entrance until the first key', asyn
   await value('OTB.hold(true)');
   await play(1);
   assert.equal(await value('audio'), null);
-  await send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyW', key: 'w' });
+  await page.keyboard.down('KeyW');
   await until(`audio?.ctx.state === 'running'`);
   assert.deepEqual(page.errors, []);
 });
@@ -853,10 +850,8 @@ test('plays a match of the size its address asks for', async () => {
 });
 
 // Intent: a browser with no Web Audio still loads the game and plays without sound, as it did before sound was built at load.
-test('loads and plays where the browser has no Web Audio', async (t) => {
-  const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: 'delete window.AudioContext; delete window.webkitAudioContext' });
-  t.after(() => send('Page.removeScriptToEvaluateOnNewDocument', { identifier }));
-  await open();
+test('loads and plays where the browser has no Web Audio', async () => {
+  await open(undefined, { drawLoad: false, beforeLoad: 'delete window.AudioContext; delete window.webkitAudioContext' });
   await until(ready);
   assert.deepEqual(page.errors, []);
   await click('#play');

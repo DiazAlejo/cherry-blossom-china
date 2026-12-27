@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { openPage } from './page.mjs';
 
 let page, stub;
-before(async () => { page = await openPage('index.html'); await page.send('Page.enable'); });
+before(async () => { page = await openPage('index.html'); });
 beforeEach(() => { page.errors.length = 0; });
 after(() => page.close());
 
@@ -17,19 +17,17 @@ const pixels = () => value(`OTB.renderer.domElement.width * OTB.renderer.domElem
 
 // Loads the game as a computer whose browser names this graphics chip, on a screen large enough for every level's limit to show.
 async function computer(chip, saved) {
-  if (stub) await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: stub });
-  ({ identifier: stub } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
-    source: `{ const get = WebGL2RenderingContext.prototype.getParameter; WebGL2RenderingContext.prototype.getParameter = function (p) { return p === 0x9246 ? ${JSON.stringify(chip)} : get.call(this, p); }; }`,
-  }));
-  await page.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1200, deviceScaleFactor: 2, mobile: false });
-  await page.open(undefined, { drawLoad: false });
+  // Every page this test opens names the chip, before the game's own scripts run.
+  stub = `{ const get = WebGL2RenderingContext.prototype.getParameter; WebGL2RenderingContext.prototype.getParameter = function (p) { return p === 0x9246 ? ${JSON.stringify(chip)} : get.call(this, p); }; }`;
+  await page.viewport({ width: 1920, height: 1200, deviceScaleFactor: 2 });
+  await page.open(undefined, { drawLoad: false, beforeLoad: stub });
   await page.until(ready);
   await value(`localStorage.clear(); ${saved ? `localStorage.setItem('park-settings', ${JSON.stringify(JSON.stringify(saved))})` : ''}`);
-  await page.open(undefined, { drawLoad: false });
+  await page.open(undefined, { drawLoad: false, beforeLoad: stub });
   await page.until(ready);
   // The test hands the game its frames, each with the screen time it chooses; the chip counts as keeping up.
   // A page loaded without drawing has its loop on hold with one real frame queued. That frame passes first, still on hold, or it would later run in the middle of a test and settle a waiting level.
-  await page.send('Runtime.evaluate', { awaitPromise: true, expression: `new Promise((done) => { const real = requestAnimationFrame.bind(window); window.requestAnimationFrame = () => 0; real(done); })` });
+  await value(`new Promise((done) => { const real = requestAnimationFrame.bind(window); window.requestAnimationFrame = () => 0; real(done); })`);
   // The clock starts from now: the game drops a gap of over a second as time in another tab, so a slow load would shift every speed window by a frame.
   // emptyFrames counts drawn frames that left an empty canvas for the screen to show: a canvas given a new size is cleared.
   // screenTicks draws the game's picture only on the first frame of each size, or never when pictures is false, and paints the other frames white, for without a graphics chip a picture takes seconds.
@@ -202,7 +200,7 @@ test('drops a graphics choice saved before the speed setting, once', async () =>
   assert.equal(await pressed('graphics'), 'Auto: Low');
   assert.equal(await value(`document.querySelector('[data-s=volume]').value`), '0.5');
   await click('#graphics [data-v=high]');
-  await page.open(undefined, { drawLoad: false });
+  await page.open(undefined, { drawLoad: false, beforeLoad: stub });
   await page.until(ready);
   assert.equal(await pressed('graphics'), 'High');
   assert.equal(await value('OTB.quality.level'), 'high');
@@ -246,7 +244,7 @@ const lookAround = () => value(`{
   window.changed = (a, b, least = 9) => { const out = new Uint8Array(a.length / 4); for (let i = 0; i < out.length; i++) out[i] = Math.abs(a[i * 4] - b[i * 4]) + Math.abs(a[i * 4 + 1] - b[i * 4 + 1]) + Math.abs(a[i * 4 + 2] - b[i * 4 + 2]) > least; return out; };
   window.share = (mask) => mask.reduce((n, v) => n + v, 0) / mask.length;
   window.differ = (off) => { applyLevel(quality.level); const on = picture(); off(); const without = picture(); applyLevel(quality.level); return share(changed(on, without)); }; 0 }`);
-const small = (width = 960, height = 600) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+const small = (width = 960, height = 600) => page.viewport({ width, height });
 
 // Intent: the approved plan's table of effects by level: "Medium adds" and "High adds", and Low gets none of them.
 test('draws each effect on the levels that have it and on no other', async () => {

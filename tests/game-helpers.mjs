@@ -4,7 +4,7 @@ import { openPage } from './page.mjs';
 export let page;
 export async function openGame() { page = await openPage('index.html'); }
 
-const value = (expression) => page.value(expression), until = (expression) => page.until(expression), open = (hash, how = { drawLoad: false }) => page.open(hash, how), send = (method, params) => page.send(method, params);
+const value = (expression) => page.value(expression), until = (expression) => page.until(expression), open = (hash, how = { drawLoad: false }) => page.open(hash, how);
 
 // Hold stops the RAF draw loop once the title is ready, so software CI does not paint while tests wait.
 const ready = `!!window.OTB && !document.querySelector('#play').disabled && (OTB.hold(true), true)`;
@@ -204,9 +204,9 @@ const up = (code) => key('keyup', code);
 // a click the browser counts as the player's own, which element.click() is not
 const trustedClick = async (selector) => {
   const { x, y } = await value(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-  for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  await page.mouse.click(x, y);
 };
 
 const uploaded = () => value('[OTB.renderer.info.memory.geometries, OTB.renderer.info.memory.textures]');
 
-export { FIELDS, POSES, TOUCHING, WATCHING, addArmAngles, addFingerGaps, addPosed, bindForwardToI, click, down, focused, fresh,  key, match, open, openField, play, press, ready, screen, send, shown, still, tagged, text, trustedClick, until, up, uploaded, value };
+export { FIELDS, POSES, TOUCHING, WATCHING, addArmAngles, addFingerGaps, addPosed, bindForwardToI, click, down, focused, fresh,  key, match, open, openField, play, press, ready, screen, shown, still, tagged, text, trustedClick, until, up, uploaded, value };

@@ -1,12 +1,12 @@
 // Turns the two showcase models, character.html and blaster.html, into models.bin, the light copies the match in index.html draws, and models.js, the tables that describe them.
 // Run it again after changing either page:  node tools/bake-models.mjs   (Node 24 or newer, npm install, Playwright's Chromium)
-// The Chromium comes from Playwright's own cache (npx playwright install chromium). CHROME names another Chrome or Chromium program.
+// The Chromium comes from Playwright's own cache (npx playwright install chromium).
 import { createServer } from 'vite';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { MeshoptEncoder } from 'meshoptimizer/encoder';
-import { launch } from './chromium.mjs';
+import { launchChromium } from './browser.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 
@@ -259,14 +259,19 @@ const inject = {
 const server = await createServer({ root: ROOT, logLevel: 'error', clearScreen: false, plugins: [inject], optimizeDeps: { include: ['three', 'meshoptimizer/simplifier'] }, server: { host: '127.0.0.1', port: 0 } });
 await server.listen();
 const base = server.resolvedUrls.local[0];
-const { send, close } = await launch();
+const browser = await launchChromium();
 try {
   const bake = async (path, ready, fn) => {
-    const { targetId } = await send('Target.createTarget', { url: new URL(path.slice(1), base).href }), { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-    const run = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId); if (r.exceptionDetails) throw new Error(`${path}: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`); return r.result.value; };
-    await run(`new Promise((ok,no)=>{const t=Date.now(),f=()=>(${ready})?ok():Date.now()-t>120000?no(new Error('the page never finished loading')):setTimeout(f,200);f()})`);
-    await run(`window.ERR=${JSON.stringify(ERR)};window.WAYS=${JSON.stringify(WAYS)};window.packMarks=${PACK_MARKS}`); await run(`(${IN_PAGE})()`);
-    const out = await run(`(${fn})()`); await send('Target.closeTarget', { targetId }); return out;
+    // A page of its own, at the window's default size, as the bake drew before Playwright's library.
+    const context = await browser.newContext({ viewport: null });
+    const page = await context.newPage();
+    try {
+      const run = (expression) => page.evaluate(expression);
+      await page.goto(new URL(path.slice(1), base).href, { waitUntil: 'commit' });
+      await page.waitForFunction(`(${ready})`, null, { timeout: 120000, polling: 200 }).catch((e) => { throw new Error(`${path}: the page never finished loading (${e.message})`); });
+      await run(`window.ERR=${JSON.stringify(ERR)};window.WAYS=${JSON.stringify(WAYS)};window.packMarks=${PACK_MARKS}`); await run(`(${IN_PAGE})()`);
+      return await run(`(${fn})()`);
+    } finally { await context.close(); }
   };
   // Largest distance, in metres, a light surface may sit from the real one
   const ERR = { body: 0.0016, bodyFar: 0.006, hand: 0.00015, fore: 0.00025, gun: 0.0003, gunFar: 0.003 }, WAYS = ['lantern', 'carbon', 'midnight'];
@@ -293,4 +298,4 @@ try {
   const tables = `// Made by tools/bake-models.mjs from character.html and blaster.html. Do not edit: change those pages and run the tool again. The shapes these tables describe are in models.bin.\nglobalThis.MODELS=${JSON.stringify({ pieces, figure, blaster })};\n`;
   writeFileSync(join(ROOT, 'models.js'), tables);
   console.log('models.bin', packed.length, 'bytes, models.js', tables.length, 'bytes');
-} finally { await server.close(); await close(); }
+} finally { await server.close(); await browser.close(); }

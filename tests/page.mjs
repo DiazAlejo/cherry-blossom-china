@@ -1,16 +1,22 @@
 // Opens a page of the project in a headless Chromium, through the address of a Vite server, for the browser tests.
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
-import { launch } from '../tools/chromium.mjs';
+import { launchChromium } from '../tools/browser.mjs';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 // One Vite server serves the pages for every browser open in this process: the first open starts it, the last close stops it.
-let serving = null, users = 0;
+let serving = null, users = 0, cacheDir = null;
 async function serve() {
   users++;
-  serving ??= createServer({ root: ROOT, logLevel: 'error', clearScreen: false, server: { host: '127.0.0.1', port: 0 } }).then(async (vite) => { await vite.listen(); return vite; });
+  // Each test process has its own dependency cache: two processes that share one cache race to rename its
+  // optimized dependencies, and the loser's page never loads (ENOTEMPTY on node_modules/.vite/deps).
+  if (!serving) cacheDir = mkdtempSync(join(tmpdir(), 'vite-cache-'));
+  serving ??= createServer({ root: ROOT, cacheDir, logLevel: 'error', clearScreen: false, server: { host: '127.0.0.1', port: 0 } }).then(async (vite) => { await vite.listen(); return vite; });
   return (await serving).resolvedUrls.local[0];
 }
 // The address of the Vite server for tests that drive their own browser. stop() ends it when the test is done.
@@ -21,13 +27,23 @@ export async function siteAddress() {
 
 async function release() {
   if (--users) return;
-  const vite = await serving; serving = null; await vite.close();
+  const vite = await serving; serving = null; await vite.close(); rmSync(cacheDir, { recursive: true, force: true }); cacheDir = null;
 }
 
-// Runs in the page before its own scripts. The game draws every graphics level while it loads, which takes most of the
-// load on a computer without a graphics chip. This skips that drawing and stops the drawing loop before its first frame.
+// TRACE_DIR set (the CI workflow sets it) keeps a Playwright trace of every page, to upload when a test fails.
+const TRACE_DIR = process.env.TRACE_DIR;
+let traces = 0;
+
+// Runs in each page before its own scripts. A page's options come from its window name, which a page keeps across its own
+// loads, so open() sets them before each load. The options are beforeLoad, source run before the page's scripts, and
+// skipDraws. The game draws every graphics level while it loads, which takes most of the load on a computer without a
+// graphics chip. skipDraws skips that drawing and stops the drawing loop before its first frame.
 // Shaders still compile, a broken one is still reported, and what a test draws afterwards is drawn.
-const skipLoadDraws = () => {
+function setup() {
+  let options = {};
+  try { options = JSON.parse(window.name) ?? {}; } catch { options = {}; }
+  if (options.beforeLoad) new Function(options.beforeLoad)();
+  if (!options.skipDraws) return;
   let ready = false;
   const gl = WebGL2RenderingContext.prototype;
   for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) {
@@ -39,11 +55,12 @@ const skipLoadDraws = () => {
     Object.defineProperty(window, 'OTB', { value: game, writable: true, configurable: true });
     game.hold(ready = true);
   } });
-};
+}
 
 // Runs in a page before its own scripts, and leaves every picture blank for as long as the page is open. The frame loop, the
 // shaders and all that the game decides still run. Without a graphics chip a drawn frame takes over a second, and whatever
 // a test asks the page waits for that frame. For tests that look at no picture and need the game to run in real time.
+// The online suite still runs its pages through tools/chromium.mjs, which takes this same source as a string.
 export const NO_DRAWING = `(${() => {
   const gl = WebGL2RenderingContext.prototype;
   for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) gl[name] = () => {};
@@ -53,39 +70,70 @@ export const NO_DRAWING = `(${() => {
 export async function openPage(file, { viewport, draws = true } = {}) {
   const errors = [];
   const base = await serve();
-  const browser = await launch(({ method, params }) => {
-    if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
-    // Three.js only logs a shader that does not compile, and leaves out what it draws.
-    if (method === 'Runtime.consoleAPICalled' && params.type === 'error' && /Shader Error/.test(params.args[0]?.value)) errors.push(params.args[0].value);
-  });
-  const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
-  const send = (method, params) => browser.send(method, params, sessionId);
-  await send('Runtime.enable');
-  await send('Page.enable'); // scripts added for a new document run only with this on
-  if (!draws) await send('Page.addScriptToEvaluateOnNewDocument', { source: NO_DRAWING });
-  let skipping = null;
-  if (viewport) {
-    await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false });
+  // A Chromium of its own for each page, as the hand-written driver started one per page.
+  const browser = await launchChromium();
+  const context = await browser.newContext(viewport
+    ? { viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: viewport.deviceScaleFactor ?? 1 }
+    : { viewport: null });
+  let cdp = null;
+  try {
+    await context.addInitScript(setup);
+    if (!draws) await context.addInitScript({ content: NO_DRAWING });
+    if (TRACE_DIR) await context.tracing.start({ screenshots: false, snapshots: false });
+    const page = await context.newPage();
+    // Uncaught errors, and the shader errors Three.js logs without throwing: it only logs a shader that does not compile.
+    page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
+    page.on('console', (m) => { if (m.type() === 'error' && /Shader Error/.test(m.text())) errors.push(m.text()); });
+    const value = (expression) => page.evaluate(expression);
+    const go = (url) => page.goto(url, { waitUntil: 'commit' });
+    return {
+      errors, page, value, go, mouse: page.mouse, keyboard: page.keyboard,
+      // Under reduced motion the page's own media query answers, as a computer set to it does.
+      reducedMotion: (on) => page.emulateMedia({ reducedMotion: on ? 'reduce' : null }),
+      // Sets the size of the page and, with deviceScaleFactor, its pixel density. A page's density has no other setter
+      // in Playwright, so this uses the Chromium session of the same page.
+      async viewport({ width, height, deviceScaleFactor = 1 }) {
+        cdp ??= await context.newCDPSession(page);
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile: false });
+      },
+      // Playwright's mouse has no side buttons, so the press of one goes through the page's Chromium session.
+      async sideButtonPress(x, y) {
+        cdp ??= await context.newCDPSession(page);
+        for (const type of ['mousePressed', 'mouseReleased']) {
+          await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'back', buttons: type === 'mousePressed' ? 8 : 0, clickCount: 1 });
+        }
+      },
+      async resetViewport() {
+        cdp ??= await context.newCDPSession(page);
+        await cdp.send('Emulation.clearDeviceMetricsOverride');
+      },
+      async close() {
+        try {
+          if (TRACE_DIR) {
+            mkdirSync(TRACE_DIR, { recursive: true });
+            await context.tracing.stop({ path: join(TRACE_DIR, `${basename(process.argv[1] ?? 'page', '.mjs')}-${process.pid}-${++traces}.zip`) });
+          }
+          await browser.close();
+        } finally { await release(); }
+      },
+      // Up to 600 polls, each with its own round trip to the page, as before: a busy computer can take longer than a fixed
+      // timeout would allow for the same wait.
+      async until(expression) {
+        for (let i = 0; i < 600; i++) { if (await value(expression).catch(() => false)) return; await new Promise((r) => setTimeout(r, 100)); }
+        assert.fail(`never true: ${expression}\n${errors.join('\n')}`);
+      },
+      // drawLoad: false loads without drawing (see setup), on this load and on reloads the page makes itself.
+      // beforeLoad: source run in the page before its scripts, on this load and on reloads the page makes itself.
+      async open(hash = '#debug', { drawLoad = true, beforeLoad } = {}) {
+        // about:blank first, so a change of hash alone still loads the page again.
+        await go('about:blank');
+        await page.evaluate((options) => { window.name = JSON.stringify(options); }, { skipDraws: !drawLoad, beforeLoad });
+        await go(new URL(file, base).href + hash);
+      },
+    };
+  } catch (e) {
+    await browser.close();
+    await release();
+    throw e;
   }
-  const value = async (expression) => {
-    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true });
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-    return result.value;
-  };
-  return {
-    errors, value, send,
-    async close() { try { await browser.close(); } finally { await release(); } },
-    async until(expression) {
-      for (let i = 0; i < 600; i++) { if (await value(expression).catch(() => false)) return; await new Promise((r) => setTimeout(r, 100)); }
-      assert.fail(`never true: ${expression}\n${errors.join('\n')}`);
-    },
-    // drawLoad: false loads without drawing (see skipLoadDraws), on this load and on reloads the page makes itself.
-    async open(hash = '#debug', { drawLoad = true } = {}) {
-      await send('Page.navigate', { url: 'about:blank' });
-      if (skipping) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: skipping });
-      skipping = drawLoad ? null : (await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${skipLoadDraws})()` })).identifier;
-      await send('Page.navigate', { url: new URL(file, base).href + hash });
-    },
-  };
 }

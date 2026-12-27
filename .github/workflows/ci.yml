@@ -18,8 +18,8 @@ permissions:
   contents: read
 
 jobs:
-  # Pull requests run the server and the size budget, the full game suites when movement, darts, match rules, the server or
-  # sign-in change, and the menu suite when game/ui or game/audio.js changes. The slow hub, online, bell and level suites run nightly only.
+  # Pull requests run the server and the size budget, the full game suites when movement, darts, match rules, the server,
+  # sign-in or the browser test harness change, and the menu suite when game/ui or game/audio.js changes. The slow hub, online, bell and level suites run nightly only.
   # Decides what the other jobs run. A push to main skips a job only when that same job passed, not merely the run around
   # it, in a green run of the same files, documents aside. Comparing with what passed, not with the previous push, keeps
   # a change under test when its own run was replaced by a later merge's.
@@ -70,9 +70,9 @@ jobs:
             e2e=false
           fi
           if [ "$EVENT" = pull_request ]; then
-            # Movement, darts, match rules, the server and sign-in run the full game suites; menus run one of them.
+            # Movement, darts, match rules, the server, sign-in and the browser harness run the full game suites; menus run one of them.
             changed=$(git diff --name-only "$BASE" HEAD)
-            if echo "$changed" | grep -Eq '^(backend/|game/(player|blaster|match)/|game/hub/(16-walk|17-shooting|17b-others)\.js$|game/(online|net-shared)\.js$)'; then full=true; fi
+            if echo "$changed" | grep -Eq '^(backend/|game/(player|blaster|match)/|game/hub/(16-walk|17-shooting|17b-others)\.js$|game/(online|net-shared)\.js$|tests/(page|game-helpers|game-menus-and-body|game-moves-and-replays)\.mjs$|tools/(browser|bake-models|check-budget)\.mjs$)'; then full=true; fi
             if echo "$changed" | grep -Eq '^game/(ui/|audio\.js$)'; then menus=true; fi
           fi
           echo "passed=$passed" >> "$GITHUB_OUTPUT"
@@ -96,8 +96,11 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
+      - name: Game dependencies
+        run: npm ci
+
       - name: Install Playwright Chromium
-        run: npx playwright@1.66.1 install chromium --with-deps
+        run: npx playwright install chromium --with-deps
 
       - name: Backend install
         working-directory: backend
@@ -116,14 +119,21 @@ jobs:
             node --test $(ls test/*.test.ts | grep -v '^test/e2e\.test\.ts$')
           fi
 
-      - name: Game dependencies
-        run: npm ci
-
       - name: Match draw and models size budget
         if: ${{ !cancelled() }}
         run: node tools/check-budget.mjs
         env:
           CI: true
+          TRACE_DIR: test-results/traces
+
+      - name: Keep the browser traces of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-traces-server
+          path: test-results/traces
+          if-no-files-found: ignore
+          retention-days: 7
 
   game-menus:
     needs: plan
@@ -141,12 +151,22 @@ jobs:
         run: npm ci
 
       - name: Install Playwright Chromium
-        run: npx playwright@1.66.1 install chromium --with-deps
+        run: npx playwright install chromium --with-deps
 
       - name: Game browser tests, menus and body
         run: node --test tests/game-menus-and-body.test.mjs
         env:
           CI: true
+          TRACE_DIR: test-results/traces
+
+      - name: Keep the browser traces of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-traces-game-browser-tests-menus-and-body
+          path: test-results/traces
+          if-no-files-found: ignore
+          retention-days: 7
 
   game-moves:
     needs: plan
@@ -166,7 +186,7 @@ jobs:
         run: npm ci
 
       - name: Install Playwright Chromium
-        run: npx playwright@1.66.1 install chromium --with-deps
+        run: npx playwright install chromium --with-deps
 
       - name: Backend dependencies for the test that compares the page's places with the server's
         working-directory: backend
@@ -176,6 +196,16 @@ jobs:
         run: node --test tests/game-moves-and-replays.test.mjs tests/gait.test.mjs tests/pose-changes.test.mjs tests/first-person-feel.test.mjs
         env:
           CI: true
+          TRACE_DIR: test-results/traces
+
+      - name: Keep the browser traces of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-traces-game-browser-tests-moves-strides-and-replays
+          path: test-results/traces
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The slow suites run nightly and by hand, never on a pull request.
   nightly-hub:
@@ -195,7 +225,7 @@ jobs:
         run: npm ci
 
       - name: Install Playwright Chromium
-        run: npx playwright@1.66.1 install chromium --with-deps
+        run: npx playwright install chromium --with-deps
 
       - name: Backend dependencies for the hub's server test
         working-directory: backend
@@ -205,6 +235,16 @@ jobs:
         run: node --test tests/hub.test.mjs tests/hub-online.test.mjs
         env:
           CI: true
+          TRACE_DIR: test-results/traces
+
+      - name: Keep the browser traces of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-traces-hub-browser-tests
+          path: test-results/traces
+          if-no-files-found: ignore
+          retention-days: 7
 
   nightly-online:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -223,7 +263,7 @@ jobs:
         run: npm ci
 
       - name: Install Playwright Chromium
-        run: npx playwright@1.66.1 install chromium --with-deps
+        run: npx playwright install chromium --with-deps
 
       - name: Backend dependencies for the online test server
         working-directory: backend
@@ -233,6 +273,16 @@ jobs:
         run: node --test tests/online.test.mjs
         env:
           CI: true
+          TRACE_DIR: test-results/traces
+
+      - name: Keep the browser traces of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-traces-online-browser-tests
+          path: test-results/traces
+          if-no-files-found: ignore
+          retention-days: 7
 
   nightly-bell:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -249,12 +299,22 @@ jobs:
         run: npm ci
 
       - name: Install Playwright Chromium
-        run: npx playwright@1.66.1 install chromium --with-deps
+        run: npx playwright install chromium --with-deps
 
       - name: Bell browser tests
         run: node --test tests/bell.test.mjs
         env:
           CI: true
+          TRACE_DIR: test-results/traces
+
+      - name: Keep the browser traces of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-traces-bell-browser-tests
+          path: test-results/traces
+          if-no-files-found: ignore
+          retention-days: 7
 
   nightly-levels:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -271,9 +331,19 @@ jobs:
         run: npm ci
 
       - name: Install Playwright Chromium
-        run: npx playwright@1.66.1 install chromium --with-deps
+        run: npx playwright install chromium --with-deps
 
       - name: Level browser tests
         run: node --test tests/levels.test.mjs
         env:
           CI: true
+          TRACE_DIR: test-results/traces
+
+      - name: Keep the browser traces of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-traces-level-browser-tests
+          path: test-results/traces
+          if-no-files-found: ignore
+          retention-days: 7

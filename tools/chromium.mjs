@@ -1,4 +1,4 @@
-// Starts a headless Chromium and speaks its debugging protocol, for the bake tool and the game's browser test.
+// Starts a headless Chromium and speaks its debugging protocol, for the online browser test only: the other browser tests and the bake use Playwright (tools/browser.mjs).
 // The Chromium comes from Playwright's own cache (npx playwright install chromium). CHROME names another Chrome or Chromium program.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
