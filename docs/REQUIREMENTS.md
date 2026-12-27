@@ -49,6 +49,7 @@
 | GAME-13 | Dive from a sprint into prone and vault cover up to about 1.1 m, with no shots during either; bots use both | Built offline and in online movement; only the tournament field has cover that low |
 | GAME-14 | If both sides ring their bell at the same moment, nobody scores and the point is replayed | Planned |
 | GAME-15 | A player who leaves a match for good is replaced by a bot at the next point; leaving costs no penalty | Planned |
+| GAME-16 | Every soldier moves as one body: planted boots, hips turned into the move, and natural starts, stops, turns, jumps and landings ([spec](specs/look-and-performance.md#movement)) | Built for matches, replays, online soldiers and hub soldiers |
 
 ## Server and data
 

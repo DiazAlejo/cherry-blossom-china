@@ -12,6 +12,18 @@
 - In a match the players, cover, blasters and bell hold the strongest colours. What lies beyond the nets loses a third of its colour on every level.
 - Each piece of cover has one strong colour or one large marking that can be read from across the field.
 
+### Movement
+
+- One gait, in `game/player/gait.js`, moves every soldier: in matches, replays, online play and the hub. It holds no drawing code and reads only where a body is, its speed, facing and stance, with time passed in.
+- A boot that is down stays where it is. In a steady move it slides at most 8 cm for each metre covered.
+- No foot moves more than 35 cm against the body in a 60th of a second, and one calf passes at most 3 cm into the other.
+- Strides follow recorded human strides (Quaternius, Universal Animation Library, CC0). The hips turn toward the move and the spine turns back to the aim. The body leans into starts and stops and sinks on a landing.
+- 30, 60 and 120 pictures a second put the same boots in the same places, within 5 cm.
+- A footstep sounds as its boot comes down.
+- A replay walks the recorded path again, so its strides are the ones that were walked.
+- Soldiers beyond the full-detail distance skip the roll of the boot from heel to toe.
+- `BODY_MOVE`, 100 percent today, scales the bounce, sway, pelvis turn, list and lean.
+
 ### Effects by graphics level
 
 | Effect | Low | Medium | High |
