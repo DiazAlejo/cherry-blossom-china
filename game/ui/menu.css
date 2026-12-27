@@ -62,7 +62,7 @@ kbd{font:inherit;min-width:40px;text-align:center;border:1px solid rgba(255,246,
 #settings{display:grid;grid-template-columns:minmax(0,900px) minmax(0,280px);grid-auto-rows:min-content;column-gap:clamp(24px,5vw,86px)}
 #settings>*{grid-column:1}
 .tabs{display:flex;flex-wrap:wrap;margin-top:18px;border-bottom:1px solid rgba(255,246,242,.2)}
-.tabs button{padding:12px clamp(12px,2.4vw,36px);text-transform:uppercase;letter-spacing:.18em;font-weight:800;font-size:22px;color:rgba(255,246,242,.6);border-bottom:4px solid transparent}
+.tabs button{padding:12px clamp(12px,1.7vw,22px);text-transform:uppercase;letter-spacing:.08em;font-weight:800;font-size:22px;color:rgba(255,246,242,.6);border-bottom:4px solid transparent}
 .tabs button[aria-selected=true]{color:#fff;border-bottom-color:var(--flame);background:linear-gradient(0deg,rgba(232,90,34,.35),rgba(232,90,34,0))}
 .tabbody{margin-top:28px}
 .set{display:grid;grid-template-columns:minmax(150px,300px) 1fr 80px;gap:20px;align-items:center;min-height:60px;margin-bottom:6px;padding:6px 26px 6px 22px;border-left:5px solid transparent;background:rgba(255,246,242,.06);text-transform:uppercase;letter-spacing:.12em;clip-path:var(--cut)}
@@ -95,3 +95,13 @@ kbd{font:inherit;min-width:40px;text-align:center;border:1px solid rgba(255,246,
 @media(max-width:560px){h2{font-size:44px;letter-spacing:.04em}.kicker{letter-spacing:.16em}.rule{gap:8px;font-size:19px}.rule::before{width:20px}.rule span{white-space:nowrap}
  .set{grid-template-columns:1fr 60px;row-gap:2px}.set>span,.set.choice>span{grid-column:1/-1;min-width:100%}.set.tick{grid-template-columns:1fr 60px}.set.tick>span{grid-column:1}.set.tick input{grid-column:1}}
 @media(prefers-reduced-motion:reduce){.screen{animation:none}.item{transition:none}}
+
+/* ---------- recording ---------- */
+#recmark{position:fixed;left:14px;top:40px;z-index:13;padding:3px 10px 4px;border-radius:3px;background:rgba(36,25,30,.78);color:#fff6f2;font:700 16px "Avenir Next Condensed","DIN Condensed","Bahnschrift","Arial Narrow",sans-serif;pointer-events:none}
+#recmark::before{content:"";display:inline-block;width:9px;height:9px;margin-right:7px;border-radius:50%;background:#ff5a4a}
+#settings [data-panel=record] .note{max-width:72ch;margin:12px 0}
+#recnote:empty{display:none}
+.recfile{display:flex;flex-wrap:wrap;gap:10px}
+.recfile button,.recround button{min-height:40px;padding:6px 16px;border:1px solid rgba(255,246,242,.3);text-transform:uppercase;letter-spacing:.08em;font-weight:800;font-size:18px}
+.recfile button:disabled{opacity:.45;cursor:default}
+.recround{display:flex;justify-content:space-between;text-transform:none;letter-spacing:.02em}

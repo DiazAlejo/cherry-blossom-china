@@ -6,7 +6,7 @@
 <title>Cherry Blossom China</title>
 <!-- The game starts in the hub. This page is the match: index.html#match starts one at once, the hub's spots add its size as in #match&size=2v1, and an online room by its own address. -->
 <script>if(!location.hash){document.documentElement.hidden=true;location.replace('hub.html')}
-else if(history.state?.match||location.hash.slice(1).split('&').includes('match'))document.documentElement.classList.add('fromdoor')</script>
+else if(history.state?.match||location.hash.slice(1).split('&').some(w=>w==='match'||w==='watch'))document.documentElement.classList.add('fromdoor')</script>
 <link rel="preload" href="models.bin" as="fetch" crossorigin>
 <link rel="stylesheet" href="game/ui/ui.css">
 <link rel="stylesheet" href="game/ui/menu.css">
@@ -36,6 +36,7 @@ else if(history.state?.match||location.hash.slice(1).split('&').includes('match'
   <h2 id="pausename">Paused</h2>
   <div class="items">
     <button class="item primary" id="resume" data-row>Resume</button>
+    <button class="item" data-row data-recsave hidden></button>
     <button class="item" data-row data-open="sound">Settings</button>
     <button class="item" data-row data-open="controls">Controls</button>
     <button class="item quit" data-row>Back to the hub</button>
@@ -49,6 +50,7 @@ else if(history.state?.match||location.hash.slice(1).split('&').includes('match'
   <p class="note" id="lostmatch"></p>
   <div class="items">
     <button class="item primary" id="loadagain" data-row>Load the game again</button>
+    <button class="item" data-row data-recsave hidden></button>
     <button class="item quit" data-row>Back to the hub</button>
   </div>
 </section>
@@ -58,6 +60,7 @@ else if(history.state?.match||location.hash.slice(1).split('&').includes('match'
   <p class="final"><b class="a"></b><span>Lantern Foxes</span><b class="b"></b><span>Stone Herons</span></p>
   <div class="items">
     <button class="item primary" id="again" data-row>Play again</button>
+    <button class="item" data-row data-recsave hidden></button>
     <button class="item quit" data-row>Back to the hub</button>
   </div>
 </section>
@@ -126,6 +129,9 @@ else if(history.state?.match||location.hash.slice(1).split('&').includes('match'
 <script src="game/online.js"></script>
 <script src="game/ui/hud.js"></script>
 <script src="game/player/state.js"></script>
+<script src="game/record/log.js"></script>
+<script src="game/record/match.js"></script>
+<script src="game/record/watch.js"></script>
 <script src="game/ui/settings-screen.js"></script>
 <script src="game/ui/menu.js"></script>
 <script src="game/ui/match-menu.js"></script>

@@ -93,6 +93,10 @@ const api={on:false,time:0,at:0,
     for(let j=0;j<game.chars.length;j++){const c=game.chars[j],s=own[j];for(const k of FIELDS)c[k]=s[k];c.climb=s.climb;c.gait=s.gait;c.fade=s.fade;if(c===game.you)gun.rel=s.rel;else c.rel=s.rel;c.pose(0)}
     moveBells(game.chars);for(let i=0;i<dTop;i++){const d=darts[i];if(!d.st)dropDart(d);else d.put=true}drawDarts()},
   stop(){this.on=false;tag=null;show(false)},
+  // the last seconds as they stand, for the step replay in game/record/watch.js. Not while a tag is kept or shown: there is none to come back to
+  get busy(){return !!tag||this.on},
+  keep(){return{head,count,due,time:this.time,buf:buf.slice(),times:times.slice(),stuckId:stuckId.slice(),stuckAt:stuckAt.slice()}},
+  bring(k){this.stop();({head,count,due}=k);this.time=k.time;buf.set(k.buf);times.set(k.times);stuckId.set(k.stuckId);stuckAt.set(k.stuckAt)},
   // a key or a click: true when there was a replay to end
   skip(){if(!this.on)return false;this.stop();return true}};
 return api})();

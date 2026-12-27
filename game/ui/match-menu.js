@@ -9,7 +9,8 @@ Object.assign(menu,{
   this.hero?.show(on);gate.visible=on||app.mode==='game';dartI.visible=trailI.visible=!on&&app.mode==='game'},
  view(dt){this.film(dt);setFov(40);return fieldView(4,null,1)},
  ready(){$('#play').disabled=false;$('#play').textContent='Play match';const match=history.state?.match;history.replaceState(null,'');if(match)return this.comeBack(match);this.show('title');
-  if(document.documentElement.classList.contains('fromdoor'))this.play();  // the choices were made on the hub's title
+  if(watchRound.asked)watchRound.open();
+  else if(document.documentElement.classList.contains('fromdoor'))this.play();  // the choices were made on the hub's title
   else if(picked)$('#field [aria-pressed=true]').focus()},
  mode(m){if(m===app.mode)return;  // leaving a match puts the walker back where they stood, so only a real change may run it
   app.mode=m;quality.reset();game.show(m==='game')},
@@ -18,7 +19,7 @@ Object.assign(menu,{
  pause(){if(!app.active)return;const match=app.mode==='game';$('#standing').textContent=match?standing(game.score):'Cherry Blossom China';$('#quitnote').hidden=!match;$('#lostnote').hidden=true;this.show('pause');if(document.pointerLockElement)document.exitPointerLock()},
  // The page cannot draw again without loading again. An offline match waits in the history entry, which outlives a reload even
  // where the browser refuses storage. An online place cannot be taken up again from here: its ticket is spent.
- lost(){const m=history.state?.match??(!net&&app.ready&&app.mode==='game'?{score:game.score,tags:game.tags,used:online.used}:null),room=!!net;
+ lost(){const m=history.state?.match??(!net&&!watchRound.asked&&app.ready&&app.mode==='game'?{score:game.score,tags:game.tags,used:online.used}:null),room=!!net;
   net?.close();if(m)history.replaceState({match:m},'');
   $('#lostmatch').textContent=m?`Your match comes back at ${standing(m.score)}.${max(...m.score)<4?' The point starts over.':''}`:room?'You have left the online match.':'';
   $('#loadagain').textContent=room?'Back to the hub':'Load the game again';$('#loadagain').onclick=()=>room?this.quit():location.reload();$('#lost .quit').hidden=room;

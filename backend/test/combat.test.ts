@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { RoomClient } from '../shared/netcode.ts';
 import { decodeServer, encodeClient, encodeServer, PHASE, type ServerMessage } from '../shared/protocol.ts';
-import { BLASTERS, BOLT_WAIT } from '../shared/darts.ts';
+import { BLASTERS, TRIGGER } from '../shared/config.ts';
 import { MAPS } from '../shared/maps.ts';
 import '../tools/rapier.ts';
 import { STEADY } from './steady-darts.ts';
@@ -200,7 +200,7 @@ test('nothing is fired before the match is live', (t) => {
 test('a blaster carries twenty-five darts and refuses shots once they are gone until a reload', (t) => {
   const { shooter, run, fired } = duel(t);
   let count = 0;
-  const cycle = Math.ceil((BOLT_WAIT + BLASTERS[0].back + BLASTERS[0].fwd) * 60) + 1;
+  const cycle = Math.ceil((TRIGGER.rest + BLASTERS[0].back + BLASTERS[0].fwd) * 60) + 1;
   while (count < 25) {
     shooter.shoot(ASIDE);
     run(cycle);

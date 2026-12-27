@@ -47,3 +47,22 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 @media(prefers-reduced-motion:reduce){#feed div{animation:none}}
 /* from a spot in the hub the match starts by itself, so its set-up screen only says it is loading */
 .fromdoor #title :is(.choice,.quit,[data-open]),.fromdoor #keys{display:none}
+
+/* ---------- a recorded round, step by step ---------- */
+.watching :is(#big,#tip,#feed,#out,#pausebtn,#fps){display:none}
+#watch{color-scheme:dark;position:fixed;inset:0;z-index:18;font-family:var(--cond);font-weight:700;font-size:18px}
+#watch button{padding:8px 14px;background:rgba(255,246,242,.1);border-radius:3px}
+#watch button:hover:enabled,#watch button[aria-current]{background:var(--seal)}
+#watch button:disabled{opacity:.45;cursor:default}
+.wside{position:absolute;top:0;right:0;bottom:170px;width:320px;display:flex;flex-direction:column;gap:10px;padding:14px;background:rgba(36,25,30,.96)}
+.wside h2{margin:0;font-size:22px;line-height:1.2;font-weight:800;text-transform:none;letter-spacing:0}
+.wside p{margin:0}.wside [data-same=true]{color:#a8e6a1}.wside [data-same=false],.wside [data-w=numbers]{color:#ffc46b}
+.wside [data-w=events]{overflow:auto;display:grid;gap:3px;align-content:start}
+#watch [data-w=events] button{text-align:left;padding:5px 9px;font-variant-numeric:tabular-nums}
+.wbar{position:absolute;left:0;right:0;bottom:0;height:170px;display:grid;align-content:space-between;gap:8px;padding:12px 18px 14px;background:rgba(36,25,30,.92)}
+.wbar dl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px;margin:0;font-variant-numeric:tabular-nums}
+.wbar dt{color:rgba(255,246,242,.7)}.wbar dd{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wbar input{width:100%;accent-color:var(--flame,#ff7a38)}
+.wkeys{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.wkeys [data-w=play]{min-width:84px}.wkeys [data-w=leave]{margin-left:auto}
+.wkeys select{font:inherit;color:inherit;background:#24191e;border:1px solid rgba(255,246,242,.3);border-radius:3px;padding:6px}
+.watching #gun{right:348px;bottom:186px}.watching #score{left:calc(50% - 160px)}

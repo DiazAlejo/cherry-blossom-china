@@ -67,13 +67,13 @@ The table is the default. The Controls tab edits one saved table; each action ca
 | F (held) | Climb to the other side's bell |
 | Esc, M, O | Pause, mute, settings |
 
-A dive throws you about 2.5 m into prone and takes a short recovery. A vault carries you over cover up to 1.1 m tall in about half a second with the blaster down; taller cover makes the press a plain jump. No dart leaves during either or during the recovery. These distances are starting values to tune by play.
+A dive throws you about 2.5 m into prone and takes a short recovery. A vault carries you over cover up to 1.1 m tall in about half a second with the blaster down; taller cover makes the press a plain jump. No dart leaves during either or during the recovery. These distances are starting values to tune by play. `backend/shared/config.ts` owns the numbers of every move.
 
 Standing players block each other. Online the one who moves stops or slides past, and the one who stands is not pushed; offline the bots make way for you. A tagged player walks off through everybody.
 
 ## Blasters
 
-Three Shrike S9, 25 darts loaded, one dart per press. The tables in `game/blaster/blasters.js` and `backend/shared/darts.ts` own the numbers.
+Three Shrike S9, 25 darts loaded, one dart per press. `backend/shared/config.ts` owns the numbers, for the game page and the server.
 
 | Blaster | Dart speed (m/s) | Magazines | Reload (s) |
 |---|---|---|---|
@@ -88,6 +88,16 @@ Hip fire is the normal way to shoot, and the scope is optional. A hip shot goes 
 ## Bots
 
 Offline bots move between cover, lean, shoot with a real dart path and duck from darts, now and then dive or vault, at Rookie, Club or Pro. They neither see nor shoot through cover, however thin, and hold fire while their muzzle reaches into or past it. **Planned:** the same bot logic fills online places and private games, sends the same input a player does, knows nothing extra and is marked as a bot.
+
+## Playtests
+
+Every number a playtest may tune has one owner, `backend/shared/config.ts`: moves, eye heights, darts, blasters, spread, rounds and bots. The game page and the server both read it.
+
+**Recording.** Recording in Settings is off until the tester turns it on, and says there what it keeps: every dart, knockout, climb, point and move with its time and place, the game keys pressed, mouse movement and the length of each step. A mark shows while it is on. A match records a point at a time, and the firing range the time the blaster is out. Rounds stay in the page, at most the last 60, until the tester saves them as a file or leaves. Nothing is sent. Online matches are not recorded.
+
+**Watching.** A recorded match round opens from Settings in a tab of its own and is played again by the game's own rules, forward or back one step at a time. The page first plays it through and says whether its darts and knockouts are the recorded ones; it also names each tuned number that has changed since. A round of the firing range is a log only.
+
+**Bot rounds.** `node tools/bot-rounds.mjs` plays rounds between the game's own bots on any field, with a tactic for each side and either side first in every step. It prints the win share with its 95% range, round length, darts, knockout distance and maps of where darts were fired and players fell. The same seed gives the same round. Bots are not people, so say which a finding comes from.
 
 ## Online
 

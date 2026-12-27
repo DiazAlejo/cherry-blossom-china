@@ -18,11 +18,11 @@ With the server running, the game first asks you to sign in with Google or conti
 | `hub.html` | The hub page; `hub.html#views` shows the hub's models from fixed viewpoints |
 | `character.html`, `blaster.html` | The source pages for the soldier and blaster models |
 | `models.bin`, `models.js` | The models, packed with meshoptimizer, and the tables that describe them; made from those two pages by `tools/bake-models.mjs`, never edited by hand |
-| `game/` | The game's scripts: `world/`, `player/`, `blaster/`, `match/` and `ui/`, plus `online.js` and `net-shared.js` (the server's netcode, built from `backend/shared/`) |
+| `game/` | The game's scripts: `world/`, `player/`, `blaster/`, `match/`, `record/` (recording and watching rounds) and `ui/`, plus `online.js` and `net-shared.js` (the server's netcode, built from `backend/shared/`) |
 | `game/hub/` | The hub's scripts, one per section, loaded in order by `hub.html` |
 | `backend/` | The server: `server/` (the Worker and its rooms), `shared/` (rules the game also uses), `migrations/` (database changes), `tools/` and `test/` |
 | `tests/` | Browser and online tests for the game and the hub |
-| `tools/` | Model baking, hub shape baking, the frame measuring command, the size budget check and the Chromium launchers |
+| `tools/` | Model baking, hub shape baking, the frame measuring command, the size budget check, bot rounds (`node tools/bot-rounds.mjs --help`) and the Chromium launchers |
 | `ci/` | The size budget limits |
 | `docs/` | What the game is for, what it must do and how it is built and launched |
 | `.github/workflows/` | The GitHub checks run on pushes and pull requests |
@@ -44,9 +44,9 @@ With the server running, the game first asks you to sign in with Google or conti
 
 ## Check
 
-- Game: `npm install` in the root and `npm ci` in `backend/`, then `node --test tests/game-menus-and-body.test.mjs tests/game-moves-and-replays.test.mjs tests/gait.test.mjs tests/pose-changes.test.mjs tests/first-person-feel.test.mjs tests/levels.test.mjs tests/hub.test.mjs tests/bell.test.mjs` needs Node 24 and Playwright's Chromium (`npx playwright install chromium`).
+- Game: `npm install` in the root and `npm ci` in `backend/`, then `node --test tests/game-menus-and-body.test.mjs tests/game-moves-and-replays.test.mjs tests/gait.test.mjs tests/pose-changes.test.mjs tests/first-person-feel.test.mjs tests/levels.test.mjs tests/hub.test.mjs tests/bell.test.mjs tests/record.test.mjs` needs Node 24 and Playwright's Chromium (`npx playwright install chromium`).
 - Online play: `npm ci` in `backend/`, then `node --test tests/sign-in.test.mjs tests/online.test.mjs tests/hub-online.test.mjs` from the root.
 - Server: `npm run check` in `backend/`.
 - Speed: `node tools/measure-frames.mjs` replays a seeded match on each field at each graphics level and a walk through a hub of 15 soldiers. It reports the median, 95th and 99th percentile gaps between drawn frames, late frames, draw calls, triangles, main-thread time and Low match memory after 30 points. Use `--field dallas --level low --no-hub --no-memory` for one scene or `--json results.json` to save the results. Compare runs on the same computer with other programs closed, at the same power setting. Check that `replay` (the final position signature) matches before comparing timings.
 - Hub graphics recovery: `node --test tests/hub-recovery.test.mjs` with the root dependencies and Playwright’s Chromium.
-- GitHub runs the server tests and the size budget on every pull request, and the two `game-` suites, the gait and pose suites and the first-person suite when the change is risky. The sign-in job runs the sign-in and hub graphics recovery tests when the server, sign-in or hub startup changes. A merge to `main` runs whichever of these has not passed on the same files; merges close together share a run. The full hub, online, bell and level suites run nightly.
+- GitHub runs the server tests and the size budget on every pull request, and the two `game-` suites, the gait and pose suites, the first-person suite and the recording suite when the change is risky. The sign-in job runs the sign-in and hub graphics recovery tests when the server, sign-in or hub startup changes. A merge to `main` runs whichever of these has not passed on the same files; merges close together share a run. The full hub, online, bell and level suites run nightly.

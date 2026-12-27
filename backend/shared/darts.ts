@@ -1,28 +1,15 @@
-// A foam dart's flight, mirrored from the game page's `DART`, `BL` and `solve`; test/mirror.test.ts compares them,
-// so change both together. Metres and seconds.
+// A foam dart's shot and flight, from the numbers in config.ts. The page rolls and spreads its darts here too, and flies them
+// with its own `dartForces` and `solve`; test/mirror.test.ts compares those, so change both together. Metres and seconds.
 
+import { BLASTERS, DART, HOOK, LOAD, SPEED_JITTER, SPREAD } from './config.ts';
 import { gauss } from './rng.ts';
 
 const { PI, atan2, cos, hypot, sin, tan } = Math;
 const TAU = 2 * PI;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-// Darts fall at 35% of true gravity.
-export const DART = { m: 0.00102, r: 0.0064, cd: 0.67, g: 0.35 * 9.81 };
-/** Darts in a loaded blaster, chamber included. */
-export const LOAD = 25;
 /** Quadratic drag, per metre. */
-const DRAG = (0.5 * 1.225 * DART.cd * PI * DART.r ** 2) / DART.m;
-
-/** Seconds between a shot and the start of the bolt's cycle. */
-export const BOLT_WAIT = 0.1;
-
-/** v: muzzle speed. back + fwd: the bolt's cycle. stab and reload mirror the game blasters. */
-export const BLASTERS = [
-  { v: 65, back: 0.15, fwd: 0.15, zero: 12, stab: 1, reload: 1.75, mags: 5 },
-  { v: 55, back: 0.1, fwd: 0.09, zero: 9, stab: 1.15, reload: 1.15, mags: 4 },
-  { v: 75, back: 0.26, fwd: 0.24, zero: 18, stab: 0.55, reload: 2.05, mags: 4 },
-];
+export const DRAG = (0.5 * 1.225 * DART.cd * PI * DART.r ** 2) / DART.m;
 
 export interface Vec { x: number; y: number; z: number }
 
@@ -50,23 +37,23 @@ function solve(r: number, v0: number): number {
 
 const LIFT = BLASTERS.map((b) => tan(solve(b.zero, b.v)));
 
-/** Hook parameters for one shot, drawn like the game page's `fireDart`. */
+/** Hook parameters for one shot. The order of the draws decides what a seed gives, so keep it. */
 export function rollDart(stab: number, next: () => number): Omit<DartHook, 't' | 'live'> {
-  const hook = next() < 0.2;
-  const c = (hook ? mix(0.014, 0.036, next()) : Math.abs(gauss(next)) * 0.0022) * stab;
+  const hook = next() < HOOK.share;
+  const c = (hook ? mix(HOOK.least, HOOK.most, next()) : Math.abs(gauss(next)) * HOOK.stray) * stab;
   const a = next() * TAU;
-  const sp = (hook ? 0.8 : 3) * (next() < 0.5 ? -1 : 1);
+  const sp = (hook ? HOOK.roll : HOOK.fastRoll) * (next() < 0.5 ? -1 : 1);
   return { c, a, sp };
 }
 
-/** Aim spread matching `gun.spread`: hip .004, scoped .0025, crouch and kneel .85, prone .8, move .0015 from 1 m/s, jump .01. */
+/** Aim error. `stance` is 0 standing, 1 crouched, 2 prone, 3 kneeling; moving counts from 1 m/s. Leaning and popping up add nothing. */
 export function aimSpread(blaster: number, ads: number, groundSpeed: number, stance: number, air = false): number {
-  let sp = mix(0.004, 0.0025, ads);
-  if (stance === 1 || stance === 3) sp *= 0.85;
-  else if (stance === 2) sp *= 0.8;
-  if (groundSpeed >= 1) sp += 0.0015;
-  if (air) sp += 0.01;
-  return sp * (blaster === 2 ? 0.6 : 1);
+  let sp = mix(SPREAD.hip, SPREAD.scoped, ads);
+  if (stance === 1 || stance === 3) sp *= SPREAD.crouch;
+  else if (stance === 2) sp *= SPREAD.prone;
+  if (groundSpeed >= 1) sp += SPREAD.moving;
+  if (air) sp += SPREAD.air;
+  return sp * BLASTERS[blaster].spread;
 }
 
 /** Aim spread and muzzle-speed jitter from look angles; matches `gun.fire` without muzzle occlusion. */
@@ -91,7 +78,7 @@ export function velocityFromLook(
   x /= len;
   y /= len;
   z /= len;
-  const speed = BLASTERS[blaster].v * (1 + gauss(next) * 0.025);
+  const speed = BLASTERS[blaster].v * (1 + gauss(next) * SPEED_JITTER);
   return { x: x * speed, y: y * speed, z: z * speed };
 }
 
@@ -143,10 +130,7 @@ export function fly(position: Vec, velocity: Vec, h: number): void {
   stepDart(position, velocity, { c: 0, a: 0, sp: 0, t: 0, live: false }, h);
 }
 
-/** Seconds a change of blaster takes. The one in hand changes halfway. */
-export const SWAP = 0.5;
-
 export interface Ammo { mag: number; chamber: boolean; spare: number }
 
-/** Every blaster loaded, as the game page's `gun.refill` leaves them. */
+/** Every blaster loaded. */
 export const newAmmo = (): Ammo[] => BLASTERS.map(({ mags }) => ({ mag: LOAD - 1, chamber: true, spare: mags }));

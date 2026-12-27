@@ -144,7 +144,7 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
     if (stance === 2) stance = 1;
     else if (hop <= 0 && vy <= 0 && recover <= 0) {
       const [dirX, dirZ] = heading(asked, wx, wz, vx, vz, input.yaw);
-      const over = bounds.ground && (asked || Math.hypot(vx, vz) > 1.2) ? vaultAhead(bounds.ground, bounds, at.x, at.z, dirX, dirZ) : null;
+      const over = bounds.ground && (asked || Math.hypot(vx, vz) > MOVE.vaultFrom) ? vaultAhead(bounds.ground, bounds, at.x, at.z, dirX, dirZ) : null;
       if (over) {
         vault = MOVE.vault;
         stance = 0;
@@ -215,7 +215,7 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
     const sprinting = sprintHeld && !prone;
     if (rose(input.buttons, held, BUTTON.crouch) && hop <= 0 && vy <= 0 && stance === 0 && recover <= 0) {
       const run = Math.hypot(vx, vz);
-      if (run > 5) {
+      if (run > MOVE.slideFrom) {
         slide = MOVE.slide;
         const k = MOVE.slideSpeed / run;
         vx *= k;

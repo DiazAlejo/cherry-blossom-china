@@ -8,27 +8,31 @@ const LINK=i=>ROPE.top-ROPE.len*(i+.5),PULL=new V3(.1,-.02,.26);  // how far the
 const WEIGHT={bell:2.2,clapper:1.6,link:.03,knob:.05},HAND={k:900,c:28};
 const HEARD={speed:.35,gap:.12},KNOB=new V3(2.4,1.1,2.4);  // a strike softer than speed, or sooner after the last than gap seconds, is not heard. The knob at the rope's end is a link drawn stout
 const TICK=1/240;  // seconds: the longest step. The links are light and short, and a longer one lets the rope stretch
-function newSwing(){const R=Rapier,world=new R.World({x:0,y:-9.81,z:0}),events=new R.EventQueue(true),O={x:0,y:0,z:0},AXIS={x:1,y:0,z:0};
+function newSwing(){const R=Rapier;let world=new R.World({x:0,y:-9.81,z:0});const events=new R.EventQueue(true),O={x:0,y:0,z:0},AXIS={x:1,y:0,z:0};
   world.integrationParameters.numSolverIterations=8;
   const body=(y,drag)=>world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0,y,0).setLinearDamping(drag).setAngularDamping(drag)),beam=world.createRigidBody(R.RigidBodyDesc.fixed());
   const join=(joint,a,b)=>world.createImpulseJoint(joint,a,b,true),ball=(a,b,p,q)=>join(R.JointData.spherical({x:0,y:p,z:0},{x:0,y:q,z:0}),a,b);
   const BELL=0x00010002,TONGUE=0x00020001,NONE=0;  // the clapper meets the bell and nothing meets the rope
-  const bell=body(0,.45);join(R.JointData.revolute(O,O,AXIS),beam,bell);
+  let bell=body(0,.45);join(R.JointData.revolute(O,O,AXIS),beam,bell);
   // the inside of the mouth as a ring of flat plates
   for(let i=0;i<MOUTH.sides;i++){const a=i/MOUTH.sides*TAU,half=MOUTH.r*Math.tan(PI/MOUTH.sides);
     world.createCollider(R.ColliderDesc.cuboid(half,.09,.02).setTranslation(sin(a)*(MOUTH.r+.02),MOUTH.y,cos(a)*(MOUTH.r+.02)).setRotation({x:0,y:sin(a/2),z:0,w:cos(a/2)}).setMass(WEIGHT.bell/MOUTH.sides).setRestitution(.45).setFriction(.2).setCollisionGroups(BELL),bell)}
-  const clapper=body(0,.5);ball(beam,clapper,0,0);
+  let clapper=body(0,.5);ball(beam,clapper,0,0);
   world.createCollider(R.ColliderDesc.ball(CLAPPER.r).setTranslation(0,-CLAPPER.len,0).setMass(WEIGHT.clapper).setRestitution(.45).setFriction(.2).setCollisionGroups(TONGUE).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),clapper);
   // the knob below the hand is damped more, or each jerk of the hand would throw it up over the hand
   const links=[];for(let i=0;i<ROPE.n;i++){const b=body(LINK(i),i<GRIPPED?1.2:12);world.createCollider(R.ColliderDesc.capsule(ROPE.len/2-ROPE.r,ROPE.r).setMass(i<ROPE.n-1?WEIGHT.link:WEIGHT.knob).setCollisionGroups(NONE),b);
     i?ball(links[i-1],b,-ROPE.len/2,ROPE.len/2):ball(clapper,b,ROPE.top,ROPE.len/2);links.push(b)}
-  const hand=world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0,LINK(GRIPPED),0));
+  let hand=world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0,LINK(GRIPPED),0));
   const moving=[bell,clapper,...links],poses=moving.map(b=>({b,p:new V3(),q:new Q4()}));let held=null;
   // the speed of the clapper's ball against the bell's mouth, metres a second
   const speed=()=>{const at={x:0,y:-CLAPPER.len,z:0},a=clapper.velocityAtPoint(at),b=bell.velocityAtPoint(at);return hypot(a.x-b.x,a.y-b.y,a.z-b.z)};
   const read=()=>{for(const o of poses){o.p.copy(o.b.translation());o.q.copy(o.b.rotation())}};read();let since=0;
+  const keep=()=>({world:world.takeSnapshot(),held:held&&held.handle,since}),still=keep();
   // now and rest: where the bell, the clapper and then each link are, and where they hang still
-  return{now:poses,rest:poses.map(o=>({p:o.p.clone(),q:o.q.clone()})),grip:poses[2+GRIPPED],awake:false,
+  return{now:poses,rest:poses.map(o=>({p:o.p.clone(),q:o.q.clone()})),grip:poses[2+GRIPPED],awake:false,keep,
+    // back to where keep() was called, or to hanging still. The world is made anew, so every body is found again by its number
+    bring(k=still){const same=b=>world.getRigidBody(b.handle);world.free();world=R.World.restoreSnapshot(k.world);bell=same(bell);clapper=same(clapper);hand=same(hand);
+      links.forEach((b,i)=>links[i]=same(b));poses.forEach((o,i)=>o.b=moving[i]=same(o.b));held=k.held===null?null:world.getImpulseJoint(k.held);since=k.since;this.awake=moving.some(b=>!b.isSleeping());read()},
     // Moves it on by dt seconds. pull is how far the hand has drawn the rope, 0..1, or null when nobody holds it. Gives the speed of a strike to be heard, or 0
     step(dt,pull){let struck=0;this.awake=true;since+=dt;
       if(pull===null){if(held){world.removeImpulseJoint(held,true);held=null}if(moving.every(b=>b.isSleeping())){this.awake=false;return 0}}

@@ -8,10 +8,10 @@ const HERO={x:4.25,z:5.5,yaw:PI+.35},EYEPOINT=new V3(3.45,1.45,9.1),AIM=new V3(3
 const menu={hero:null,from:'title',since:0,at:new V3(),
  get root(){return app.screen&&$('#'+app.screen)},
  show(name){const was=app.screen,listening=this.listen;app.screen=name;app.active=false;app.keys={};app.mouse=0;app.wheel=null;this.listen=null;if(listening)drawBinds();gun.q=0;this.since=performance.now();if(!was)this.stage(true);
-  $('#menu').hidden=false;$('#menu').dataset.screen=name;for(const s of $$('#menu .screen'))s.hidden=s.id!==name;this.cover();
+  $('#menu').hidden=false;$('#menu').dataset.screen=name;for(const s of $$('#menu .screen'))s.hidden=s.id!==name;this.cover();record.draw();
   $('#keys').innerHTML=HINTS[name].map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('');
   this.quiet=true;(name==='settings'?$('#settings [aria-selected=true]'):$(`#${name} .primary`)).focus({preventScroll:true});this.quiet=false},
- hide(){if(!app.screen)return;app.screen=null;this.stage(false);$('#menu').hidden=true;document.activeElement?.blur()},
+ hide(){if(!app.screen)return;app.screen=null;this.stage(false);$('#menu').hidden=true;document.activeElement?.blur();record.mark()},
  film(dt){const h=this.hero,t=U.uTime.value,p=this.at;Object.assign(h,{x:HERO.x+p.x,y:p.y,z:HERO.z+p.z,yaw:HERO.yaw,ready:.25});h.pose(dt);
   cam.position.copy(EYEPOINT).add(p);cam.position.x+=sin(t*.11)*.16;cam.position.y+=sin(t*.07)*.04;cam.rotation.set(0,0,0);cam.lookAt(p.x+AIM.x,p.y+AIM.y,p.z+AIM.z);
   // a narrow window turns the camera back onto the soldier, who otherwise stands off the right edge
