@@ -1,7 +1,7 @@
 import { JOIN_DEADLINE_MS, LOBBY_RETRY_MS, RATES, RECONNECT_MS, TEAM_SIZE, TEAMS, VESTS, matchVest, type RoomKind } from '../shared/config.ts';
 import { MAPS, mapOf } from '../shared/maps.ts';
+import { matchBounds, type Bounds } from '../shared/movement.ts';
 import { PHASE, type ClientMessage } from '../shared/protocol.ts';
-import { matchBounds } from '../shared/solids.ts';
 import { Combat } from './combat.ts';
 import { matchSpawn, newMatch, startCountdown, tickMatch } from './match-rules.ts';
 import { Room, type Member } from './room.ts';
@@ -55,8 +55,12 @@ export class MatchRoom extends Room {
   }
 
   protected spawn(team: number, slot: number) { return matchSpawn(team, slot, this.map); }
-  protected bounds() { return matchBounds(this.map); }
   protected override shownVest(picked: number) { return VESTS.findIndex((v) => v === matchVest(VESTS[picked])); }
+  /** Standing players block each other; one who is out walks off through everybody. */
+  protected bounds(playerId: string): Bounds {
+    const others = () => (this.members.get(playerId)?.out ? [] : this.present().filter((m) => m.playerId !== playerId && !m.out).map((m) => m.authority.state));
+    return { ...matchBounds(this.map), others };
+  }
   protected override mapIndex() { return MAPS.indexOf(this.map); }
 
   private build(id: string): void {

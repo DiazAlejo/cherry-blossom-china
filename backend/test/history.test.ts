@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { History } from '../server/history.ts';
 import { decodeServer, encodeClient } from '../shared/protocol.ts';
+import '../tools/rapier.ts';
 import { lobbyNamespace, roomContext } from './workers-stand-in.ts';
 
 // Loaded after the stand-in is registered, and untyped because this file is typed for the Workers runtime.

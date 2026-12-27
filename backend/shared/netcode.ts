@@ -1,8 +1,7 @@
 import { FIRST_VEST, MIN_VIEW_DELAY, type RoomKind } from './config.ts';
 import { HUB_BOUNDS } from './hub.ts';
 import { MAPS } from './maps.ts';
-import { matchBounds } from './solids.ts';
-import { emptyMove, step, type Bounds, type Input, type MoveState } from './movement.ts';
+import { emptyMove, matchBounds, step, type Bounds, type Input, type MoveState } from './movement.ts';
 import { decodeServer, encodeClient, quantizeInput, type ServerMessage, type SnapshotPlayer } from './protocol.ts';
 import type { Transport } from './transport.ts';
 
@@ -15,6 +14,16 @@ const MAX_UNSEEN = 48;
 /** A correction longer than this is shown at once; a shorter one is eased in. Metres. */
 const SNAP = 1;
 
+const copyMove = (from: MoveState, to: MoveState): void => {
+  to.x = from.x; to.z = from.z; to.vx = from.vx; to.vz = from.vz;
+  to.yaw = from.yaw; to.pitch = from.pitch; to.stance = from.stance;
+  to.hop = from.hop; to.vy = from.vy; to.slide = from.slide; to.lean = from.lean; to.held = from.held;
+  to.dive = from.dive; to.vault = from.vault; to.recover = from.recover;
+};
+const sameMove = (a: MoveState, b: MoveState): boolean =>
+  a.x === b.x && a.z === b.z && a.vx === b.vx && a.vz === b.vz && a.stance === b.stance && a.hop === b.hop && a.vy === b.vy
+  && a.slide === b.slide && a.lean === b.lean && a.held === b.held && a.dive === b.dive && a.vault === b.vault && a.recover === b.recover;
+
 /** Moves the local player at once, then replays what the server has not seen on top of each correction. */
 export class Predictor {
   state: MoveState | null = null;
@@ -23,6 +32,8 @@ export class Predictor {
   seq = 0;
   private acked = 0;
   private ring: Input[] = Array.from({ length: RING }, () => ({ seq: 0, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 }));
+  /** Where each of those inputs left the player. */
+  private results: MoveState[] = Array.from({ length: RING }, emptyMove);
   /** Where the player was before the newest input, and what is left of past corrections: only for drawing. */
   private before = { x: 0, z: 0, hop: 0 };
   private offset = { x: 0, z: 0, hop: 0 };
@@ -55,6 +66,7 @@ export class Predictor {
       && state.dive === 0 && state.vault === 0 && state.recover === 0) return null;
     this.seq++;
     step(state, input, this.dt, this.bounds, state, this.kind);
+    copyMove(state, this.results[this.seq % RING]);
     return input;
   }
 
@@ -63,12 +75,17 @@ export class Predictor {
     const first = !this.state;
     const state = (this.state ??= emptyMove());
     const wasX = state.x, wasZ = state.z, wasHop = state.hop;
-    state.x = authoritative.x; state.z = authoritative.z; state.vx = authoritative.vx; state.vz = authoritative.vz;
-    state.yaw = authoritative.yaw; state.pitch = authoritative.pitch; state.stance = authoritative.stance;
-    state.hop = authoritative.hop; state.vy = authoritative.vy; state.slide = authoritative.slide;
-    state.lean = authoritative.lean; state.held = authoritative.held;
-    state.dive = authoritative.dive; state.vault = authoritative.vault; state.recover = authoritative.recover;
-    for (let s = this.acked + 1; s <= this.seq; s++) step(state, this.ring[s % RING], this.dt, this.bounds, state, this.kind);
+    // The usual case: the server went where this side said it would, so there is nothing to correct or to walk again.
+    if (!first && this.acked && sameMove(authoritative, this.results[this.acked % RING])) {
+      this.lastCorrection = 0;
+      return;
+    }
+    copyMove(authoritative, state);
+    copyMove(authoritative, this.results[this.acked % RING]);
+    for (let s = this.acked + 1; s <= this.seq; s++) {
+      step(state, this.ring[s % RING], this.dt, this.bounds, state, this.kind);
+      copyMove(state, this.results[s % RING]);
+    }
     const dx = wasX - state.x, dz = wasZ - state.z, dh = wasHop - state.hop;
     this.lastCorrection = first ? 0 : Math.hypot(dx, dz);
     this.largestCorrection = Math.max(this.largestCorrection, this.lastCorrection);
@@ -279,6 +296,11 @@ export class RoomClient {
     return time === null || slot === this.slot ? null : this.interpolator.sample(slot, time, out);
   }
 
+  /** Whom this player walks round: everyone else still in, where the server last said they were. */
+  private blockers(): SnapshotPlayer[] {
+    return this.out.has(this.slot) ? [] : [...this.latest.values()].filter((p) => p.slot !== this.slot && !this.out.has(p.slot));
+  }
+
   private viewTime(): number | null {
     if (this.clockOffset === null) return null;
     // Never less than two snapshots, so one late packet leaves something to blend.
@@ -314,7 +336,7 @@ export class RoomClient {
         if (!MAPS[message.map]) return this.refuse();
         ({ slot: this.slot, team: this.team, map: this.map, tickHz: this.tickHz, snapshotHz: this.snapshotHz, inputHz: this.inputHz, sendHz: this.sendHz } = message);
         this.roster.set(message.slot, { team: message.team, name: '', vest: FIRST_VEST });
-        this.predictor = new Predictor(this.kind, message.inputHz, this.kind === 'hub' ? HUB_BOUNDS : matchBounds(MAPS[message.map]));
+        this.predictor = new Predictor(this.kind, message.inputHz, this.kind === 'hub' ? HUB_BOUNDS : { ...matchBounds(MAPS[message.map]), others: () => this.blockers() });
         this.onReady();
         // onReady may leave a room it did not want, and nothing is said after onClose.
         if (!this.closed) this.onRoster();

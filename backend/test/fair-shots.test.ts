@@ -9,9 +9,9 @@ import { History } from '../server/history.ts';
 import { RATES } from '../shared/config.ts';
 import { coverOf } from '../shared/cover.ts';
 import { MAPS } from '../shared/maps.ts';
-import { emptyMove, RADIUS, type MoveState } from '../shared/movement.ts';
+import { emptyMove, matchBounds, type MoveState } from '../shared/movement.ts';
 import { shotRng } from '../shared/rng.ts';
-import { matchBounds, pushOut } from '../shared/solids.ts';
+import '../tools/rapier.ts';
 import { STEADY } from './steady-darts.ts';
 
 const HZ = RATES.match.tickHz;
@@ -119,12 +119,10 @@ test('a player leaning out of cover shoots past it, from the leaning eye', () =>
 test('no lean carries the eye into cover or through it, on any field', () => {
   let clear = 0, drawnBack = 0;
   for (const map of MAPS) {
-    const combat = new Combat(HZ, map), inCover = coverOf(map), { x: X, z: Z, walk } = matchBounds(map);
+    const combat = new Combat(HZ, map), inCover = coverOf(map), { x: X, z: Z, ground } = matchBounds(map);
     for (let x = -X; x <= X; x += 0.8) {
       for (let z = -Z; z <= Z; z += 0.8) {
-        const at = { x, z };
-        pushOut(at, RADIUS, walk!);
-        if (at.x !== x || at.z !== z) continue;
+        if (ground.topAt(x, z)) continue;
         for (const yaw of [0, EAST]) {
           for (const lean of [-1, 1]) {
             const eye = combat.eyeOf(stand(x, z, { yaw, lean, stance: 1 }));

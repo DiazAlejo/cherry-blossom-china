@@ -84,7 +84,7 @@ const BK={
     horn([[1.05,.58,0],[.95,.36,0],[.6,.26,0]],.09,.006,0xc0562a)},
   hit:[...dragonRun.flatMap(({x,z,half,turn,k})=>[{b:[x,.34*k,z,half+.02,.34*k,.47*k,turn]},{b:[x,.79*k,z,half+.02,.16*k,.34*k,turn]}]),
     {b:[-DL-.15,.25,dragonZ(DL),.22,.25,.2]},{b:[-.45+DL,1.12,dragonZ(DL),.4,.44,.38]},{b:[DL+.2,.82,dragonZ(DL),.65,.8,.48]},{b:[DL+1.3,.83,dragonZ(DL),.45,.37,.28]}],
-  solid:b=>[...dragonRun.map(q=>cBox(b.x+q.x,b.z+q.z,q.half,.47*q.k,-2,9,q.turn)),cBox(b.x+DL+.7,b.z+dragonZ(DL),1.05,.52)]},
+  solid:b=>[...dragonRun.map(q=>cBox(b.x+q.x,b.z+q.z,q.half,.47*q.k,-2,9,q.turn)),cBox(b.x+DL+.7,b.z+dragonZ(DL),1.05,.52),cBox(b.x-DL-.15,b.z+dragonZ(DL),.22,.2)]},
  tansu:{cls:'tall',h:1.8,rad:.92,
   build(B){B.add('wood',rbox(1.42,1.74,1.02,.02,1),0,.9,0,HONEY);for(const y of[.05,.64,1.22,1.77])B.add('wood',box(1.46,.06,1.07),0,y,0,0x3a2416);
     for(const s of[-1,1]){for(const[y,n]of[[.345,1],[.93,2],[1.5,3]])for(let i=0;i<n;i++){const w=1.34/n,x=-.67+w*(i+.5);B.add('wood',rbox(w-.04,.48,.03,.008,1),x,y,s*.515,AMBER);B.add('lacq',box(.13,.1,.012),x,y+.08,s*.531,IRON);B.add('gold',new THREE.TorusGeometry(.055,.012,6,16),x,y+.03,s*.546,BRONZE)}

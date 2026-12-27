@@ -5,10 +5,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HUB_CAPACITY, MOVE } from '../shared/config.ts';
-import { clearSolids, HUB_BOUNDS, hubSpawn } from '../shared/hub.ts';
+import { HUB_BOUNDS, hubSpawn } from '../shared/hub.ts';
 import { MAPS } from '../shared/maps.ts';
-import { BUTTON, emptyMove, step, type Input, type MoveState } from '../shared/movement.ts';
-import { matchBounds, pushOut, vaultAhead } from '../shared/solids.ts';
+import { BUTTON, emptyMove, matchBounds, step, type Input, type MoveState } from '../shared/movement.ts';
+import { vaultAhead } from '../shared/physics.ts';
+import '../tools/rapier.ts';
 
 const still: MoveState = { ...emptyMove(), x: -20, z: 16 };
 const press = (over: Partial<Input>): Input => ({ seq: 1, forward: 127, right: 0, yaw: -Math.PI / 2, pitch: 0, buttons: 0, ...over });
@@ -19,6 +20,8 @@ function after(seconds: number, input: Input, dt = 1 / 30, kind: 'match' | 'hub'
   for (let i = 0; i < Math.round(seconds / dt); i++) state = step(state, input, dt, kind === 'hub' ? HUB_BOUNDS : field, undefined, kind);
   return state;
 }
+/** Whether a player standing here touches no cover. */
+const clear = (at: { x: number; z: number }) => field.ground.topAt(at.x, at.z) === 0;
 const speed = (s: MoveState) => Math.hypot(s.vx, s.vz);
 
 for (const [name, buttons, expected] of [['walking', 0, 3.9], ['sprinting', BUTTON.sprint, 6.1], ['crouching', BUTTON.crouch, 2.1], ['kneeling', BUTTON.kneel, 2.1], ['prone', BUTTON.prone, 1.05]] as const) {
@@ -44,7 +47,7 @@ test('a diagonal or oversized move is no faster than walking', () => {
 
 test('a hub input step lands where six hub steps of a sixtieth do', () => {
   const start = emptyMove();
-  assert.ok(Math.abs(after(2, press({ yaw: 0 }), 0.1, 'hub', start).z - after(2, press({ yaw: 0 }), 1 / 60, 'hub', start).z) < 1e-9);
+  assert.ok(Math.abs(after(2, press({ yaw: 0 }), 0.1, 'hub', start).z - after(2, press({ yaw: 0 }), 1 / 60, 'hub', start).z) < 1e-5); // each input's result is rounded to 32 bits, six times as often on one side
 });
 
 test('nobody leaves the walkable area', () => {
@@ -56,13 +59,13 @@ test('nobody leaves the walkable area', () => {
 test('match acceleration uses the game pace of 22', () => {
   const one = step(still, press({}), 1 / 60, field, undefined, 'match');
   const want = 3.9 * (1 - Math.exp(-22 / 60));
-  assert.ok(Math.abs(speed(one) - want) < 1e-9, `speed ${speed(one)} is not ${want}`);
+  assert.ok(Math.abs(speed(one) - want) < 1e-6, `speed ${speed(one)} is not ${want}`);
 });
 
 test('a jump rises about half a metre, as the game does', () => {
   let state = still;
   state = step(state, press({ forward: 0, buttons: BUTTON.jump }), 1 / 60, field, undefined, 'match');
-  assert.ok(Math.abs(state.vy - (MOVE.jump - 9.81 / 60)) < 1e-9, `take-off vy ${state.vy}`);
+  assert.ok(Math.abs(state.vy - (MOVE.jump - 9.81 / 60)) < 1e-6, `take-off vy ${state.vy}`);
   let peak = 0;
   for (let i = 0; i < 40; i++) {
     state = step(state, press({ forward: 0 }), 1 / 60, field, undefined, 'match');
@@ -98,8 +101,7 @@ test('a match player is pushed out of the planter and cannot stand inside it', (
   for (let i = 0; i < 90; i++) state = step(state, press({ yaw: Math.PI }), 1 / 30, field, undefined, 'match');
   // walking into the notch between two arms, which stops a walker more than a metre short of the middle
   assert.ok(state.z > -15 && Math.hypot(state.x - 5.12, state.z + 12.2) > 1, `still at ${state.x}, ${state.z}`);
-  const middle = { x: 5.12, z: -12.2 };
-  assert.equal(pushOut(middle, 0.32, field.walk), true);
+  assert.equal(clear({ x: 5.12, z: -12.2 }), false);
 });
 
 test('a match player cannot walk through a chest, the dragon, or past the field net', () => {
@@ -111,7 +113,7 @@ test('a match player cannot walk through a chest, the dragon, or past the field 
   assert.ok(dragon.z > -9, `walked into the dragon at z ${dragon.z}`);
   let net = { ...emptyMove(), x: -18.5, z: -14 };
   for (let i = 0; i < 90; i++) net = step(net, press({ yaw: 0 }), 1 / 30, field, undefined, 'match');
-  assert.equal(net.z, -field.z);
+  assert.equal(net.z, Math.fround(-field.z));
 });
 
 test('a sprinting prone throws the player about 2.5 m into prone, then a short recovery', () => {
@@ -127,7 +129,7 @@ test('a sprinting prone throws the player about 2.5 m into prone, then a short r
   assert.equal(state.stance, 2);
   assert.equal(state.dive, 0);
   assert.ok(state.recover > 0.2, `recovery ${state.recover}`);
-  assert.equal(pushOut({ x: state.x, z: state.z }, 0.32, field.walk!), false);
+  assert.ok(clear(state));
 });
 
 test('pressing prone while walking still drops in place', () => {
@@ -152,7 +154,7 @@ test('a dive, its recovery and a vault last the same steps when replayed from a 
 
 test('a jump into the log vaults over it and lands clear', () => {
   let state = { ...emptyMove(), x: 7.34, z: -5.2, yaw: Math.PI };
-  const over = vaultAhead(field.walk!, state.x, state.z, 0, 1);
+  const over = vaultAhead(field.ground, field, state.x, state.z, 0, 1);
   assert.ok(over, 'the log is vaultable from the south');
   state = step(state, press({ yaw: Math.PI, buttons: BUTTON.jump }), 1 / 60, field, undefined, 'match');
   assert.ok(state.vault > 0.4, `vault ${state.vault}`);
@@ -164,7 +166,7 @@ test('a jump into the log vaults over it and lands clear', () => {
   assert.ok(peak > 1.1, `vault hop ${peak}`);
   assert.ok(state.z > -4.22, `landed at z ${state.z}, still short of the log`);
   assert.equal(state.vault, 0);
-  assert.equal(pushOut({ x: state.x, z: state.z }, 0.32, field.walk!), false);
+  assert.ok(clear(state));
 });
 
 test('a standing jump on open ground still jumps, and bamboo is not vaulted', () => {
@@ -172,7 +174,7 @@ test('a standing jump on open ground still jumps, and bamboo is not vaulted', ()
   jump = step(jump, press({ forward: 0, buttons: BUTTON.jump }), 1 / 60, field, undefined, 'match');
   assert.equal(jump.vault, 0);
   assert.ok(jump.vy > 2);
-  const bamboo = vaultAhead(field.walk!, 17.2, 1.04, 1, 0);
+  const bamboo = vaultAhead(field.ground, field, 17.2, 1.04, 1, 0);
   assert.equal(bamboo, null);
 });
 
@@ -231,10 +233,12 @@ test('every place in a hub arrives on the temple floor, clear of the posts and o
   const spots = Array.from({ length: HUB_CAPACITY }, (_, slot) => hubSpawn(slot));
   for (const [i, spot] of spots.entries()) {
     assert.ok(Math.abs(spot.x) < 7.1 && Math.abs(spot.z) < 7.1 && spot.y === 0.5, `place ${i}`);
-    // A centimetre aside, because someone exactly in the middle of a post is pushed no way out of it.
-    const at = { x: spot.x + 0.01, z: spot.z };
-    clearSolids(at, spot.y, HUB_BOUNDS.solids);
-    assert.deepEqual(at, { x: spot.x + 0.01, z: spot.z }, `place ${i} is inside something`);
+    // Half a metre each way is open, so nobody arrives inside a post or a wall.
+    for (const [dx, dz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
+      const at = { x: spot.x, z: spot.z };
+      HUB_BOUNDS.ground.walk(at, dx, dz, spot.y);
+      assert.ok(Math.hypot(at.x - spot.x - dx, at.z - spot.z - dz) < 1e-3, `place ${i} is against something`);
+    }
     for (const other of spots.slice(0, i)) assert.ok(Math.hypot(other.x - spot.x, other.z - spot.z) > 1, `place ${i} is on another`);
   }
 });

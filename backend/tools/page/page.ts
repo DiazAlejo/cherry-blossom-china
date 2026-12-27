@@ -1,9 +1,9 @@
+import '../rapier.ts';
 import type { RoomKind } from '../../shared/config.ts';
 import { HUB_BOUNDS } from '../../shared/hub.ts';
-import { BUTTON } from '../../shared/movement.ts';
+import { BUTTON, matchBounds } from '../../shared/movement.ts';
 import { RoomClient } from '../../shared/netcode.ts';
 import { MAPS } from '../../shared/maps.ts';
-import { matchBounds } from '../../shared/solids.ts';
 import { PHASE } from '../../shared/protocol.ts';
 import { connectWebSocket } from '../../shared/transport.ts';
 import { call, joinHub, joinMatch, signIn, socketUrl, type Player } from '../client.ts';

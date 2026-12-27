@@ -16,9 +16,13 @@
     "check": "npm run typecheck && npm test"
   },
   "devDependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
     "@types/node": "^24.19.5",
     "esbuild": "^0.28.2",
     "typescript": "^5.9.3",
     "wrangler": "^4.177.0"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d": "0.21.0"
   }
 }

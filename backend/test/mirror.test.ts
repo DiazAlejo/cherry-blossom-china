@@ -7,7 +7,9 @@ import { MOVE } from '../shared/config.ts';
 import { coverOf, KINDS } from '../shared/cover.ts';
 import * as NetShared from '../shared/browser.ts';
 import { MAPS, placements } from '../shared/maps.ts';
-import { matchBounds, vaultAhead, walkOf } from '../shared/solids.ts';
+import { matchBounds } from '../shared/movement.ts';
+import { groundOf } from '../shared/physics.ts';
+import '../tools/rapier.ts';
 import { aimSpread, BLASTERS, DART, fly, launch, stepDart, SWAP } from '../shared/darts.ts';
 
 // The game files that hold the copied numbers and rules.
@@ -129,27 +131,27 @@ test('the match walk uses the game page’s pace, jump, slide, air, lean, dive, 
   }
 });
 
-test('the walk solids are the game page’s cover footprints at each placement', () => {
+// Intent: bots plan their routes round the page's flat footprints and are then walked by the shared colliders. Where a
+// route is free and the walk is not, a bot pushes against a piece for good.
+test('wherever the bots’ route map is free, a player has room to stand', () => {
   const shared = between('const DL=', 'const BK={');
   const pieces = between('const BK={', 'const cCircW');
   const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({x,z,hx,hz,c:cos(turn),s:sin(turn)});const cCirc=(x,z,r)=>({x,z,r});const cBoxW=(b,hx,hz,turn=0)=>({x:b.x,z:b.z,hx,hz,c:cos(b.r+turn),s:sin(b.r+turn)});const cCircW=(b,r)=>({x:b.x,z:b.z,r});const BK={${pieces.slice('const BK={'.length)};${/^const mountain=.*$/m.exec(page)![0]}\nreturn BK`);
+  const bots = readFileSync(new URL('../../game/match/bots.js', import.meta.url), 'utf8');
+  const grid = /^const NC=.*\n(?:for.*\n)/m.exec(bots)![0];
   for (const map of MAPS) {
-    const solids: { x: number; z: number; hx?: number; hz?: number; r?: number; c?: number; s?: number }[] = [];
-    for (const place of placements(map)) {
-      for (const solid of kinds[place.type].solid({ ...place, c: cos(place.r), s: sin(place.r) })) solids.push(solid);
+    const bunkers = placements(map).map((place) => ({ solids: kinds[place.type].solid({ ...place, c: cos(place.r), s: sin(place.r) }) }));
+    const { blocked, NC, NW } = run({ ...math, bunkers, FX: map.fx, FZ: map.fz }, `${grid}return {blocked,NC,NW}`);
+    let free = 0;
+    const stuck: string[] = [];
+    for (const [cell, taken] of blocked.entries()) {
+      if (taken) continue;
+      free++;
+      const x = -map.fx + (cell % NW + 0.5) * NC, z = -map.fz + (Math.floor(cell / NW) + 0.5) * NC;
+      if (groundOf(map).topAt(x, z)) stuck.push(`${x.toFixed(2)}, ${z.toFixed(2)}`);
     }
-    const walk = walkOf(map);
-    assert.equal(walk.length, solids.length, map.id);
-    for (const [i, solid] of solids.entries()) {
-      const ours = walk[i], piece = `${map.id} piece ${i}`;
-      assert.ok(Math.abs(ours.x - solid.x) < 1e-9 && Math.abs(ours.z - solid.z) < 1e-9, `${piece} at ${ours.x}, ${ours.z} is not ${solid.x}, ${solid.z}`);
-      if (solid.r !== undefined) {
-        assert.ok('r' in ours && ours.r === solid.r, `${piece} is not circle ${solid.r}`);
-      } else {
-        assert.ok('hx' in ours && ours.hx === solid.hx && ours.hz === solid.hz, `${piece} is not box ${solid.hx} by ${solid.hz}`);
-        assert.ok(Math.abs(ours.c - solid.c!) < 1e-9 && Math.abs(ours.s - solid.s!) < 1e-9, `${piece} turn ${ours.c}, ${ours.s} is not ${solid.c}, ${solid.s}`);
-      }
-    }
+    assert.ok(free > 1000, `only ${free} cells are free, so this says little`);
+    assert.deepEqual(stuck, [], map.id);
   }
 });
 
@@ -157,41 +159,16 @@ test('the walk solids are the game page’s cover footprints at each placement',
 // An empty plan leaves only what stands at every end: the walls, and the bell with its ladder.
 test('leaves 1.2 m clear round the spot 1.7 m in from each end of every field', () => {
   for (const map of MAPS) {
+    const ends = groundOf({ ...map, once: [], half: [] }), all = groundOf(map);
     for (const x of [-(map.fx - 1.7), map.fx - 1.7]) {
-      const ends = new Set(walkOf({ ...map, once: [], half: [] }).map((o) => JSON.stringify(o)));
-      for (const o of walkOf(map).filter((solid) => !ends.has(JSON.stringify(solid)))) {
-        const gap = 'r' in o ? hypot(x - o.x, o.z) - o.r
-          : hypot(max(abs((x - o.x) * o.c - -o.z * o.s) - o.hx, 0), max(abs((x - o.x) * o.s + -o.z * o.c) - o.hz, 0));
-        assert.ok(gap >= 1.2, `${map.id}: a piece at ${o.x}, ${o.z} is ${gap.toFixed(2)} m from the spot at ${x}`);
+      for (let y = 0.1; y < 1.75; y += 0.1) {
+        for (let degrees = 0; degrees < 360; degrees += 3) {
+          const from = { x, y, z: 0 }, to = { x: x + 1.2 * cos((degrees * PI) / 180), y, z: 1.2 * sin((degrees * PI) / 180) };
+          assert.equal(all.meets(from, to), ends.meets(from, to), `${map.id}: a piece stands toward ${degrees} degrees, ${y.toFixed(1)} m up, from the spot at ${x}`);
+        }
       }
     }
   }
-});
-
-test('vaulting low cover is the game page’s', () => {
-  const shared = between('const DL=', 'const BK={');
-  const pieces = between('const BK={', 'const cCircW');
-  const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({x,z,hx,hz,c:cos(turn),s:sin(turn)});const cCirc=(x,z,r)=>({x,z,r});const cBoxW=(b,hx,hz,turn=0)=>({x:b.x,z:b.z,hx,hz,c:cos(b.r+turn),s:sin(b.r+turn)});const cCircW=(b,r)=>({x:b.x,z:b.z,r});const BK={${pieces.slice('const BK={'.length)};${/^const mountain=.*$/m.exec(page)![0]}\nreturn BK`);
-  let vaults = 0;
-  for (const map of MAPS) {
-    const bunkers = placements(map).map((place) => ({
-      ...place,
-      kind: { h: KINDS[place.type].h },
-      solids: kinds[place.type].solid({ ...place, c: cos(place.r), s: sin(place.r) }),
-    }));
-    const theirs = run({ ...math, bunkers, VAULTMAX: MOVE.vaultMax }, `${between('function hitsSolid', 'const stance=')}; return vaultAhead`);
-    for (const place of bunkers) {
-      for (const [x, z, dx, dz] of [[place.x, place.z - 1.1, 0, 1], [place.x, place.z + 1.1, 0, -1], [place.x - 1.1, place.z, 1, 0], [place.x + 1.1, place.z, -1, 0]]) {
-        const there = theirs(x, z, dx, dz), here = vaultAhead(walkOf(map), x, z, dx, dz);
-        const spot = `${map.id} at ${x}, ${z} toward ${dx}, ${dz}`;
-        assert.equal(there === null, here === null, spot);
-        if (!there || !here) continue;
-        vaults++;
-        assert.ok(Math.abs(there.dist - here.dist) < 1e-9, `${spot}: ${there.dist} is not ${here.dist}`);
-      }
-    }
-  }
-  assert.ok(vaults > 0, 'no field has cover to vault');
 });
 
 test('the field’s limits and a dart’s flight are the game page’s', () => {

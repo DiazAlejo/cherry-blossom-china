@@ -2,6 +2,7 @@
 //   node tools/sim.ts --match 6 --hub 15 --seconds 30 [--url http://127.0.0.1:8787]
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import './rapier.ts';
 import { RoomClient } from '../shared/netcode.ts';
 import { connectWebSocket } from '../shared/transport.ts';
 import { decodeClient } from '../shared/protocol.ts';
