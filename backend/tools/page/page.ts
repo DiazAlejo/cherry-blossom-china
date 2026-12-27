@@ -6,7 +6,7 @@ import { RoomClient } from '../../shared/netcode.ts';
 import { MAPS } from '../../shared/maps.ts';
 import { PHASE } from '../../shared/protocol.ts';
 import { connectWebSocket } from '../../shared/transport.ts';
-import { call, joinHub, joinMatch, signIn, socketUrl, type Player } from '../client.ts';
+import { call, joinHub, joinMatch, signIn, signInAsGuest, socketUrl, type Player } from '../client.ts';
 
 const form = document.querySelector('form')!;
 const status = document.querySelector('#status')!;
@@ -37,14 +37,8 @@ form.addEventListener('submit', async (event) => {
   (document.activeElement as HTMLElement).blur();
   try {
     status.textContent = 'Connecting';
-    if (action === 'guest') {
-      const guest = (await call<Player>(location.origin, 'POST', '/api/guest', {})).data;
-      const refused = await call<{ error: string }>(location.origin, 'POST', '/api/hub/join', {}, guest.token);
-      status.textContent = `Guest may use: ${guest.features.join(', ')}. Hub answered ${refused.status}: ${refused.data.error}.`;
-      return;
-    }
-    kind = action as RoomKind;
-    const player = await signIn(location.origin, String(data.get('name')), String(data.get('key')));
+    kind = action === 'match' ? 'match' : 'hub';
+    const player = action === 'guest' ? await signInAsGuest(location.origin) : await signIn(location.origin, String(data.get('name')), String(data.get('key')));
     if (kind === 'match') status.textContent = 'In the queue, waiting for six players';
     const place = kind === 'match' ? await joinMatch(location.origin, player) : await joinHub(location.origin, player);
     const transport = await connectWebSocket(socketUrl(location.origin, place.ticket));

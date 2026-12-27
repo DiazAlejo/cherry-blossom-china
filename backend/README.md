@@ -15,7 +15,7 @@ npm run dev     # http://localhost:8787 is a plain test page
 
 Sign-in is limited to 30 a minute from one address, so a second large simulation within a minute can be refused.
 
-The test page asks for `DEV_SIGN_IN_KEY` from `.dev.vars`. That stand-in sign-in is used until Google or another provider is registered.
+The test page asks for `DEV_SIGN_IN_KEY` from `.dev.vars`. That stand-in sign-in is for the test page, tests and simulated players.
 
 Simulated players, against the running server:
 
@@ -25,19 +25,17 @@ npm run sim -- --match 6 --hub 15 --seconds 30
 
 ## Walk in the hub from the game
 
-`hub.html#room=<ws address with a ticket>` opens the hub with the other players in it; without a room you walk it alone. The game has no sign-in yet, so this prints such an address for a name of your choice, against the running server:
+With the server running, `npm start` in the repository root opens the game on its sign-in screen; continuing as a guest or signing in with Google joins a local hub. Another browser, or a private window, is a second player, and the simulated players fill the hub. Vite passes the page's calls on to `http://127.0.0.1:8787`; set `GAME_SERVER` to use another server. Without a server the game goes straight to its title and you walk alone.
 
-```sh
-npm run hub -- Ines
-```
+The Google button uses `GOOGLE_CLIENT_ID` in `wrangler.jsonc`, a public value. The registration at Google lists the page addresses it works from. Locally that is `http://localhost`, on any port; Google refuses the button at `http://127.0.0.1`.
 
-Open it within 30 seconds; it works once. Do it again with another name for a second window, or run the simulated players to fill the hub. The server needs `ALLOWED_ORIGINS=http://127.0.0.1:5173`, as below. `tests/hub-online.test.mjs` does all of this by itself.
+`hub.html#room=<ws address with a ticket>` skips the sign-in and takes the place that ticket gives.
 
 ## Play a match from the game
 
 The game's online mode is off unless its address names a room: `index.html#room=<ws address with a ticket>`. A ticket comes from the match queue, which needs six players, and works once. It names the match's field: open the page with the room already in its address, or the page reloads to build that field and Play must be pressed again. `tests/online.test.mjs` does all of this with two browser windows: `node --test tests/online.test.mjs` from the repository root, after `npm ci` here.
 
-The game's pages come from Vite at `http://127.0.0.1:5173` (`npm start` in the repository root), so a local server needs `ALLOWED_ORIGINS=http://127.0.0.1:5173` in `.dev.vars`. Never allow `null` on a deployed server: any sandboxed page can claim it.
+The game's pages come from Vite at `http://localhost:5173` (`npm start` in the repository root), so a local server needs `ALLOWED_ORIGINS=http://localhost:5173` in `.dev.vars`. Never allow `null` on a deployed server: any sandboxed page can claim it.
 
 Add `#debug&lag=80&jitter=10&hold=200` before `&room=` to add that many milliseconds of round trip, of uneven arrival and of a stop every five seconds, and to show ping, correction size and time without fresh data.
 

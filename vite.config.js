@@ -113,10 +113,17 @@ function joinPlainScripts() {
   };
 }
 
+// The multiplayer server's calls go through the page's own address, as they do where one server gives out both.
+const GAME_SERVER = process.env.GAME_SERVER ?? 'http://127.0.0.1:8787';
+// The host the browser asked for is passed on, so the server sees its own site calling and still refuses pages of any other.
+const proxy = { '/api': { target: GAME_SERVER }, '/ws': { target: GAME_SERVER, ws: true } };
+
 export default defineConfig({
   root: ROOT,
   plugins: [joinPlainScripts()],
-  server: { host: '127.0.0.1', port: 5173 },
+  // By name: Google refuses its sign-in button on a page at 127.0.0.1, even when the registration lists that address.
+  server: { host: 'localhost', port: 5173, proxy },
+  preview: { host: 'localhost', proxy },
   // The first load of a page cannot see what its joined module imports, and finding a package late reloads the page.
   // Bundled ahead for the dev server, Rapier's script would get a second copy of the glue its .wasm file loads, never set up.
   optimizeDeps: { include: ['meshoptimizer/decoder', 'postprocessing'], exclude: ['@dimforge/rapier3d'] },

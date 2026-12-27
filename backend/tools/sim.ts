@@ -88,7 +88,7 @@ export async function run(base: string, key: string, kind: RoomKind, count: numb
   return summary;
 }
 
-export const localKey = () => /DEV_SIGN_IN_KEY=(\S+)/.exec(readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8'))![1];
+const localKey = () => /DEV_SIGN_IN_KEY=(\S+)/.exec(readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8'))![1];
 
 if (import.meta.main) {
   const { values } = parseArgs({ options: { url: { type: 'string', default: 'http://127.0.0.1:8787' }, match: { type: 'string', default: '0' }, hub: { type: 'string', default: '0' }, seconds: { type: 'string', default: '30' } } });

@@ -24,13 +24,14 @@ const menu={hero:null,from:'title',since:0,at:new V3(),
  entry(row){return row.matches('button,input')?row:row.querySelector('input,[aria-pressed=true],[aria-selected=true],button')},
  move(step){const L=this.rows(),i=L.findIndex(r=>r.contains(document.activeElement)),r=L[i<0?0:(i+step+L.length)%L.length];if(r)this.entry(r).focus()},
  key(e){const k=e.code,at=document.activeElement;wake();
+  if(at?.matches('input[type=text]')&&!['ArrowUp','ArrowDown','Escape'].includes(k))return;  // it is being typed in
   // a key still held from the match must not press the screen that just appeared
   if(e.repeat&&(k==='Enter'||k==='Space')){e.preventDefault();return}
   if(k==='ArrowUp'||k==='ArrowDown'){e.preventDefault();this.move(k==='ArrowUp'?-1:1)}
   else if(k==='ArrowLeft'||k==='ArrowRight'){const g=at?.closest('.choice,.tabs');if(!g)return;e.preventDefault();const L=[...g.querySelectorAll('button')],b=L[clamp(L.indexOf(at)+(k==='ArrowLeft'?-1:1),0,L.length-1)];if(b!==at){b.focus();this.arrowing=true;b.click();this.arrowing=false}}
   else if(k==='Enter'){if(at?.type==='checkbox'){e.preventDefault();at.click()}else if(!this.root.contains(at)){e.preventDefault();this.root.querySelector('.primary')?.click()}}
   else if(e.repeat)return;
-  else if(k==='Escape'){if(app.screen==='settings'){audio.menu('back');this.back()}else if(app.screen==='spot'){audio.menu('back');this.enter()}else if(app.screen==='pause'&&performance.now()-this.since>200){audio.menu('back');this.resume()}}  // the Esc that freed the pointer may arrive just after it paused
+  else if(k==='Escape'){if(app.screen==='settings'){audio.menu('back');this.back()}else if(app.screen==='profile'){audio.menu('back');this.show('title')}else if(app.screen==='spot'){audio.menu('back');this.enter()}else if(app.screen==='pause'&&performance.now()-this.since>200){audio.menu('back');this.resume()}}  // the Esc that freed the pointer may arrive just after it paused
   else if(bound('mute',k))toggleMute();
   else if(bound('settings',k)){if(app.screen==='settings')this.back();else this.settings('sound')}
   else if(k==='KeyR'&&app.screen==='settings')restoreDefaults()}};

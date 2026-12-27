@@ -6,43 +6,39 @@ The server keeps lasting data in Cloudflare D1, a SQLite database. Live state st
 
 | Data | Lives in | Why |
 |---|---|---|
-| Players, sign-in links, items, loadouts, matches, results | D1 | Must last |
-| Guest device profiles (the device key stored only as a hash) and link codes | D1 | Profiles last; link codes expire |
+| Players, sign-ins, items, loadouts, matches, results | D1 | Must last |
+| Device keys and link codes, stored only as hashes | D1 | Profiles last; link codes expire |
 | Positions, scores in play and the queue | Each room's storage | Live; gone when the room ends |
-| Settings, key bindings and the guest's device key | Browser | Kept per browser |
+| Settings, key bindings and the device key | Browser | Kept per browser |
 
 No table holds an IP address. Server logs are a separate matter; see [the safeguards](../backend/ARCHITECTURE.md#safeguards).
 
 ## Tables today
 
-Seven tables, all from [`0001_init.sql`](../backend/migrations/0001_init.sql):
+Nine tables, from [`0001_init.sql`](../backend/migrations/0001_init.sql) and [`0002_accounts.sql`](../backend/migrations/0002_accounts.sql):
 
 | Table | Holds |
 |---|---|
-| `players` | Id, name and creation time |
-| `identities` | A sign-in provider and its subject, pointing to a player |
-| `items` | Item id, kind and name |
-| `inventory` | The items a player owns |
-| `loadouts` | The item a player wears in each slot |
+| `players` | Id, name, creation time, and a number up to four digits, unique with the name in any letter case, so a player is found as `name#1234` |
+| `identities` | A sign-in provider and its subject, pointing to a player. For Google that is the subject only, never the email address. One per provider and player |
+| `devices` | A browser's key, stored as a hash, linked to a player; guests and signed-in players alike |
+| `link_codes` | A one-use code, stored as a hash and valid for 10 minutes, to add another device to a guest's profile. One per player |
+| `items` | Item id, kind and name: the eight vests |
+| `inventory` | The items a player owns. Empty: every vest is free to all |
+| `loadouts` | The item a player wears in each slot: the vest |
 | `matches` | Id, region, mode and creation time |
-| `match_players` | The players in a match, with their team |
+| `match_players` | The players in a match, with their team; indexed by player |
 
 ## Planned for launch
 
-Nine tables: the seven above, plus `devices` and `link_codes`. Other tables gain columns. Each planned change is owned by the work that builds it.
+The same nine tables, with more columns. Each planned change is owned by the work that builds it.
 
 | Table | Planned change | Owned by |
 |---|---|---|
-| `players` | A four-digit number, unique with the name in any letter case, so a player is found as `name#1234` | Name, number and devices work |
-| `identities` | Keeps the Google subject only, never the email address | Sign-in work |
-| `devices` (new) | A guest's device key, stored as a hash, linked to a player | Name, number and devices work |
-| `link_codes` (new) | A one-use code, valid for 10 minutes, to add another device to a profile | Name, number and devices work |
-| `items` | The eight vests as items | Name, number and devices work |
-| `inventory`, `loadouts` | Unchanged in shape; they hold the vests a player owns and wears | Name, number and devices work |
 | `matches` | Field, score, end time and how the match ended | Results work |
-| `match_players` | Tags, bells and whether the player finished; indexed by player | Results work |
+| `match_players` | Tags, bells and whether the player finished | Results work |
 
-Rules that go with these changes:
+Rules for this data:
 
 - A guest who signs in keeps the same player.
 - If that Google account already has a player, the device switches to that player, and the guest's results are not merged into it.

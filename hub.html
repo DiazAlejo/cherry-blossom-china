@@ -68,6 +68,16 @@
 <div id="hint" class="panel" hidden></div>
 <button id="drill" class="panel" aria-pressed="false" hidden>Start the moving targets</button>
 <div id="menu" data-screen="title" hidden>
+<section class="screen" id="signin" aria-labelledby="signname" hidden>
+  <h1 id="signname" class="primary" tabindex="-1">Cherry Blossom China</h1>
+  <p class="kicker rule">Off the Break <span lang="zh">花间战</span></p>
+  <div class="items">
+    <div class="google" id="signgoogle"></div>
+    <button class="item" id="asguest" data-row>Continue as guest</button>
+    <form class="choice entry" id="signcode" data-row><label for="signcodein">Link code</label><input type="text" id="signcodein" maxlength="12" autocomplete="off" spellcheck="false" required><button>Use code</button></form>
+  </div>
+  <p class="note" id="signsay" role="status"></p>
+</section>
 <section class="screen" id="title" aria-labelledby="gname">
   <h1 id="gname">Cherry Blossom China</h1>
   <p class="kicker rule">Off the Break <span lang="zh">花间战</span></p>
@@ -79,6 +89,21 @@
     <button class="item" data-row data-open="sound">Settings</button>
     <button class="item" data-row data-open="controls">Controls</button>
   </div>
+</section>
+<section class="screen" id="profile" aria-labelledby="profiletag" hidden>
+  <p class="kicker" id="profilekind"></p>
+  <h2 id="profiletag" class="primary" tabindex="-1"></h2>
+  <p class="note" id="profilestats"></p>
+  <div class="items">
+    <form class="choice entry" id="rename" data-row><label for="renamein">Name</label><input type="text" id="renamein" maxlength="16" autocomplete="off" spellcheck="false" required><button>Change</button></form>
+    <form class="choice entry" id="findplayer" data-row><label for="findin">Find a player</label><input type="text" id="findin" maxlength="40" placeholder="Name#1234" autocomplete="off" spellcheck="false" required><button>Find</button></form>
+    <div class="choice" data-row data-guest><span>Link a device</span><button id="makecode">Make a code</button><output id="linkcode"></output></div>
+    <form class="choice entry" id="usecode" data-row data-guest><label for="usecodein">Switch profile</label><input type="text" id="usecodein" maxlength="12" placeholder="Link code" autocomplete="off" spellcheck="false" required><button>Use code</button></form>
+    <div class="choice" id="keepgoogle"><span>Keep it for good</span><div class="google" id="profilegoogle"></div></div>
+    <button class="item" id="signout" data-row>Sign out</button>
+    <button class="item" id="profileback" data-row>Back</button>
+  </div>
+  <p class="note" id="profilesay" role="status"></p>
 </section>
 <section class="screen" id="spot" aria-labelledby="spotname" hidden>
   <p class="kicker">Private game</p>
@@ -128,6 +153,7 @@
 <script src="game/blaster/gun.js"></script>
 <script src="game/ui/settings-screen.js"></script>
 <script src="game/ui/menu.js"></script>
+<script src="game/ui/account.js"></script>
 <script src="game/hub/07b-models.js"></script>
 <script src="game/hub/08-range.js"></script>
 <script src="game/hub/09-store.js"></script>

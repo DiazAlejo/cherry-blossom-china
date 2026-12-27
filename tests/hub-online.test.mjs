@@ -78,8 +78,8 @@ test('a used ticket and a hub that closes leave the player walking alone, and sa
   await bo.until('HUB.me.z < -1');
   await key(bo, 'keyup', 'KeyW');
 
-  await server.restart();
-  await ann.until(`document.querySelector('#hint').textContent === 'The online hub closed. You are walking alone.'`);
+  // Watched from before the server goes: the line stays 6 seconds, and a busy computer can take longer to start a server.
+  await Promise.all([server.restart(), ann.until(`document.querySelector('#hint').textContent === 'The online hub closed. You are walking alone.'`)]);
   await key(ann, 'keydown', 'KeyW');
   await ann.until('HUB.me.z < -1');
   await key(ann, 'keyup', 'KeyW');

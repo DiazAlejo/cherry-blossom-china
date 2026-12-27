@@ -1,5 +1,5 @@
 // The HTTP side of a player, shared by the simulated players and the end-to-end test.
-export interface Player { token: string; playerId: string; name: string; kind: string; features: string[] }
+export interface Player { token: string; playerId: string; name: string; tag: string; kind: string; features: string[]; vest: string | null; matches: number }
 
 export async function call<T>(base: string, method: string, path: string, body?: unknown, token?: string, headers?: Record<string, string>): Promise<{ status: number; data: T }> {
   const response = await fetch(base + path, {
@@ -18,6 +18,12 @@ async function expect<T>(promise: Promise<{ status: number; data: T }>): Promise
 
 export const signIn = (base: string, name: string, key: string, headers?: Record<string, string>) =>
   expect(call<Player>(base, 'POST', '/api/dev/sign-in', { name, key }, undefined, headers));
+
+/** A device key as the game page makes one: 32 random bytes in URL-safe base64. */
+export const deviceKey = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+
+export const signInAsGuest = (base: string, key = deviceKey(), headers?: Record<string, string>) =>
+  expect(call<Player>(base, 'POST', '/api/guest', { key }, undefined, headers));
 
 export const joinHub = (base: string, player: Player) =>
   expect(call<{ room: string; ticket: string }>(base, 'POST', '/api/hub/join', {}, player.token));

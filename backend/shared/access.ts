@@ -1,9 +1,9 @@
 export type AccountKind = 'guest' | 'account';
 export type Feature = 'walk' | 'bots' | 'hub' | 'store' | 'matchmaking';
 
-// A guest gets the base game only (walking and playing bots, both in the browser); signing in opens the rest.
+// Guests get everything except the store, which needs an account that outlasts the browser. Private games come with matchmaking.
 const FEATURES: Record<AccountKind, readonly Feature[]> = {
-  guest: ['walk', 'bots'],
+  guest: ['walk', 'bots', 'hub', 'matchmaking'],
   account: ['walk', 'bots', 'hub', 'store', 'matchmaking'],
 };
 

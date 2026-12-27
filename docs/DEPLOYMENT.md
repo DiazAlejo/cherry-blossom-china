@@ -74,7 +74,8 @@ Before the public site opens:
 
 - [ ] A privacy page is live.
 - [ ] `SIGNING_SECRET` is set as a Worker secret, at least 32 characters.
-- [ ] `DEV_SIGN_IN_KEY` is unset, so the stand-in sign-in is off.
+- [ ] `DEV_SIGN_IN_KEY` is unset, so the stand-in sign-in is off. `GOOGLE_KEYS_URL`, which only tests set, is unset too.
+- [ ] `GOOGLE_CLIENT_ID` in `wrangler.jsonc` is the game's Google client. Its Google project lists the site's address as an authorised JavaScript origin, and its consent screen is published.
 - [ ] `ALLOWED_ORIGINS` in `wrangler.jsonc` lists only the site's own address, or the game page's site if the Worker does not serve the page itself.
 - [ ] Workers Logs is on. It keeps no query strings, because those carry tickets, but it can still hold IP addresses.
 - [ ] Sign-in is limited to 30 a minute from one address ([safeguards](../backend/ARCHITECTURE.md#safeguards)).
