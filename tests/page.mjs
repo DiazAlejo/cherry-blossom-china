@@ -1,6 +1,7 @@
 // Opens a page of the project in a headless Chromium, through the address of a Vite server, for the browser tests.
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
@@ -9,10 +10,13 @@ import { launchChromium } from '../tools/browser.mjs';
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 // One Vite server serves the pages for every browser open in this process: the first open starts it, the last close stops it.
-let serving = null, users = 0;
+let serving = null, users = 0, cacheDir = null;
 async function serve() {
   users++;
-  serving ??= createServer({ root: ROOT, logLevel: 'error', clearScreen: false, server: { host: '127.0.0.1', port: 0 } }).then(async (vite) => { await vite.listen(); return vite; });
+  // Each test process has its own dependency cache: two processes that share one cache race to rename its
+  // optimized dependencies, and the loser's page never loads (ENOTEMPTY on node_modules/.vite/deps).
+  if (!serving) cacheDir = mkdtempSync(join(tmpdir(), 'vite-cache-'));
+  serving ??= createServer({ root: ROOT, cacheDir, logLevel: 'error', clearScreen: false, server: { host: '127.0.0.1', port: 0 } }).then(async (vite) => { await vite.listen(); return vite; });
   return (await serving).resolvedUrls.local[0];
 }
 // The address of the Vite server for tests that drive their own browser. stop() ends it when the test is done.
@@ -23,7 +27,7 @@ export async function siteAddress() {
 
 async function release() {
   if (--users) return;
-  const vite = await serving; serving = null; await vite.close();
+  const vite = await serving; serving = null; await vite.close(); rmSync(cacheDir, { recursive: true, force: true }); cacheDir = null;
 }
 
 // TRACE_DIR set (the CI workflow sets it) keeps a Playwright trace of every page, to upload when a test fails.
