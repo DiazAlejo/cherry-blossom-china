@@ -241,29 +241,25 @@ test('walks the hub with a key chosen in its settings, and names it', async (t) 
 const stand = (x, z, yaw = 0) => page.value(`Object.assign(HUB.me, { x: ${x}, z: ${z}, y: 0, vx: 0, vz: 0, yaw: ${yaw} })`);
 const matchOpens = (hash) => page.until(`location.pathname.endsWith('/index.html') && location.hash === '${hash}'`);
 
-// Intent: "no door should be open like": you walk through the entrance to start a match, and nowhere else does.
-test('stays in the hub at the gate and the wall beside it, and leaves on walking through', async () => {
+// Intent: "the red door from the hub should take you to the area where the playing field is", and matches start from the spots, "not from walking through the door".
+test('walks through the red gate to the net around the field without starting a match', async () => {
   await openTitle();
   await click('#enter');
-  const veiled = () => page.value(`!${gone}`);
-  await stand(0, -17);
-  await walkWith('KeyS', 0.5);
-  await stand(14, -16); // the wall beside the gate
-  await walkWith('KeyW', 2);
-  assert.equal(await veiled(), false);
   await stand(0, -16);
-  await key('keydown', 'KeyW');
-  await page.value('for (let i = 0; i < 120; i++) HUB.step(1 / 60)');
-  await matchOpens('#match&debug');
+  await walkWith('KeyW', 4);
+  assert.ok(Math.abs(await page.value('HUB.me.z') - -26.91) < 0.01); // the net gate at z -27.4, 0.15 m to its face and 0.34 m of walker
+  assert.equal(await page.value('HUB.zoneAt(HUB.me.x, HUB.me.z).name'), 'Playing field');
+  assert.equal(await page.value(gone), true);
+  assert.equal(await screen(), null);
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: six spots, "3 to the right of the door and 3 to the left": "stepping on a spot opens a menu to ready up with the players there or add bots, for any custom size such as 1v1 or 2v2".
-test('each of the six spots opens the private game menu, which starts a match of the chosen size', async () => {
+// Intent: green spots, "the left and right 3 spots", beside the opening in the net: "stepping on a spot opens a menu to ready up with the players there or add bots, for any custom size such as 1v1 or 2v2".
+test('each of the six spots opens the match menu, which starts a match of the chosen size', async () => {
   await openTitle();
   await click('#enter');
-  for (const x of [-10.7, -8.3, -5.9, 5.9, 8.3, 10.7]) {
-    await stand(x, -13);
+  for (const x of [-15.8, -13.8, -11.8, 11.8, 13.8, 15.8]) {
+    await stand(x, -23.6);
     assert.equal(await screen(), null);
     await walkWith('KeyW', 1);
     assert.equal(await screen(), 'spot', `the spot at ${x}`);
@@ -273,7 +269,7 @@ test('each of the six spots opens the private game menu, which starts a match of
     await walkWith('KeyW', 0.1); // still on it, which opens nothing
     assert.equal(await screen(), null, `still on the spot at ${x}`);
   }
-  await stand(5.9, -13);
+  await stand(11.8, -23.6);
   await walkWith('KeyW', 0.1);
   await walkWith('KeyW', 1);
   assert.equal(await page.value(`document.querySelector('#spotname').textContent`), '1 v 1');
@@ -288,7 +284,7 @@ test('each of the six spots opens the private game menu, which starts a match of
 });
 
 // Intent: "there shouldn't be a play match in the home screen, you have to walk to it in the hub", with no wait before a match against bots, and "keeps vest and settings".
-test('takes a player from the hub\'s address, through the arena entrance into a running match with their picks, and back', async (t) => {
+test('takes a player from the hub\'s address, through a spot by the field into a running match with their picks, and back', async (t) => {
   const game = await openPage('hub.html');
   t.after(() => game.close());
   const hub = `location.pathname.endsWith('/hub.html') && ${gone}`;
@@ -298,8 +294,11 @@ test('takes a player from the hub\'s address, through the arena entrance into a 
   await game.value(`document.querySelector('#skill [data-v="2"]').click()`);
   await game.value(`document.querySelector('#field [data-v=shipment]').click()`);
   await game.value(`document.querySelector('#enter').click()`);
-  // The spawn faces the entrance, so holding the forward key walks there at the page's own pace.
+  // From inside the red gate straight at the nearest spot on the right, at the page's own pace.
+  await game.value(`Object.assign(HUB.me, { x: 0, z: -19, y: 0, yaw: -Math.atan2(11.8, 6.9) })`);
   await game.value(`dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }))`);
+  await game.until(`HUB.app.screen === 'spot'`);
+  await game.value(`document.querySelector('#ready').click()`);
   await game.until(`location.pathname.endsWith('/index.html') && app.ready && app.screen === null`);
   assert.deepEqual(await game.value(`[game.on, app.active, app.mode, MAP.id, settings.skill, settings.vest]`), [true, true, 'game', 'shipment', 2, 'sakura']);
   assert.equal(await game.value(`document.querySelector('#menu').checkVisibility()`), false);

@@ -15,18 +15,18 @@
 | HUB-07 | A retried purchase never charges twice | Planned |
 | HUB-08 | Coins are earned by playing and can be bought with real money | Planned |
 | HUB-09 | The range gives hit feedback; blasters fire only there or in a match | Built in `hub.html` |
-| HUB-10 | Layout: store left, temple in the middle, range right, arena at the top | Partly: the arena is an open gate in the north wall, with a stand-in field in view behind it |
+| HUB-10 | Layout: store left, temple in the middle, range right, arena at the top | Partly: the red gate leads to a walkway all around the netted field; the field itself is a stand-in |
 
 ## Matchmaking ([spec](specs/hub.md))
 
 | ID | Requirement | Status |
 |---|---|---|
-| MM-01 | Walking through the arena entrance starts online matchmaking for 3v3 | Partly: the entrance starts a match against bots at once; the server's queue for six is not joined from it |
+| MM-01 | Stepping on a spot beside the field starts online matchmaking; walking through the red gate starts nothing | Partly: the gate starts nothing; the spots do not join the server's queue for six yet |
 | MM-02 | Waiting, matched and connecting are shown; you can leave before a match is made; one queue or match at a time | Partly: server only |
 | MM-03 | Bots fill empty places after 15-30 seconds | Planned |
 | MM-04 | Each match has its own room; only its players join; matches do not affect each other | Built (server) |
 | MM-05 | A missing player never leaves the others waiting | Built (server): starts 30 s after with those present |
-| MM-06 | Six spots, three each side of the entrance, open a menu to ready up or add bots, any size such as 1v1 or 2v2 | Partly: they start offline matches with bots, one to three a side; readying up with other players is planned |
+| MM-06 | Six green spots, three each side of the net's mid-court opening, open a menu to ready up or add bots, any size such as 1v1 or 2v2 | Partly: they start offline matches with bots, one to three a side; readying up with other players is planned |
 | MM-07 | One private game room per hub | Planned |
 | MM-08 | After a match, see the result and return to the same hub, or another if it is full | Partly: the result leads back to the one-player hub |
 

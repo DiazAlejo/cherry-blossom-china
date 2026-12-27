@@ -43,6 +43,7 @@ const MAT = {
   paving: lit(std({ roughness: 0.84, ...TEX.flag }), 'pave'),
   hedge: lit(std({ roughness: 0.95, normalMap: TEX.turf.normalMap }), 'hedge'),
   net: lit(std({ roughness: 0.9, alphaMap: netTex, transparent: true, depthWrite: false, side: THREE.DoubleSide }), 'net', { grime: 0 }),
+  halo: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), // light on the ground: black adds nothing, so it fades out at its edge
   paper: new THREE.MeshBasicMaterial({ vertexColors: true }), lamp: new THREE.MeshBasicMaterial({ vertexColors: true }),
   signGlow: new THREE.MeshBasicMaterial({ map: signTex, color: new Color().setScalar(1.35) }),
   // The store. Glass only adds its reflection, so what is behind it keeps its full color.
@@ -53,7 +54,7 @@ const MAT = {
 };
 { // Lit paper and lamps: brighter than white, so the tone curve lets them glow.
   const glow = (m, key, k) => { m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>\nvColor.rgb *= vColor.rgb * ${k};`); }; m.customProgramCacheKey = () => key; m.userData.flat = true; };
-  glow(MAT.lamp, 'lamp', '2.6'); glow(MAT.panelLight, 'panelLight', '1.9'); MAT.signGlow.userData.flat = MAT.paper.userData.flat = MAT.button.userData.flat = true;
+  glow(MAT.lamp, 'lamp', '2.6'); glow(MAT.halo, 'halo', '1.0'); glow(MAT.panelLight, 'panelLight', '1.9'); MAT.signGlow.userData.flat = MAT.paper.userData.flat = MAT.button.userData.flat = true;
   MAT.button.onBeforeCompile = (s) => { s.uniforms.uMoving = U.uMoving; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uMoving;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(0.85, 0.035, 0.02), vec3(0.12, 1.9, 0.42), uMoving);'); }; MAT.button.customProgramCacheKey = () => 'button'; // red at rest, green while the targets move
   MAT.paper.onBeforeCompile = (s) => { // brightest where you look straight in, darker at the ribs
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRib;').replace('#include <project_vertex>', '#include <project_vertex>\nvRib = position.y; float facing = abs(dot(normalize(normalMatrix * normal), normalize(mvPosition.xyz))); vColor.rgb *= vColor.rgb * vec3(0.55 + 1.9 * facing * facing, 0.4 + 2.6 * facing * facing, 0.35 + 2.2 * facing * facing);');

@@ -9,7 +9,7 @@ The first release completes one loop. The design is done when a new player can f
 | Step | What happens | Test |
 |---|---|---|
 | 1. Hub | Arrive among up to 15 players and show off your vest | Find the door, store and range on sight |
-| 2. Arena door | Walk into the door to start a match | At most 30 seconds at the door; bots fill any empty places |
+| 2. Field | Walk through the red gate and step on a green spot beside the netted field to start a match | At most 30 seconds on the spot; bots fill any empty places |
 | 3. Match | Play in first person, 3 against 3 | Teams are readable at 45.7 m across the longest field |
 | 4. Result | See who won | One press returns you to the same hub, where step 1 starts again |
 
@@ -18,7 +18,7 @@ Across all four steps:
 - Steady 60 FPS on Low on the reference computer, as [look and performance](specs/look-and-performance.md#speed) defines it.
 - On-screen panels cover at most 2% of the match screen.
 
-The 15-player hub, the 30-second door and the 60 FPS target are decided. The 45.7 m, one-press and 2% tests are proposals and have not been checked by play.
+The 15-player hub, the 30-second wait and the 60 FPS target are decided. The 45.7 m, one-press and 2% tests are proposals and have not been checked by play.
 
 ## Audience
 

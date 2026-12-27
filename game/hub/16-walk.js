@@ -10,8 +10,8 @@ const floorAt = (x, z, y) => NetShared.floorAt(x, z, y, decks), pushOut = (p, y)
 const spotAt = (x, z) => MAP.spots.xs.findIndex((s) => hypot(x - s, z - MAP.spots.z) < MAP.spots.r); // -1 on none
 let onSpot = -1; // stepping onto a spot opens its menu once; standing on it does not open it again
 let leaving = false;
-function enterArena(size = '') { // size: '2v1' for two on your side against one, and three a side without it
-  leaving = true; keys.clear(); $('veil').textContent = 'Entering the arena…'; $('veil').classList.remove('gone'); location.href = `index.html#match${size && `&size=${size}`}${hub.FLAGS.includes('debug') ? '&debug' : ''}`; // the tests read the match's names only with debug, so it carries the flag
+function enterArena(size) { // '2v1' is two on your side against one
+  leaving = true; keys.clear(); $('veil').textContent = 'Entering the arena…'; $('veil').classList.remove('gone'); location.href = `index.html#match&size=${size}${hub.FLAGS.includes('debug') ? '&debug' : ''}`; // the tests read the match's names only with debug, so it carries the flag
 }
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }); // the browser's Back brings this page as it was left, with the veil up
 const keys = new Set(), WALK = { forward: 'f', back: 'b', left: 'l', right: 'r', sprint: 'run', leanLeft: 'leanL', leanRight: 'leanR' }, walkKey = (code) => WALK[actionOf(code)]; // the player's own keys, from Settings
@@ -26,7 +26,6 @@ function step(dt) {
   }
   gun.sprint = runs && f > 0 && hypot(me.vx, me.vz) > 4 && gun.q <= 0; // a run lowers the blaster, a shot asked for raises it
   me.eye += (me.y + MOVE.eye - me.eye) * (1 - exp(-14 * dt)); me.lean += ((keys.has('run') ? 0 : keys.has('leanR') - keys.has('leanL')) - me.lean) * (1 - exp(-10 * dt));
-  if (me.z < MAP.entrance) return enterArena(); // only the gate leads that far north
   const spot = spotAt(me.x, me.z); if (spot !== onSpot) { onSpot = spot; if (spot >= 0) hub.openSpot(); }
 }
 const inSolid = (x, y, z, r) => solids.some((o) => { if (y < o.y0 || y > o.y1) return false; const a = x - o.x, b = z - o.z; return o.r ? hypot(a, b) < o.r + r : abs(a * o.c - b * o.s) < o.hx + r && abs(a * o.s + b * o.c) < o.hz + r; });
