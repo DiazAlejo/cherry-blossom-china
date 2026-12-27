@@ -62,11 +62,11 @@ const brain={
   c.recover=NetShared.runDown(c.recover??0,dt);c.diveWait=max(0,(c.diveWait??0)-dt);c.vaultWait=max(0,(c.vaultWait??0)-dt);
   if((c.dive??0)<=0&&(c.vault??0)<=0&&c.recover<=0&&c.diveWait<=0&&(c.duck>0||c.path?.length)&&sp>4&&Math.random()<dt*.05){c.dive=DIVETIME;c.diveWait=8;pr=1;rd=0;const l=hypot(mx,mz)||1;c.vx=mx/l*(DIVE/DIVETIME);c.vz=mz/l*(DIVE/DIVETIME)}
   // rolled first: searching for cover walks every piece, and a line to one may only move a bot that vaults
-  if((c.dive??0)<=0&&(c.vault??0)<=0&&c.recover<=0&&c.vaultWait<=0&&sp>2&&Math.random()<dt*.25){let ax=mx,az=mz,over=vaultAhead(c.x,c.z,ax,az);if(!over)for(const b of bunkers){if(b.kind.h<.4||b.kind.h>VAULTMAX||hypot(b.x-c.x,b.z-c.z)>2.2)continue;over=vaultAhead(c.x,c.z,b.x-c.x,b.z-c.z);if(over){ax=b.x-c.x;az=b.z-c.z;break}}if(over){mx=ax;mz=az;c.vault=VAULT;c.vaultWait=6;rd=0;cr=1;const l=hypot(mx,mz)||1,speed=over.dist/VAULT;c.vx=mx/l*speed;c.vz=mz/l*speed}}
+  if((c.dive??0)<=0&&(c.vault??0)<=0&&c.recover<=0&&c.vaultWait<=0&&sp>2&&Math.random()<dt*.25){let ax=mx,az=mz,over=vaultAhead(c.x,c.z,ax,az);if(!over)for(const b of bunkers){if(b.h<.4||b.h>VAULTMAX||hypot(b.x-c.x,b.z-c.z)>2.2)continue;over=vaultAhead(c.x,c.z,b.x-c.x,b.z-c.z);if(over){ax=b.x-c.x;az=b.z-c.z;break}}if(over){mx=ax;mz=az;c.vault=VAULT;c.vaultWait=6;rd=0;cr=1;const l=hypot(mx,mz)||1,speed=over.dist/VAULT;c.vx=mx/l*speed;c.vz=mz/l*speed}}
   const diving=c.dive>0,vaulting=c.vault>0;
   if(diving){c.dive=NetShared.runDown(c.dive,dt);pr=1;rd=0;c.y=4*DIVEHOP*(1-c.dive/DIVETIME)*(c.dive/DIVETIME)}
   else if(vaulting){c.vault=NetShared.runDown(c.vault,dt);rd=0;cr=1;c.y=sin(PI*(1-c.vault/VAULT))*(VAULTMAX+VAULTCLEAR)}
   else{if(c.recover>0){pr=1;rd=0}c.y=0}
-  if(diving||vaulting){const p={x:c.x+c.vx*dt,z:c.z+c.vz*dt};if(diving)pushOut(p,.32,0);c.x=clamp(p.x,-NX+.4,NX-.4);c.z=clamp(p.z,-NZ+.4,NZ-.4);if(c.dive<=0&&c.vault<=0){pushOut(p,.32,0);c.x=p.x;c.z=p.z;c.y=0;if(diving)c.recover=RECOVER}}
+  if(diving||vaulting){if(diving)step2(c,dt);else{c.x+=c.vx*dt;c.z+=c.vz*dt}if(c.dive<=0&&c.vault<=0){c.y=0;if(diving)c.recover=RECOVER}}
   else{c.vx=damp(c.vx,mx*sp,9,dt);c.vz=damp(c.vz,mz*sp,9,dt);step2(c,dt)}
   c.yaw+=clamp(angDiff(c.yaw,wy)*min(1,dt*11),-9*dt,9*dt);c.pitch=damp(c.pitch,wp,9,dt);c.crouch=diving||c.recover>0?1:damp(c.crouch,cr,8,dt);c.kneel=damp(c.kneel,cr>.7&&!pr&&sp<.4?1:0,6,dt);c.prone=diving||c.recover>0?1:damp(c.prone,pr,7,dt);c.lean=damp(c.lean,ln,8,dt);c.ready=damp(c.ready,rd,9,dt)}};

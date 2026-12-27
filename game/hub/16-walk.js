@@ -6,7 +6,7 @@ const { $, abs, clamp, cos, exp, hypot, sin, MAP, MOVE, ZONES, decks, solids, ca
    16. WALK
    ========================================================================== */
 me.y = PODIUM.y; me.eye = PODIUM.y + MOVE.eye;
-const floorAt = (x, z, y) => NetShared.floorAt(x, z, y, decks), pushOut = (p, y) => NetShared.clearSolids(p, y, solids);
+const ground = NetShared.hubGround(solids, decks), floorAt = (x, z, y) => NetShared.floorAt(x, z, y, ground);
 const spotAt = (x, z) => MAP.spots.xs.findIndex((s) => hypot(x - s, z - MAP.spots.z) < MAP.spots.r); // -1 on none
 let onSpot = -1; // stepping onto a spot opens its menu once; standing on it does not open it again
 let leaving = false;
@@ -15,7 +15,7 @@ function enterArena(size) { // '2v1' is two on your side against one
 }
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }); // the browser's Back brings this page as it was left, with the veil up
 const keys = new Set(), WALK = { forward: 'f', back: 'b', left: 'l', right: 'r', sprint: 'run', leanLeft: 'leanL', leanRight: 'leanR' }, walkKey = (code) => WALK[actionOf(code)]; // the player's own keys, from Settings
-const walker = NetShared.emptyMove(), ask = { seq: 0 }, place = { ...NetShared.HUB_BOUNDS, solids, decks };
+const walker = NetShared.emptyMove(), ask = { seq: 0 }, place = { ...NetShared.HUB_BOUNDS, ground };
 function step(dt) {
   if (leaving) return;
   const f = keys.has('f') - keys.has('b'), s = keys.has('r') - keys.has('l'), l = hypot(f, s) || 1, aims = hub.held && gun.ads > 0.5, runs = keys.has('run') && !aims, pace = 127 / l * (aims ? MOVE.aim / MOVE.walk : 1);
@@ -36,5 +36,5 @@ function lookOut() { // the camera at the player's eye, leaning as in the game: 
 const zoneAt = (x, z) => ZONES.find((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1);
 
 Object.defineProperty(hub, 'leaving', { get: () => leaving, set: (v) => { leaving = v; }, enumerable: true });
-Object.assign(hub, { enterArena, spotAt, floorAt, zoneAt, inSolid, keys, walkKey, step, lookOut, pushOut });
+Object.assign(hub, { enterArena, spotAt, floorAt, zoneAt, inSolid, keys, walkKey, step, lookOut });
 })();
