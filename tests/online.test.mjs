@@ -450,25 +450,28 @@ test('every dart, reload and change of a walking player is taken by the server, 
 });
 
 test('a line with jitter and held-up packets stays connected, says how long it had nothing fresh and draws the other moving on', async (t) => {
-  const { bots } = await match('debug&lag=80&jitter=20&hold=300');
-  t.after(() => bots.forEach((b) => b.stop()));
-  for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
-  const slots = await Promise.all(windows.map((w) => w.value('OTB.net.slot')));
-  // How far past their newest known place, along their way, each window draws the other.
-  for (const [i, w] of windows.entries()) await w.value(`(() => { window.beyond = 0; (function note() {
-    const c = OTB.online.seats[${slots[1 - i]}], p = OTB.net?.latest.get(${slots[1 - i]}), pace = p && Math.hypot(p.vx, p.vz);
+  const { slots } = await duel(t, 'debug&lag=80&jitter=20&hold=300');
+  const [left, right] = windows;
+  // Paced in the open, since nobody is drawn moving on into cover, and through two of the stops that come every five seconds.
+  await right.value(PACE);
+  await left.value(`(() => { window.beyond = 0; (function note() {
+    const c = online.seats[${slots[1]}], p = net?.latest.get(${slots[1]}), pace = p && Math.hypot(p.vx, p.vz);
     if (c && pace > 3) beyond = Math.max(beyond, ((c.x - p.x) * p.vx + (c.z - p.z) * p.vz) / pace);
     requestAnimationFrame(note);
   })(); })()`);
-  await hold('KeyW', 6000);
+  await wait(11000);
+  await right.value('clearInterval(pacing)');
   for (const w of windows) {
-    const numbers = await w.value(`({ drawnBeyondM: beyond, connected: !!OTB.net, withoutFreshDataS: OTB.net?.staleMs / 1000, largestCorrectionM: OTB.net?.predictor.largestCorrection })`);
+    const numbers = await w.value(`({ connected: !!OTB.net, withoutFreshDataS: OTB.net?.staleMs / 1000, largestCorrectionM: OTB.net?.predictor.largestCorrection })`);
     results.push({ addedPingMs: 80, jitterMs: 20, holdMs: 300, window: w.name, ...numbers });
     t.diagnostic(JSON.stringify(numbers));
     assert.ok(numbers.connected, `${w.name} lost the match`);
     assert.ok(numbers.withoutFreshDataS > 0.1, `${w.name} went ${numbers.withoutFreshDataS} s without fresh data`);
-    assert.ok(numbers.drawnBeyondM > 0.2, `${w.name} drew the other at most ${numbers.drawnBeyondM} m past their newest place`);
   }
+  const beyond = await left.value('beyond');
+  t.diagnostic(`drawn ${beyond} m past their newest place`);
+  // A tenth of a second at 3.9 m/s is 0.39 m.
+  assert.ok(beyond > 0.2 && beyond < 0.5, `drawn ${beyond} m past their newest place`);
 });
 
 // Intent: the audit's approved part "Show a small sign when other players stop updating", which goes away when they move again.
