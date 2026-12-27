@@ -39,7 +39,7 @@ function makeAudio(){const A=globalThis.soundDevice??new (window.AudioContext||w
     else if(k===1){tone(g,t,{f:base*.72,f2:base*.78,d:.26,a:.04});tone(g,t+.33,{f:base*.62,f2:base*.58,d:.34,a:.04})}
     else if(k===2)for(let i=0;i<9;i++)tone(g,t+i*.055,{f:base*(1.3-.04*i),f2:base*1.05,d:.035,a:.006,v:.8});
     else{tone(g,t,{f:base*.8,f2:base*1.25,d:.15,a:.03});tone(g,t+.2,{f:base*1.22,f2:base*.9,d:.2,a:.02});tone(g,t+.46,{f:base*1.02,f2:base*1.06,d:.12,a:.02})}};
-  const api={ctx:A,voices,
+  const api={ctx:A,voices,ear,
     // only wind and water always sound. Chrome does not move the gain of a silent group, so an eased change would still be on its way at the next shot
     mix(){const ease=(g,v)=>{g.gain.cancelScheduledValues(now());g.gain.setTargetAtTime(v,now(),.05)};ease(master,settings.mute?0:1.4*level('volume'));for(const k in bus)k==='nature'?ease(amb,level(k)):bus[k].gain.value=level(k)},due:0,
     tick(step_,p,gameOn){ear();if((api.due+=step_)<.1)return;const dt=api.due,t=now(),w=mood.wind.length(),k=gameOn?.55:1;windV=damp(windV,w,1.5,dt);wg.gain.setTargetAtTime((.1+.13*windV)*k,t,.3);wf.frequency.setTargetAtTime(300+130*windV+60*sin(t*.4),t,.4);wg2.gain.setTargetAtTime((.004+.012*windV)*k,t,.3);
