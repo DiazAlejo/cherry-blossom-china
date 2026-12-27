@@ -4,9 +4,9 @@
 const ROUND=[0,.4,-.4,.8,-.8,1.2,-1.2,1.6,-1.6,2.1,-2.1].flatMap(turn=>[[turn,1],[turn,.7]]),STRIP=.28,INSIDE=26*PI/180,ROOM=.45;  // STRIP: metres clear on each side of the line to their chest. INSIDE: how far off the middle of the picture they may be, in radians. ROOM: metres round the camera with no cover, or a crate beside it would fill half the picture
 const _eye=new V3(),_mid=new V3(),_off=new V3(),_edge=new V3(),_far=new V3(),_try=new V3(),_way=new V3();
 const torso=(c,out)=>out.set(c.x,c.y+1.1-c.prone*.85,c.z);
-// whether a camera at p sees c: their head, and a strip as wide as their chest, so a post close to the camera counts too
+// whether a camera at p sees c: their head, and a strip as wide as their chest, down its middle and both edges, so a post close to the camera counts too
 function sees(p,c){if(bunkerHit(p.x,p.y,p.z)||!segClear(p,c.hd))return false;torso(c,_mid);_off.set(_mid.z-p.z,0,p.x-_mid.x).setLength(STRIP);
-  return[-1,1].every(s=>segClear(_edge.copy(p).addScaledVector(_off,s),_far.copy(_mid).addScaledVector(_off,s)))}
+  return[0,-1,1].every(s=>segClear(_edge.copy(p).addScaledVector(_off,s),_far.copy(_mid).addScaledVector(_off,s)))}
 function uncrowded(p){for(const[x,y,z]of[[ROOM,0,0],[-ROOM,0,0],[0,0,ROOM],[0,0,-ROOM],[0,-ROOM,0]])if(bunkerHit(p.x+x,p.y+y,p.z+z))return false;return true}
 function newWatch(){return{at:new V3(),k:0,calm:0,fresh:true}}
 // where swing k stands round c, seen along the flat way (x,z)
