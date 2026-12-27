@@ -39,7 +39,7 @@ test('two players see each other arrive, walk to the real walls, change vest and
   assert.equal((await drawn(bo)).name, 'Ann');
   near(bos.at, await place(bo), 0.05, 'Ann draws Bo where Bo stands');
 
-  // Bo runs down the temple steps to the wall west of the arena door, and Ann sees it all from the title.
+  // Bo runs down the temple steps to the wall west of the arena entrance, and Ann sees it all from the title.
   await ann.value(`menu.pause()`);
   await bo.value('HUB.me.yaw = 0.6');
   await key(bo, 'keydown', 'ShiftLeft');

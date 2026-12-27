@@ -1,10 +1,10 @@
 // Hub section 10: grounds. A plain script hub.html loads in order; its names go on the shared hub object.
 (function () {
 'use strict';
-const { abs, atan2, ceil, cos, hypot, max, min, mix, PI, round, sin, sqrt, V3, CREAM, DEEP, DWOOD, GOLD, MAP, RED, STONE, STONE2, WHITE, ball, box, cyl, disc, face, Kit, own, pick, ring, rr, shape, sheet, sub, panel, MAT, gable, paperLantern, stoneLantern, wall, TIERS, CELL, FRONT } = hub;
+const { abs, atan2, ceil, cos, hypot, max, min, mix, PI, round, sin, sqrt, V3, CREAM, DEEP, DWOOD, GOLD, MAP, RED, STONE, STONE2, WHITE, ball, box, cyl, disc, face, Kit, own, pick, rr, shape, sheet, sub, panel, MAT, gable, paperLantern, stoneLantern, wall, TIERS, CELL, FRONT } = hub;
 /* ============================================================================
    10. GROUNDS
-   Plaza, boundary walls, the arena door, planting. The field itself is
+   Plaza, boundary walls, the arena's entrance, the private game spots, planting. The field itself is
    a plain stand-in: the match map belongs to the game.
    ========================================================================== */
 // Three rings around one middle: the hub, blossom trees on a rising slope, and the city on top of it.
@@ -44,7 +44,7 @@ function buildGrounds() {
   const k = new Kit('grounds'), M = MAP, { half: LH, z1: LZ } = M.lane, F = M.field;
   const pave = (x0, z0, x1, z1, step) => k.add('paving', sheet(shape(), ceil((x1 - x0) / step), ceil((z1 - z0) / step), (a, b) => [mix(x0, x1, a), 0, mix(z0, z1, b)], (a, b, p) => [p[0], p[2]], [0, 1, 0]), 0, 0, 0, 0xffffff);
   pave(M.west, M.north, M.range.x0, M.south, 0.36); pave(-LH, LZ, LH, M.north, 0.36);
-  // Boundary, open only at the gate, which the arena door fills.
+  // Boundary, open only at the gate.
   wall(k, M.west, M.south, M.east, M.south); wall(k, M.west, M.south, M.west, M.north); wall(k, M.east, M.north, M.east, M.south); wall(k, M.west, M.north, -LH, M.north); wall(k, LH, M.north, M.east, M.north);
   for (const s of [-1, 1]) wall(k, s * LH, M.north - 0.21, s * LH, LZ);
   // Gate.
@@ -57,16 +57,15 @@ function buildGrounds() {
     gable(k, { len: 9.8, half: 1.75, y: 4.98, h: 1.15, rows: 4, ridgeW: 0.34, ridgeH: 0.46, boards: DEEP }); for (const s of [-1, 1]) { const g = shape(); face(g, [[s * 4.7, 5.02, -1.2], [s * 4.7, 5.02, 1.2], [s * 4.7, 5.85, 0]], [s, 0, 0]); k.add('plaster', g, 0, 0, 0, WHITE); }
     for (const s of [-1, 1]) paperLantern(k, s * 1.9, 3.45, 0.02, 0.85);
   });
-  // The arena door: two tall leaves with gold studs, shut. Walking into it starts a match.
-  k.within(0, 0, M.door.z, 0, () => {
-    k.add('stone', box(2 * M.door.half, 0.08, 0.5, 0.02, 0.6), 0, 0.04, 0, STONE); k.add('lacquer', box(2 * M.door.half, 0.2, 0.2, 0.02, 0.6), 0, 3.5, 0, RED); k.add('wood', box(0.3, 3.32, 0.06), 0, 1.74, -0.08, DWOOD);
-    for (const s of [-1, 1]) {
-      k.add('lacquer', box(3.2, 3.32, 0.1, 0.015, 0.5), s * 1.62, 1.74, 0, DEEP); k.add('lacquer', box(0.4, 3.32, 0.14, 0.015, 0.5), s * 3.44, 1.74, 0, RED);
-      for (let i = 0; i < 6; i++) for (let j = 0; j < 9; j++) if (i || j !== 3) k.add('gold', ball(0.055, 8, 6), s * (0.4 + i * 0.52), 0.42 + j * 0.34, 0.06, GOLD);
-      k.add('gold', cyl(0.17, 0.17, 0.05, 20), s * 0.4, 1.44, 0.07, GOLD, PI / 2); k.add('gold', ring(0.13, 0.02), s * 0.4, 1.32, 0.12, GOLD);
-    }
-    k.solid(0, 0, M.door.half, 0.12, 0, 5);
+  // The threshold under the open gate, and the beam over it.
+  k.add('stone', box(7.3, 0.03, 0.5, 0.01, 0.6), 0, 0.015, -18.1, STONE); k.add('wood', box(7.3, 0.2, 0.2, 0.02, 0.6), 0, 3.5, -18.1, DWOOD);
+  // Private game spots: flat, so they are neither a solid nor a deck and the server's walk does not know them. Each layer lies a few millimetres over the last.
+  for (const x of M.spots.xs) k.within(x, 0, M.spots.z, 0, () => {
+    const { r } = M.spots, band = (r0, r1) => sheet(shape(), 48, 2, (a, b) => { const q = mix(r0, r1, b), w = a * PI * 2; return [cos(w) * q, 0, sin(w) * q]; }, (a, b, p) => [p[0], p[2]], [0, 1, 0]);
+    k.add('lacquer', disc(r - 0.1), 0, 0.012, 0, DEEP); k.add('lamp', band(r - 0.1, r), 0, 0.012, 0, 0xffb45e); k.add('gold', band(r - 0.24, r - 0.2), 0, 0.016, 0, GOLD);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2; k.add('paint', disc(0.17, 20, 2), sin(a) * 0.22, 0.016 + i * 0.001, -cos(a) * 0.22, 0xf6b7c9, 0, -a, 0, [0.82, 1, 1.15]); } k.add('gold', disc(0.075, 16, 2), 0, 0.024, 0, GOLD);
   });
+  for (const s of [-1, 1]) k.within(s * M.spots.xs.at(-2), 1.62, M.north + 0.27, 0, () => { k.add('lacquer', box(3.5, 0.84, 0.1, 0.015, 0.6), 0, 0, 0, RED); k.add('sign', panel(3.36, 0.7, CELL.spots), 0, 0, 0.056); });
   // Planting, lanterns and seats around the plaza, clear of both crossing paths.
   bed(k, -14.6, -11.6, 5.2, 4.6, [[0, 0, 'cherry', 1.12]]); bed(k, 14.6, -11.6, 5.2, 4.6, [[0, 0, 'maple', 1.05]]); bed(k, -14.6, 13.4, 5.2, 4.6, [[0, 0, 'maple', 1.1]]); bed(k, 14.6, 13.4, 5.2, 4.6, [[0, 0, 'cherry', 1.15]]);
   bed(k, -28.0, 17.6, 10.4, 4.5, [[-3, 0.8, 'cherry', 0.78], [3.1, 0.6, 'cherry', 0.74]]);

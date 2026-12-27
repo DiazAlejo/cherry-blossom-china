@@ -579,8 +579,8 @@ test('builds the sound silent while loading and starts it on the first click', a
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: a match entered from the hub's arena door has had no click, so it schedules no sound until one.
-test('stays silent in a match from the arena door until the first key', async () => {
+// Intent: a match entered from the hub's arena entrance has had no click, so it schedules no sound until one.
+test('stays silent in a match from the arena entrance until the first key', async () => {
   await open(undefined, '#match&debug');
   await until(`!!window.OTB && OTB.app.mode === 'game'`);
   await value('OTB.hold(true)');
@@ -588,6 +588,22 @@ test('stays silent in a match from the arena door until the first key', async ()
   assert.equal(await value('audio'), null);
   await send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyW', key: 'w' });
   await until(`audio?.ctx.state === 'running'`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: private games "from 1v1 to 3v3" with bots, "any custom size such as 1v1 or 2v2".
+test('plays a match of the size its address asks for', async () => {
+  const sides = (hash) => open(undefined, hash).then(() => until(`!!window.OTB && OTB.app.mode === 'game'`)).then(() => value('OTB.hold(true); [0, 1].map((t) => OTB.game.chars.filter((c) => c.team === t).length)'));
+  assert.deepEqual(await sides('#match&size=2v1&debug'), [2, 1]);
+  assert.deepEqual(await sides('#match&size=4v1&debug'), [3, 3]);
+  assert.deepEqual(await sides('#match&size=1v1&debug'), [1, 1]);
+  // Tagged with no teammate to watch, the picture follows the opponent, who goes on to win the point.
+  await play(6);
+  await value(`OTB.game.hitChar(OTB.game.you, { by: OTB.game.chars[1], from: { x: 0, z: 0 } })`);
+  await play(3);
+  assert.equal(await value('game.spec === game.chars[1]'), true);
+  await play(27); // the opponent has 20 seconds to ring, and then a scene rings it for them
+  assert.deepEqual(await value('game.score'), [0, 1]);
   assert.deepEqual(page.errors, []);
 });
 

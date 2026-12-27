@@ -27,5 +27,5 @@ function loadField(){clearTimeout(picking);picking=0;if(settings.field===MAP.id)
 fieldRow(MAP.id,()=>{clearTimeout(picking);if(menu.arrowing)picking=setTimeout(loadField,700);else loadField()});
 if(ROOM_FIELD)for(const b of $$('#field button'))b.disabled=true;
 $('#menu').addEventListener('focusin',e=>{if(picking&&!e.target.closest('#field'))loadField()});
-// A match from the arena door starts with no press on this page, and a browser lets sound run only after one.
+// A match from the arena entrance starts with no press on this page, and a browser lets sound run only after one.
 for(const type of['pointerdown','keydown'])addEventListener(type,()=>{if(audio?.ctx.state!=='running')wake()},true);

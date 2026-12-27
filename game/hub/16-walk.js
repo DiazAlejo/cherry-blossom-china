@@ -7,10 +7,13 @@ const { $, abs, clamp, cos, exp, hypot, sin, MAP, MOVE, ZONES, decks, solids, ca
    ========================================================================== */
 me.y = PODIUM.y; me.eye = PODIUM.y + MOVE.eye;
 const floorAt = (x, z, y) => NetShared.floorAt(x, z, y, decks), pushOut = (p, y) => NetShared.clearSolids(p, y, solids);
-const atDoor = () => abs(me.x) < MAP.door.half && me.z - MOVE.radius < MAP.door.z + 0.15; // touching it: its front is 12 cm out
+const spotAt = (x, z) => MAP.spots.xs.findIndex((s) => hypot(x - s, z - MAP.spots.z) < MAP.spots.r); // -1 on none
+let onSpot = -1; // stepping onto a spot opens its menu once; standing on it does not open it again
 let leaving = false;
-function enterArena() { leaving = true; keys.clear(); $('veil').textContent = 'Entering the arena…'; $('veil').classList.remove('gone'); location.href = 'index.html#match'; }
-addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }); // the browser's Back brings this page as it was left, at the door with the veil up
+function enterArena(size = '') { // size: '2v1' for two on your side against one, and three a side without it
+  leaving = true; keys.clear(); $('veil').textContent = 'Entering the arena…'; $('veil').classList.remove('gone'); location.href = `index.html#match${size && `&size=${size}`}`;
+}
+addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }); // the browser's Back brings this page as it was left, with the veil up
 const keys = new Set(), WALK = { forward: 'f', back: 'b', left: 'l', right: 'r', sprint: 'run', leanLeft: 'leanL', leanRight: 'leanR' }, walkKey = (code) => WALK[actionOf(code)]; // the player's own keys, from Settings
 const walker = NetShared.emptyMove(), ask = { seq: 0 }, place = { ...NetShared.HUB_BOUNDS, solids, decks };
 function step(dt) {
@@ -23,7 +26,8 @@ function step(dt) {
   }
   gun.sprint = runs && f > 0 && hypot(me.vx, me.vz) > 4 && gun.q <= 0; // a run lowers the blaster, a shot asked for raises it
   me.eye += (me.y + MOVE.eye - me.eye) * (1 - exp(-14 * dt)); me.lean += ((keys.has('run') ? 0 : keys.has('leanR') - keys.has('leanL')) - me.lean) * (1 - exp(-10 * dt));
-  if (atDoor()) enterArena();
+  if (me.z < MAP.entrance) return enterArena(); // only the gate leads that far north
+  const spot = spotAt(me.x, me.z); if (spot !== onSpot) { onSpot = spot; if (spot >= 0) hub.openSpot(); }
 }
 const inSolid = (x, y, z, r) => solids.some((o) => { if (y < o.y0 || y > o.y1) return false; const a = x - o.x, b = z - o.z; return o.r ? hypot(a, b) < o.r + r : abs(a * o.c - b * o.s) < o.hx + r && abs(a * o.s + b * o.c) < o.hz + r; });
 function lookOut() { // the camera at the player's eye, leaning as in the game: 46 cm out, 7 cm down, 9 degrees over, and never into a wall
@@ -33,5 +37,5 @@ function lookOut() { // the camera at the player's eye, leaning as in the game: 
 const zoneAt = (x, z) => ZONES.find((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1);
 
 Object.defineProperty(hub, 'leaving', { get: () => leaving, set: (v) => { leaving = v; }, enumerable: true });
-Object.assign(hub, { floorAt, zoneAt, inSolid, keys, walkKey, step, lookOut, pushOut });
+Object.assign(hub, { enterArena, spotAt, floorAt, zoneAt, inSolid, keys, walkKey, step, lookOut, pushOut });
 })();

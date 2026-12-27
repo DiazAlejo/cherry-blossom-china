@@ -2,7 +2,7 @@
 
 ## Teams and field
 
-Lantern Foxes (orange) against Stone Herons (teal), three each. A player's start is at their team's end.
+Lantern Foxes (orange) against Stone Herons (teal), three each. A [private game](hub.md#private-games) against bots has one to three on each side. A player's start is at their team's end.
 
 Every field is inside nets and built from the same Japanese cover pieces. `backend/shared/maps.ts` owns the layouts.
 
@@ -35,7 +35,7 @@ After 3 minutes the side with more players standing wins the point; level sides,
 
 ## Out players
 
-The camera follows a living teammate; click or Space moves to the next. Out players cannot move, fire or use objectives.
+The camera follows a living teammate; click or Space moves to the next. When your side has nobody left, it follows an opponent. Out players cannot move, fire or use objectives.
 
 Before that, an offline match replays your own tag: the last four seconds, seen from behind whoever hit you, with the dart's path marked. It starts 1.7 seconds after the hit. Any key or click ends it, and Replay your tag in Settings turns it off. The match runs on underneath, so the ring scene or the next point cuts the replay short. It draws on the last five seconds of all six players and the darts, sampled 30 times a second into a fixed buffer under 1 MB.
 

@@ -29,6 +29,7 @@ h2{font-size:clamp(44px,9vh,84px);font-weight:800;text-transform:uppercase;lette
 .choice>span{min-width:150px;text-transform:uppercase;letter-spacing:.2em;color:var(--pink)}
 .choice button{min-height:40px;padding:6px 18px;border:1px solid rgba(255,246,242,.25);text-transform:uppercase;letter-spacing:.14em;font-weight:800}
 .choice button[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+#spot .choice>span{min-width:250px}  /* the longer name on one line, so both rows of buttons line up */
 /* four names in one row, ending before the soldier on the title screen */
 #field button{padding-inline:10px;letter-spacing:.06em}
 #vest button{width:38px;padding:0;border:0;transform:skewX(-8deg)}

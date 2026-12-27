@@ -1,7 +1,7 @@
 // Hub section 19: title. A plain script hub.html loads in order; its names go on the shared hub object.
 (async function () {
 'use strict';
-const { $, abs, max, min, mix, Q4, round, sqrt, V3, MAP, decks, solids, camera, canvas, scene, U, app, bunkers, me, vmCam, vmScene, SPOTS, SWITCHES, TARGETS, HAZE, SUN, clock0, DETAIL, hubGroup, parts, timed, took, PIECES, RUNNERS, runTargets, setMoving, stampShadows, floorAt, keys, lookOut, pushOut, step, zoneAt, green, inArea, pull, putAway, shoot, vmSun, advise, FLAGS, hint, lock, locked, onButton, orbit, show, TAGS, VIEWER, VIEWS } = hub;
+const { $, abs, max, min, mix, Q4, round, sqrt, V3, MAP, decks, solids, camera, canvas, scene, U, app, bunkers, me, vmCam, vmScene, SPOTS, SWITCHES, TARGETS, HAZE, SUN, clock0, DETAIL, hubGroup, parts, timed, took, PIECES, RUNNERS, runTargets, setMoving, stampShadows, floorAt, keys, lookOut, pushOut, step, enterArena, zoneAt, green, inArea, pull, putAway, shoot, vmSun, advise, FLAGS, hint, lock, locked, onButton, orbit, show, TAGS, VIEWER, VIEWS } = hub;
 /* ============================================================================
    19. TITLE
    The game's title screen, over the hub. Esc brings it back, and entering again
@@ -11,7 +11,7 @@ menu.at.set(-3.7, 0, 5.6); // on the paving south of the temple, with the temple
 Object.assign(quality, { apply() { this.level = settings.graphics === 'auto' ? this.auto : settings.graphics; }, note: ' This is for matches: the hub looks the same on every choice.' });
 Object.assign(menu, {
   cover() { keys.clear(); putAway(true); hint(); clearTimeout(hub.placeTimer); $('place').classList.remove('on'); for (const id of ['cross', 'ammo']) $(id).hidden = true; },
-  stage(on) { this.hero.show(on); if (on) { camera.fov = 40; camera.near = 0.08; camera.updateProjectionMatrix(); if (locked()) document.exitPointerLock(); } },
+  stage(on) { if (on && locked()) document.exitPointerLock(); if (atSpot) { atSpot = on; return; } this.hero.show(on); if (on) { camera.fov = 40; camera.near = 0.08; camera.updateProjectionMatrix(); } },
   enter() { this.hide(); show('walk'); canvas.focus(); lock(); },
   pause() { if (!app.screen && !hub.leaving) this.show('title'); }, // leaving the page frees the pointer too
 });
@@ -19,6 +19,17 @@ if (!VIEWER) {
   menu.hero = new Char(0, 0); green(menu.hero.paint); menu.hero.show(false); // it stands in the temple's shade, so it needs no shadow in the still shadow map
   $('enter').onclick = () => menu.enter(); fieldRow(NetShared.mapOf(settings.field).id);
 }
+// A spot's menu stays over the view from the spot. Everyone else in a private game is a bot.
+let atSpot = false; const party = { mates: 0, rivals: 1 }, sizeOf = () => [party.mates + 1, party.rivals];
+HINTS.spot = [['↑↓', 'Select'], ['← →', 'Change'], ['Enter', 'Confirm'], ['Esc', 'Step off']];
+function drawSpot() {
+  $('spotname').textContent = sizeOf().join(' v ');
+  for (const b of document.querySelectorAll('#spot [data-n]')) b.setAttribute('aria-pressed', +b.dataset.n === party[b.parentElement.id]);
+}
+for (const b of document.querySelectorAll('#spot [data-n]')) b.onclick = () => { party[b.parentElement.id] = +b.dataset.n; drawSpot(); };
+$('ready').onclick = () => { menu.hide(); enterArena(sizeOf().join('v')); };
+$('stepoff').onclick = () => menu.enter();
+hub.openSpot = () => { atSpot = true; me.vx = me.vz = 0; $('spotnote').textContent = `${document.querySelector('#skill [aria-pressed=true]').textContent} bots on ${NetShared.mapOf(settings.field).name}. The title screen changes both.`; drawSpot(); menu.show('spot'); };
 quality.apply(); applySettings(); app.ready = true;
 { const room = /[#&]room=(wss?:[^&]+)/.exec(location.hash)?.[1]; if (room && !VIEWER) hub.others.join(room); } // before the shaders are ready, since a ticket lasts half a minute
 
@@ -41,9 +52,10 @@ addEventListener('resize', fit);
 let last = performance.now(), frames = 0, since = 0, slow = 0, good = 0, fps = 0; const tagAt = new V3(), sunTurn = new Q4();
 function frame(now) {
   requestAnimationFrame(frame); const gone = (now - last) / 1000, dt = min(gone, 0.05); last = now;
-  if (app.screen) { menu.film(dt); hub.others.rest(dt); }
-  else if (hub.view === 'walk') { step(dt); lookOut(); hub.aimed = onButton(0, 0, 2.2, 0.3); hint(advise(now)); const z = zoneAt(me.x, me.z)?.name || ''; if (z !== hub.zone) { hub.zone = z; clearTimeout(hub.placeTimer); $('place').classList.toggle('on', !!z); if (z) { $('place').textContent = z; hub.placeTimer = setTimeout(() => $('place').classList.remove('on'), 3200); } } }
+  if (app.screen) { if (atSpot) lookOut(); else menu.film(dt); hub.others.rest(dt); }
+  else if (hub.view === 'walk') step(dt);
   else orbit.update();
+  if (hub.view === 'walk' && !app.screen) { lookOut(); hub.aimed = onButton(0, 0, 2.2, 0.3); hint(advise(now)); const z = zoneAt(me.x, me.z)?.name || ''; if (z !== hub.zone) { hub.zone = z; clearTimeout(hub.placeTimer); $('place').classList.toggle('on', !!z); if (z) { $('place').textContent = z; hub.placeTimer = setTimeout(() => $('place').classList.remove('on'), 3200); } } }
   if (hub.view === 'map') for (const { e, p } of TAGS) { tagAt.copy(p).project(camera); e.style.transform = `translate(${(tagAt.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - tagAt.y * 0.5) * innerHeight}px) translate(-50%, -50%)`; }
   hub.others.draw(dt);
   U.uTime.value += dt; globalThis.U.uTime.value += dt;

@@ -15,7 +15,7 @@ A hub-first game, in the way Club Penguin is: you spawn in a social hub with oth
 | Area | Today |
 |---|---|
 | Offline match against bots | Built |
-| Hub | Models, layout, store shelves and shooting range built as a walk in first person, with other players when joined through a local server; the game starts there, under the title screen, and its arena door starts a match against bots |
+| Hub | Models, layout, store shelves and shooting range built as a walk in first person, with other players when joined through a local server; the game starts there, under the title screen, walking through the arena's open entrance starts a match against bots, and six spots beside it start private ones from 1v1 to 3v3 |
 | Online server | Sign-in stand-in, hub and match rooms, queue, movement and dart hits, run locally only |
 | Online play from the game | Two or more windows walk in one match; no shots or rounds yet |
 | Deployment | None |
@@ -27,8 +27,8 @@ A hub-first game, in the way Club Penguin is: you spawn in a social hub with oth
 - Social hubs of about 10-15 players, filling the fullest hub with room first.
 - Preset quick chat, emotes, and changing your soldier and vest.
 - Shooting range, and a store that sells for coins.
-- Online matchmaking through the arena door, with bots filling empty places.
-- One private game room per hub, joined from six spots beside the arena door.
+- Online matchmaking through the arena entrance, with bots filling empty places.
+- One private game room per hub, joined from six spots beside the arena entrance.
 - First-person 3v3 rounds won at the bell, with no respawn inside a round and teammate spectating.
 - Accounts, owned items, equipped look and match results that last.
 - Guests play the base game; signed-in players get everything.
@@ -46,7 +46,7 @@ A hub-first game, in the way Club Penguin is: you spawn in a social hub with oth
 1. Open the game in a browser. As a guest you can walk and play bots; signing in opens the hub, store and matchmaking.
 2. Arrive in a hub with other players.
 3. Change your soldier, visit the store or use the range.
-4. Walk into the arena door for an online match, or step on one of the six spots for a private game.
+4. Walk through the arena entrance for an online match, or step on one of the six spots for a private game.
 5. Play until one side has won the match.
 6. See the result and return to the same hub.
 
@@ -66,7 +66,7 @@ The first release is playable when every requirement in [REQUIREMENTS.md](REQUIR
 
 1. **Foundation:** two browsers share a server-run room. Partly done: they walk together in a local match.
 2. **Hub first:** the game starts in the shared hub, in third person, with the range and the soldier's look.
-3. **Matchmaking:** arena door, bots, private spots.
+3. **Matchmaking:** arena entrance, bots, private spots.
 4. **Online match rules:** darts, the bell, rounds and spectating on the server.
 5. **Full loop:** results and items last; players return to their hub; the store sells.
 6. **Validation:** concurrent matches, disconnects, delay, full hubs, measured on Cloudflare.

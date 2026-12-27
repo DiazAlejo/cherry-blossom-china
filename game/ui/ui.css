@@ -41,5 +41,5 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 @media(max-width:900px){#feed{top:64px}}
 @media(max-width:560px){#score{gap:9px;padding-inline:16px}#hint{bottom:110px}}
 @media(prefers-reduced-motion:reduce){#feed div{animation:none}}
-/* through the arena door the match starts by itself, so its set-up screen only says it is loading */
+/* through the arena entrance the match starts by itself, so its set-up screen only says it is loading */
 .fromdoor #title :is(.choice,.quit,[data-open]),.fromdoor #keys{display:none}

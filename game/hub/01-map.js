@@ -4,13 +4,15 @@
 /* ============================================================================
    1. MAP   metres; x east, y up, z south, the spawn at the origin
    Follows the sketch: store strip on the left, spawn in the middle, range strip
-   on the right with its targets up the lane, the 3v3 arena's door at the top.
+   on the right with its targets up the lane, the 3v3 arena's open entrance at the
+   top between six spots for private games.
    ========================================================================== */
 const MAP = {
   west: -34.1, east: 36, north: -17.6, south: 20.6,
   store: { x0: -33.3, x1: -22.6, z0: -15, z1: 15 },
   range: { x0: 22.6, x1: 35.2, line: 9, back: 19.8, end: -17.2 },
-  door: { half: 3.65, z: -18.1 }, // of the 3v3 arena, in the north gate
+  entrance: -19.2, // z at which someone is through the north gate and a 3v3 match starts; the server's walk ends at -21
+  spots: { r: 0.9, z: -15.2, xs: [-10.7, -8.3, -5.9, 5.9, 8.3, 10.7] }, // for private games, three each side of the gate
   lane: { half: 3.9, z0: -17.6, z1: -27.4 },
   field: { x0: -20, x1: 20, z0: -48, z1: -27.4 },
 };
