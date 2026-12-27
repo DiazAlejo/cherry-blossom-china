@@ -65,4 +65,4 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 .wbar input{width:100%;accent-color:var(--flame,#ff7a38)}
 .wkeys{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.wkeys [data-w=play]{min-width:84px}.wkeys [data-w=leave]{margin-left:auto}
 .wkeys select{font:inherit;color:inherit;background:#24191e;border:1px solid rgba(255,246,242,.3);border-radius:3px;padding:6px}
-.watching #gun{right:348px;bottom:186px}.watching #score{left:calc(50% - 160px)}
+.watching :is(#gun,#score){zoom:1}.watching #gun{right:348px;bottom:186px}.watching #score{left:calc(50% - 160px)}

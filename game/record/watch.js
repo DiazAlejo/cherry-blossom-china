@@ -6,8 +6,8 @@ const watchRound=(()=>{
 const asked=/^#watch(&|$)/.test(location.hash),KEEP_EVERY=120,CHUNK=.012;  // steps between two places to come back to, and seconds of work before the page may draw
 let round=null,at=0,cursor=0,keeps=[],checked=false,playing=false,rate=1,owed=0,lastT=0,redraw=false,pressed=[],mouse=[0,0],verdict='';
 const $w=k=>$('#watch [data-w='+k+']');
-const EVENTS={out:e=>`${name(e.by)} knocks out ${name(e.who)}, ${e.apart.toFixed(1)} m`,point:e=>e.side===null?`No point. ${e.why}`:`Point to the ${e.side?'Herons':'Foxes'}. ${e.why}`,climb:e=>`${name(e.who)} climbs`,'off the ladder':e=>`${name(e.who)} leaves the ladder after ${e.after.toFixed(1)} s`,dart:e=>`${name(e.by)} fires`};
-const name=s=>{const p=round.players.find(p=>p.who===s);return p.you?'You':p.name};
+const EVENTS={out:e=>`${does(e.by,'knock')} out ${name(e.who).replace('You','you')}, ${e.apart.toFixed(1)} m`,point:e=>e.side===null?`No point. ${e.why}`:`Point to the ${e.side?'Herons':'Foxes'}. ${e.why}`,climb:e=>does(e.who,'climb'),'off the ladder':e=>`${does(e.who,'leave')} the ladder after ${e.after.toFixed(1)} s`,dart:e=>does(e.by,'fire')};
+const name=s=>{const p=round.players.find(p=>p.who===s);return p.you?'You':p.name},does=(s,verb)=>`${name(s)} ${verb}${name(s)==='You'?'':'s'}`;
 /* ---------- the match again ---------- */
 function give([,what,a,b,c]){
   if(what==='settings'){Object.assign(settings,{skill:a.skill,replay:a.replay,fov:a.fov});near=a.near}
