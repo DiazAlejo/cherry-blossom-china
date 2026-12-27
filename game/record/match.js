@@ -75,8 +75,8 @@ replay.skip=()=>{const was=skip();if(was&&round)put('skip');return was};
 record.ends=finish;record.writing=()=>!!round;
 addEventListener('mousemove',e=>{if(round&&app.active&&(app.locked||app.drag)){mouse[0]+=e.movementX;mouse[1]+=e.movementY}});
 return{get round(){return round},
-  // around every step of a match in play
-  before(dt){if(net)return;if(!settings.record){if(round)finish();return}if(due)start();if(!round)return;
+  // around every step of a match in play. A point begun with the recorder off is left out: its bots already have plans, and its darts may be in the air
+  before(dt){if(net)return;if(!settings.record){due=false;if(round)finish();return}if(due)start();if(!round)return;
     if(mouse[0]||mouse[1]){put('mouse',...mouse);mouse=[0,0]}inputs();round.steps.push(dt);open=true;roundLog.step(dt)},
   after(){if(!round||!open)return;if(game.phase==='over'&&game.t>1e6)return finish();
     roundLog.darts(landsOn);roundLog.players(game.chars);open=false;seen()}}})();

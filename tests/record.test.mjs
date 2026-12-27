@@ -31,8 +31,9 @@ test('a recorded match round plays again to the same darts and knockouts, from a
 
     await page.value(`menu.pause(); document.querySelector('[data-s=record]').click(); 0`);
     // a player may aim or lean with a mouse's side buttons
-    await page.value(`setBind('aim', 1, 'Mouse3'); setBind('leanLeft', 1, 'Mouse4'); menu.play(); app.active = true; 0`);
-    await page.value(`step(1 / 60, false); step(1 / 60, false); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' })); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' })); 0`);
+    await page.value(`setBind('aim', 1, 'Mouse3'); setBind('leanLeft', 1, 'Mouse4'); menu.resume(); app.active = true; for (let i = 0; i < 30; i++) step(1 / 60, false); 0`);
+    assert.equal(await page.value(`record.writing() || !document.querySelector('#recmark').hidden`), false, 'a point already under way was recorded, which cannot be played again');
+    await page.value(`game.newPoint(); step(1 / 60, false); step(1 / 60, false); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' })); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' })); 0`);
     assert.equal(await page.value(`document.querySelector('#recmark').hidden`), false, 'no mark while a round is being written');
     assert.equal(await page.value(PLAY(2)), 2);
     const sent = await page.value(`performance.getEntriesByType('resource').filter((r) => ['fetch', 'xmlhttprequest', 'beacon'].includes(r.initiatorType) && !/models\\.bin|\\.wasm/.test(r.name)).map((r) => r.name)`);
