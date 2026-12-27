@@ -164,13 +164,13 @@ test('shows only the score and the darts during a match', async () => {
 
 // Intent: the audit's approved part "Say what went wrong", with the brief's "On-screen panels cover at most 2% of the match screen".
 test('keeps the score and dart panels within 2% of the screen in the windows players use', async (t) => {
-  t.after(() => send('Emulation.clearDeviceMetricsOverride'));
+  t.after(() => page.resetViewport());
   await fresh();
   await value('app.locked = true');
   await click('#play');
   await play(6.5);
   for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 650], [1280, 720], [1280, 600]]) {
-    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await page.viewport({ width, height });
     const covered = await value(`['#score', '#gun'].reduce((sum, s) => { const b = document.querySelector(s).getBoundingClientRect(); return sum + b.width * b.height; }, 0) / innerWidth / innerHeight`);
     assert.ok(covered > 0.005 && covered <= 0.02, `${width} x ${height}: ${(covered * 100).toFixed(2)}%`);
   }
