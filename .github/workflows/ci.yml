@@ -16,7 +16,8 @@ permissions:
   contents: read
 
 jobs:
-  # Pull requests run the server and the size budget. The slow browser suites run nightly and on main.
+  # Pull requests run the server and the size budget, the full game suites when movement, darts, match rules, the server or
+  # sign-in change, and the menu suite when game/ui changes. The slow hub, online, bell and level suites run nightly only.
   # Decides what the other jobs run. A push to main whose file tree equals the head of a pull request run that passed
   # skips them all. On a pull request, the real-server tests in backend/test/e2e.test.ts run only when backend/ changed.
   plan:
@@ -28,6 +29,8 @@ jobs:
     outputs:
       skip: ${{ steps.plan.outputs.skip }}
       e2e: ${{ steps.plan.outputs.e2e }}
+      full: ${{ steps.plan.outputs.full }}
+      menus: ${{ steps.plan.outputs.menus }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,6 +45,8 @@ jobs:
         run: |
           skip=false
           e2e=true
+          full=false
+          menus=false
           if [ "$EVENT" = push ]; then
             tree=$(git rev-parse 'HEAD^{tree}')
             for sha in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=pull_request&status=success&per_page=30" --jq '.workflow_runs[].head_sha'); do
@@ -53,8 +58,16 @@ jobs:
           elif git diff --quiet "$BASE" HEAD -- backend; then
             e2e=false
           fi
+          if [ "$EVENT" = pull_request ]; then
+            # Movement, darts, match rules, the server and sign-in run the full game suites; menus run one of them.
+            changed=$(git diff --name-only "$BASE" HEAD)
+            if echo "$changed" | grep -Eq '^(backend/|game/(player|blaster|match)/|game/hub/(16-walk|17-shooting|17b-others)\.js$|game/(online|net-shared)\.js$)'; then full=true; fi
+            if echo "$changed" | grep -Eq '^game/ui/'; then menus=true; fi
+          fi
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "menus=$menus" >> "$GITHUB_OUTPUT"
 
   server:
     needs: plan
@@ -100,7 +113,7 @@ jobs:
 
   game-menus:
     needs: plan
-    if: needs.plan.outputs.skip != 'true' && github.event_name != 'pull_request'
+    if: needs.plan.outputs.skip != 'true' && (github.event_name != 'pull_request' || needs.plan.outputs.full == 'true' || needs.plan.outputs.menus == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -120,7 +133,7 @@ jobs:
 
   game-moves:
     needs: plan
-    if: needs.plan.outputs.skip != 'true' && github.event_name != 'pull_request'
+    if: needs.plan.outputs.skip != 'true' && (github.event_name != 'pull_request' || needs.plan.outputs.full == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -135,5 +148,94 @@ jobs:
 
       - name: Game browser tests, moves and replays
         run: node --test tests/game-moves-and-replays.test.mjs
+        env:
+          CI: true
+
+  # The slow suites run nightly and by hand, never on a pull request.
+  nightly-hub:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install Playwright Chromium
+        run: npx playwright@1.66.1 install chromium --with-deps
+
+      - name: Backend dependencies for the hub's server test
+        working-directory: backend
+        run: npm ci
+
+      - name: Hub browser tests
+        run: node --test tests/hub.test.mjs tests/hub-online.test.mjs
+        env:
+          CI: true
+
+  nightly-online:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install Playwright Chromium
+        run: npx playwright@1.66.1 install chromium --with-deps
+
+      - name: Backend dependencies for the online test server
+        working-directory: backend
+        run: npm ci
+
+      - name: Online browser tests
+        run: node --test tests/online.test.mjs
+        env:
+          CI: true
+
+  nightly-bell:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install Playwright Chromium
+        run: npx playwright@1.66.1 install chromium --with-deps
+
+      - name: Bell browser tests
+        run: node --test tests/bell.test.mjs
+        env:
+          CI: true
+
+  nightly-levels:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install Playwright Chromium
+        run: npx playwright@1.66.1 install chromium --with-deps
+
+      - name: Level browser tests
+        run: node --test tests/levels.test.mjs
         env:
           CI: true

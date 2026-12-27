@@ -22,10 +22,10 @@ async function computer(chip, saved) {
     source: `{ const get = WebGL2RenderingContext.prototype.getParameter; WebGL2RenderingContext.prototype.getParameter = function (p) { return p === 0x9246 ? ${JSON.stringify(chip)} : get.call(this, p); }; }`,
   }));
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1200, deviceScaleFactor: 2, mobile: false });
-  await page.open();
+  await page.open(undefined, undefined, { drawLoad: false });
   await page.until(ready);
   await value(`localStorage.clear(); ${saved ? `localStorage.setItem('park-settings', ${JSON.stringify(JSON.stringify(saved))})` : ''}`);
-  await page.open();
+  await page.open(undefined, undefined, { drawLoad: false });
   await page.until(ready);
   // The test hands the game its frames, each with the screen time it chooses; the chip counts as keeping up.
   // emptyFrames counts drawn frames that left an empty canvas for the screen to show.
@@ -198,7 +198,7 @@ test('drops a graphics choice saved before the speed setting, once', async () =>
   assert.equal(await pressed('graphics'), 'Auto: Low');
   assert.equal(await value(`document.querySelector('[data-s=volume]').value`), '0.5');
   await click('#graphics [data-v=high]');
-  await page.open();
+  await page.open(undefined, undefined, { drawLoad: false });
   await page.until(ready);
   assert.equal(await pressed('graphics'), 'High');
   assert.equal(await value('OTB.quality.level'), 'high');
