@@ -13,7 +13,7 @@ before(async () => {
   keys = await serveKeys();
   server = await startServer({ GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_KEYS_URL: keys.url });
   process.env.GAME_SERVER = server.url;
-  [ann, bo] = await Promise.all([openPage('hub.html'), openPage('hub.html')]);
+  [ann, bo] = await Promise.all([1, 2].map(() => openPage('hub.html', { draws: false })));
 });
 after(async () => { await Promise.all([ann?.close(), bo?.close()]); await server?.stop(); await keys?.stop(); });
 
