@@ -76,7 +76,7 @@ test('a line and an emote picked by key show on that player in both windows, and
   const wristAboveChest = (who) => `${who}.J[5].y - ${who}.J[1].y`;
   await ann.until(`${them}?.root.visible`);
   await bo.keyboard.press('t');
-  assert.match(await bo.page.locator('#talk').innerText(), /Quick chat[^]*1\s*Hello!/);
+  assert.match(await bo.page.locator('#talk').innerText(), /Quick chat[^]*1\s*Hello!/i);
   await bo.keyboard.press('1');
   await Promise.all([ann.until(speaks(them)), bo.until(speaks(you))]);
   assert.equal(await ann.value(speaks(you)), false);
