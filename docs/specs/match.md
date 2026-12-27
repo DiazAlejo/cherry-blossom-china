@@ -93,7 +93,7 @@ Offline bots move between cover, lean, shoot with a real dart path and duck from
 
 Every number a playtest may tune has one owner, `backend/shared/config.ts`: moves, eye heights, darts, blasters, spread, rounds and bots. The game page and the server both read it.
 
-**Recording.** Recording in Settings is off until the tester turns it on, and says there what it keeps: every dart, knockout, climb, point and move with its time and place, the game keys pressed, mouse movement and the length of each step. A mark shows while it is on. A match records a point at a time, and the firing range the time the blaster is out. Rounds stay in the page, at most the last 60, until the tester saves them as a file or leaves. Nothing is sent. Online matches are not recorded.
+**Recording.** Recording in Settings is off until the tester turns it on, and says there what it keeps: every dart, knockout, climb, point and move with its time and place, the game keys pressed, mouse movement and the length of each step. A mark shows while a round is being recorded. A match records a point at a time, and the firing range the time the blaster is out. Rounds stay in the page, at most the last 60, until the tester saves them as a file or leaves. Nothing is sent. Online matches are not recorded.
 
 **Watching.** A recorded match round opens from Settings in a tab of its own and is played again by the game's own rules, forward or back one step at a time. The page first plays it through and says whether its darts and knockouts are the recorded ones; it also names each tuned number that has changed since. A round of the firing range is a log only.
 

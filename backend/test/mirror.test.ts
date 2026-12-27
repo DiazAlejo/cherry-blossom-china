@@ -78,24 +78,27 @@ test('the page lifts its sights and its eyes as the server does', () => {
   }
 });
 
-test('aim spread on the server is the game page’s', () => {
+test('aim spread is the spec’s, on the server and the page', () => {
   const spread = between('spread(){', ' refill(){');
   const read = (ads: number, stance: string, speed: number, id: number, air = false) => run(
     { NetShared, hypot: Math.hypot, stance: { st: stance, air }, me: { vx: speed, vz: 0 } },
     `const gun={ads:${ads},id:${id},${spread}}; return gun.spread()`,
   );
-  for (const [ads, stance, speed, id, serverStance, air] of [
-    [0, 'stand', 0, 0, 0, false],
-    [1, 'stand', 0, 0, 0, false],
-    [0, 'stand', 3.9, 0, 0, false],
-    [0, 'crouch', 0, 0, 1, false],
-    [0, 'kneel', 0, 0, 3, false],
-    [0, 'prone', 0, 0, 2, false],
-    [0, 'stand', 0, 0, 0, true],
-    [0, 'stand', 0, 2, 0, false],
-    [0, 'stand', 3.9, 2, 0, false],
+  // 0.004 from the hip and 0.0025 scoped; a crouch or kneel takes 0.85 of it, prone 0.8; moving adds 0.0015, a jump 0.01; Midnight takes 0.6 of the total
+  for (const [expected, ads, stance, speed, id, serverStance, air] of [
+    [0.004, 0, 'stand', 0, 0, 0, false],
+    [0.0025, 1, 'stand', 0, 0, 0, false],
+    [0.0055, 0, 'stand', 3.9, 0, 0, false],
+    [0.0034, 0, 'crouch', 0, 0, 1, false],
+    [0.0034, 0, 'kneel', 0, 0, 3, false],
+    [0.0032, 0, 'prone', 0, 0, 2, false],
+    [0.014, 0, 'stand', 0, 0, 0, true],
+    [0.0024, 0, 'stand', 0, 2, 0, false],
+    [0.0033, 0, 'stand', 3.9, 2, 0, false],
   ] as const) {
-    assert.equal(aimSpread(id, ads, speed, serverStance, air), read(ads, stance, speed, id, air));
+    for (const spread of [aimSpread(id, ads, speed, serverStance, air), read(ads, stance, speed, id, air)]) {
+      assert.ok(Math.abs(spread - expected) < 1e-9, `${stance} at ${speed} m/s with blaster ${id}: ${spread} is not ${expected}`);
+    }
   }
 });
 

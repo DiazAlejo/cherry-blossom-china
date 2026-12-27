@@ -59,7 +59,7 @@ export const LOCATION_HINT = 'enam';
 // Every number a playtest may tune, for the page and the server alike: change it here and nowhere else.
 // Metres, seconds and metres a second, unless a comment says otherwise. A number the server does not read yet says so.
 
-/** Moving. `accel` is the hub's and `pace` a match's: how fast you reach the speed you ask for, per second. */
+/** Moving. `accel` is the hub's and `pace` a match's: how fast you reach the speed you ask for, per second. The server does not read `aim`: the page asks it for a slower walk. */
 export const MOVE = {
   walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, aim: 2.2, accel: 9, pace: 22, air: 0.08, lean: 10,
   jump: 3.1,
@@ -98,7 +98,7 @@ export const RELOAD = { out: 0.18, home: 0.68 } as const;
 /** How long a press waits for the blaster to be ready, and the rest between a shot and its bolt. The server keeps the rest; only the page holds a press. */
 export const TRIGGER = { press: 0.15, rest: 0.1 } as const;
 
-/** A match: `points` win it. The rest is read by offline matches only; an online countdown is COUNTDOWN_MS. */
+/** A match: `points` win it. The server reads none of this yet: an online countdown is COUNTDOWN_MS. */
 export const ROUND = {
   points: 4, seconds: 180,
   /** The countdown runs from `count` to 1. `won` and `over` are the pauses after a point and after the match. */
@@ -109,7 +109,7 @@ export const ROUND = {
   ring: 20, scene: 5,
 } as const;
 
-/** The offline bots. A pair [a, b] is a wait of `a` plus up to `b` more, at random. */
+/** The offline bots. A pair [a, b] is a wait of `a` plus up to `b` more, at random, except in `advance`. */
 export const BOTS = {
   /** Rookie, Club and Pro: aim error in radians, seconds to react, chance to dodge, and boldness. Bots on your side are always `mates`. */
   levels: [{ err: 0.05, react: 0.75, dodge: 0.12, agg: 0.55 }, { err: 0.03, react: 0.45, dodge: 0.34, agg: 1 }, { err: 0.017, react: 0.25, dodge: 0.62, agg: 1.35 }],
@@ -127,7 +127,7 @@ export const BOTS = {
   dodge: { miss: 0.75, soonest: 0.16, latest: 1, late: 0.32, early: 1.35, short: 0.6, time: 0.75, sidestep: 0.9 },
   /** In cover: waits before the first look and later ones, shots a look (1 to 1 + `shots`), how long a look lasts, and how often it looks out on the side its target was. */
   cover: { firstWait: [0.3, 1.1], wait: [0.5, 1.5], shots: 3.4, settle: 0.18, look: 2.6, sameSide: 0.82 },
-  /** Moving up: seconds between tries, sooner by `ahead` for each player up; the chance to go, and how much each player up adds. */
+  /** Moving up: seconds between tries, from the first of the pair to the second, sooner by `ahead` for each player up; the chance to go, and how much each player up adds. */
   advance: { first: [9, 18], again: [7, 15], ahead: 0.8, chance: 0.45, more: 0.3 },
   /** Running for the bell with the field not clear: only a player up or with less than `clock` seconds left, past `depth` of the field, at `chance`. A cleared field is left to a standing player for `yours` seconds. */
   bell: { clock: 120, depth: 0.25, chance: 0.5, yours: 6 },

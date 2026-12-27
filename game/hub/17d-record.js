@@ -15,12 +15,12 @@ function landsOn(d) {
   if (d.st === 2) return { field: true }; if (d.st !== 4 && d.st !== 3) return { gone: true };
   const i = TARGETS.findIndex((t) => t.parts.some((p) => p.group === d.who.m)); return i < 0 ? { stand: true } : { target: TARGETS[i].kind, number: i };
 }
-function finish() { if (!round) return; round.log = log.events; const done = round; round = null; if (done.steps.length > 1) record.keep(done); }
-record.ends = finish;
+function finish() { if (!round) return; round.log = log.events; const done = round; round = null; record.mark(); if (done.steps.length > 1) record.keep(done); }
+record.ends = finish; record.writing = () => !!round;
 // after a picture's short steps; gone is the time they add up to
 function noteRange(gone) {
   if (!record.on || !hub.held || app.screen) { finish(); return; }
-  if (!round) { round = { where: 'range', columns: ['seconds', 'x', 'y', 'z', 'yaw', 'pitch', 'aiming', 'mouse across', 'mouse down'], steps: [], inputs: [], log: [] }; log = new RoundLog(); was = move = ''; mouse = [0, 0]; }
+  if (!round) { round = { where: 'range', columns: ['seconds', 'x', 'y', 'z', 'yaw', 'pitch', 'aiming', 'mouse across', 'mouse down'], steps: [], inputs: [], log: [] }; log = new RoundLog(); was = move = ''; mouse = [0, 0]; record.mark(); }
   log.step(gone); round.steps.push([gone, me.x, me.y, me.z, me.yaw, me.pitch, gun.ads].map(at4).concat(mouse)); mouse = [0, 0];
   const now = held(), said = now.join(); if (said !== was) { was = said; round.inputs.push([round.steps.length, 'hold', now]); }
   const v = Math.hypot(me.vx, me.vz), doing = gun.rel ? 'reloading' : v > 4.5 ? 'running' : v > 0.3 ? 'walking' : 'standing'; if (doing !== move) { move = doing; log.add('move', { who: 0, to: doing, at: place3(me) }); }

@@ -33,12 +33,12 @@ $('#keys').insertAdjacentHTML('beforebegin',`<section class="screen" id="setting
     <div id="bindlist"></div>
     <p class="note">Esc pauses or goes back. Choose a row, then press a key, a mouse button, or the wheel.</p>
     <p class="note" id="firenote">The mouse looks, or drag if the pointer stays free. Crouch while sprinting to slide, or crawl while sprinting to dive. Jump into low cover to vault it. Enter fires if the pointer stays free.</p>
-    <p class="note">Three against three, one hit and you are out. Ring the bell at their start station. Clear them all and you have 20 seconds.</p>
+    <p class="note">Three against three, one hit and you are out. Ring the bell at their start station. Clear them all and you have ${NetShared.ROUND.ring} seconds.</p>
   </div>
   <div role="tabpanel" data-panel="record" hidden>
 <label class="set tick" data-row data-help="Off unless you turn it on. A match starts recording at its next point, and the firing range when you take out your blaster."><span>Record rounds</span><input type="checkbox" data-s="record"><output></output></label>
-    <p class="note">Kept while this is on: every dart, knockout, climb, point and move with its time and place, the game keys you press, your mouse movement, and how long each step of the game took. No name, no sound and no picture.</p>
-    <p class="note">It stays in this page. It is never sent anywhere, and it is gone when you leave the page unless you save it as a file.</p>
+    <p class="note">Kept while this is on: every dart, knockout, climb, point and move with its time and place, where you stand and look, the game keys you press, your mouse movement, and how long each step of the game took. A match also keeps the settings it was played with: your key choices, the opponents' level, field of view, tag replay and how far off players show in full. No name, no sound and no picture.</p>
+    <p class="note">It stays in this page, which holds the last ${KEEP_ROUNDS} rounds. It is never sent anywhere, and it is gone when you leave the page unless you save it as a file.</p>
 <div class="set recfile" data-row><button type="button" id="recsave" disabled></button><button type="button" id="recforget" disabled>Delete these rounds</button><button type="button" id="recopen">Open a recording</button><input type="file" id="recin" accept=".json,application/json" hidden></div>
     <p class="note" id="recnote" role="status"></p>
     <div id="reclist"></div>

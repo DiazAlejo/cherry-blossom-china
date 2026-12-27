@@ -28,8 +28,20 @@ const numbersNow=()=>{const{MOVE,EYES,LEAN,DART,HOOK,SPREAD,SPEED_JITTER,LOAD,BL
 // the numbers that are not the same in both, as [name, one, other]
 function numbersApart(a,b,name=''){if(a===null||b===null||typeof a!=='object'||typeof b!=='object')return a===b?[]:[[name,a,b]];
   return[...new Set([...Object.keys(a),...Object.keys(b)])].flatMap(k=>numbersApart(a[k]??null,b[k]??null,name?name+'.'+k:k))}
+// A file can come from anyone, and what it says reaches the address of the page that watches it and the blaster's counts on screen
+const isNumber=v=>Number.isFinite(v),isObject=v=>!!v&&typeof v==='object',listOf=(v,ok)=>Array.isArray(v)&&v.every(ok);
+const NEEDS={dart:e=>isNumber(e.by),landed:e=>isObject(e.on),out:e=>isNumber(e.by)&&isNumber(e.who)&&isNumber(e.apart),climb:e=>isNumber(e.who),'off the ladder':e=>isNumber(e.who)&&isNumber(e.after),point:e=>e.side===null||e.side===0||e.side===1};
+function soundRound(r){if(!isObject(r)||!listOf(r.log,e=>isObject(e)&&isNumber(e.n)&&isNumber(e.t)&&typeof e.what==='string'&&(!Object.hasOwn(NEEDS,e.what)||NEEDS[e.what](e))))return false;
+  if(r.where==='range')return true;
+  const s=r.start,g=s?.gun;return r.where==='match'&&NetShared.MAPS.some(m=>m.id===r.field)&&listOf(r.size,n=>n===1||n===2||n===3)&&r.size.length===2&&isNumber(r.point)&&isNumber(r.seed)
+    &&Array.isArray(r.steps)&&r.steps.length>0&&r.steps.every(isNumber)&&listOf(r.inputs,i=>Array.isArray(i)&&isNumber(i[0])&&typeof i[1]==='string')
+    &&listOf(r.players,isObject)&&r.log.every(e=>[e.by,e.who].every(k=>k===undefined||r.players.some(p=>p.who===k)))
+    &&[s?.game,s?.me,s?.stance,s?.weight,g].every(isObject)&&isNumber(s.wind)&&listOf(s.view,isNumber)&&s.view.length===7&&listOf(s.game.score,isNumber)&&s.game.score.length===2
+    &&listOf(s.chars,c=>isObject(c)&&listOf(c.stride?.slice?.(0,1),isNumber))&&s.chars.length===r.size[0]+r.size[1]
+    &&NetShared.BLASTERS.length===g.state?.length&&g.id in g.state&&isNumber(g.id)&&listOf(g.state,b=>isObject(b)&&isNumber(b.mag)&&isNumber(b.spare))}
 const record={rounds:[],opened:null,unsaved:0,
-  ends(){},  // each page puts its own here: it closes the round under way
+  // each page puts its own here: ends closes the round under way, and writing says whether there is one
+  ends(){},writing(){return false},
   get on(){return settings.record},
   keep(round){this.rounds.push(round);if(this.rounds.length>KEEP_ROUNDS)this.rounds.shift();this.unsaved=min(this.unsaved+1,KEEP_ROUNDS);this.draw()},
   file(){this.ends();return{...RECORDING,numbers:numbersNow(),rounds:this.rounds}},
@@ -40,12 +52,13 @@ const record={rounds:[],opened:null,unsaved:0,
   read(text){let o=null;try{o=JSON.parse(text)}catch{}
     if(o?.what!==RECORDING.what||!Array.isArray(o.rounds))return'That file is not a recording from this game.';
     if(o.version!==RECORDING.version)return'That recording is from another version of the game.';
+    if(!o.rounds.every(soundRound))return'That file is not a recording from this game.';
     this.opened=o;this.draw();return''},
   // The match page builds its field while it loads, so a round is watched in a tab of its own, which starts with a copy of this one's storage. The rounds not saved yet stay here
   watch(file,i){const r=file.rounds[i];try{sessionStorage.setItem('watch-round',JSON.stringify({numbers:file.numbers,round:r}))}catch{$('#recnote').textContent='This round is too long to watch in this browser.';return}
-    window.open(`index.html#watch&field=${r.field}&size=${r.size.join('v')}${DEBUG?'&debug':''}`,'_blank')},
+    window.open(`index.html#watch&field=${r.field}&size=${r.size.join('v')}${DEBUG?'&debug':''}`,'_blank');sessionStorage.removeItem('watch-round')},  // the new tab has its copy by now
   // the mark in play, and every screen that shows any of it
-  mark(){$('#recmark').hidden=!this.on||!!app.screen},
+  mark(){$('#recmark').hidden=!this.writing()||!!app.screen},
   draw(){const n=this.rounds.length,s=n===1?'round':'rounds';this.mark();
     $('#recsave').disabled=$('#recforget').disabled=!n;$('#recsave').textContent=n?`Save ${n} ${s} as a file`:'Save as a file';
     for(const b of $$('#menu [data-recsave]')){b.hidden=!this.unsaved;b.textContent=this.unsaved===1?'Save the recorded round':`Save ${this.unsaved} recorded rounds`}

@@ -24,7 +24,7 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
  climbs(dt){for(const c of this.chars){if(c.climb==null){if(c!==this.you&&c.y>0){c.vy-=AIR.g*dt;c.y=max(0,c.y+c.vy*dt)}continue}
    const was=c.climb;
    if(this.phase==='won'||this.phase==='over'){c.climb+=dt;continue}
-   if(this.phase==='scene'&&this.t>4.6)continue;  // the cut scene shows the foot of the ladder first
+   if(this.phase==='scene'&&this.t>POINT.scene-.4)continue;  // the cut scene shows the foot of the ladder first
    const holding=this.phase==='scene'||c!==this.you||held('climb'),h=climbRise(was);
    if(climbStep(c,holding,dt)){this.win(c.team,`${c.name} rang the bell`)}
    else if(c.climb==null){c.climb=was;this.drop(c);if(c!==this.you)brain.go(c,c.spot)}

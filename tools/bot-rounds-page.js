@@ -1,7 +1,7 @@
 // The part of tools/bot-rounds.mjs that runs inside the match page. All six players are the game's own bots, and the game's own rules, movement and darts
 // decide everything: this only starts a round, chooses a side's tactic and reads the log.
 (() => {
-  const STEP = 1 / 60, LONGEST = 260;  // seconds: more than a whole clock, a ring countdown and the film take
+  const { count, seconds, ring, scene } = NetShared.ROUND, STEP = 1 / 60, LONGEST = count + seconds + ring + scene + 30;  // seconds: more than a round can take
   // A tactic changes what a bot decides to do next, never how it moves, aims or sees
   const rush = (c) => { if (c.mode !== 'ring' && c.climb == null && !climberOf(game.chars, c.team)) brain.ring(c); };
   const TACTICS = {
@@ -9,7 +9,7 @@
     hold(c) { c.adv = 99; },  // stays at its first cover until the field is clear
     rush,  // all three run to the bell at Go
     rush1(c) { if (c.i === 0) rush(c); },
-    late1(c) { if (c.i === 0 && game.clock < 165) rush(c); },
+    late1(c) { if (c.i === 0 && game.clock < NetShared.ROUND.seconds - 15) rush(c); },
     push(c) { c.adv = Math.min(c.adv, 3); },  // moves up about three times as often
     lead(c) { if (game.alive(c.team) > game.alive(1 - c.team)) c.adv = 99; },  // stops moving up while its side has more players left
     nododge(c) { c.duck = Math.min(c.duck, 0); },

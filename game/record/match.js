@@ -48,7 +48,7 @@ return{dice,begin,fresh,rest,keep,bring,view,look,get seed(){return seed}}})();
 /* ---------- writing one ---------- */
 const recorder=(()=>{
 let due=false,round=null,last=null,mouse=[0,0],point=0,open=false;
-const heldNow=()=>[Object.keys(app.keys).filter(k=>app.keys[k]&&actionOf(k)).sort(),app.mouse,app.wheel];  // the keys the game uses, and no other
+const heldNow=()=>[Object.keys(app.keys).filter(k=>app.keys[k]&&actionOf(k)).sort(),[0,1,2].reduce((m,i)=>actionOf('Mouse'+i)?m|app.mouse&1<<i:m,0),actionOf(app.wheel)?app.wheel:null];  // the keys and buttons the game uses, and no other
 const seenNow=()=>({skill:settings.skill,replay:settings.replay,fov:settings.fov,near:GFX.charNear});  // near is how far off players are drawn in full, which also decides how finely their boots, and so what a dart can hit, are worked out
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const put=(...what)=>round.inputs.push([round.steps.length,...what]);
@@ -63,15 +63,16 @@ function inputs(){const see=seenNow(),hold=heldNow();
 const seen=()=>{last.yaw=me.yaw;last.pitch=me.pitch;last.q=gun.q;last.wind=U.uTime.value;last.view=roundState.view()};
 function start(){due=false;roundState.fresh();const seed=floor(Math.random()*2**32);roundState.dice(seed);
   round={where:'match',field:MAP.id,size:[...SIZES],point:++point,seed,start:roundState.begin(),players:game.chars.map(c=>({who:seatOf(c),name:c.name,you:c===game.you})),steps:[],inputs:[],log:[]};
-  last={see:null,binds:null,hold:null};seen();last.wind=U.uTime.value;mouse=[0,0];roundLog=new RoundLog()}
+  last={see:null,binds:null,hold:null};seen();last.wind=U.uTime.value;mouse=[0,0];roundLog=new RoundLog();record.mark()}
 function finish(){if(!round)return;if(open){round.steps.pop();roundLog.events=roundLog.events.filter(e=>e.n<=round.steps.length);open=false}  // the step that ends a point is half the next one's
-  round.log=roundLog.events;roundLog=null;chance=()=>Math.random();const r=round;round=null;if(r.steps.length>1)record.keep(r)}
+  round.log=roundLog.events;roundLog=null;chance=()=>Math.random();const r=round;round=null;record.mark();if(r.steps.length>1)record.keep(r)}
 const newPoint=game.newPoint.bind(game),newMatch=game.start.bind(game),key=game.key.bind(game),skip=replay.skip.bind(replay);
 game.start=(...from)=>{point=0;newMatch(...from)};
 game.newPoint=demo=>{finish();newPoint(demo);due=!demo&&game.on&&!net};
-game.key=k=>{if(!round)return key(k);inputs();put('key',k);key(k);last.q=gun.q};
+game.key=k=>{if(!round||!actionOf(k))return key(k);  // a key the game does not use is nobody's business
+  inputs();put('key',k);key(k);last.q=gun.q};
 replay.skip=()=>{const was=skip();if(was&&round)put('skip');return was};
-record.ends=finish;
+record.ends=finish;record.writing=()=>!!round;
 addEventListener('mousemove',e=>{if(round&&app.active&&(app.locked||app.drag)){mouse[0]+=e.movementX;mouse[1]+=e.movementY}});
 return{get round(){return round},
   // around every step of a match in play

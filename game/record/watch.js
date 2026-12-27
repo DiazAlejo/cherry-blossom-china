@@ -63,7 +63,7 @@ if(asked){for(const type of['keyup','mousedown','mouseup','mousemove','wheel','b
   addEventListener('keydown',e=>{e.stopImmediatePropagation();const act=checked&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.target.tagName!=='SELECT'&&KEYS[e.code];if(!act||e.code==='Space'&&e.target.tagName==='BUTTON')return;e.preventDefault();act()},true);
   addEventListener('resize',()=>{redraw=checked})}
 return{asked,on:false,frame,
-  open(){let file=null;try{file=JSON.parse(sessionStorage.getItem('watch-round'))}catch{}
+  open(){let file=null;try{file=JSON.parse(sessionStorage.getItem('watch-round'));sessionStorage.removeItem('watch-round')}catch{}  // taken out as it is read: nothing of a round outlives the page
     if(file?.round?.where!=='match'){$('#play').disabled=true;$('#play').textContent='There is no recorded round to watch';return}
     round=file.round;settings.record=false;menu.hide();app.active=true;$('#hud').hidden=false;document.documentElement.classList.add('watching');build(file);this.on=true;rewind()},
   // for the tests and the page's own bar

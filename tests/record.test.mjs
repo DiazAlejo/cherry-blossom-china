@@ -31,6 +31,8 @@ test('a recorded match round plays again to the same darts and knockouts, from a
 
     await page.value(`menu.pause(); document.querySelector('[data-s=record]').click(); 0`);
     await page.value('menu.play(); app.active = true; 0');
+    await page.value(`step(1 / 60, false); step(1 / 60, false); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' })); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' })); 0`);
+    assert.equal(await page.value(`document.querySelector('#recmark').hidden`), false, 'no mark while a round is being written');
     assert.equal(await page.value(PLAY(2)), 2);
     const sent = await page.value(`performance.getEntriesByType('resource').filter((r) => ['fetch', 'xmlhttprequest', 'beacon'].includes(r.initiatorType) && !/models\\.bin|\\.wasm/.test(r.name)).map((r) => r.name)`);
     assert.deepEqual(sent, [], 'recording asked the network for something');
@@ -42,12 +44,26 @@ test('a recorded match round plays again to the same darts and knockouts, from a
     await page.until('!!window.saved');
     const file = JSON.parse(await page.value('window.saved'));
     assert.equal(file.rounds.length, 2);
+    const keys = file.rounds[0].inputs.filter(([, what]) => what === 'key').map(([, , code]) => code);
+    assert.ok(keys.includes('KeyC') && !keys.includes('KeyP'), 'a key the game does not use was kept');
+    assert.equal(await page.value(`record.writing() || !document.querySelector('#recmark').hidden`), false, 'the mark stays after saving ended the round');
+
+    // a file can come from anyone: a damaged or crafted one is refused, and the one the game wrote is not
+    const spoiled = (change) => { const copy = structuredClone(file); change(copy.rounds[1]); return copy; };
+    const refused = await page.value(`${JSON.stringify([
+      spoiled((r) => { delete r.log; }),
+      spoiled((r) => { r.start.gun.state[0].spare = '<img src=x onerror=alert(1)>'; }),
+      spoiled((r) => { r.field = 'dallas&room=ws://elsewhere'; }),
+    ])}.map((o) => record.read(JSON.stringify(o)))`);
+    assert.deepEqual(refused, Array(3).fill('That file is not a recording from this game.'));
+    assert.equal(await page.value(`(() => { const own = record.read(window.saved); record.opened = null; record.draw(); return own; })()`), '');
     // the second point starts from what the first left: boots mid-stride, a used blaster, a score
     const round = file.rounds[1], darts = round.log.filter((e) => e.what === 'dart').length, outs = round.log.filter((e) => e.what === 'out').length;
     assert.ok(darts > 0 && outs > 0, `${darts} darts and ${outs} knockouts are too few to compare`);
 
-    await page.value(`window.open = (url) => { location.href = url; location.reload(); }; menu.settings('record'); setTimeout(() => document.querySelectorAll('#reclist button')[1].click(), 50); 0`);
+    await page.value(`window.open = (url) => { let left; const round = sessionStorage.getItem('watch-round'); setTimeout(() => { left = sessionStorage.getItem('watch-round'); if (left === null) { sessionStorage.setItem('watch-round', round); location.href = url; location.reload(); } }); }; menu.settings('record'); setTimeout(() => document.querySelectorAll('#reclist button')[1].click(), 50); 0`);
     await page.until('!!window.OTB && watchRound.on && watchRound.checked');
+    assert.equal(await page.value(`sessionStorage.getItem('watch-round')`), null, 'the watched round stayed in the browser');
     assert.deepEqual(await page.value('watchRound.go(watchRound.round.steps.length), watchRound.log'), round.log);
     const middle = round.steps.length >> 1;
     for (const n of [middle, middle - 1, middle + 1, 1]) assert.deepEqual(await page.value(`watchRound.go(${n}), watchRound.log`), round.log.filter((e) => e.n <= n), `the picture after step ${n}`);
