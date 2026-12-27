@@ -50,10 +50,25 @@
 | Wear on paint and lacquer | No | Yes | Yes |
 | Sun through grass and lantern paper | No | Yes | Yes |
 | Light on the bed of shallow water | No | Still | Moves with the waves |
+| Glow round bright things, sun streaks, tone, colour and a darker rim | Yes | Yes | Yes |
+| Smoother edges | A filter | 2 samples a pixel and the filter | 4 samples a pixel |
+| Strong sharpening | Yes | No | No |
 | Shade in corners, worked out each frame at half size | No | No | Yes |
 | Light shafts read from the shadow map at quarter size | No | No | Yes |
 
 - An effect on Low must not make it slower than Low was before the graphics levels. One that does moves to Medium.
+- The effects of a match run as passes of the postprocessing library, in `game/world/effects.js`: the world, the glow, the sun streaks, then one last pass for edges, sharpening, tone and colour. The shaders are the game's own on every level.
+- The library's own effects were tried on Medium and High, on an M1, and none is used. One replaces ours only if its pictures look as good and its frames are no slower:
+
+| Library effect | Picture | Time against ours |
+| --- | --- | --- |
+| Bloom, from half size | Red lanterns lose their glow at each of 80 settings tried on Medium: it picks what glows by perceived brightness | 0.15 ms less on Medium, 0.3 ms less on High |
+| Bloom, as supplied | The same | 0.4 ms more on Medium, 1.1 ms more on High |
+| Corner shade (SSAO) | Darkens open grass as well as corners | 0.4 ms more on High: it draws the world a second time |
+| Vignette | Not judged, as it was slower | 0.4 ms more on Medium, 0.8 ms more on High |
+| FXAA with our samples | Not judged, as it was slower | 0.7 ms more on Medium, 2.8 ms more on High |
+| SMAA or FXAA in place of our samples | A fifth farther from a picture of four times the pixels, and flickers more as the view turns | About 30% less a frame on Medium |
+
 - No effect may hide a player on one level who shows on another. During a match, shafts are drawn only behind the field, never in front of a player.
 
 ## Sound

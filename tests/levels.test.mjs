@@ -273,6 +273,29 @@ test('draws each effect on the levels that have it and on no other', async () =>
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: "Today's glow, sun shafts, tone, edge filter and sharpening shaders become its passes, reused": each still reaches the screen, on the levels the spec's table gives it.
+test('draws the glow, sun streaks, edge filter and sharpening on their levels', async () => {
+  const effects = {
+    glow: { at: [-12, 74.5, 0.9, 0.42], off: `composer.passes.find((p) => p.name === 'glow').render = () => { renderer.setRenderTarget(post.u[0]); renderer.clear(); }`, on: ['low', 'medium', 'high'] },
+    // they show only close round the open sun, a five-hundredth of the picture
+    'sun streaks': { at: [-4, 11, -0.48, 0.2], off: 'sunPass.render = () => { sunPass.strength = 0; }', on: ['low', 'medium', 'high'], least: 0.001 },
+    'edge filter': { at: [-10, 71.5, 0.25, 0.1], off: 'pOut.uniforms.fx.value = 0', on: ['low', 'medium'] },
+    'strong sharpening': { at: [-10, 71.5, 0.25, 0.1], off: 'pOut.uniforms.rcas.value = 0', on: ['low'] },
+  };
+  await computer(M1);
+  await small();
+  await lookAround();
+  for (const level of ['low', 'medium', 'high']) {
+    await value(`settings.graphics = '${level}'; OTB.quality.choose()`);
+    for (const [name, { at, off, on, least = 0.01 }] of Object.entries(effects)) {
+      const part = await value(`{ stand(${at}); const part = differ(() => { ${off} }); for (const p of composer.passes) delete p.render; part }`);
+      if (on.includes(level)) assert.ok(part > least, `${name} changes ${part} of the picture on ${level}`);
+      else assert.equal(part, 0, `${name} on ${level}`);
+    }
+  }
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: the approved plan: "haze and shafts must never hide a player on one level who shows on another".
 test('shows players as clearly on every level, with no shaft in front of them', async () => {
   await computer(M1);
