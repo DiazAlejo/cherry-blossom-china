@@ -37,45 +37,54 @@ class Char{constructor(team,i){const[name,num,vest,way]=ROSTER[team][i];Object.a
   // your own body stands BACK of the camera, except on the ladder, where its hands must stay on what they hold
   pose(dt){this.climb!=null?poseClimb(this):poseChar(this,dt);if(this.hid){const up=this.climb!=null,k=up?0:BACK;this.own.geometry=up?OWN.climb():OWN.stand();this.own.position.set(sin(this.yaw)*k,0,cos(this.yaw)*k);this.own.updateMatrixWorld()}const d=hypot(this.x-cam.position.x,this.z-cam.position.z)*cam.fov/70,n=d<(this.near?GFX.charNear+1:GFX.charNear);  // metres; a player closer than this is drawn in full detail
    if(n!==this.near){this.near=n;this.detail()}if(this.hid)this.own.visible=this.root.visible&&(this.climb!=null||this.pitch-cam.fov*PI/360<OWN_SEEN)}}
-const K={pp:J(),cp:J(),hp:J(),a:J(),b:J(),d:J(),e:J(),f:J(),h:J(),x:J(),y:J(),z:J(),t:J(),g:J(),w:J(),pole:J(),swap:J(),free:J(),qP:new Q4(),qS:new Q4(),qG:new Q4(),qT:new Q4(),qH:new Q4(),m:new M4()};
+const K={pp:J(),cp:J(),hp:J(),a:J(),b:J(),d:J(),e:J(),f:J(),h:J(),x:J(),y:J(),z:J(),t:J(),g:J(),w:J(),pole:J(),swap:J(),free:J(),qP:new Q4(),qS:new Q4(),qG:new Q4(),qT:new Q4(),qH:new Q4(),qC:new Q4(),m:new M4()};
 function aimBone(b,pos,dir,front){K.y.copy(dir).negate();K.z.copy(front).addScaledVector(K.y,-front.dot(K.y)).normalize().negate();K.x.crossVectors(K.y,K.z);K.m.makeBasis(K.x,K.y,K.z);b.position.copy(pos);b.quaternion.setFromRotationMatrix(K.m)}
 // A toy joint is a hinge: both bones turn so their front lies in the plane of the bend. bend is -1 for an elbow, which points back, and 1 for a knee
 function ik(b1,b2,root,target,l1,l2,pole,bend){K.d.copy(target).sub(root);let L=K.d.length();const m=(l1+l2)*.999;if(L>m){target.copy(root).addScaledVector(K.d,m/L);L=m}K.d.normalize();const a=clamp((l1*l1+L*L-l2*l2)/(2*l1*L),-1,1),h=l1*sqrt(1-a*a);K.e.copy(pole).addScaledVector(K.d,-pole.dot(K.d)).normalize();K.f.copy(root).addScaledVector(K.d,l1*a).addScaledVector(K.e,h);K.h.copy(K.e).multiplyScalar(bend);
   K.t.copy(K.f).sub(root).normalize();aimBone(b1,root,K.t,K.h);K.t.copy(target).sub(K.f).normalize();aimBone(b2,K.f,K.t,K.h)}
 const AX=new V3(1,0,0),AZ=new V3(0,0,1),rE=new Euler();
-const HOLD={blade:-0.669,follow:0.6,prot:0.065,proneTl:0.9,pronePocket:0.19,nod:0.3,tilt:0.32,neck:0.1,eyeZ:0.15,
-  pocket:new V3(0.1,0.172,-0.15),carry:new V3(0.05,-0.023,-0.3),low:[-0.45,0.6,-0.2],run:[0.463,0.6,0.356],poleR:[0.844,-1,0.406],poleL:[-0.205,-1,-0.446]};
-const EYE=new V3(0,.15,-.1),ARM=[.285,.252],LEG=[.43,.388],QPOUCH=handQ([.8,-.3,-.35],[0,1,0]),QUP=handQ([.05,1,0],[1,0,.15]);  // the left hand off the blaster: at the pouch, and raised, palm forward, by a player who is out
+// How the blaster is held, in metres and radians on the chest. Shouldered: where the butt sits, and `blade`, how far the chest turns side-on.
+// The chest follows the aim by the share `up` or `down`, less `over` and, in a slide, `slide`, and never bends further than `stoop` from upright. A wrist cannot follow a barrel below `steep`
+// Low ready and sprinting: where the pistol grip is and how the blaster lies. `fore` is how far each shoulder, right then left, comes round the chest toward its hand.
+// Off the blaster by more than the share `free`, a hand turns with its arm, and its elbow falls behind the back and `wing` outward
+const lie=(x,y,z)=>new Q4().setFromEuler(new Euler(x,y,z,'YXZ'));
+const HOLD={blade:-.441,up:.45,down:.85,over:.07,slide:.25,stoop:1.45,steep:1.1,wing:.5,free:.7,proneTl:.9,pocket:new V3(.041,.161,-.13),pronePocket:.19,nod:.36,tilt:.24,neck:.04,eyeZ:.16,
+  aim:{fore:[-.012,.02]},low:{at:new V3(.074,-.08,-.29),q:lie(-.42,.547,-.327),fore:[-.01,.018]},run:{at:new V3(.078,-.006,-.262),q:lie(.337,.75,.077),fore:[0,.021]},reload:lie(.22,.12,-.3)};
+const EYE=new V3(0,.15,-.1),LEG=[.43,.388],QPOUCH=handQ([.8,-.3,-.35],[0,1,0]),QUP=handQ([.05,1,0],[1,0,.15]);  // the left hand off the blaster: at the pouch, and raised, palm forward, by a player who is out
 const FOOT=.117;  // the ankle's height over the sole
-// The shoulder sits on the chest, bone 1, which is posed first. Elbow out toward K.pole, hand turned by q. A wrist out of reach is moved back to the end of the arm
-function setArm(c,sd,shoulder,wrist,q){const B=c.bones,b=sd<0?3:6;c.shoulders[sd].position.copy(shoulder);c.shoulders[sd].quaternion.copy(B[1].quaternion);ik(B[b],B[b+1],shoulder,wrist,ARM[0],ARM[1],K.pole,-1);B[b+2].position.copy(wrist);B[b+2].quaternion.copy(q);for(const i of[0,1]){const o=c.sleeves[sd][i];o.position.copy(B[b+1].position);rollArm(o.quaternion,B[b+1].quaternion,q,!i)}}
-// The hand sits exactly in its grip, `at` and `turn` in blaster space, and the arm is solved to its wrist. fw 0..1 takes it off the blaster to `free`
-function reach(B,b,sd,c,at,turn,up,pr,fw,free){const left=sd<0;K.a.set(sd*.196-(left?0:.01*up),.148,.008-(left?HOLD.prot*up:0)).applyQuaternion(B[1].quaternion).add(K.cp);K.qH.copy(K.qG).multiply(turn);K.b.copy(at).applyQuaternion(K.qG).add(K.g);
-  if(fw>0){K.qH.slerp(c.outT>.01?QUP:QPOUCH,fw);K.b.lerp(free,fw)}
-  const P=HOLD[left?'poleL':'poleR'];K.pole.set(sd*(mix(P[0],mix(1.1,.25,up),pr)+.9*fw*(1-c.outT)),P[1],mix(P[2],0,pr));setArm(c,sd,K.a,K.b,K.qH)}
+// The shoulder sits on the chest, bone 1, which is posed first. The elbow swings to where the wrist is straightest, inside `swing`, or without one goes out toward K.pole.
+// The hand is turned by q; free 0..1 is how far off the blaster it is. A wrist out of reach is moved back to the end of the arm
+function setArm(c,sd,shoulder,wrist,q,swing=null,free=0,hang=HANG){const B=c.bones,b=sd<0?3:6;if(swing){bendArm(B[b],B[b+1],shoulder,wrist,q,sd,swing,free,hang);easeHand(B[b+1].quaternion,q,free)}else ik(B[b],B[b+1],shoulder,wrist,ARM[0],ARM[1],K.pole,-1);c.shoulders[sd].position.copy(shoulder);c.shoulders[sd].quaternion.copy(B[1].quaternion);B[b+2].position.copy(wrist);B[b+2].quaternion.copy(q);for(const i of[0,1]){const o=c.sleeves[sd][i];o.position.copy(B[b+1].position);rollArm(o.quaternion,B[b+1].quaternion,q,!i)}}
+// The hand sits exactly in its grip, `at` and `turn` in blaster space, and the arm is solved to its wrist. fw 0..1 takes it off the blaster to `free`. `wide` 0..1 swings a left elbow out: lying down, one that hung would be in the ground
+const swing=[0,0],hang=J();
+function reach(B,sd,c,at,turn,up,rc,wide,fw,free){const left=sd<0,i=left?1:0,f=mix(mix(HOLD.low.fore[i],HOLD.run.fore[i],rc),HOLD.aim.fore[i],up);K.a.set(sd*(.196-.25*f),.148,.008-f).applyQuaternion(B[1].quaternion).add(K.cp);K.qH.copy(K.qG).multiply(turn);K.b.copy(at).applyQuaternion(K.qG).add(K.g);
+  if(fw>0){K.qH.slerp(c.outT>.01?QUP:QPOUCH,fw);K.b.lerp(free,fw);hang.set(sd*HOLD.wing,0,1).applyQuaternion(B[1].quaternion).lerp(HANG,1-ss(0,HOLD.free,fw)).normalize()}else hang.copy(HANG)
+  swing[0]=left?mix(-.6,.95,wide):mix(-.1,.62,up);swing[1]=left?mix(1,1.8,wide):1.25;setArm(c,sd,K.a,K.b,K.qH,swing,ss(0,HOLD.free,fw),hang)}
 function poseChar(c,dt){const B=c.bones,sy=sin(c.yaw),cy=cos(c.yaw),lf=-(c.vx*sy+c.vz*cy),lr=c.vx*cy-c.vz*sy,sp=hypot(lf,lr);c.spd=damp(c.spd,sp,10,dt);
   const s=c.spd,sl=c.slide,air=c.vault>0||c.dive>0?0:c.air,cr=c.crouch*(1-air),pr=c.dive>0||c.recover>0?1:c.prone,w=min(1,s/.7)*(1-sl)*(1-air),kn=c.kneel*cr*(1-pr)*(1-w),D=(.85+.33*s)*(1-.35*cr)*(1-.5*pr);c.ph+=TAU*s*dt/D*(1-air);const mx=sp>.1?lr/sp:0,mz=sp>.1?-lf/sp:-1;  // a dive is prone at once, so the hit body matches the server while the throw is in the air
   const run=ss(2.2,5.5,s)*(1-cr)*(1-pr),bob=abs(sin(c.ph))*.045*w*(1-pr),py=mix(mix(mix(.945-.05*w-.03*run,mix(.53,.55,kn),cr),.34,sl),.155,pr)+bob-.14*c.land*(1-cr)*(1-pr);
   K.pp.set(c.lean*.2,py,mix(.04*cr,.35,pr));const tl=mix(mix(mix(mix(.1+.26*run,.42,cr),.12,kn),-.3,sl)+.22*c.land,1.32,pr);
   // blaster state: up 0 carried .. 1 shouldered, rc cross-body run carry, rl reload
-  const out=c.outT,up=ss(.15,.85,c.ready)*(1-out),rc=run*(1-up),R=c===game.you?gun.rel:c.rel>0?1-c.rel:0,rl=ss(0,.15,R)*(1-ss(.78,1,R)),kk=c.kick*up,pt=c.pitch*.9;
+  const out=c.outT,up=ss(.15,.85,c.ready)*(1-out),rc=run*(1-up),R=c===game.you?gun.rel:c.rel>0?1-c.rel:0,rl=ss(0,.15,R)*(1-ss(.78,1,R)),kk=c.kick*up,pt=max(c.pitch*.9,-HOLD.steep);
   K.qS.setFromAxisAngle(AZ,-c.lean*.42).multiply(K.qT.setFromAxisAngle(AX,-mix(tl,mix(1.05,HOLD.proneTl,up),pr)));K.qP.setFromAxisAngle(AZ,-c.lean*.16+sin(c.ph)*.04*w).multiply(K.qT.setFromAxisAngle(AX,-tl*mix(.55,1,pr)));
-  B[0].position.copy(K.pp);B[0].quaternion.copy(K.qP);K.cp.set(0,.305,0).applyQuaternion(K.qP).add(K.pp);B[1].position.copy(K.cp);B[1].quaternion.copy(K.qS).multiply(K.qT.setFromAxisAngle(UP,mix(-.12,HOLD.blade,up)-.04*kk+sin(c.ph)*.1*run)).premultiply(K.qT.setFromAxisAngle(AX,(pt*HOLD.follow+.04*c.kick)*up));
+  B[0].position.copy(K.pp);B[0].quaternion.copy(K.qP);K.cp.set(0,.305,0).applyQuaternion(K.qP).add(K.pp);B[1].position.copy(K.cp);B[1].quaternion.copy(K.qS).multiply(K.qT.setFromAxisAngle(UP,mix(-.12,HOLD.blade,up)-.04*kk+sin(c.ph)*.1*run));K.qC.copy(B[1].quaternion);B[1].quaternion.premultiply(K.qT.setFromAxisAngle(AX,max((pt*(pt<0?HOLD.down:HOLD.up)-HOLD.over*(1-pr)-HOLD.slide*sl)*up,min(0,tl-HOLD.stoop)*(1-pr)-pr)+.04*kk));
   B[15].position.set(0,.1,0).applyQuaternion(K.qP).add(K.pp);B[15].quaternion.copy(K.qP).slerp(B[1].quaternion,.5);K.hp.set(0,.202,0).applyQuaternion(B[1].quaternion).add(K.cp);
   // blaster attitude: low ready -> run carry -> aimed; hung at the side when out; rolled over to show the magazine well in a reload
-  K.qG.setFromEuler(rE.set(mix(mix(mix(mix(HOLD.low[0],-.05,pr),HOLD.run[0],rc),pt+c.kick*.12,up)+rl*.22,-1.15,out),mix(mix(HOLD.low[1],HOLD.run[1],rc),.12*rl,up)*(1-out),mix(mix(HOLD.low[2],HOLD.run[2],rc),-c.lean*.12,up)-rl*.3,'YXZ'));
+  // carried, it rides on the chest as it was before it followed the aim, or half raised it would point past where you look; lying down, it stays level over the ground
+  K.qG.copy(HOLD.low.q).slerp(HOLD.run.q,rc).premultiply(K.qC);if(pr>0)K.qG.slerp(K.qT.setFromEuler(rE.set(-.05,.6,-.2,'YXZ')),pr);
+  if(up>0)K.qG.slerp(K.qT.setFromEuler(rE.set(pt+c.kick*.1,0,0,'YXZ')),up);if(rl>0)K.qG.multiply(K.qT.identity().slerp(HOLD.reload,rl));if(out>0)K.qG.slerp(K.qT.setFromEuler(rE.set(-1.15,0,0,'YXZ')),out);
   // butt seated in the right shoulder pocket (chest space), so it follows blading, lean, crouch and prone
-  K.g.copy(HOLD.pocket);K.g.x+=.015*(1-up);K.g.y+=mix(-.03,0,up)+(HOLD.pronePocket-HOLD.pocket.y)*pr*up;K.g.applyQuaternion(B[1].quaternion).add(K.cp);K.g.sub(K.t.copy(AT.stock_shoulder).applyQuaternion(K.qG));K.g.z+=.012*kk;
-  if(rc>0){K.a.copy(HOLD.carry).applyQuaternion(B[1].quaternion).add(K.cp).sub(K.t.copy(AT.grip_right_hand).applyQuaternion(K.qG));K.g.lerp(K.a,rc)}
+  K.g.copy(HOLD.pocket);K.g.y+=(HOLD.pronePocket-HOLD.pocket.y)*pr;K.g.applyQuaternion(B[1].quaternion).add(K.cp);K.g.sub(K.t.copy(AT.stock_shoulder).applyQuaternion(K.qG));K.g.z+=.012*kk;
+  if(up<1){K.a.copy(HOLD.low.at).lerp(HOLD.run.at,rc).applyQuaternion(B[1].quaternion).add(K.cp).sub(K.t.copy(AT.grip_right_hand).applyQuaternion(K.qG));K.g.lerp(K.a,(1-up)*(1-pr))}
   if(out>0){K.a.set(.29,-.2,-.06).add(K.cp);K.g.lerp(K.a,out)}
   K.g.y-=rl*.03;c.gun.position.copy(K.g);c.gun.quaternion.copy(K.qG);c.fullGun.position.copy(K.g);c.fullGun.quaternion.copy(K.qG);
   // head drops onto the stock: eye moves toward the sight line, the neck stretches at most HOLD.neck
-  B[2].quaternion.setFromEuler(rE.set(pt-.06-HOLD.nod*up-rl*.12,rl*.1,-c.lean*.2-HOLD.tilt*up*(1-.6*rl),'YXZ'));
+  B[2].quaternion.setFromEuler(rE.set(pt*mix(.75,1,up)-.03-HOLD.nod*up-rl*.12,-.1*up*(1-rl)+rl*.1,-c.lean*.2-HOLD.tilt*up*(1-.6*rl),'YXZ'));
   K.a.set(0,SIGHT,HOLD.eyeZ).applyQuaternion(K.qG).add(K.g).sub(K.t.copy(EYE).applyQuaternion(B[2].quaternion)).sub(K.hp).clampLength(0,HOLD.neck);K.hp.addScaledVector(K.a,up*(1-.7*rl));B[2].position.copy(K.hp);
-  reach(B,6,1,c,GRIP.trigger.at,GRIP.trigger.turn,up,pr,0,null);const off=max(rc,rl,out);bend(c.fingers.R,GRIP.trigger.F,off>.01?ALONG:SQUEEZE,off>.01?off:min(1,kk*1.5));
+  reach(B,1,c,GRIP.trigger.at,GRIP.trigger.turn,up,rc,0,0,null);const off=max(rc,rl,out);bend(c.fingers.R,GRIP.trigger.F,off>.01?ALONG:SQUEEZE,off>.01?off:min(1,kk*1.5));
   // left hand on the foregrip, or through a magazine change by way of a pouch on the vest. There is one magazine to draw, so from outside the empty one is not let go: the hand stays shut round it at the pouch and comes back with it full
-  const F=K.free;let fw=out;if(R>0){moveHand(CHANGE[0],R,K.swap,K.qS,c.fingers.L);if(R>MAG.drop&&R<MAG.held)bend(c.fingers.L,GRIP.mag.F);fw=ss(MAG.drop-.05,MAG.fresh-.03,R)*(1-ss(MAG.fresh+.04,.6,R));if(fw>0)F.set(mix(-.17,-.3,pr),mix(-.15,0,pr),mix(-.2,-.02,pr)).applyQuaternion(B[1].quaternion).add(K.cp)}else{K.swap.copy(GRIP.fore.at);K.qS.copy(GRIP.fore.turn);bend(c.fingers.L,GRIP.fore.F,OPEN,out)}
-  if(out>.01)F.set(-.24,K.cp.y+.66,-.04);reach(B,3,-1,c,K.swap,K.qS,up,pr,fw,F);
+  const F=K.free;let fw=out;if(R>0){moveHand(CHANGE[0],R,K.swap,K.qS,c.fingers.L);if(R>MAG.drop&&R<MAG.held)bend(c.fingers.L,GRIP.mag.F);fw=ss(MAG.drop-.05,MAG.fresh-.03,R)*(1-ss(MAG.fresh+.04,.6,R));if(fw>0)F.set(mix(-.17,-.3,pr),mix(-.15,.01,pr),mix(-.2,0,pr)).applyQuaternion(B[1].quaternion).add(K.cp)}else{K.swap.copy(GRIP.fore.at);K.qS.copy(GRIP.fore.turn);bend(c.fingers.L,GRIP.fore.F,OPEN,out)}
+  if(out>.01)F.set(-.24,K.cp.y+.66,-.04);reach(B,-1,c,K.swap,K.qS,up,rc,pr*rl,fw,F);
   // the magazine sits in the blaster, or goes with the left hand, which brings a full one back
   if(R>MAG.out&&R<MAG.home)carryMag(B[5].position,B[5].quaternion,c.magazine.position,c.magazine.quaternion);else{c.magazine.quaternion.copy(K.qG);c.magazine.position.copy(MAGC).applyQuaternion(K.qG).add(K.g)}
   for(const sd of[-1,1]){const b=sd<0?9:12,p=c.ph+(sd<0?0:PI),lift=max(0,sin(p)),st=-cos(p)*D*.25*w,still=cr*(1-w),R0=sd>0;K.a.set(sd*.096,-.04,0).applyQuaternion(K.qP).add(K.pp);

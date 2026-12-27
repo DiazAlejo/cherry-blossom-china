@@ -141,6 +141,21 @@ const addPosed = () => {
   };
 };
 
+// Runs in the page. It adds `armAngles`: the degrees a goniometer would read off an arm as it is drawn. A wrist's whole bend is `bend`,
+// `flex` its part toward the palm or back and `side` its part toward the thumb or little finger; `roll` is the forearm's, and an `elbow` is 0 when straight.
+const addArmAngles = () => {
+  const deg = 180 / Math.PI, down = (q) => new V3(0, -1, 0).applyQuaternion(q);
+  const read = (upper, fore, hand) => {
+    const v = down(fore).applyQuaternion(hand.clone().invert()), turn = fore.clone().invert().multiply(hand), roll = 2 * Math.atan2(turn.y, turn.w) * deg;
+    return { bend: Math.acos(Math.min(1, -v.y)) * deg, flex: Math.abs(Math.atan2(v.x, -v.y)) * deg, side: Math.abs(Math.asin(Math.max(-1, Math.min(1, v.z)))) * deg, roll: Math.abs(roll > 180 ? roll - 360 : roll < -180 ? roll + 360 : roll), elbow: down(upper).angleTo(down(fore)) * deg };
+  };
+  window.armAngles = {
+    // your own view draws the forearm already part rolled, so its roll cannot be read
+    first: (k) => { const h = hands[k], { roll, ...rest } = read(h.upper.quaternion, h.arm.quaternion, h.wrist.quaternion); return rest; },
+    third: (c, k) => read(...c.bones.slice(k === 'L' ? 3 : 6).map((b) => b.quaternion)),
+  };
+};
+
 const bindForwardToI = async () => {
   await value(`OTB.menu.settings('controls')`);
   await value(`document.querySelector('[data-bind=forward][data-slot="0"]').click()`);
@@ -188,4 +203,4 @@ const trustedClick = async (selector) => {
 
 const uploaded = () => value('[OTB.renderer.info.memory.geometries, OTB.renderer.info.memory.textures]');
 
-export { FIELDS, POSES, TOUCHING, WATCHING, addFingerGaps, addPosed, bindForwardToI, click, down, focused, fresh,  key, match, open, openField, play, press, ready, screen, send, shown, still, tagged, text, trustedClick, until, up, uploaded, value };
+export { FIELDS, POSES, TOUCHING, WATCHING, addArmAngles, addFingerGaps, addPosed, bindForwardToI, click, down, focused, fresh,  key, match, open, openField, play, press, ready, screen, send, shown, still, tagged, text, trustedClick, until, up, uploaded, value };
