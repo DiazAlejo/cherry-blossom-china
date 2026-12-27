@@ -9,10 +9,56 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  backend:
+  # Decides what the other jobs run. A push to main whose file tree equals the head of a pull request run that passed
+  # skips them all. On a pull request, the real-server tests in backend/test/e2e.test.ts run only when backend/ changed.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      skip: ${{ steps.plan.outputs.skip }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Decide what runs
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          skip=false
+          e2e=true
+          if [ "$EVENT" = push ]; then
+            tree=$(git rev-parse 'HEAD^{tree}')
+            for sha in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=pull_request&status=success&per_page=30" --jq '.workflow_runs[].head_sha'); do
+              if [ "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$sha" --jq .tree.sha)" = "$tree" ]; then
+                skip=true
+                break
+              fi
+            done
+          elif git diff --quiet "$BASE" HEAD -- backend; then
+            e2e=false
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+          echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
+
+  server:
+    needs: plan
+    if: needs.plan.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      E2E: ${{ needs.plan.outputs.e2e }}
     steps:
       - uses: actions/checkout@v4
 
@@ -22,13 +68,37 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
-      - name: Backend check
-        working-directory: backend
-        run: npm ci && npm run check
+      - name: Install Playwright Chromium
+        run: npx playwright@1.66.1 install chromium --with-deps
 
-  browser:
+      - name: Backend install
+        working-directory: backend
+        run: npm ci
+
+      - name: Backend types
+        working-directory: backend
+        run: npm run typecheck
+
+      - name: Backend tests
+        working-directory: backend
+        run: |
+          if [ "$E2E" = true ]; then
+            npm test
+          else
+            node --test $(ls test/*.test.ts | grep -v '^test/e2e\.test\.ts$')
+          fi
+
+      - name: Match draw and models size budget
+        if: ${{ !cancelled() }}
+        run: node tools/check-budget.mjs
+        env:
+          CI: true
+
+  game-menus:
+    needs: plan
+    if: needs.plan.outputs.skip != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -39,12 +109,27 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright@1.66.1 install chromium --with-deps
 
-      - name: Game browser tests
-        run: node --test tests/game.test.mjs
+      - name: Game browser tests, menus and body
+        run: node --test tests/game-menus-and-body.test.mjs
         env:
           CI: true
 
-      - name: Match draw and models size budget
-        run: node tools/check-budget.mjs
+  game-moves:
+    needs: plan
+    if: needs.plan.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install Playwright Chromium
+        run: npx playwright@1.66.1 install chromium --with-deps
+
+      - name: Game browser tests, moves and replays
+        run: node --test tests/game-moves-and-replays.test.mjs
         env:
           CI: true

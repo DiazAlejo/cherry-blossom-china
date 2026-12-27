@@ -24,6 +24,6 @@ With the server running, `hub.html` also shows the other players of an online hu
 
 ## Check
 
-- Game: `node --test tests/game.test.mjs tests/levels.test.mjs tests/hub.test.mjs tests/bell.test.mjs` needs Node 24 and Playwright's Chromium (`npx playwright install chromium`).
+- Game: `node --test tests/game-menus-and-body.test.mjs tests/game-moves-and-replays.test.mjs tests/levels.test.mjs tests/hub.test.mjs tests/bell.test.mjs` needs Node 24 and Playwright's Chromium (`npx playwright install chromium`).
 - Online play: `npm ci` in `backend/`, then `node --test tests/online.test.mjs tests/hub-online.test.mjs` from the root.
 - Server: `npm run check` in `backend/`.

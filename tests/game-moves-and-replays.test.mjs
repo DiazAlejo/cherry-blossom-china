@@ -1,0 +1,696 @@
+// Intent: the game plays from its separate files and still opens straight from disk; each later test names its own.
+// Run: node --test tests/game-moves-and-replays.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
+import { test, before, beforeEach, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { openGame, page, FIELDS, WATCHING, bindForwardToI, click, down, fresh, key, match, open, openField, play, press, ready, screen, send, shown, still, tagged, text, trustedClick, until, up, uploaded, value } from './game-helpers.mjs';
+
+before(openGame);
+beforeEach(() => { page.errors.length = 0; });
+after(() => page.close());
+
+// Intent: bots finish points on every field without getting stuck. A spot sealed off by pieces gets a path
+// straight through one of them, and a walker pushes against it for good.
+test('a walker gets from every cover spot to every other along the path found for it', async () => {
+  for (const field of FIELDS) {
+  await openField(field);
+  const stuck = await value(`COVER.flatMap((spots) => spots.flatMap((a) => spots.filter((b) => {
+    const path = findPath(a, b), c = { x: a.x, z: a.z };
+    for (let i = 0; i < 1800 && path.length; i++) {
+      const dx = path[0].x - c.x, dz = path[0].z - c.z, l = Math.hypot(dx, dz);
+      if (l < .28) { path.shift(); continue; }
+      c.vx = dx / l * 5.3; c.vz = dz / l * 5.3; step2(c, 1 / 60);
+    }
+    return a !== b && path.length > 0;
+  }).map((b) => [a.x, a.z, b.x, b.z].map((n) => n.toFixed(1)).join())))`);
+  assert.deepEqual(stuck.slice(0, 5), [], `${field}: a walker never arrives for ${stuck.length} pairs of spots`);
+  }
+  await value('localStorage.clear()');
+});
+
+// Intent: darts stick on what is seen. The two walls behind a start sign meet, so none passes through its middle.
+// The bell and its ladder stand in front of each sign, so these darts start behind them.
+test('a dart at the middle of either start sign, or just above it, stops there', async () => {
+  await match();
+  const hit = await value(`[-1, 1].flatMap((s) => [1.04, 1.9].map((y) => {
+    clearDarts();
+    const d = fireDart(new V3(s * (FX - .7), y, 0), new V3(s, 0, 0), 30, 0, game.you);
+    for (let i = 0; i < 60 && d.st === 1; i++) stepDarts(1 / 120);
+    return d.who?.type ?? 'nothing';
+  }))`);
+  assert.deepEqual(hit, ['bamboo', 'bamboo', 'bamboo', 'bamboo']);
+});
+
+// Intent: "Raw mouse switch in settings, on by default".
+test('shows Raw mouse on by default', async () => {
+  await fresh();
+  await value(`OTB.menu.settings('mouse')`);
+  assert.equal(await value(`document.querySelector('[data-s=rawMouse]').checked`), true);
+  assert.equal(await value(`document.querySelector('[data-s=rawMouse]').nextElementSibling.textContent`), 'On');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "refusal of raw input still locks the pointer".
+test('falls back to a normal pointer lock when raw input is refused', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await value(`(() => {
+    const canvas = document.querySelector('canvas'), calls = [];
+    canvas.requestPointerLock = function (opts) {
+      calls.push(opts ? { unadjustedMovement: !!opts.unadjustedMovement } : null);
+      if (opts && opts.unadjustedMovement) { document.dispatchEvent(new Event('pointerlockerror')); return Promise.reject(new DOMException('refused', 'NotAllowedError')); }
+      Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => canvas });
+      document.dispatchEvent(new Event('pointerlockchange'));
+      return Promise.resolve();
+    };
+    window.__lockCalls = calls;
+  })()`);
+  await click('#play');
+  await until('OTB.app.locked === true');
+  assert.deepEqual(await value('window.__lockCalls'), [{ unadjustedMovement: true }, null]);
+  assert.equal(await value('OTB.app.locked'), true);
+  assert.equal(await value('OTB.app.free'), false);
+  assert.equal(await shown('#hint'), false);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "a chosen key works in park and match after a reload".
+test('moves in a match with a rebound key after a reload', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await bindForwardToI();
+  await open();
+  await until(ready);
+  await value('OTB.hold(true)');
+  await click('#play');
+  await play(6);
+  const from = await value('[OTB.me.x, OTB.me.z]');
+  await key('keydown', 'KeyI');
+  await play(1);
+  await key('keyup', 'KeyI');
+  const to = await value('[OTB.me.x, OTB.me.z]');
+  assert.ok(Math.hypot(to[0] - from[0], to[1] - from[1]) > 1, `I moved from ${from} to ${to}`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "on-screen prompts name the chosen key".
+test('names the chosen key on the Controls tab and the bell tip', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await bindForwardToI();
+  await value(`OTB.menu.settings('controls')`);
+  await value(`document.querySelector('[data-bind=climb][data-slot="0"]').click()`);
+  await key('keydown', 'KeyG');
+  await key('keyup', 'KeyG');
+  assert.match(await value(`document.querySelector('[data-bind=forward][data-slot="0"]').textContent`), /I/);
+  assert.match(await value(`document.querySelector('[data-bind=climb][data-slot="0"]').textContent`), /G/);
+  assert.match(await text('[data-panel=controls]'), /Three against three/);
+  assert.match(await text('[data-panel=controls]'), /Enter fires if the pointer stays free/);
+  await click('#back');
+  await click('#play');
+  await play(6);
+  await value(`(() => { const f = ladderFoot(OTB.game.you.team); Object.assign(OTB.me, { x: f.x, z: f.z, yaw: f.yaw }); Object.assign(OTB.game.you, { x: f.x, z: f.z }); })(); OTB.step(1 / 60, true)`);
+  assert.match(await text('#tip'), /G/);
+  await key('keydown', 'KeyG');
+  await play(0.5);
+  assert.match(await text('#tip'), /Keep holding G\./);
+  await key('keyup', 'KeyG');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "the settings footer buttons no longer overlap the key hints at 1280x720". The key strip used to cover half of them.
+test('keeps Back and Restore defaults clear of the key hints at 1280 x 720', async () => {
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await fresh();
+  for (const tab of ['sound', 'mouse', 'picture', 'controls']) {
+    await value(`OTB.menu.settings('${tab}')`);
+    if (tab === 'controls') await value(`document.querySelector('#menu').scrollTop = 1e5`); // its list is longer than the window
+    const low = await value(`Math.max(...['#back', '#defaults'].map((q) => document.querySelector(q).getBoundingClientRect().bottom))`);
+    const strip = await value(`document.querySelector('#keys').getBoundingClientRect().top`);
+    assert.ok(low <= strip, `${tab}: the buttons end at ${low}, the key hints start at ${strip}`);
+  }
+  await send('Emulation.clearDeviceMetricsOverride');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "with a warning on a double use".
+test('warns when two actions share a key', async () => {
+  await fresh();
+  await value(`OTB.menu.settings('controls')`);
+  await value(`document.querySelector('[data-bind=prone][data-slot="0"]').scrollIntoView({ block: 'center' })`);
+  await value(`document.querySelector('[data-bind=prone][data-slot="0"]').click()`);
+  await key('keydown', 'ControlLeft');
+  assert.equal(await shown('#help'), true);
+  assert.match(await text('#help'), /Ctrl, Alt and Command cannot be used/);
+  const help = await value(`(() => { const r = document.querySelector('#help').getBoundingClientRect(); const menu = document.querySelector('#menu').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, menuTop: menu.top, menuBottom: menu.bottom }; })()`);
+  assert.ok(help.top >= help.menuTop && help.bottom <= help.menuBottom, `help ${help.top}-${help.bottom} outside menu ${help.menuTop}-${help.menuBottom}`);
+  await key('keydown', 'KeyC');
+  await key('keyup', 'KeyC');
+  assert.equal(await shown('#bindwarn'), true);
+  assert.match(await text('#bindwarn'), /C/);
+  const warn = await value(`(() => { const r = document.querySelector('#bindwarn').getBoundingClientRect(); const menu = document.querySelector('#menu').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, menuTop: menu.top, menuBottom: menu.bottom }; })()`);
+  assert.ok(warn.top >= warn.menuTop && warn.bottom <= warn.menuBottom, `warning ${warn.top}-${warn.bottom} outside menu ${warn.menuTop}-${warn.menuBottom}`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "and a Restore defaults".
+test('restores the default keys', async () => {
+  await fresh();
+  await bindForwardToI();
+  await click('#defaults');
+  assert.equal(await value('binds.forward[0]'), 'KeyW');
+  assert.equal(await value(`document.querySelector('[data-bind=forward][data-slot="0"]').textContent`), 'W');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "Add mouse wheel and side buttons as choices".
+test('binds an action to the wheel and a side button', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await value(`OTB.menu.settings('controls')`);
+  await value(`document.querySelector('[data-bind=reload][data-slot="0"]').click()`);
+  await value(`dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true }))`);
+  assert.equal(await value('binds.reload[0]'), 'WheelUp');
+  assert.equal(await value(`document.querySelector('[data-bind=reload][data-slot="0"]').textContent`), 'Wheel up');
+  await value(`document.querySelector('[data-bind=jump][data-slot="0"]').click()`);
+  // A real side-button press, with the pointer still on the listening button, in a tab that already has history.
+  const jumpBtn = await value(`(() => { const r = document.querySelector('[data-bind=jump][data-slot="0"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: jumpBtn.x, y: jumpBtn.y, button: 'back', buttons: 8, clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: jumpBtn.x, y: jumpBtn.y, button: 'back', buttons: 0, clickCount: 1 });
+  assert.equal(await value('binds.jump[0]'), 'Mouse3');
+  assert.equal(await value(`document.querySelector('[data-bind=jump][data-slot="0"]').textContent`), 'Side button');
+  assert.match(await value('location.href'), /index\.html/);
+  await click('#back');
+  await click('#play');
+  await play(6);
+  await key('keydown', 'Enter');
+  await play(0.2);
+  await key('keyup', 'Enter');
+  await play(1);
+  await value(`dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true }))`);
+  await play(0.3);
+  assert.ok(await value('gun.rel') > 0, 'wheel up reloads');
+  await play(1);
+  const href = await value('location.href');
+  const view = await value(`(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: view.x, y: view.y, button: 'back', buttons: 8, clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: view.x, y: view.y, button: 'back', buttons: 0, clickCount: 1 });
+  await play(0.2);
+  assert.equal(await value('location.href'), href, 'side button stays in the match');
+  assert.equal(await value('stance.air'), true, 'side button jumps');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the approved hip-fire plan sets standing hip spread .004, scoped .0025, a steady .0015 while moving, .01 in a jump, and nothing extra for lean.
+test('reads the approved hip and scoped spread', async () => {
+  await still();
+  const seen = await value(`(() => {
+    const read = () => gun.spread();
+    const out = { stand: read() };
+    gun.ads = 1; out.scoped = read(); gun.ads = 0;
+    me.vx = 3.9; out.walk = read(); me.vx = 0;
+    stance.st = 'crouch'; out.crouch = read(); stance.st = 'kneel'; out.kneel = read(); stance.st = 'stand';
+    stance.st = 'prone'; out.prone = read(); stance.st = 'stand';
+    stance.lean = 1; out.lean = read(); stance.lean = 0;
+    stance.air = true; out.jump = read(); stance.air = false;
+    gun.id = 2; out.midnight = read(); gun.id = 0;
+    return out; })()`);
+  assert.equal(seen.stand, 0.004);
+  assert.equal(seen.scoped, 0.0025);
+  assert.equal(seen.walk, 0.0055);
+  assert.equal(seen.crouch, 0.0034);
+  assert.equal(seen.kneel, 0.0034);
+  assert.equal(seen.prone, 0.0032);
+  assert.equal(seen.lean, 0.004);
+  assert.equal(seen.jump, 0.014);
+  assert.equal(seen.midnight, 0.0024);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: hip darts converge on what the dot covers, including past a teammate, and a shot the dot can see leaves the look line when the muzzle is behind cover.
+test('sends a hip dart toward the look line and past own cover', async () => {
+  await still();
+  const seen = await value(`(() => {
+    const spread = gun.spread.bind(gun);
+    gun.spread = () => 0;
+    me.x = -12; me.z = 5; me.y = groundY(-12, 5); me.vx = me.vz = 0; me.yaw = -Math.PI / 2; me.pitch = 0;
+    stance.reset(); gun.refill(); gun.id = 0; gun.ads = 0; gun.cy = 9; gun.run = 0;
+    for (let i = 0; i < 8; i++) OTB.step(1 / 60, false);
+    gun.draw(1 / 60); cam.updateMatrixWorld(true);
+    const eye = cam.position.clone(), dir = cam.getWorldDirection(new V3());
+    const far = eye.clone().addScaledVector(dir, 20);
+    const mate = game.chars.find((c) => c !== game.you && c.team === game.you.team);
+    Object.assign(mate, { out: false, x: eye.x + dir.x * 2, z: eye.z + dir.z * 2, y: 0, vx: 0, vz: 0 });
+    mate.pose(1 / 60);
+    const lookPastMate = firstLook(eye, dir).distanceTo(eye);
+    mate.out = true;
+    const foe = game.chars.find((c) => c.team !== game.you.team);
+    // A look at eye height misses a soldier facing along the lane: the head sits off the body line and the chest sits below the look.
+    Object.assign(foe, { out: false, x: far.x, z: far.z, y: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, air: 0, lean: 0, ready: 1 });
+    foe.pose(1 / 60);
+    const lookFar = firstLook(eye, dir).distanceTo(eye);
+    clearDarts(); gun.refill(); gun.cy = 9;
+    gun.fire();
+    const hip = darts.find((d) => d.st === 1);
+    const shot = hip.v.clone().setY(0).normalize(), toFar = far.clone().sub(hip.p).setY(0).normalize();
+    const miss = toFar.clone().cross(shot).length() * 20;
+    foe.out = true;
+    gun.spread = spread;
+    clearDarts(); gun.refill(); gun.cy = 9;
+    let placed = false;
+    // Low cover can hide the muzzle while the eye still sees over it.
+    search: for (const b of bunkers) for (const dist of [0.35, 0.7, 1.1]) for (const side of [1, -1]) {
+      me.x = b.x; me.z = b.z + side * (b.rad + dist); me.y = groundY(me.x, me.z); me.yaw = side > 0 ? 0 : Math.PI; me.pitch = 0;
+      for (let i = 0; i < 6; i++) OTB.step(1 / 60, false);
+      gun.draw(1 / 60); cam.updateMatrixWorld(true);
+      const mz = vmG[gun.id].g.localToWorld(AT.muzzle.clone()); mz.applyMatrix4(cam.matrixWorld);
+      const look2 = firstLook(cam.position, cam.getWorldDirection(new V3()));
+      if ((bunkerHit(mz.x, mz.y, mz.z) || !segClear(cam.position, mz) || !segClear(mz, look2)) && look2.distanceTo(cam.position) > 2) { placed = true; break search; }
+    }
+    gun.fire();
+    const cover = darts.find((d) => d.st === 1);
+    const fromEye = cover ? cover.p.distanceTo(cam.position) : 99;
+    return { miss, placed, fromEye, lookPastMate, lookFar };
+  })()`);
+  assert.ok(seen.lookPastMate > 10, `the look stopped on a teammate at ${seen.lookPastMate} m`);
+  assert.ok(seen.lookFar > 18 && seen.lookFar < 21, `the look missed the 20 m target at ${seen.lookFar} m`);
+  assert.ok(seen.miss < 0.04, `hip dart missed the far look point by ${seen.miss} m`);
+  assert.ok(seen.placed, 'no cover stood between the muzzle and a clear look line');
+  assert.ok(seen.fromEye < 0.2, `cover shot left ${seen.fromEye} m from the eye`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: a shot the hip dot can see clears the shooter's own folding screen. The leaves are 0.06 m thick, so a 0.1 m step can miss one the muzzle has poked through.
+test('keeps a hip or scoped dart behind the folding screen', async () => {
+  await still();
+  const seen = await value(`(() => {
+    const screens = bunkers.filter((b) => b.type === 'byobu');
+    const rows = [];
+    const pose = (wall, st, ads, axis, side, dist) => {
+      if (axis === 'x') { me.x = wall.x + side * dist; me.z = wall.z; me.yaw = side > 0 ? Math.PI / 2 : -Math.PI / 2; }
+      else { me.x = wall.x; me.z = wall.z + side * dist; me.yaw = side > 0 ? 0 : Math.PI; }
+      me.y = groundY(me.x, me.z); me.vx = me.vz = 0; me.pitch = 0;
+      stance.reset(); stance.set(st);
+      gun.refill(); gun.id = 0; gun.ads = ads; gun.run = 0; gun.cy = 9; app.mouse = ads ? 4 : 0;
+      for (let i = 0; i < 16; i++) OTB.step(1 / 60, false);
+      if (axis === 'x') { me.x = wall.x + side * dist; me.z = wall.z; }
+      else { me.x = wall.x; me.z = wall.z + side * dist; }
+      me.y = groundY(me.x, me.z);
+      gun.draw(1 / 60); cam.updateMatrixWorld(true);
+    };
+    for (const wall of screens) for (const st of ['crouch', 'kneel']) for (const ads of [0, 1]) {
+      for (const axis of ['x', 'z']) for (const side of [1, -1]) for (const dist of [0.28, 0.36, 0.44, 0.52, 0.64]) {
+        pose(wall, st, ads, axis, side, dist);
+        const mz = vmG[gun.id].g.localToWorld(AT.muzzle.clone()); mz.applyMatrix4(cam.matrixWorld);
+        const eye = cam.position.clone(), dir = cam.getWorldDirection(new V3());
+        const look = firstLook(eye, dir);
+        const lookFar = look.distanceTo(eye);
+        const mzHit = !!bunkerHit(mz.x, mz.y, mz.z);
+        const through = !segClear(eye, mz, 0.05);
+        // the look point sits just inside what it hit, so the path stops short of it
+        const short = look.clone().lerp(mz, Math.min(1, 0.1 / look.distanceTo(mz)));
+        const blocked = !segClear(mz, short, 0.01);
+        if (!(mzHit || through || blocked)) continue;
+        clearDarts(); gun.refill(); gun.cy = 9; gun.fire();
+        const dart = darts.find((d) => d.st === 1);
+        const fromEye = dart ? dart.p.distanceTo(eye) : 99;
+        const shot = dart ? dart.v.clone().normalize() : null;
+        rows.push({
+          st, ads, dist, mzHit, through, blocked, fromEye,
+          past: !dart || (fromEye > 0.2 && !segClear(eye, dart.p, 0.05)),
+          along: shot ? shot.dot(dir) : -1,
+        });
+      }
+    }
+    app.mouse = 0; stance.reset();
+    return { rows, screens: screens.length };
+  })()`);
+  assert.ok(seen.screens > 0, 'the field has no folding screen');
+  assert.ok(seen.rows.length > 0, 'no folding-screen pose put the muzzle in or through a leaf');
+  for (const row of seen.rows) {
+    assert.equal(row.past, false, `${row.st} ads ${row.ads} at ${row.dist} m started past the folding screen`);
+    assert.ok(row.along > 0.9, `${row.st} ads ${row.ads} at ${row.dist} m aimed along ${row.along}`);
+    if (row.mzHit || row.through || row.blocked) {
+      assert.ok(row.fromEye < 0.2, `${row.st} ads ${row.ads} at ${row.dist} m left ${row.fromEye} m from the eye`);
+    }
+  }
+  assert.ok(seen.rows.some((row) => row.fromEye < 0.2), 'no shot started from the eye, so the muzzle never poked through a folding-screen leaf');
+  assert.ok(seen.rows.some((row) => row.blocked && !row.mzHit && !row.through), 'no pose had a clear muzzle behind a leaf that stood in the way of the look');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: bots cannot see or shoot through the thin folding screen, and no dart passes through it.
+// Every line here crosses the screen below its top and at least 0.2 m in from its ends.
+test('stops a bot\'s sight, its shots and every dart at the folding screen', async () => {
+  await still();
+  const seen = await value(`(() => {
+    const bot = game.chars.find((c) => c.team !== game.you.team), you = game.you;
+    bot.out = you.out = false; bot.climb = you.climb = null;
+    const out = { lines: 0, saw: [], flew: [], sawOver: 0 };
+    for (const wall of bunkers.filter((b) => b.type === 'byobu')) for (const side of [1, -1]) for (let along = -.8; along <= .8; along += .023) for (const deg of [-40, 0, 40]) {
+      const turn = wall.r + deg * Math.PI / 180 + (side > 0 ? 0 : Math.PI), dir = new V3(Math.sin(turn), 0, Math.cos(turn));
+      const at = (s, y) => new V3(wall.x + Math.cos(wall.r) * along + dir.x * s, y, wall.z - Math.sin(wall.r) * along + dir.z * s);
+      const row = [wall.x, side, +along.toFixed(3), deg];
+      const near = at(-.7, 0), far = at(.7, 0);
+      bot.x = near.x; bot.z = near.z; you.x = far.x; you.z = far.z; bot.yaw = Math.atan2(-dir.x, -dir.z);
+      you.hd.copy(at(.7, .9)); you.J[1].copy(at(.7, .6));
+      bot.eye.copy(at(-.7, .9)); out.lines++;
+      if (brain.see(bot)) out.saw.push(row);
+      bot.eye.copy(at(-.7, 1.6)); you.hd.copy(at(.7, 1.5));
+      if (brain.see(bot) === you) out.sawOver++;
+      for (const speed of [65, 50, 35]) {
+        clearDarts();
+        const dart = fireDart(at(-.7, .7), dir, speed, bot.team, bot, 0);
+        you.out = true;
+        for (let i = 0; i < 30 && dart.st === 1; i++) stepDarts(1 / 120);
+        you.out = false;
+        if (dart.p.distanceTo(at(-.7, .7)) > 1) out.flew.push([...row, speed]); // the leaves end 0.94 m along
+      }
+    }
+    // a bot that sees you over the screen, with its muzzle short of a leaf, in it and past it
+    const wall = bunkers.find((b) => b.type === 'byobu'), dir = new V3(Math.sin(wall.r), 0, Math.cos(wall.r));
+    const at = (s, y) => new V3(wall.x + Math.cos(wall.r) * .256 + dir.x * s, y, wall.z - Math.sin(wall.r) * .256 + dir.z * s);
+    out.fired = [[-.4, 1.2], [0, .9], [.4, .8]].map(([s, y]) => {
+      clearDarts();
+      const near = at(-.6, 0), far = at(4, 0);
+      Object.assign(bot, { x: near.x, z: near.z, yaw: Math.atan2(-dir.x, -dir.z), seen: you, react: -1, pump: -1, think: 9, mag: 9, rel: 0, duck: 0, alarm: false, mode: 'peek', tm: 1, shots: 0, lim: 9, adv: 9, path: null, spot: COVER[bot.team][0] });
+      you.x = far.x; you.z = far.z; you.hd.copy(at(4, 1.5)); you.J[1].copy(at(4, 1.3));
+      bot.eye.copy(at(-.6, 1.3)); bot.muz.copy(at(s, y));
+      game.phase = 'live';
+      brain.tick(bot, 1 / 60);
+      return darts.filter((d) => d.st && d.by === bot).length;
+    });
+    clearDarts();
+    return out;
+  })()`);
+  assert.ok(seen.lines > 500, `only ${seen.lines} lines crossed a folding screen`);
+  assert.deepEqual(seen.saw.slice(0, 5), [], `a bot saw through the screen on ${seen.saw.length} of ${seen.lines} lines`);
+  assert.equal(seen.sawOver, seen.lines, 'a bot did not see over the screen');
+  assert.deepEqual(seen.flew.slice(0, 5), [], `${seen.flew.length} darts flew through the screen`);
+  assert.deepEqual(seen.fired, [1, 0, 0], 'darts fired with the muzzle over the screen, in a leaf and past it');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the scope keeps its zoom and walk speed without the 15, 20 and 25 m marks; one press fires one dart from a load of 25.
+test('keeps today\'s scope, drops the 15 20 25 marks, and fires one dart a press', async () => {
+  await still();
+  const seen = await value(`(() => {
+    app.mouse = 4; for (let i = 0; i < 40; i++) OTB.step(1 / 60, false); hud();
+    app.keys = { KeyW: true }; for (let i = 0; i < 60; i++) OTB.step(1 / 60, false);
+    const scoped = { ads: gun.ads, fov: cam.fov, marks: document.querySelector('#cross').innerText, walk: Math.hypot(me.vx, me.vz) };
+    const marks = [];
+    for (const id of [0, 1, 2]) {
+      gun.id = id; gun.ads = 1; app.mouse = 4;
+      for (let i = 0; i < 8; i++) OTB.step(1 / 60, false);
+      hud(); marks.push(document.querySelector('#cross').innerText.trim());
+    }
+    gun.id = 0; app.keys = {}; app.mouse = 0; for (let i = 0; i < 20; i++) OTB.step(1 / 60, false); hud();
+    const hip = document.querySelector('#cross').innerHTML;
+    gun.refill(); gun.cy = 9; gun.run = 0; clearDarts();
+    const before = gun.s.mag + gun.s.chamber;
+    gun.press(); OTB.step(1 / 60, false);
+    const afterPress = darts.filter((d) => d.st).length;
+    app.mouse = 1; gun.press();
+    for (let i = 0; i < 90; i++) OTB.step(1 / 60, false);
+    const held = darts.filter((d) => d.st).length;
+    app.mouse = 0;
+    gun.run = 1; gun.cy = 9; gun.s.chamber = true; const sprint = gun.fire();
+    return { scoped, marks, hip, before, afterPress, held, sprint, load: LOAD, speeds: BL.map((b) => b.v), drop: DART.g };
+  })()`);
+  assert.ok(seen.scoped.ads > 0.9);
+  assert.ok(Math.abs(seen.scoped.fov - 52) < 0.2, `scoped fov ${seen.scoped.fov}`);
+  assert.ok(Math.abs(seen.scoped.walk - 2.2) < 0.15, `scoped walk ${seen.scoped.walk}`);
+  assert.deepEqual(seen.marks, ['', '', '30 m']);
+  assert.doesNotMatch(seen.scoped.marks, /15 m|20 m|25 m/);
+  assert.match(seen.hip, /class="d"/);
+  assert.equal(seen.before, 25);
+  assert.equal(seen.afterPress, 1);
+  assert.equal(seen.held, 1);
+  assert.equal(seen.sprint, undefined);
+  assert.equal(seen.load, 25);
+  assert.deepEqual(seen.speeds, [65, 55, 75]);
+  assert.equal(seen.drop, 0.35 * 9.81);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the approved plan: after you are out, "play the last four seconds from behind the shooter, with the dart's path
+// marked, then go to the teammate view", "the replay ends on the same tag that happened", "memory stays under 1 MB", and it
+// "never shows opponents' present places".
+test('replays your tag from behind the shooter, ending with the dart where it struck you', async () => {
+  const tag = await tagged();
+  assert.ok(tag, 'the dart tags you');
+  await play(1.5);
+  const [on, title, told] = await value(`[replay.on, document.querySelector('#big b').textContent, document.querySelector('#big span').textContent]`);
+  assert.deepEqual([on, title], [false, 'You are out']);
+  // Each picture is read as it would be drawn. Otis is moved away first: that is where he is now, not where he was.
+  const seen = await value(`(() => {
+    const s = game.chars[5], real = renderFrame, pictures = [], m = new M4(), at = new V3();
+    Object.assign(s, { x: 15, z: -10 });
+    renderFrame = () => {
+      if (!replay.on) return;
+      m.fromArray(dartI.instanceMatrix.array, ${tag.slot} * 16); const dart = at.setFromMatrixPosition(m).toArray();
+      replay.mesh.getMatrixAt(replay.mesh.count - 1, m); const end = replay.mesh.count ? new V3(0, 0, 1).applyMatrix4(m).toArray() : null;
+      pictures.push({ cam: [cam.position.x, cam.position.z], otis: [s.x, s.z], dart, end, caption: document.querySelector('#replaycap').checkVisibility() && document.querySelector('#replaycap span').textContent });
+    };
+    let present = null;
+    for (let i = 0; i < 420; i++) { OTB.step(1 / 60, true); if (i === 60) present = [s.x, s.z]; }
+    renderFrame = real;
+    return { pictures, present, tip: document.querySelector('#tip').textContent, on: replay.on }; })()`);
+  const [first, last] = [seen.pictures[0], seen.pictures.at(-1)], [yx, yz] = tag.you;
+  const apart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+  assert.match(told, /^Otis got you from \d+ m$/);
+  assert.equal(first.caption, `${told}. Any key or click skips.`);
+  // Four seconds before the tag he was only just setting off, nearly 3 m to the side.
+  assert.ok(first.otis[1] - yz > 2 && Math.abs(first.otis[0] - yx - 8) < .1, `Otis is first shown at ${first.otis}, you at ${tag.you}`);
+  assert.deepEqual(seen.present, [15, -10], 'between pictures the match has him where he is now');
+  for (const { cam, otis } of seen.pictures) assert.ok(apart(cam, otis) < 4 && (cam[0] - otis[0]) * (yx - otis[0]) + (cam[1] - otis[1]) * (yz - otis[1]) < 0, `camera ${cam} is not behind Otis at ${otis}`);
+  assert.ok(apart(last.dart, tag.at) < .02, `the dart is last drawn at ${last.dart}, you saw it strike at ${tag.at}`);
+  // The path follows the flight to the rounded shape a hit is judged on, which lies a few centimetres off the body's surface.
+  assert.ok(last.end && apart(last.end, tag.at) < .15, `the marked path ends at ${last.end}, the dart struck at ${tag.at}`);
+  // Four seconds of play and a short hold on the tag, at 60 pictures a second.
+  assert.ok(seen.pictures.length > 240 && seen.pictures.length < 300, `${seen.pictures.length} pictures`);
+  assert.equal(seen.on, false);
+  assert.match(seen.tip, WATCHING);
+  assert.ok(await value('replay.bytes') < 1e6);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the replay shows what happened, and the approved dive spec poses both views: a player diving now is replayed as they stood then.
+test('replays a standing player standing, though they are diving by the time it shows', async () => {
+  assert.ok(await tagged(), 'the dart tags you');
+  await play(1.5);
+  const seen = await value(`(() => {
+    for (let i = 0; i < 300 && !replay.on; i++) OTB.step(1 / 60, true);
+    const s = game.chars[5];
+    s.dive = 0.3; s.pose(0);
+    const diving = s.hd.y;
+    replay.play(0);
+    const shown = { head: s.hd.y, dive: s.dive };
+    replay.restore();
+    return { diving, shown, after: s.dive };
+  })()`);
+  assert.ok(seen.diving < 1.2, `the dive pose put the head at ${seen.diving} m`);
+  assert.equal(seen.shown.dive, 0);
+  assert.ok(seen.shown.head > 1.2, `replayed head at ${seen.shown.head} m`);
+  assert.equal(seen.after, 0.3);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the approved plan: "Any key skips it". A click does too, as it is what moves on in the teammate view.
+test('ends the replay on any key or click, without also acting on it', async () => {
+  // A click reaches the game by one path with the pointer held and by another while it is free.
+  const clickView = (held) => value(`(() => { app.locked = ${held}; const c = document.querySelector('canvas'); c.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true })); c.dispatchEvent(new MouseEvent('mouseup', { button: 0, bubbles: true })); })()`);
+  for (const [name, skip] of [['a key with no other use', () => press('KeyB')], ['Space', () => press('Space')],
+    ['a click', () => clickView(true)], ['a click with the pointer free', () => clickView(false)]]) {
+    await tagged();
+    await play(2.5);
+    assert.equal(await value('replay.on'), true, name);
+    await skip();
+    await play(0.1);
+    // Space and a click change teammate once you are watching one, so Ines being first shows the press was spent on the replay.
+    assert.equal(await value('replay.on'), false, name);
+    assert.match(await text('#tip'), WATCHING, name);
+    await play(1);
+    assert.equal(await value('replay.on'), false, `${name}: it does not start again`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the approved plan: "a setting turns it off".
+test('shows the teammate view straight away when the replay is turned off in Settings', async () => {
+  await fresh();
+  await value('OTB.hold(true)');
+  await value(`OTB.menu.settings('picture')`);
+  await click('[data-s=replay]');
+  assert.equal(await value("document.querySelector('[data-s=replay]').parentElement.querySelector('output').textContent"), 'Off');
+  await tagged();
+  await play(2);
+  assert.equal(await value('replay.on'), false);
+  assert.match(await text('#tip'), WATCHING);
+  await value('localStorage.clear()');
+  assert.deepEqual(page.errors, []);
+});
+
+test('a sprinting prone dives, a jump over the log vaults, and walking prone still drops in place', async () => {
+  await match();
+  await value('app.active = true; app.mode = "game"; Object.assign(me, { x: -20, z: 16, yaw: -Math.PI / 2, vx: 0, vz: 0 }); stance.reset(); gun.refill()');
+  await down('KeyW');
+  await down('ShiftLeft');
+  await play(0.8);
+  const from = await value('[me.x, me.z]');
+  await down('KeyZ');
+  await play(0.12);
+  const diving = await value('({ dive: stance.dive, prone: game.you.prone, ready: game.you.ready, shot: gun.fire(), cam: stance.h, head: game.you.hd.y })');
+  assert.ok(diving.dive > 0, `dive ${diving.dive}`);
+  assert.equal(diving.shot, undefined);
+  await play(0.45);
+  const landed = await value('({ x: me.x, z: me.z, st: stance.st, recover: stance.recover, dive: stance.dive })');
+  const travelled = Math.hypot(landed.x - from[0], landed.z - from[1]);
+  assert.ok(Math.abs(travelled - 2.5) < 0.45, `dove ${travelled} m`);
+  assert.equal(landed.st, 'prone');
+  assert.equal(landed.dive, 0);
+  assert.ok(landed.recover > 0, `recovery ${landed.recover}`);
+  assert.ok(diving.head < 1.2, `dive head ${diving.head}`);
+  await up('KeyZ');
+  await up('ShiftLeft');
+  await up('KeyW');
+  await play(0.5);
+
+  await value('Object.assign(me, { x: -20, z: 16, yaw: -Math.PI / 2, vx: 0, vz: 0 }); stance.reset()');
+  await down('KeyW');
+  await play(0.4);
+  const walkFrom = await value('[me.x, me.z]');
+  await down('KeyZ');
+  await play(0.05);
+  const dropped = await value('({ dive: stance.dive, st: stance.st, x: me.x, z: me.z })');
+  assert.equal(dropped.dive, 0);
+  assert.equal(dropped.st, 'prone');
+  assert.ok(Math.hypot(dropped.x - walkFrom[0], dropped.z - walkFrom[1]) < 0.5);
+  await up('KeyZ');
+  await up('KeyW');
+
+  // Aiming is not sprinting, so the key drops in place.
+  await value('Object.assign(me, { x: -20, z: 16, yaw: -Math.PI / 2, vx: 0, vz: 0 }); stance.reset(); app.mouse = 4');
+  await down('ShiftLeft');
+  await down('KeyW');
+  await play(0.5);
+  await down('KeyZ');
+  const aimed = await value('({ dive: stance.dive, st: stance.st })');
+  assert.deepEqual(aimed, { dive: 0, st: 'prone' });
+  await up('KeyZ');
+  await up('KeyW');
+  await up('ShiftLeft');
+  await value('app.mouse = 0');
+  await value('Object.assign(me, { x: 7.34, z: -5.2, yaw: Math.PI, vx: 0, vz: 0 }); stance.reset(); gun.refill()');
+  await down('KeyW');
+  await play(0.15);
+  await value('OTB.step(1 / 60, true)');
+  const raised = await value('vmG[gun.id].g.position.y');
+  await down('Space');
+  await play(0.2);
+  await value('OTB.step(1 / 60, true)');
+  const stowed = await value('vmG[gun.id].g.position.y');
+  assert.ok(stowed < raised - 0.08, `the blaster in view moved from ${raised} to ${stowed}`);
+  const vaulting = await value('({ vault: stance.vault, ready: game.you.ready, hop: stance.hop, shot: gun.fire() })');
+  assert.ok(vaulting.vault > 0, `vault ${vaulting.vault}`);
+  assert.ok(vaulting.ready < 0.4, `blaster ready ${vaulting.ready}`);
+  assert.equal(vaulting.shot, undefined);
+  // Step by step to the landing: the last step still moves at the vault's own pace, as the server moves it.
+  const pace = await value(`(() => {
+    const during = Math.hypot(me.vx, me.vz);
+    for (let i = 0; i < 60 && stance.vault > 0; i++) OTB.step(1 / 60, false);
+    return { during, landing: Math.hypot(me.vx, me.vz) };
+  })()`);
+  assert.ok(Math.abs(pace.landing - pace.during) < 0.01, `vault pace ${pace.during}, landing step ${pace.landing}`);
+  await play(0.2);
+  const over = await value('({ x: me.x, z: me.z, vault: stance.vault, hop: stance.hop })');
+  assert.equal(over.vault, 0);
+  assert.ok(over.z > -4.22, `landed at z ${over.z}`);
+  const inside = await value('(() => { const p = { x: me.x, z: me.z }; return pushOut(p, 0.32, 0); })()');
+  assert.equal(inside, false);
+  await up('Space');
+  await up('KeyW');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: bots use dive and vault at low rates and still finish points.
+test('bots sometimes dive and sometimes vault, without doing either constantly', async () => {
+  // Three fixed random sequences, so one unlucky run of rare rolls cannot decide the result and a failure repeats.
+  const totals = { dives: 0, vaults: 0, points: 0 };
+  for (const seed of [1, 2, 3]) {
+    await open();
+    await until(ready);
+    await value('OTB.hold(true)');
+    await value(`(() => { let s = ${seed}; Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })()`);
+    await click('#play');
+    await play(6);
+    const seen = await value(`(() => {
+      let dives = 0, vaults = 0, points = 0, burst = false, phase = game.phase;
+      const was = game.chars.map((c) => ({ dive: 0, vault: 0, lastDive: -99, lastVault: -99 }));
+      for (let i = 0; i < 300 * 60; i++) {
+        game.score[0] = game.score[1] = 0;  // so that no side takes the match and ends the watch
+        OTB.step(1 / 60, false);
+        if (game.phase === 'won' && phase !== 'won') points++;
+        phase = game.phase;
+        game.chars.forEach((c, n) => {
+          if (c === game.you) return;
+          if ((c.dive ?? 0) > 0 && was[n].dive <= 0) { dives++; if (i / 60 - was[n].lastDive < 4) burst = true; was[n].lastDive = i / 60; }
+          if ((c.vault ?? 0) > 0 && was[n].vault <= 0) { vaults++; if (i / 60 - was[n].lastVault < 3) burst = true; was[n].lastVault = i / 60; }
+          was[n].dive = c.dive ?? 0; was[n].vault = c.vault ?? 0;
+        });
+      }
+      return { dives, vaults, points, burst };
+    })()`);
+    assert.equal(seen.burst, false, 'bots dived or vaulted in a burst');
+    for (const kind in totals) totals[kind] += seen[kind];
+    assert.deepEqual(page.errors, []);
+  }
+  assert.ok(totals.dives >= 1, `bot dives ${totals.dives}`);
+  assert.ok(totals.vaults >= 1, `bot vaults ${totals.vaults}`);
+  assert.ok(totals.points >= 3, `points finished ${totals.points}`);
+});
+
+// Intent: draw a real match frame, with the first-person view, before Play is enabled, so the first one uploads nothing new.
+test('uploads nothing new for the first match frame after Play', async () => {
+  await open();
+  await until(ready);
+  await value('OTB.step(1 / 60)'); // the title is on screen before anyone can press Play
+  const before = await uploaded();
+  await click('#play');
+  await value('OTB.step(1 / 60)');
+  assert.deepEqual(await uploaded(), before);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: build the sound while the page loads, suspended, and only resume it on the first click.
+test('builds the sound silent while loading and starts it on the first click', async () => {
+  await open();
+  await until(ready);
+  assert.deepEqual(await value('[audio, built.ctx.state]'), [null, 'suspended']);
+  await trustedClick('#play');
+  await until(`audio?.ctx.state === 'running'`);
+  assert.equal(await value('audio === built'), true);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: a match entered from the hub's arena door has had no click, so it schedules no sound until one.
+test('stays silent in a match from the arena door until the first key', async () => {
+  await open(undefined, '#match&debug');
+  await until(`!!window.OTB && OTB.app.mode === 'game'`);
+  await value('OTB.hold(true)');
+  await play(1);
+  assert.equal(await value('audio'), null);
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyW', key: 'w' });
+  await until(`audio?.ctx.state === 'running'`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: a browser with no Web Audio still loads the game and plays without sound, as it did before sound was built at load.
+test('loads and plays where the browser has no Web Audio', async (t) => {
+  const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: 'delete window.AudioContext; delete window.webkitAudioContext' });
+  t.after(() => send('Page.removeScriptToEvaluateOnNewDocument', { identifier }));
+  await open();
+  await until(ready);
+  assert.deepEqual(page.errors, []);
+  await click('#play');
+  assert.equal(await value('OTB.app.mode'), 'game');
+});
