@@ -313,6 +313,10 @@ const aimAt = (slot, lead = 0) => `(() => {
   me.yaw = Math.atan2(-x, -z); me.pitch = Math.atan2(c.J[1].y - cam.position.y, Math.hypot(x, z));
   cam.rotation.set(me.pitch, me.yaw, 0);
 })()`;
+/** Walks a window's player back and forth, half a length first so that where they stood is the middle of the walk. */
+const PACE = `(() => { const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code })); let to = 'KeyD', from = 'KeyA'; key('keydown', to);
+  const turn = () => { [to, from] = [from, to]; key('keyup', from); key('keydown', to); };
+  setTimeout(() => { turn(); window.pacing = setInterval(turn, 700); }, 350); })()`;
 const picture = async (w, name) => {
   if (!RECORD) return;
   const { data } = await w.send('Page.captureScreenshot', { format: 'png' });
@@ -368,12 +372,9 @@ test('at 80 ms added ping a shot at where a walking player is drawn tags them, w
   const { slots } = await duel(t, 'debug&lag=80');
   const [left, right] = windows;
   // Back and forth across the lane.
-  await right.value(`(() => { const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code })); let to = 'KeyD', from = 'KeyA'; key('keydown', to);
-    const turn = () => { [to, from] = [from, to]; key('keyup', from); key('keydown', to); };
-    // Half a length first, so that the middle of the lane is the middle of the walk.
-    setTimeout(() => { turn(); window.pacing = setInterval(turn, 700); }, 350); })()`);
+  await right.value(PACE);
   await left.value(`(() => {
-    window.taken = [];
+    window.taken = []; let since = 0;
     (function watch() {
       if (net.out.has(${slots[1]}) || taken.length >= 8) return;
       const c = online.seats[${slots[1]}], away = Math.hypot(c.x - cam.position.x, c.z - cam.position.z);
@@ -381,8 +382,11 @@ test('at 80 ms added ping a shot at where a walking player is drawn tags them, w
       const lead = solve(away, c.J[1].y - cam.position.y, BL[0].v)[1];
       ${aimAt(slots[1], 'lead')};
       const { x, z, vx, vz } = net.latest.get(${slots[1]});
-      // At full pace both now and where they are drawn, not in the middle of a turn.
-      if (Math.hypot(vx, vz) > 3.8 && c.vx * vx + c.vz * vz > 3 * 3.8 && gun.s.chamber && gun.cy > 0.6) {
+      // Just come to full pace, both now and where they are drawn, so that they walk straight on until the dart is there:
+      // at the end of a stretch they would turn back into a dart that was not judged in the past.
+      const now = performance.now();
+      if (!(Math.hypot(vx, vz) > 3.8 && c.vx * vx + c.vz * vz > 3 * 3.8)) since = now;
+      if (now > since && now - since < 100 && gun.s.chamber && gun.cy > 0.6) {
         const used = gun.s.mag + gun.s.chamber; playPress('Mouse0'); gun.tick(0, true);
         if (gun.s.mag + gun.s.chamber < used) taken.push({ behind: Math.hypot(x - c.x, z - c.z), speed: Math.hypot(c.vx, c.vz) });
       }
@@ -404,7 +408,7 @@ test('at 80 ms added ping a shot at where a walking player is drawn tags them, w
   for (const w of windows) assert.deepEqual(w.errors, []);
 });
 
-test('every dart, reload and change on the page is taken by the server, at 80 ms with jitter', async (t) => {
+test('every dart, reload and change of a walking player is taken by the server, at 80 ms with jitter, and none moves them back', async (t) => {
   // Over the other player's head, as fast as the page's own blasters allow.
   const fire = async (count) => {
     await windows[0].value(`(() => { me.pitch = 0.5; window.used = 0; const seen = gun.fire; gun.fire = function () { const fired = seen.call(this); if (fired && ++used === ${count}) { gun.fire = seen; clearInterval(pressing); } return fired; };
@@ -417,21 +421,24 @@ test('every dart, reload and change on the page is taken by the server, at 80 ms
   for (let attempt = 1; attempt <= WALKS; attempt++) {
     const { slots } = await duel(t, 'debug&lag=80&jitter=20');
     const [left, right] = windows;
-    await left.value(`(() => { const heard = net.onSnapshot, first = {}; window.lostMs = 0; net.onSnapshot = (m) => { heard(m); first.tick ??= m.tick; first.at ??= performance.now(); lostMs = Math.max(lostMs, performance.now() - first.at - (m.tick - first.tick) * 1000 / net.tickHz); }; })()`);
+    await left.value(`(() => { const heard = net.onSnapshot, first = {}; window.lostMs = window.pace = 0; net.onSnapshot = (m) => { heard(m); const { vx, vz } = net.latest.get(net.slot); pace = Math.max(pace, Math.hypot(vx, vz)); first.tick ??= m.tick; first.at ??= performance.now(); lostMs = Math.max(lostMs, performance.now() - first.at - (m.tick - first.tick) * 1000 / net.tickHz); }; })()`);
+    await left.value(PACE);
     await fire(6);
-    await left.value('app.keys = {}; gun.reload()');
+    await left.value('gun.reload()');
     await left.until('gun.rel > 0');
-    await fire(2);
+    await fire(20); // one more than the first load had left
     await left.value(`game.key(binds.gun3.find(Boolean))`);
     await fire(3);
     await wait(600);
     const shots = await right.value('shots');
     const ammo = await left.value('gun.state.map((s) => s.mag + s.chamber)');
     lost = await left.value('lostMs');
-    t.diagnostic(JSON.stringify({ lostMs: Math.round(lost), taken: shots.length }));
+    const { pace, correction } = await left.value('({ pace, correction: net.predictor.largestCorrection })');
+    t.diagnostic(JSON.stringify({ lostMs: Math.round(lost), taken: shots.length, pace, correction }));
     if (lost > 100) continue;
-    assert.deepEqual(shots.map((s) => [s.slot, s.blaster]), [...Array(8).fill([slots[0], 0]), ...Array(3).fill([slots[0], 2])]);
-    assert.deepEqual(ammo, [23, 25, 22]);
+    assert.deepEqual(shots.map((s) => [s.slot, s.blaster]), [...Array(26).fill([slots[0], 0]), ...Array(3).fill([slots[0], 2])]);
+    assert.deepEqual(ammo, [5, 25, 22]);
+    assert.ok(pace > 3 && correction < 0.1, `walked at ${pace} m/s, put back by ${correction} m`);
     for (const w of windows) assert.deepEqual(w.errors, []);
     return;
   }
