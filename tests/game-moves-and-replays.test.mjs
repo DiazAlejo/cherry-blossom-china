@@ -156,9 +156,7 @@ test('binds an action to the wheel and a side button', async () => {
   await value(`document.querySelector('[data-bind=jump][data-slot="0"]').click()`);
   // A real side-button press, with the pointer still on the listening button, in a tab that already has history.
   const jumpBtn = await value(`(() => { const r = document.querySelector('[data-bind=jump][data-slot="0"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  await page.mouse.move(jumpBtn.x, jumpBtn.y);
-  await page.mouse.down({ button: 'back' });
-  await page.mouse.up({ button: 'back' });
+  await page.sideButtonPress(jumpBtn.x, jumpBtn.y);
   assert.equal(await value('binds.jump[0]'), 'Mouse3');
   assert.equal(await value(`document.querySelector('[data-bind=jump][data-slot="0"]').textContent`), 'Side button');
   assert.match(await value('location.href'), /index\.html/);
@@ -175,9 +173,7 @@ test('binds an action to the wheel and a side button', async () => {
   await play(1);
   const href = await value('location.href');
   const view = await value(`(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  await page.mouse.move(view.x, view.y);
-  await page.mouse.down({ button: 'back' });
-  await page.mouse.up({ button: 'back' });
+  await page.sideButtonPress(view.x, view.y);
   await play(0.2);
   assert.equal(await value('location.href'), href, 'side button stays in the match');
   assert.equal(await value('stance.air'), true, 'side button jumps');

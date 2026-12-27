@@ -102,6 +102,13 @@ export async function openPage(file, { viewport, draws = true } = {}) {
         cdp ??= await context.newCDPSession(page);
         await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile: false });
       },
+      // Playwright's mouse has no side buttons, so the press of one goes through the page's Chromium session.
+      async sideButtonPress(x, y) {
+        cdp ??= await context.newCDPSession(page);
+        for (const type of ['mousePressed', 'mouseReleased']) {
+          await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'back', buttons: type === 'mousePressed' ? 8 : 0, clickCount: 1 });
+        }
+      },
       async resetViewport() {
         cdp ??= await context.newCDPSession(page);
         await cdp.send('Emulation.clearDeviceMetricsOverride');
