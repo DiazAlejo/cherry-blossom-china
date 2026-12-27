@@ -78,8 +78,9 @@ function stickPlayer(d,c,s){const k=min(.35,_o.distanceTo(d.from));_at.copy(_o).
   hitI=-1;near[0]=k+1;scanBody(c,_o.addScaledVector(_f,-k),_f,false);const close=hitI<0;if(close){near[0]=9;scanBody(c,_a,_f,true)} // the capsules are a little fatter than the body, so a graze sticks to the closest face
   face(close);d.who=c;stick(d,4,hitK<BONES?c.bones[hitK]:c.gun);if(hitK<BONES)d.m.premultiply(INV[hitK])}
 
-// online, the room says who was tagged and where. The dart drawn for it, in the air or already past them, goes to that place on the body
-function stickTagged(c,by,at){let d=null,best=1.2;for(let i=0;i<dTop;i++){const q=darts[i];if(!q.st||q.st===4||q.by!==by||q.t>1.5)continue;const l=segSeg(q.from,q.p,at,at);if(l<best){best=l;d=q}}audio?.thup('body',at);if(!d)return;
+// online, the room says who was tagged and where. The dart drawn for it, in the air or already past them, goes to that place on the body.
+// The room flies a shot that waited for its shooter's movement through that wait, a tenth of a second at most, at once: its drawn dart may be that far short
+function stickTagged(c,by,at){let d=null,best=1.2;for(let i=0;i<dTop;i++){const q=darts[i];if(!q.st||q.st===4||q.by!==by||q.t>1.5)continue;const l=segSeg(q.from,_o.copy(q.p).addScaledVector(q.v,q.st===1?.1:0),at,at);if(l<best){best=l;d=q}}audio?.thup('body',at);if(!d)return;
   _o.copy(at);_f.copy(d.v).normalize();let s=c.hit[0];for(const h of c.hit)if(segSeg(at,at,h[0],h[1])<segSeg(at,at,s[0],s[1]))s=h;d.p.copy(at);stickPlayer(d,c,s)}
 
 /* what a dart can hit. Who hits what is decided on the simple shapes only; the meshes above just place the dart */
