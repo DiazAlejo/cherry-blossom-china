@@ -2,6 +2,7 @@
 // Run: node --test tests/game-moves-and-replays.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { BODY } from '../backend/server/combat.ts';
 import { openGame, page,  key, WATCHING, bindForwardToI, click, down, fresh, match, open, play, press, ready, screen, send, shown, still, tagged, text, until, up, value } from './game-helpers.mjs';
 
 before(openGame);
@@ -178,6 +179,32 @@ test('binds an action to the wheel and a side button', async () => {
   await play(0.2);
   assert.equal(await value('location.href'), href, 'side button stays in the match');
   assert.equal(await value('stance.air'), true, 'side button jumps');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the technical audit's part "make server shots fair": the hit body leans too. The server's body has to lean as
+// far as the soldier others see. A soldier braces a little differently to each side, so the two sides are averaged.
+test('a leaning soldier is drawn where the server hits them', async () => {
+  await match();
+  const drawn = await value(`(() => {
+    const c = game.chars.find((c) => c !== game.you), poses = [{}, { crouch: 1 }, { crouch: 1, prone: 1 }];
+    const pose = (how, lean) => {
+      Object.assign(c, { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, spd: 0, ready: 1, rel: 0, kick: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, air: 0, land: 0, dive: 0, vault: 0, recover: 0 }, how, { lean });
+      for (let i = 0; i < 30; i++) c.pose(1 / 60);
+      return [c.hd, c.hd2, c.J[0], c.J[1]].map((v) => [-v.z, v.y, v.x]);
+    };
+    return poses.map((how) => { const [up, right, left] = [0, 1, -1].map((lean) => pose(how, lean)); return up.map(([forward, height], i) => [forward, height, (right[i][2] - left[i][2]) / 2]); });
+  })()`);
+  drawn.forEach((places, stance) => {
+    const [head, trunk] = BODY[stance];
+    const along = ({ a, b }, [forward, height]) => {
+      const df = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((forward - a[0]) * df + (height - a[1]) * dy) / (df * df + dy * dy)));
+      return a[2] + (b[2] - a[2]) * t;
+    };
+    const server = { chin: head.a[2], crown: head.b[2], hips: along(trunk, places[2]), chest: along(trunk, places[3]) };
+    Object.entries(server).forEach(([name, aside], i) => assert.ok(Math.abs(aside - places[i][2]) < 0.025, `stance ${stance}, ${name}: ${aside} m aside on the server, ${places[i][2]} drawn`));
+  });
   assert.deepEqual(page.errors, []);
 });
 

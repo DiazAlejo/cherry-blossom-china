@@ -6,11 +6,14 @@ import { test, type TestContext } from 'node:test';
 import { RoomClient } from '../shared/netcode.ts';
 import { decodeServer, encodeClient, encodeServer, PHASE, type ServerMessage } from '../shared/protocol.ts';
 import { BLASTERS } from '../shared/darts.ts';
+import { MAPS } from '../shared/maps.ts';
+import { STEADY } from './steady-darts.ts';
 import { lobbyNamespace, roomContext } from './workers-stand-in.ts';
 
 // Loaded after the stand-in is registered, and untyped because this file is typed for the Workers runtime.
 const load = async (file: string) => import(`../server/${file}.ts`);
 const { MatchRoom } = await load('match');
+const { Combat } = await load('combat');
 
 type Spot = [x: number, z: number];
 // A lane whose shots pass over the log at z -5.75, and a line past the tansu chest that stands at (14.6, 0).
@@ -20,6 +23,7 @@ const BY_TANSU: Spot = [7, 0], IN_VIEW: Spot = [16, 2.5], BEHIND_TANSU: Spot = [
 function setUp(t: TestContext, teams = [0, 1], live = true) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
   const room = new MatchRoom(roomContext().ctx, { LOBBY: lobbyNamespace([]).namespace });
+  room.combat = new Combat(60, MAPS[0], STEADY);
   if (live) room.match.phase = PHASE.live;
   const players = teams.map((team, i) => {
     const got: ServerMessage[] = [];
@@ -39,10 +43,14 @@ function setUp(t: TestContext, teams = [0, 1], live = true) {
       reconnect: () => { listeners.close({ code: 1001 }); join(); },
       slot: member.slot as number,
       stand: ([x, z]: Spot) => { member.authority.state = { ...member.authority.state, x, z }; },
-      shoot: (at: Spot, viewAge = 0) => {
+      lean: (lean: number) => { member.authority.state = { ...member.authority.state, lean }; },
+      shoot: (at: Spot, viewAge = 0, blaster = 0) => {
         const { x, z } = member.authority.state;
         const viewTick = room.status().tick - viewAge;
-        listeners.message({ data: encodeClient({ type: 'shot', blaster: 0, yaw: Math.atan2(x - at[0], z - at[1]), pitch: 0, viewTick, ads: 1 }).slice().buffer as ArrayBuffer });
+        listeners.message({ data: encodeClient({ type: 'shot', blaster, yaw: Math.atan2(x - at[0], z - at[1]), pitch: 0, viewTick, ads: 1 }).slice().buffer as ArrayBuffer });
+      },
+      swap: (blaster: number) => {
+        listeners.message({ data: encodeClient({ type: 'swap', blaster }).slice().buffer as ArrayBuffer });
       },
       reload: () => {
         listeners.message({ data: encodeClient({ type: 'reload' }).slice().buffer as ArrayBuffer });
@@ -195,4 +203,28 @@ test('a blaster carries twenty-five darts and refuses shots once they are gone u
   shooter.shoot(ASIDE);
   run(cycle);
   assert.equal(fired(), 26);
+});
+
+// Intent: the technical audit's part "make server shots fair": a change of blaster is asked for in a message of its own,
+// and everyone is told where a leaning player's dart really leaves from.
+test('a player changes blaster before the match is live and shoots with it once it is', (t) => {
+  const { players: [shooter], run, fired, room } = setUp(t, [0, 1], false);
+  run(10);
+  shooter.swap(1);
+  run(31);
+  room.match.phase = PHASE.live;
+  shooter.shoot(TARGET, 0, 1);
+  assert.equal(fired(), 1);
+});
+
+test('everyone is told that a leaning player’s dart left from the leaning eye', (t) => {
+  const { players: [shooter, other], run } = setUp(t);
+  shooter.stand(SHOOTER);
+  run(10);
+  shooter.lean(1);
+  shooter.shoot(TARGET);
+  const told = other.got.find((m) => m.type === 'fired')!;
+  // Facing +x, the right is +z.
+  const at = [told.x, told.y, told.z], eye = [-8, 1.6 - 0.07, -5.75 + 0.46];
+  for (const i of [0, 1, 2]) assert.ok(Math.abs(at[i] - eye[i]) < 1e-5, `${at} is not ${eye}`);
 });

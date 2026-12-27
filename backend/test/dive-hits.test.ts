@@ -6,6 +6,7 @@ import { Combat, inBody } from '../server/combat.ts';
 import { History } from '../server/history.ts';
 import { MAPS } from '../shared/maps.ts';
 import { emptyMove } from '../shared/movement.ts';
+import { STEADY } from './steady-darts.ts';
 
 const shot = { blaster: 0, yaw: 0, pitch: 0, viewTick: 1, ads: 1 };
 
@@ -34,7 +35,7 @@ test('a target seen in the air who has since landed behind cover is not tagged',
   // Past the tansu chest at (14.6, 0): the dart clears its 1.8 m top to reach a head lifted by hop.
   const seen = { ...emptyMove(), x: 16, z: 0, hop: 0.9 };
   for (const [hopNow, tags] of [[0.9, 1], [0, 0]]) {
-    const combat = new Combat(60, MAPS[0]);
+    const combat = new Combat(60, MAPS[0], STEADY);
     const history = new History(120);
     for (let tick = 0; tick < 120; tick++) history.record(tick, seen);
     const target = { slot: 1, team: 1, state: { ...seen, hop: hopNow }, history };

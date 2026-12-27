@@ -55,6 +55,10 @@ export abstract class Room extends DurableObject<Env> {
     if (member.socket) this.drop(member, member.socket, 4002, 'no reloading here');
   }
 
+  protected swap(member: Member, _blaster: number): void {
+    if (member.socket) this.drop(member, member.socket, 4002, 'no changing blasters here');
+  }
+
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
     const token = new URL(request.url).searchParams.get('ticket') ?? '';
@@ -195,6 +199,7 @@ export abstract class Room extends DurableObject<Env> {
     if (message.type === 'ping') this.send(member, encodeServer({ type: 'pong', time: message.time }));
     else if (message.type === 'shot') this.shot(member, message);
     else if (message.type === 'reload') this.reload(member);
+    else if (message.type === 'swap') this.swap(member, message.blaster);
     else if (message.type === 'wear') this.wear(member, message.vest);
     else for (const input of message.inputs) member.authority.push(input);
   }

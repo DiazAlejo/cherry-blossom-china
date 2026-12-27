@@ -3,7 +3,7 @@ import { BLASTERS } from './darts.ts';
 import type { Input, MoveState } from './movement.ts';
 
 /** Bump whenever a layout below changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5 } as const;
 
@@ -15,6 +15,8 @@ export type ClientMessage =
   | { type: 'shot'; blaster: number; yaw: number; pitch: number; viewTick: number; ads?: number }
   /** A magazine change while the match is live. */
   | { type: 'reload' }
+  /** A change to another blaster. */
+  | { type: 'swap'; blaster: number }
   /** The vest this player wears, its index in VESTS. */
   | { type: 'wear'; vest: number };
 
@@ -33,7 +35,7 @@ export type ServerMessage =
   /** `slot` was tagged by `by` and is out; also sent to whoever joins later. */
   | { type: 'hit'; by: number; slot: number; x: number; y: number; z: number };
 
-const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, wear: 5, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 } as const;
+const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, wear: 5, swap: 6, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 } as const;
 const HEADER = 2;
 const PLAYER_BYTES = 51;
 const INPUT_BYTES = 7;
@@ -68,6 +70,11 @@ export function encodeClient(message: ClientMessage): Uint8Array {
     return bytes;
   }
   if (message.type === 'reload') return frame(TYPE.reload, 0)[0];
+  if (message.type === 'swap') {
+    const [bytes, view] = frame(TYPE.swap, 1);
+    view.setUint8(2, message.blaster);
+    return bytes;
+  }
   if (message.type === 'wear') {
     const [bytes, view] = frame(TYPE.wear, 1);
     view.setUint8(2, message.vest);
@@ -210,6 +217,12 @@ export function decodeClient(bytes: Uint8Array): ClientMessage {
   if (type === TYPE.reload) {
     exact(view, 0);
     return { type: 'reload' };
+  }
+  if (type === TYPE.swap) {
+    exact(view, 1);
+    const blaster = view.getUint8(2);
+    if (blaster >= BLASTERS.length) throw new Error('unknown blaster');
+    return { type: 'swap', blaster };
   }
   if (type === TYPE.wear) {
     exact(view, 1);

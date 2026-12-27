@@ -8,13 +8,15 @@ import {
   newAmmo,
   rollDart,
   stepDart,
+  SWAP,
   velocityFromLook,
+  type Ammo,
   type DartHook,
   type Vec,
 } from '../shared/darts.ts';
 import type { MapData } from '../shared/maps.ts';
 import type { MoveState } from '../shared/movement.ts';
-import { shotRng } from '../shared/rng.ts';
+import { newSecret, shotRng } from '../shared/rng.ts';
 import type { History } from './history.ts';
 
 export interface Target { slot: number; team: number; state: MoveState; history: History }
@@ -26,14 +28,20 @@ export interface Hit extends Vec { by: number; slot: number }
 /** Eye height standing, crouched and prone, as in the game; a dart leaves from there. */
 export const EYE = [1.6, 1.04, 0.42];
 
+/** How far a full lean carries the eye aside and down, as the game page's camera. */
+export const LEAN = { side: 0.46, drop: 0.07 };
+
 /** Kneel uses the crouched body until the hits part gives it its own. A vault uses the crouched body. */
 export const bodyOf = (state: { stance: number; vault?: number }) => (state.vault && state.vault > 0 ? 1 : state.stance === 3 ? 1 : state.stance);
 
-// Each body as capsules [forward, height, forward, height, radius] for standing, crouched and prone.
-const BODY = [
-  [[0, 1.55, 0, 1.65, 0.112], [0, 0.95, 0, 1.35, 0.17], [0, 0.12, 0, 0.9, 0.12]],
-  [[0.05, 1.02, 0.05, 1.1, 0.112], [0, 0.55, 0, 0.85, 0.17], [0, 0.17, 0, 0.45, 0.17]],
-  [[0.1, 0.4, 0.15, 0.44, 0.112], [-0.1, 0.2, -0.5, 0.2, 0.17], [-0.6, 0.13, -1.45, 0.11, 0.1]],
+/**
+ * Each body as head, trunk and legs, for standing, crouched and prone. A part is a capsule between two points
+ * [forward, height, aside], where `aside` is how far a full lean carries that point: the feet stay where they are.
+ */
+export const BODY = [
+  [{ a: [0, 1.55, 0.325], b: [0, 1.65, 0.345], r: 0.112 }, { a: [0, 0.95, 0.2], b: [0, 1.35, 0.285], r: 0.17 }, { a: [0, 0.12, 0], b: [0, 0.9, 0.19], r: 0.12 }],
+  [{ a: [0.05, 1.02, 0.315], b: [0.05, 1.1, 0.335], r: 0.112 }, { a: [0, 0.55, 0.2], b: [0, 0.85, 0.255], r: 0.17 }, { a: [0, 0.17, 0], b: [0, 0.45, 0.18], r: 0.17 }],
+  [{ a: [0.1, 0.4, 0.255], b: [0.15, 0.44, 0.275], r: 0.112 }, { a: [-0.1, 0.2, 0.21], b: [-0.5, 0.2, 0.17], r: 0.17 }, { a: [-0.6, 0.13, 0.15], b: [-1.45, 0.11, 0], r: 0.1 }],
 ];
 
 const SUBSTEPS = 4;
@@ -45,11 +53,12 @@ export const fieldOf = (map: MapData) => ({ x: Math.round((map.fx + 2.2) * 100) 
 // Held-up messages arrive together, so a dart may follow the last one a little early.
 const EARLY_SECONDS = 0.1;
 
-interface ShooterAmmo {
-  blaster: number;
-  mag: number;
-  chamber: boolean;
-  spare: number;
+interface Shooter {
+  /** The blaster in hand, and the one a change under way is bringing up; the same when there is none. */
+  held: number;
+  next: number;
+  swapEndsAt: number;
+  ammo: Ammo[];
   /** Reload progress 0..1, or 0 when idle. */
   rel: number;
   /** The step when the open bolt finishes seating the next dart, or 0 when idle. */
@@ -67,16 +76,28 @@ function along(from: Vec, to: Vec, meets: (p: Vec) => boolean): boolean {
   return false;
 }
 
-export function inBody(state: MoveState, p: Vec): boolean {
+/** Where on a body a point is: which part, and how far along it from 0 to 1. Null when it is not on the body. */
+function partAt(state: MoveState, p: Vec): { part: number; t: number } | null {
   const fx = -Math.sin(state.yaw), fz = -Math.cos(state.yaw);
   const forward = (p.x - state.x) * fx + (p.z - state.z) * fz;
   const side = (p.x - state.x) * -fz + (p.z - state.z) * fx;
   const hop = state.hop || 0;
-  return BODY[bodyOf(state)].some(([f0, y0, f1, y1, radius]) => {
-    const df = f1 - f0, dy = y1 - y0;
-    const t = Math.max(0, Math.min(1, ((forward - f0) * df + (p.y - hop - y0) * dy) / (df * df + dy * dy)));
-    return Math.hypot(forward - f0 - df * t, p.y - hop - y0 - dy * t, side) <= radius + DART.r;
-  });
+  for (const [part, { a, b, r }] of BODY[bodyOf(state)].entries()) {
+    const s0 = a[2] * state.lean;
+    const df = b[0] - a[0], dy = b[1] - a[1], ds = b[2] * state.lean - s0;
+    const t = Math.max(0, Math.min(1, ((forward - a[0]) * df + (p.y - hop - a[1]) * dy + (side - s0) * ds) / (df * df + dy * dy + ds * ds)));
+    if (Math.hypot(forward - a[0] - df * t, p.y - hop - a[1] - dy * t, side - s0 - ds * t) <= r + DART.r) return { part, t };
+  }
+  return null;
+}
+
+export const inBody = (state: MoveState, p: Vec): boolean => partAt(state, p) !== null;
+
+/** How far a lean has carried one place on a body, along x and z. */
+function leanedBy(state: MoveState, { part, t }: { part: number; t: number }): [number, number] {
+  const { a, b } = BODY[bodyOf(state)][part];
+  const side = state.lean * (a[2] + (b[2] - a[2]) * t);
+  return [side * Math.cos(state.yaw), -side * Math.sin(state.yaw)];
 }
 
 /**
@@ -95,7 +116,9 @@ export function rewindSteps(now: number, viewTick: number, tickHz: number): numb
  */
 function coveredSince(path: Vec[], seen: MoveState, present: MoveState, inCover: ReturnType<typeof coverOf>): boolean {
   const end = path.at(-1)!;
-  const dx = present.x - seen.x, dz = present.z - seen.z;
+  const struck = partAt(seen, end)!;
+  const [seenX, seenZ] = leanedBy(seen, struck), [presentX, presentZ] = leanedBy(present, struck);
+  const dx = present.x + presentX - seen.x - seenX, dz = present.z + presentZ - seen.z - seenZ;
   const dy = (end.y - seen.hop) * (EYE[bodyOf(present)] / EYE[bodyOf(seen)]) + present.hop - end.y;
   const lengths = path.map((p, i) => (i ? Math.hypot(p.x - path[i - 1].x, p.y - path[i - 1].y, p.z - path[i - 1].z) : 0));
   const total = lengths.reduce((sum, length) => sum + length, 0) || 1;
@@ -121,54 +144,83 @@ interface Dart {
 
 export class Combat {
   private darts: Dart[] = [];
-  private ammo = new Map<number, ShooterAmmo>();
+  private shooters = new Map<number, Shooter>();
   private tickHz: number;
+  private secret: Uint32Array;
 
   private inCover: ReturnType<typeof coverOf>;
   private field: ReturnType<typeof fieldOf>;
 
-  constructor(tickHz: number, map: MapData) {
+  /** `secret` is given only by tests, which need the same darts on every run. */
+  constructor(tickHz: number, map: MapData, secret = newSecret()) {
     this.tickHz = tickHz;
+    this.secret = secret;
     this.inCover = coverOf(map);
     this.field = fieldOf(map);
   }
 
-  /** Darts left in the magazine and chamber, as the game HUD counts them. */
-  dartCount(slot: number): number {
-    const state = this.ammo.get(slot);
-    if (!state) return LOAD;
-    return state.mag + (state.chamber ? 1 : 0);
-  }
-
   /** Starts a magazine change like the game page's reload key. */
-  reload(slot: number): boolean {
-    const state = this.ensure(slot, this.ammo.get(slot)?.blaster ?? 0);
-    if (state.rel > 0 || state.spare <= 0 || state.mag + (state.chamber ? 1 : 0) >= LOAD) return false;
-    state.rel = 1e-4;
+  reload(slot: number, now: number): boolean {
+    const shooter = this.shooter(slot);
+    const { mag, chamber, spare } = shooter.ammo[shooter.held];
+    if (shooter.rel > 0 || this.swapping(shooter, now) || spare <= 0 || mag + (chamber ? 1 : 0) >= LOAD) return false;
+    shooter.rel = 1e-4;
     return true;
   }
 
-  /** False when nothing left the muzzle: empty chamber, bolt, reload, or no dart available. */
+  /** Starts a change of blaster like the game page's `gun.swap`. Each blaster keeps the darts it had. */
+  swap(slot: number, blaster: number, now: number): boolean {
+    const shooter = this.shooter(slot);
+    if (blaster === shooter.next || shooter.rel > 0 || this.swapping(shooter, now)) return false;
+    shooter.next = blaster;
+    shooter.swapEndsAt = Math.max(shooter.swapEndsAt, now) + SWAP * this.tickHz;
+    return true;
+  }
+
+  /**
+   * Where a dart leaves from: the eye, carried aside by a lean. Where cover is in the way the eye is drawn back toward
+   * the body by the same steps as the game page's camera, and all the way when none of them is clear.
+   */
+  eyeOf(state: MoveState): Vec {
+    const y = EYE[bodyOf(state)] + (state.hop || 0);
+    const body = { x: state.x, y, z: state.z };
+    let side = state.lean * LEAN.side;
+    for (let k = 0; k <= 6; k++, side *= 0.7) {
+      const eye = { x: state.x + Math.cos(state.yaw) * side, y: y - Math.abs(state.lean) * LEAN.drop, z: state.z - Math.sin(state.yaw) * side };
+      if (!along(body, eye, (p) => this.inCover(p.x, p.y, p.z))) return eye;
+    }
+    return body;
+  }
+
+  /**
+   * False when nothing left the muzzle: empty chamber, bolt, reload or a change of blaster. A shot from a blaster that
+   * is not in hand only starts the change to it, so a room that missed or refused a change catches up with the player.
+   */
   fire(shooter: { slot: number; team: number; state: MoveState }, shot: Shot, now: number): boolean {
-    const ammo = this.ensure(shooter.slot, shot.blaster);
-    if (ammo.rel > 0 && ammo.rel < 1) return false;
-    if (now < ammo.boltEndsAt - EARLY_SECONDS * this.tickHz) return false;
+    const gun = this.shooter(shooter.slot);
+    if (shot.blaster !== gun.next) {
+      this.swap(shooter.slot, shot.blaster, now);
+      return false;
+    }
+    const ammo = gun.ammo[shot.blaster];
+    if (gun.rel > 0 || this.swapping(gun, now)) return false;
+    if (now < gun.boltEndsAt - EARLY_SECONDS * this.tickHz) return false;
     if (!ammo.chamber) return false;
     if (shooter.state.dive > 0 || shooter.state.vault > 0 || shooter.state.recover > 0) return false;
 
     const { back, fwd, stab } = BLASTERS[shot.blaster];
     const groundSpeed = Math.hypot(shooter.state.vx, shooter.state.vz);
-    const rng = shotRng(shooter.slot, ammo.shots);
+    const rng = shotRng(this.secret, shooter.slot, gun.shots);
     const air = shooter.state.hop > 0 || shooter.state.vy > 0;
     const velocity = velocityFromLook(shot.blaster, shot.yaw, shot.pitch, shot.ads ?? 0, groundSpeed, rng, shooter.state.stance, air);
     const hookRoll = rollDart(stab, rng);
     const hook: DartHook = { ...hookRoll, t: 0, live: true };
 
     ammo.chamber = false;
-    ammo.boltEndsAt = Math.max(ammo.boltEndsAt, now) + (back + fwd) * this.tickHz;
-    ammo.shots++;
+    gun.boltEndsAt = Math.max(gun.boltEndsAt, now) + (back + fwd) * this.tickHz;
+    gun.shots++;
 
-    const position = { x: shooter.state.x, y: EYE[bodyOf(shooter.state)] + (shooter.state.hop || 0), z: shooter.state.z };
+    const position = this.eyeOf(shooter.state);
     this.darts.push({
       by: shooter.slot, team: shooter.team, position, velocity, hook,
       lag: rewindSteps(now, shot.viewTick, this.tickHz), age: 0, path: [{ ...position }],
@@ -178,47 +230,54 @@ export class Combat {
 
   /** Flies every dart through step `tick`. `targets` are those who can be tagged; a tagged one is left to the caller to remove. */
   step(tick: number, targets: Target[]): Hit[] {
-    this.advanceAmmo(tick);
+    this.advanceBlasters(tick);
     const hits: Hit[] = [];
     this.darts = this.darts.filter((dart) => this.advance(dart, tick, targets, hits));
     return hits;
   }
 
-  private ensure(slot: number, blaster: number): ShooterAmmo {
-    let state = this.ammo.get(slot);
-    if (!state) {
-      state = { ...newAmmo(blaster), rel: 0, boltEndsAt: 0, shots: 0 };
-      this.ammo.set(slot, state);
-    } else if (state.blaster !== blaster) {
-      state = { ...newAmmo(blaster), rel: 0, boltEndsAt: state.boltEndsAt, shots: state.shots };
-      this.ammo.set(slot, state);
+  private shooter(slot: number): Shooter {
+    let shooter = this.shooters.get(slot);
+    if (!shooter) {
+      shooter = { held: 0, next: 0, swapEndsAt: 0, ammo: newAmmo(), rel: 0, boltEndsAt: 0, shots: 0 };
+      this.shooters.set(slot, shooter);
     }
-    return state;
+    return shooter;
   }
 
-  private advanceAmmo(tick: number): void {
-    const h = 1 / this.tickHz;
-    for (const ammo of this.ammo.values()) {
-      const { reload: reloadSeconds } = BLASTERS[ammo.blaster];
-      if (ammo.rel > 0) {
-        const was = ammo.rel;
-        ammo.rel = Math.min(1, ammo.rel + h / reloadSeconds);
-        const crossed = (q: number) => was < q && ammo.rel >= q;
+  private swapping(shooter: Shooter, now: number): boolean {
+    return now < shooter.swapEndsAt - EARLY_SECONDS * this.tickHz;
+  }
+
+  private advanceBlasters(tick: number): void {
+    for (const shooter of this.shooters.values()) {
+      const halfway = shooter.swapEndsAt - (SWAP / 2) * this.tickHz;
+      if (shooter.held !== shooter.next && tick >= halfway) {
+        shooter.held = shooter.next;
+        const { mag, chamber } = shooter.ammo[shooter.held];
+        const { back, fwd } = BLASTERS[shooter.held];
+        // One put away before its bolt closed closes it now, while it is still coming up.
+        shooter.boltEndsAt = Math.max(shooter.swapEndsAt, halfway + (chamber || !mag ? 0 : (back + fwd) * this.tickHz));
+      }
+
+      const ammo = shooter.ammo[shooter.held];
+      const { back, fwd, reload } = BLASTERS[shooter.held];
+      if (shooter.rel > 0) {
+        const was = shooter.rel;
+        shooter.rel = Math.min(1, shooter.rel + 1 / this.tickHz / reload);
+        const crossed = (q: number) => was < q && shooter.rel >= q;
         if (crossed(0.18)) ammo.mag = 0;
         if (crossed(0.68)) {
           ammo.mag = LOAD - (ammo.chamber ? 1 : 0);
           ammo.spare--;
         }
-        if (ammo.rel >= 1) {
-          ammo.rel = 0;
-          if (!ammo.chamber) {
-            const { back, fwd } = BLASTERS[ammo.blaster];
-            ammo.boltEndsAt = Math.max(ammo.boltEndsAt, tick) + (back + fwd) * this.tickHz;
-          }
+        if (shooter.rel >= 1) {
+          shooter.rel = 0;
+          if (!ammo.chamber) shooter.boltEndsAt = Math.max(shooter.boltEndsAt, tick) + (back + fwd) * this.tickHz;
         }
       }
 
-      if (!ammo.chamber && ammo.rel <= 0 && tick >= ammo.boltEndsAt && ammo.mag > 0) {
+      if (!ammo.chamber && shooter.rel <= 0 && tick >= shooter.boltEndsAt && ammo.mag > 0) {
         ammo.mag--;
         ammo.chamber = true;
       }

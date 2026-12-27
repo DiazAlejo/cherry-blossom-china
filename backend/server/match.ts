@@ -2,7 +2,7 @@ import { JOIN_DEADLINE_MS, LOBBY_RETRY_MS, RATES, RECONNECT_MS, TEAM_SIZE, TEAMS
 import { MAPS, mapOf } from '../shared/maps.ts';
 import { PHASE, type ClientMessage } from '../shared/protocol.ts';
 import { matchBounds } from '../shared/solids.ts';
-import { bodyOf, Combat, EYE } from './combat.ts';
+import { Combat } from './combat.ts';
 import { matchSpawn, newMatch, startCountdown, tickMatch } from './match-rules.ts';
 import { Room, type Member } from './room.ts';
 import { lobbyStub } from './rooms.ts';
@@ -102,12 +102,17 @@ export class MatchRoom extends Room {
     const { state } = member.authority;
     if (!this.combat.fire({ slot, team, state }, shot, this.tickCount)) return;
     const { blaster, yaw, pitch } = shot;
-    this.broadcast({ type: 'fired', slot, blaster, x: state.x, y: EYE[bodyOf(state)] + (state.hop || 0), z: state.z, yaw, pitch });
+    this.broadcast({ type: 'fired', slot, blaster, ...this.combat.eyeOf(state), yaw, pitch });
   }
 
   protected override reload(member: Member): void {
     if (this.match.phase !== PHASE.live || member.out) return;
-    this.combat.reload(member.slot);
+    this.combat.reload(member.slot, this.tickCount);
+  }
+
+  /** Allowed before the match is live, so a player can start it with the blaster they want. */
+  protected override swap(member: Member, blaster: number): void {
+    if (!member.out) this.combat.swap(member.slot, blaster, this.tickCount);
   }
 
   /** Lapsed places are handled here rather than in the loop, which is stopped when nobody is connected. */
