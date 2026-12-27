@@ -1,8 +1,10 @@
 // Intent: the walking match's ask that two browser windows walk in one local match at 0, 80 and 120 ms added ping,
 // with no visible jumps at 80 ms without loss, and that a ticket opens one connection only. Also the movement part's
 // ask that the online page can jump, slide, crouch, kneel, crawl and lean, including on frames shorter than one 60 Hz step.
+// And the ask that the server decides dart hits with lag compensation, that the page sends its shots and blaster
+// changes, that others' shots are heard from where they come, and that a late player is drawn moving on for a moment.
 // Run: node --test tests/online.test.mjs, after `npm ci` in backend/. Needs Playwright's Chromium and the internet.
-// RECORD=<folder> also writes the measured numbers there, and each window's frames while 80 ms is walked.
+// RECORD=<folder> also writes the measured numbers there, each window's frames while 80 ms is walked, and pictures of the shots.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -12,6 +14,8 @@ import { NO_DRAWING, siteAddress } from './page.mjs';
 import { call, joinMatch, signIn, socketUrl } from '../backend/tools/client.ts';
 import { startBot } from '../backend/tools/sim.ts';
 import { startServer } from '../backend/test/server.ts';
+import { MAPS } from '../backend/shared/maps.ts';
+import { groundOf } from '../backend/shared/physics.ts';
 
 let PAGE, site;
 const RECORD = process.env.RECORD;
@@ -244,6 +248,177 @@ test('matches take the fields in turn, and each window builds the one its room p
     bots.forEach((b) => b.stop());
   }
   assert.deepEqual(built.toSorted(), ['dallas', 'shipment', 'shoothouse', 'tournament']);
+});
+
+/** The nearest place in the open with a clear view of a stretch, 3 m long or more, that the other player can walk. */
+function lane(map, shooter, target) {
+  const ground = groundOf(map), side = Math.sign(shooter.x);
+  const free = (x, z) => [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].every(([dx, dz]) => !ground.topAt(x + dx, z + dz));
+  let best = null;
+  for (let back = 1; back <= 12; back++) {
+    for (let from = -11; from <= 11; from++) {
+      if (!free(side * back, from)) continue;
+      for (let away = 7; away <= 10; away++) {
+        const x = side * (back - away), eye = { x: side * back, y: 1.6, z: from };
+        const seen = (z) => free(x, z) && [0.3, 1, 1.65].every((y) => ground.meets(eye, { x, y, z }) > 1);
+        for (let z = -11, run = 0; z <= 11; z += 0.25) {
+          run = seen(z) ? run + 0.25 : 0;
+          const middle = z - run / 2, walked = Math.hypot(shooter.x - eye.x, shooter.z - from) + Math.hypot(target.x - x, target.z - middle);
+          if (run >= 3 && Math.abs(middle - from) < 3 && (!best || walked < best.walked)) best = { walked, from: { x: eye.x, z: from }, at: { x, z: middle } };
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/** Both windows in a live match, the left player with a clear view of the right one, who faces them. */
+async function duel(t, hash) {
+  const { bots } = await match(hash, false);
+  t.after(() => bots.forEach((b) => b.stop()));
+  for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
+  const map = MAPS[await windows[0].value('OTB.net.map')];
+  const at = await Promise.all(windows.map((w) => w.value('({ x: me.x, z: me.z })')));
+  const { from, at: to } = lane(map, ...at);
+  for (const [i, goal] of [from, to].entries()) {
+    const facing = [to, from][i];
+    // The route the game's bots would take, walked with the keys.
+    await windows[i].value(`(() => {
+      const path = findPath({ x: me.x, z: me.z }, ${JSON.stringify(goal)}), key = (type) => dispatchEvent(new KeyboardEvent(type, { code: 'KeyW' }));
+      window.arrived = false;
+      const walking = setInterval(() => {
+        while (path.length && Math.hypot(path[0].x - me.x, path[0].z - me.z) < 0.15) path.shift();
+        const next = path[0] ?? ${JSON.stringify(facing)};
+        me.yaw = Math.atan2(me.x - next.x, me.z - next.z);
+        if (path.length) return key('keydown');
+        key('keyup'); clearInterval(walking); arrived = true;
+      }, 8);
+    })()`);
+  }
+  for (const w of windows) await w.until('window.arrived');
+  await wait(500);
+  const slots = await Promise.all(windows.map((w) => w.value('OTB.net.slot')));
+  for (const w of windows) await w.value(`(() => {
+    window.heard = []; window.shots = [];
+    const pop = audio.fire.bind(audio), { onFired } = net;
+    audio.fire = (id, at, loud, lowpass) => { heard.push({ id, at: at && [at.x, at.y, at.z] }); pop(id, at, loud, lowpass); };
+    net.onFired = (message) => { shots.push(message); onFired(message); };
+  })()`);
+  return { slots };
+}
+
+/** Turns a window's player to the other's chest, as this window draws it, `lead` seconds ahead. */
+const aimAt = (slot, lead = 0) => `(() => {
+  const c = online.seats[${slot}], x = c.J[1].x + c.vx * ${lead} - cam.position.x, z = c.J[1].z + c.vz * ${lead} - cam.position.z;
+  me.yaw = Math.atan2(-x, -z); me.pitch = Math.atan2(c.J[1].y - cam.position.y, Math.hypot(x, z));
+})()`;
+const picture = async (w, name) => {
+  if (!RECORD) return;
+  const { data } = await w.send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(RECORD, `${name}-${w.name}.png`), Buffer.from(data, 'base64'));
+};
+
+test('the server tags who a dart meets, both windows show it, and the shot is heard from where it came', async (t) => {
+  const { slots } = await duel(t, 'debug');
+  const [left, right] = windows;
+  for (const [i, w] of windows.entries()) await w.value(aimAt(slots[1 - i]));
+  await wait(200);
+  await Promise.all(windows.map((w) => picture(w, 'shot-1-aimed')));
+
+  // A dart only drawn on this page crosses the player and tags nobody.
+  const crossed = await left.value(`(() => {
+    const c = online.seats[${slots[1]}], from = c.J[1].clone().add(new THREE.Vector3(0, 0, 0.8)), d = fireDart(from, new THREE.Vector3(0, 0, -1), 60, game.you.team, game.you, 0);
+    for (let i = 0; i < 4; i++) stepDarts(1 / 120);
+    return { flying: d.st === 1, past: c.J[1].z - d.p.z, out: c.out };
+  })()`);
+  assert.ok(crossed.flying && crossed.past > 0.5 && !crossed.out, JSON.stringify(crossed));
+
+  let presses = 0;
+  while (presses < 4 && !(await left.value(`OTB.net.out.has(${slots[1]})`))) {
+    await left.value(`${aimAt(slots[1])}; playPress('Mouse0')`);
+    presses++;
+    await wait(500);
+  }
+  await picture(right, 'shot-2-tagged');
+  await picture(left, 'shot-2-tagged');
+  const [mine, theirs] = await Promise.all(windows.map((w) => w.value(`({
+    out: online.seats[${slots[1]}].out, serverOut: [...net.out], pops: heard, shots, feed: document.querySelector('#feed').textContent, big: document.querySelector('#big').textContent, cam: cam.position.toArray(),
+    stuck: darts.some((d) => d.st === 4 && d.who === online.seats[${slots[1]}]) })`)));
+  assert.ok(mine.out && theirs.out, 'both windows show the tagged player out');
+  assert.deepEqual([mine.serverOut, theirs.serverOut], [[slots[1]], [slots[1]]]);
+  assert.match(mine.feed, /You tagged walker-\d+ from \d+ m/);
+  assert.match(theirs.feed, /walker-\d+ tagged You from \d+ m/);
+  assert.match(theirs.big, /You are out/);
+  assert.ok(mine.stuck && theirs.stuck, 'the dart stays on the body in both windows');
+  // The shooter hears only their own, unplaced; the other hears each from the place the server says it left.
+  assert.deepEqual(mine.pops, Array(presses).fill({ id: 0 }));
+  assert.equal(theirs.shots.length, presses);
+  assert.deepEqual(theirs.pops, theirs.shots.map(({ x, y, z }) => ({ id: 0, at: [x, y, z] })));
+  assert.ok(Math.hypot(theirs.shots[0].x - mine.cam[0], theirs.shots[0].y - mine.cam[1], theirs.shots[0].z - mine.cam[2]) < 0.1, 'and that is where the shooter’s eye is');
+
+  await wait(6000); // the fall, then the watching
+  await picture(right, 'shot-3-watching');
+  const after = await right.value(`({ watching: game.spec && [game.spec.team, game.spec.out], team: game.you.team, open: !!net })`);
+  assert.deepEqual(after, { watching: [after.team, false], team: after.team, open: true }, 'the tagged player watches a teammate');
+  for (const w of windows) assert.deepEqual(w.errors, []);
+});
+
+test('at 80 ms added ping a shot at where a walking player is drawn tags them, with no lead for the delay', async (t) => {
+  const { slots } = await duel(t, 'debug&lag=80');
+  const [left, right] = windows;
+  // Back and forth across the lane.
+  await right.value(`(() => { const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code })); let to = 'KeyD', from = 'KeyA'; key('keydown', to);
+    window.pacing = setInterval(() => { [to, from] = [from, to]; key('keyup', from); key('keydown', to); }, 700); })()`);
+  await left.value(`(() => {
+    window.taken = [];
+    const settled = 3;
+    (function watch() {
+      if (net.out.has(${slots[1]}) || taken.length >= 8) return;
+      const c = online.seats[${slots[1]}], away = Math.hypot(c.x - cam.position.x, c.z - cam.position.z);
+      // Led by the dart's own flight alone.
+      const lead = solve(away, c.J[1].y - cam.position.y, BL[0].v)[1];
+      ${aimAt(slots[1], 'lead')};
+      if (Math.hypot(c.vx, c.vz) > settled && gun.s.chamber && gun.cy > 0.6) {
+        const used = gun.s.mag + gun.s.chamber; playPress('Mouse0'); gun.tick(0, true);
+        const { x, z } = net.latest.get(${slots[1]});
+        if (gun.s.mag + gun.s.chamber < used) taken.push({ behind: Math.hypot(x - c.x, z - c.z), speed: Math.hypot(c.vx, c.vz) });
+      }
+      requestAnimationFrame(watch);
+    })();
+  })()`);
+  await left.until(`net.out.has(${slots[1]}) || taken.length >= 8`);
+  await wait(400);
+  await right.value('clearInterval(pacing)');
+  const { taken, out } = await left.value(`({ taken, out: net.out.has(${slots[1]}) })`);
+  t.diagnostic(JSON.stringify(taken));
+  results.push({ addedPingMs: 80, shotsAtWalker: taken, tagged: out });
+  assert.ok(out, `nobody tagged in ${taken.length} shots`);
+  assert.ok(taken.length <= 4, `${taken.length} shots needed`);
+  // Drawn at least a body's half width behind the newest place this page knew, itself 40 ms old.
+  assert.ok(taken.at(-1).behind > 0.2, `drawn ${taken.at(-1).behind} m behind`);
+  for (const w of windows) assert.deepEqual(w.errors, []);
+});
+
+test('every dart, reload and change on the page is taken by the server, at 80 ms with jitter', async (t) => {
+  const { slots } = await duel(t, 'debug&lag=80&jitter=20');
+  const [left, right] = windows;
+  // Over the other player's head, as fast as the page's own blasters allow.
+  const fire = async (count) => {
+    await left.value(`(() => { me.pitch = 0.5; window.used = 0; const seen = gun.fire; gun.fire = function () { const fired = seen.call(this); if (fired && ++used === ${count}) { gun.fire = seen; clearInterval(pressing); } return fired; };
+      window.pressing = setInterval(() => playPress('Mouse0'), 10); })()`);
+    await left.until(`used === ${count}`);
+  };
+  await fire(6);
+  await left.value('app.keys = {}; gun.reload()');
+  await left.until('gun.rel > 0');
+  await fire(2);
+  await left.value(`game.key(binds.gun3.find(Boolean))`);
+  await fire(3);
+  await wait(600);
+  const shots = await right.value('shots');
+  assert.deepEqual(shots.map((s) => [s.slot, s.blaster]), [...Array(8).fill([slots[0], 0]), ...Array(3).fill([slots[0], 2])]);
+  assert.deepEqual(await left.value('gun.state.map((s) => s.mag + s.chamber)'), [23, 25, 22]);
+  for (const w of windows) assert.deepEqual(w.errors, []);
 });
 
 test('a line with jitter and held-up packets stays connected and says how long it had nothing fresh', async (t) => {
