@@ -317,7 +317,7 @@ export class RoomClient {
   fire(blaster: number, yaw: number, pitch: number, ads = 0): void {
     const view = this.viewTime();
     if (view === null) return;
-    // The inputs so far go first, so that the dart leaves from where this side has the player.
+    // The inputs so far go first: the room applies them before the shot, so the dart leaves from where this side has the player.
     this.flush();
     // Others are never drawn further on than this, however long the line has been silent.
     const time = Math.min(view, this.lastTick / this.tickHz + AHEAD);

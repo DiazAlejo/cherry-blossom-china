@@ -93,6 +93,17 @@ test('a shot that a held-up line brings a little early counts, and the next is n
   assert.equal(gun.fire(0), true);
 });
 
+// Intent: the review's finding that a reload a little early, before the server's bolt closed, cost the shot after it.
+test('a reload that a held-up line brings before the bolt closed keeps the dart it chambers', () => {
+  const gun = shooter();
+  gun.wait(1);
+  assert.equal(gun.fire(0), true);
+  gun.wait(0.35);
+  assert.equal(gun.combat.reload(0, gun.now()), true);
+  gun.wait(1.75);
+  assert.equal(gun.fire(0), true, 'at once after the 1.75 s reload');
+});
+
 test('a blaster is not changed during a reload, nor reloaded during a change', () => {
   const gun = shooter();
   assert.equal(gun.fire(0), true);

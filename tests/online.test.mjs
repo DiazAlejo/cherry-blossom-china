@@ -422,6 +422,8 @@ test('every dart, reload and change of a walking player is taken by the server, 
     const { slots } = await duel(t, 'debug&lag=80&jitter=20');
     const [left, right] = windows;
     await left.value(`(() => { const heard = net.onSnapshot, first = {}; window.lostMs = window.pace = 0; net.onSnapshot = (m) => { heard(m); const { vx, vz } = net.latest.get(net.slot); pace = Math.max(pace, Math.hypot(vx, vz)); first.tick ??= m.tick; first.at ??= performance.now(); lostMs = Math.max(lostMs, performance.now() - first.at - (m.tick - first.tick) * 1000 / net.tickHz); }; })()`);
+    // Where the page has the player as each dart leaves, by the server's own steps.
+    await left.value(`(() => { window.left = []; const { fire } = net; net.fire = function (...shot) { const { x, z } = net.predictor.state; left.push([x, z]); return fire.apply(this, shot); }; })()`);
     await left.value(PACE);
     await fire(6);
     await left.value('gun.reload()');
@@ -438,6 +440,8 @@ test('every dart, reload and change of a walking player is taken by the server, 
     if (lost > 100) continue;
     assert.deepEqual(shots.map((s) => [s.slot, s.blaster]), [...Array(26).fill([slots[0], 0]), ...Array(3).fill([slots[0], 2])]);
     assert.deepEqual(ammo, [5, 25, 22]);
+    const places = await left.value('left');
+    shots.forEach((s, i) => assert.ok(Math.hypot(s.x - places[i][0], s.z - places[i][1]) < 0.01, `dart ${i} left ${s.x}, ${s.z} on the server and ${places[i]} on the page`));
     assert.ok(pace > 3 && correction < 0.1, `walked at ${pace} m/s, put back by ${correction} m`);
     for (const w of windows) assert.deepEqual(w.errors, []);
     return;

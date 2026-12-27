@@ -10,6 +10,7 @@ export class Authority {
   state: MoveState;
   ackSeq = 0;
   private queue: Input[] = [];
+  private waiting: { seq: number; act: () => void }[] = [];
   private lastQueued = 0;
   private credit = 0;
   private inputDt: number;
@@ -33,6 +34,7 @@ export class Authority {
   /** A new connection numbers its inputs from 1 again. */
   reset(): void {
     this.queue = [];
+    this.waiting = [];
     this.lastQueued = 0;
     this.ackSeq = 0;
     this.credit = 0;
@@ -42,6 +44,16 @@ export class Authority {
     if (input.seq <= this.lastQueued) return;
     this.lastQueued = input.seq;
     this.queue.push(input);
+  }
+
+  /** Runs `act` once every input received so far is applied or dropped: a shot leaves from where they bring the player. */
+  after(act: () => void): void {
+    if (this.queue.length) this.waiting.push({ seq: this.lastQueued, act });
+    else act();
+  }
+
+  private runWaiting(): void {
+    while (this.waiting.length && this.waiting[0].seq <= this.ackSeq) this.waiting.shift()!.act();
   }
 
   advance(dt: number): void {
@@ -54,8 +66,10 @@ export class Authority {
       this.credit -= this.inputDt;
       this.state = step(this.state, input, this.inputDt, this.bounds, undefined, this.kind);
       this.ackSeq = input.seq;
+      this.runWaiting();
     }
     // A backlog would otherwise stay as permanent lag. Dropped inputs are acknowledged so the client stops replaying them.
     while (this.queue.length > this.maxBacklog) this.ackSeq = this.queue.shift()!.seq;
+    this.runWaiting();
   }
 }

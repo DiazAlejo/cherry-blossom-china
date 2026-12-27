@@ -49,7 +49,7 @@ The browser asks for a dart: which blaster, which way, whether sights are up, an
 - A shot from a blaster that is not in hand fires nothing and starts the change to it, so the room catches up with a player whose change it missed.
 - A match room keeps one second of where each player was at every step (`server/history.ts`). Targets are judged that many steps back for the dart's whole flight, at most 150 ms (9 steps).
 - A view older than the history, after a long freeze, or one from the future is judged on the newest positions.
-- The browser sends its waiting input before a shot, so the shot leaves from where the player stood. It names the step it was drawing, moved on by no more than 100 ms.
+- The browser sends its waiting input before a shot, and the room holds a shot, reload or change until the input that came before it is applied, so the dart leaves from where the player stood. The wait, a step or two, does not count against the rewind: the dart is flown from the step the shot arrived. It names the step it was drawing, moved on by no more than 100 ms.
 - The browser draws its own dart at once with a spread of its own, since the match's secret stays on the server. That dart stops on cover and passes through players; only a `hit` message puts a player out on the page.
 - A hit on a past position is refused when cover now stands in the way: the dart's path, bent to end on the same part of the target where they are now, must still be clear. The cover is in `shared/cover.ts`, and whether a line meets it is a Rapier ray.
 

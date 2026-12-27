@@ -1,5 +1,5 @@
 // Who a dart tags. Free of Cloudflare imports, like the rest of the match's rules; time is the room's step number.
-import { HISTORY_SECONDS, REWIND_MS } from '../shared/config.ts';
+import { HISTORY_SECONDS, KNEE_DOWN, REWIND_MS } from '../shared/config.ts';
 import {
   BLASTERS,
   BOLT_WAIT,
@@ -31,9 +31,6 @@ export const EYE = [1.6, 1.04, 0.42, 1.14, 0.8];
 
 /** How far a full lean carries the eye aside and down, as the game page's camera. */
 export const LEAN = { side: 0.46, drop: 0.07 };
-
-/** Faster than this, metres a second, a kneeling player is up off the knee and drawn crouched. */
-const KNEE_DOWN = 0.5;
 
 /** Which entry of EYE and BODY a player is in. A vault uses the crouched one. */
 export function bodyOf({ stance, vault, slide, vx, vz }: Pick<MoveState, 'stance' | 'vault' | 'slide' | 'vx' | 'vz'>): number {
@@ -149,6 +146,8 @@ interface Dart {
   velocity: Vec;
   hook: DartHook;
   lag: number;
+  /** The last step it was flown through. */
+  tick: number;
   age: number;
   path: Vec[];
 }
@@ -174,8 +173,10 @@ export class Combat {
   reload(slot: number, now: number): boolean {
     const shooter = this.shooter(slot);
     this.finishReload(shooter, now);
+    if (shooter.rel > 0 || this.swapping(shooter, now)) return false;
+    if (this.boltOver(shooter, now)) this.closeBolt(shooter.ammo[shooter.held]);
     const { mag, chamber, spare } = shooter.ammo[shooter.held];
-    if (shooter.rel > 0 || this.swapping(shooter, now) || spare <= 0 || mag + (chamber ? 1 : 0) >= LOAD) return false;
+    if (spare <= 0 || mag + (chamber ? 1 : 0) >= LOAD) return false;
     shooter.rel = 1e-4;
     return true;
   }
@@ -208,8 +209,9 @@ export class Combat {
   /**
    * False when nothing left the muzzle: empty chamber, bolt, reload or a change of blaster. A shot from a blaster that
    * is not in hand only starts the change to it, so a room that missed or refused a change catches up with the player.
+   * The dart flies from step `arrived`, when the shot came: the wait for the shooter's inputs must not use up the rewind.
    */
-  fire(shooter: { slot: number; team: number; state: MoveState }, shot: Shot, now: number): boolean {
+  fire(shooter: { slot: number; team: number; state: MoveState }, shot: Shot, now: number, arrived = now): boolean {
     const gun = this.shooter(shooter.slot);
     if (shot.blaster !== gun.next) {
       this.swap(shooter.slot, shot.blaster, now);
@@ -218,7 +220,7 @@ export class Combat {
     const ammo = gun.ammo[shot.blaster];
     this.finishReload(gun, now);
     if (gun.rel > 0 || this.swapping(gun, now)) return false;
-    if (now < gun.boltEndsAt - EARLY_SECONDS * this.tickHz) return false;
+    if (!this.boltOver(gun, now)) return false;
     this.closeBolt(ammo);
     if (!ammo.chamber) return false;
     if (shooter.state.dive > 0 || shooter.state.vault > 0 || shooter.state.recover > 0) return false;
@@ -238,7 +240,7 @@ export class Combat {
     const position = this.eyeOf(shooter.state);
     this.darts.push({
       by: shooter.slot, team: shooter.team, position, velocity, hook,
-      lag: rewindSteps(now, shot.viewTick, this.tickHz), age: 0, path: [{ ...position }],
+      lag: rewindSteps(arrived, shot.viewTick, this.tickHz), tick: arrived, age: 0, path: [{ ...position }],
     });
     return true;
   }
@@ -247,7 +249,10 @@ export class Combat {
   step(tick: number, targets: Target[]): Hit[] {
     this.advanceBlasters(tick);
     const hits: Hit[] = [];
-    this.darts = this.darts.filter((dart) => this.advance(dart, tick, targets, hits));
+    this.darts = this.darts.filter((dart) => {
+      while (dart.tick < tick) if (!this.advance(dart, ++dart.tick, targets, hits)) return false;
+      return true;
+    });
     return hits;
   }
 
@@ -275,6 +280,10 @@ export class Combat {
     const { back, fwd } = BLASTERS[shooter.held];
     shooter.rel = 0;
     shooter.boltEndsAt = Math.max(shooter.boltEndsAt, due) + (shooter.ammo[shooter.held].chamber ? 0 : (back + fwd) * this.tickHz);
+  }
+
+  private boltOver(shooter: Shooter, now: number): boolean {
+    return now >= shooter.boltEndsAt - EARLY_SECONDS * this.tickHz;
   }
 
   private closeBolt(ammo: Ammo): void {
