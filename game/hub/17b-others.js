@@ -40,6 +40,7 @@ const others = {
     const old = this.net, net = this.net = new NetShared.RoomClient(line, 'hub'); let inside = false;
     net.onReady = () => { if (net.team !== NetShared.NO_TEAM) return net.close(); old?.close(); inside = true; this.vest = -1; this.say(''); }; // a match's ticket belongs to index.html
     net.onRoster = () => { if (this.net === net) this.seat(); };
+    net.onSignal = ({ slot, signal }) => { const c = slot === net.slot ? this.you : this.seats.get(slot); if (this.net === net && c) hub.talk.signalled(c, signal); };
     net.onClose = () => { old?.close(); if (this.net !== net) return; this.quit(); this.say(inside ? 'The online hub closed. You are walking alone.' : 'Could not join the online hub. You are walking alone.'); };
   },
   say(text) { this.said = text; this.saidAt = 0; },
@@ -59,7 +60,7 @@ const others = {
     }
   },
   untag(c) { scene.remove(c.tag); c.tag.material.map.dispose(); c.tag.material.dispose(); c.tag = c.called = null; },
-  leave(slot) { const c = this.seats.get(slot); c.show(false); this.untag(c); this.seats.delete(slot); this.spare.push(c); },
+  leave(slot) { const c = this.seats.get(slot); c.show(false); hub.talk.hush(c); this.untag(c); this.seats.delete(slot); this.spare.push(c); },
   // Your own step. False when nobody but this page decides it.
   walk(dt, ask) {
     const net = this.net; if (!net?.predictor?.state) return false;
@@ -74,12 +75,13 @@ const others = {
       Object.assign(y, { x: me.x, y: me.eye - MOVE.eye, z: me.z, vx: me.vx, vz: me.vz, yaw: me.yaw, pitch: me.pitch, lean: me.lean, ready: 0 }); // on the smoothed height the camera uses, or it would jump up each step
       if (y.shown === y.hidden) y.show(!y.hidden); y.pose(dt); if (!y.hidden) shades.setMatrixAt(n++, spot.makeTranslation(y.x, y.y + 0.02, y.z));
     }
+    hub.talk.drawSaid(y, dt, afoot && !y.hidden);
     for (const [slot, c] of this.seats) {
       if (!this.net.remote(slot, at)) continue;
       const dx = at.x - c.x, dz = at.z - c.z, k = dx * dx + dz * dz < 1 ? 1 / max(dt, 1e-3) : 0; // false for NaN too, the first time
       c.vx = damp(c.vx, k && dx * k, 14, dt); c.vz = damp(c.vz, k && dz * k, 14, dt); c.x = at.x; c.z = at.z; c.y = at.hop; c.yaw = at.yaw; c.pitch = at.pitch; c.lean = at.lean;
       if (n < NetShared.HUB_CAPACITY) shades.setMatrixAt(n++, spot.makeTranslation(c.x, c.y + 0.02, c.z));
-      if (!c.shown) c.show(true); c.pose(dt); c.tag.position.set(c.x, c.y + 1.96, c.z); c.tag.visible = hypot(c.x - camera.position.x, c.z - camera.position.z) < NAMED;
+      if (!c.shown) c.show(true); c.pose(dt); c.tag.position.set(c.x, c.y + 1.96, c.z); c.tag.visible = hypot(c.x - camera.position.x, c.z - camera.position.z) < NAMED; hub.talk.drawSaid(c, dt, true);
     }
     shades.count = n; shades.instanceMatrix.needsUpdate = n > 0;
   },

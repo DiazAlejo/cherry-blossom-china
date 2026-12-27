@@ -32,6 +32,10 @@
   #hint { position: fixed; left: 50%; bottom: calc(var(--pad) + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 9px 16px; text-align: center; max-width: calc(100vw - 2 * var(--pad)); }
   #place { position: fixed; left: 24px; bottom: 76px; pointer-events: none; font-size: 26px; font-weight: 700; line-height: 1.15; text-shadow: 0 1px 12px rgba(20,12,16,.9), 0 0 3px rgba(20,12,16,.7); opacity: 0; transition: opacity .35s; }
   #place.on { opacity: 1; }
+  #talk { position: fixed; left: var(--pad); top: 50%; transform: translateY(-50%); width: min(232px, calc(100vw - 2 * var(--pad))); max-height: calc(100vh - 2 * var(--pad)); overflow-y: auto; padding: 12px 8px 10px; }
+  #talk h2 { font-size: 15px; padding: 0 8px 6px; } #talk p { color: var(--ink-2); font-size: 12px; padding: 6px 8px 0; }
+  #talk button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 8px; border-radius: 5px; text-align: left; font-weight: 600; } #talk button:hover { background: rgba(255,246,242,.1); }
+  #talk kbd { font: inherit; font-size: 12px; min-width: 22px; text-align: center; border: 1px solid var(--line); border-radius: 4px; }
   #drill { position: fixed; left: 50%; bottom: calc(var(--pad) + env(safe-area-inset-bottom)); transform: translateX(-50%); height: 46px; padding: 0 22px; font-weight: 700; white-space: nowrap; }
   #drill:hover { background: #3a2b30; } #drill[aria-pressed=true] { background: var(--accent); color: #1d0d05; }
   #tags { position: fixed; inset: 0; pointer-events: none; }
@@ -66,6 +70,7 @@
 <div id="ammo" class="panel" hidden></div>
 <div id="place" aria-live="polite"></div>
 <div id="hint" class="panel" hidden></div>
+<section id="talk" class="panel" aria-labelledby="talkname" hidden><h2 id="talkname"></h2><div id="talkitems"></div><p id="talkkey"></p></section>
 <button id="drill" class="panel" aria-pressed="false" hidden>Start the moving targets</button>
 <div id="menu" data-screen="title" hidden>
 <section class="screen" id="signin" aria-labelledby="signname" hidden>
@@ -150,6 +155,7 @@
 <script src="game/player/soldier-state.js"></script>
 <script src="game/player/soldier.js"></script>
 <script src="game/player/soldier-fade.js"></script>
+<script src="game/player/emotes.js"></script>
 <script src="game/blaster/gun.js"></script>
 <script src="game/ui/settings-screen.js"></script>
 <script src="game/ui/menu.js"></script>
@@ -166,6 +172,7 @@
 <script src="game/hub/16-walk.js"></script>
 <script src="game/hub/17-shooting.js"></script>
 <script src="game/hub/17b-others.js"></script>
+<script src="game/hub/17c-talk.js"></script>
 <script src="game/hub/18-views.js"></script>
 <script src="game/hub/19-title.js"></script>
 </body>

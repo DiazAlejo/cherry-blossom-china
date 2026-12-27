@@ -66,6 +66,36 @@ test('two players see each other arrive, walk to the real walls, change vest and
   assert.deepEqual([...ann.errors, ...bo.errors], []);
 });
 
+// Intent: "Preset quick chat and emotes in the hub that other players see, sent through the server."
+test('a line and an emote picked by key show on that player in both windows, and alone they still show', async () => {
+  await ann.value('window.HUB?.others.quit()');
+  await enter(ann, 'Dee');
+  await enter(bo, 'Eli');
+  const them = '[...HUB.others.seats.values()].find((c) => c.called === "Eli")';
+  const you = 'HUB.others.you', speaks = (who) => `!!${who}.bubble?.visible`;
+  const wristAboveChest = (who) => `${who}.J[5].y - ${who}.J[1].y`;
+  await ann.until(`${them}?.root.visible`);
+  await bo.keyboard.press('t');
+  assert.match(await bo.page.locator('#talk').innerText(), /Quick chat[^]*1\s*Hello!/i);
+  await bo.keyboard.press('1');
+  await Promise.all([ann.until(speaks(them)), bo.until(speaks(you))]);
+  assert.equal(await ann.value(speaks(you)), false);
+  assert.equal(await bo.page.locator('#talk').isHidden(), true);
+  await ann.until(`!(${speaks(them)})`);
+
+  await bo.keyboard.press('b');
+  await bo.keyboard.press('1');
+  await Promise.all([ann.until(`${wristAboveChest(them)} > 0.3`), bo.until(`${wristAboveChest(you)} > 0.3`)]);
+  await ann.until(`${wristAboveChest(them)} < 0.1`);
+
+  await bo.value('HUB.others.quit()');
+  await bo.keyboard.press('t');
+  await bo.keyboard.press('3');
+  await bo.until(speaks(you));
+  await ann.value('HUB.others.quit()');
+  assert.deepEqual([...ann.errors, ...bo.errors], []);
+});
+
 test('a used ticket and a hub that closes leave the player walking alone, and say so', async () => {
   await enter(ann, 'Cai');
   const address = await ann.value('location.hash');

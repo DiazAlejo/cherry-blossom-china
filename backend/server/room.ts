@@ -61,6 +61,11 @@ export abstract class Room extends DurableObject<Env> {
     if (member.socket) this.drop(member, member.socket, 4002, 'no changing blasters here');
   }
 
+  /** Only a hub has quick chat and emotes. */
+  protected signal(member: Member, _signal: number): void {
+    if (member.socket) this.drop(member, member.socket, 4002, 'no quick chat here');
+  }
+
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
     const token = new URL(request.url).searchParams.get('ticket') ?? '';
@@ -204,6 +209,7 @@ export abstract class Room extends DurableObject<Env> {
     else if (message.type === 'reload') this.reload(member);
     else if (message.type === 'swap') this.swap(member, message.blaster);
     else if (message.type === 'wear') this.wear(member, message.vest);
+    else if (message.type === 'signal') this.signal(member, message.signal);
     else for (const input of message.inputs) member.authority.push(input);
   }
 

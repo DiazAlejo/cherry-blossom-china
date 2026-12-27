@@ -1,9 +1,9 @@
-import { MAX_INPUTS_PER_MESSAGE, VESTS } from './config.ts';
+import { MAX_INPUTS_PER_MESSAGE, SIGNALS, VESTS } from './config.ts';
 import { BLASTERS } from './darts.ts';
 import type { Input, MoveState } from './movement.ts';
 
 /** Bump whenever a layout below or a movement rule changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5 } as const;
 
@@ -18,7 +18,9 @@ export type ClientMessage =
   /** A change to another blaster. */
   | { type: 'swap'; blaster: number }
   /** The vest this player wears, its index in VESTS. */
-  | { type: 'wear'; vest: number };
+  | { type: 'wear'; vest: number }
+  /** A preset line or an emote in the hub, its index in SIGNALS. */
+  | { type: 'signal'; signal: number };
 
 export interface SnapshotPlayer extends MoveState { slot: number }
 
@@ -33,9 +35,11 @@ export type ServerMessage =
   | { type: 'pong'; time: number }
   | { type: 'fired'; slot: number; blaster: number; x: number; y: number; z: number; yaw: number; pitch: number }
   /** `slot` was tagged by `by` and is out; also sent to whoever joins later. */
-  | { type: 'hit'; by: number; slot: number; x: number; y: number; z: number };
+  | { type: 'hit'; by: number; slot: number; x: number; y: number; z: number }
+  /** The player in `slot` said a preset line or made an emote; also sent to that player. */
+  | { type: 'signalled'; slot: number; signal: number };
 
-const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, wear: 5, swap: 6, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17 } as const;
+const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, wear: 5, swap: 6, signal: 7, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17, signalled: 18 } as const;
 const HEADER = 2;
 const PLAYER_BYTES = 51;
 const INPUT_BYTES = 7;
@@ -78,6 +82,11 @@ export function encodeClient(message: ClientMessage): Uint8Array {
   if (message.type === 'wear') {
     const [bytes, view] = frame(TYPE.wear, 1);
     view.setUint8(2, message.vest);
+    return bytes;
+  }
+  if (message.type === 'signal') {
+    const [bytes, view] = frame(TYPE.signal, 1);
+    view.setUint8(2, message.signal);
     return bytes;
   }
   if (message.type === 'shot') {
@@ -184,6 +193,12 @@ export function encodeServer(message: ServerMessage): Uint8Array {
       view.setFloat32(12, message.z);
       return bytes;
     }
+    case 'signalled': {
+      const [bytes, view] = frame(TYPE.signalled, 2);
+      view.setUint8(2, message.slot);
+      view.setUint8(3, message.signal);
+      return bytes;
+    }
   }
 }
 
@@ -196,6 +211,12 @@ function open(bytes: Uint8Array): [number, DataView] {
 
 const exact = (view: DataView, bodyBytes: number) => {
   if (view.byteLength !== HEADER + bodyBytes) throw new Error('wrong message length');
+};
+
+const readSignal = (view: DataView, at: number): number => {
+  const signal = view.getUint8(at);
+  if (signal >= SIGNALS.length) throw new Error('unknown signal');
+  return signal;
 };
 
 /** Throws on anything malformed; the room closes the sender. */
@@ -229,6 +250,10 @@ export function decodeClient(bytes: Uint8Array): ClientMessage {
     const vest = view.getUint8(2);
     if (vest >= VESTS.length) throw new Error('unknown vest');
     return { type: 'wear', vest };
+  }
+  if (type === TYPE.signal) {
+    exact(view, 1);
+    return { type: 'signal', signal: readSignal(view, 2) };
   }
   if (type !== TYPE.input) throw new Error('unknown message type');
   if (view.byteLength < 7) throw new Error('wrong message length');
@@ -302,6 +327,9 @@ export function decodeServer(bytes: Uint8Array): ServerMessage {
     case TYPE.hit:
       exact(view, 14);
       return { type: 'hit', by: view.getUint8(2), slot: view.getUint8(3), x: view.getFloat32(4), y: view.getFloat32(8), z: view.getFloat32(12) };
+    case TYPE.signalled:
+      exact(view, 2);
+      return { type: 'signalled', slot: view.getUint8(2), signal: readSignal(view, 3) };
     default:
       throw new Error('unknown message type');
   }

@@ -10,7 +10,7 @@ const { $, abs, max, min, mix, Q4, round, sqrt, V3, MAP, decks, solids, camera, 
 menu.at.set(-3.7, 0, 5.6); // on the paving south of the temple, with the temple behind
 Object.assign(quality, { apply() { this.level = settings.graphics === 'auto' ? this.auto : settings.graphics; }, note: ' This is for matches: the hub looks the same on every choice.' });
 Object.assign(menu, {
-  cover() { keys.clear(); putAway(true); hint(); clearTimeout(hub.placeTimer); $('place').classList.remove('on'); for (const id of ['cross', 'ammo']) $(id).hidden = true; },
+  cover() { keys.clear(); hub.talk.close(); putAway(true); hint(); clearTimeout(hub.placeTimer); $('place').classList.remove('on'); for (const id of ['cross', 'ammo']) $(id).hidden = true; },
   stage(on) { if (on && locked()) document.exitPointerLock(); if (atSpot) { atSpot = on; return; } if (on) { Object.assign(this.hero, { vx: 0, vz: 0, pitch: 0, lean: 0 }).show(true); camera.fov = 40; camera.near = 0.08; camera.updateProjectionMatrix(); } },
   enter() { this.hide(); show('walk'); canvas.focus(); lock(); },
   pause() { if (!app.screen && !hub.leaving) this.show('title'); }, // leaving the page frees the pointer too

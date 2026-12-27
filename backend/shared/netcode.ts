@@ -235,6 +235,7 @@ export class RoomClient {
   out = new Set<number>();
   onFired: (message: Extract<ServerMessage, { type: 'fired' }>) => void = () => {};
   onHit: (message: Extract<ServerMessage, { type: 'hit' }>) => void = () => {};
+  onSignal: (message: Extract<ServerMessage, { type: 'signalled' }>) => void = () => {};
   private interpolator = new Interpolator();
   onReady: () => void = () => {};
   onRoster: () => void = () => {};
@@ -338,6 +339,11 @@ export class RoomClient {
     this.transport.send(encodeClient({ type: 'wear', vest }));
   }
 
+  /** Says a preset line or makes an emote, by its number in SIGNALS. It is shown when the room sends it back. */
+  signal(signal: number): void {
+    this.transport.send(encodeClient({ type: 'signal', signal }));
+  }
+
   remote(slot: number, out?: Pose): Pose | null {
     const time = this.viewTime();
     return time === null || slot === this.slot ? null : this.interpolator.sample(slot, time, out);
@@ -406,6 +412,7 @@ export class RoomClient {
         this.onPhase(message.phase, message.remainingMs);
         break;
       case 'fired': this.onFired(message); break;
+      case 'signalled': this.onSignal(message); break;
       case 'hit':
         this.out.add(message.slot);
         this.onHit(message);
