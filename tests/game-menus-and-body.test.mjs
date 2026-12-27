@@ -515,9 +515,11 @@ test('gives the five other players footsteps that follow their stance', async ()
     audio.foot = (kind, loud, at) => { if (at) calls.push([at.name, loud]); else own++; };
     const run = (how) => {
       for (const c of others) Object.assign(c, { vx: 0, vz: 0, crouch: 0, prone: 0 }, how);
-      for (let i = 0; i < 60; i++) OTB.step(1 / 60, false); // the stride settles before anything is counted
+      const go = (n) => { for (let i = 0; i < n; i++) { for (const c of others) c.x += c.vx / 60; OTB.step(1 / 60, false); } };
+      for (const c of others) c.x = -18;
+      go(60); // the stride settles before anything is counted
       calls.length = 0;
-      for (let i = 0; i < 180; i++) OTB.step(1 / 60, false);
+      go(180);
       return { names: [...new Set(calls.map(([n]) => n))].sort(), loud: [...new Set(calls.map(([, v]) => v))], steps: calls.length };
     };
     const stances = { walking: run({ vx: 3.9 }), sprinting: run({ vx: 6.1 }), crouching: run({ vx: 2.1, crouch: 1 }), prone: run({ vx: 1.05, crouch: 1, prone: 1 }) };
@@ -533,8 +535,8 @@ test('gives the five other players footsteps that follow their stance', async ()
     assert.equal(heard[stance].loud.length, 1, `${stance}: ${heard[stance].loud}`);
   }
   assert.ok(heard.sprinting.loud[0] > heard.walking.loud[0] && heard.walking.loud[0] > heard.crouching.loud[0], JSON.stringify(heard));
-  // One step a stride: 3 s at 3.9 m/s is 11.7 m, and a stride is half of the .85 + .33 × 3.9 m walk cycle, so about 11 steps each.
-  assert.ok(heard.walking.steps >= 50 && heard.walking.steps <= 60, `${heard.walking.steps} steps from five walkers`);
+  // 3 s at 3.9 m/s is 11.7 m, and a jogging person covers about 1.25 m a step at that speed, so 9 or 10 steps each.
+  assert.ok(heard.walking.steps >= 45 && heard.walking.steps <= 50, `${heard.walking.steps} steps from five walkers`);
   assert.equal(heard.prone.steps, 0);
   assert.ok(heard.together.own > 0, 'you walked too');
   assert.deepEqual(heard.together.names, five, 'your own steps are not played a second time, placed where you stand');
@@ -551,10 +553,11 @@ test('muffles a footstep that cover blocks', async () => {
     // The castle keep at (5.56, 7.82): the listener stands on one side of them, the walker behind them or beside them.
     Object.assign(me, { x: 2, z: 7.82, yaw: -Math.PI / 2 });
     const walk = (x, z) => {
-      Object.assign(c, { x, z, vx: 0, vz: 3.9 });
-      for (let i = 0; i < 30; i++) OTB.step(1 / 60, false);
+      // round and round a spot a metre wide, so the whole walk is behind the cover or beside it
+      const go = (from, to) => { for (let i = from; i < to; i++) { const a = i / 20; Object.assign(c, { x: x + 0.5 * Math.cos(a), z: z + 0.5 * Math.sin(a), vx: -1.5 * Math.sin(a), vz: 1.5 * Math.cos(a) }); OTB.step(1 / 60, false); } };
+      go(0, 30);
       calls.length = 0;
-      for (let i = 0; i < 60; i++) OTB.step(1 / 60, false);
+      go(30, 120);
       return [...new Set(calls)];
     };
     return { behind: walk(6.8, 7.82), open: walk(2, 9.8) }; })()`);

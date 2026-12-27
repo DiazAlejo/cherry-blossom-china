@@ -12,7 +12,7 @@ const menu={hero:null,from:'title',since:0,at:new V3(),
   $('#keys').innerHTML=HINTS[name].map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('');
   this.quiet=true;(name==='settings'?$('#settings [aria-selected=true]'):$(`#${name} .primary`)).focus({preventScroll:true});this.quiet=false},
  hide(){if(!app.screen)return;app.screen=null;this.stage(false);$('#menu').hidden=true;document.activeElement?.blur()},
- film(dt){const h=this.hero,t=U.uTime.value,p=this.at;Object.assign(h,{x:HERO.x+p.x,y:p.y,z:HERO.z+p.z,yaw:HERO.yaw,ready:.25,land:.04+.04*sin(t*1.6)});h.pose(dt);
+ film(dt){const h=this.hero,t=U.uTime.value,p=this.at;Object.assign(h,{x:HERO.x+p.x,y:p.y,z:HERO.z+p.z,yaw:HERO.yaw,ready:.25});h.pose(dt);
   cam.position.copy(EYEPOINT).add(p);cam.position.x+=sin(t*.11)*.16;cam.position.y+=sin(t*.07)*.04;cam.rotation.set(0,0,0);cam.lookAt(p.x+AIM.x,p.y+AIM.y,p.z+AIM.z);
   // a narrow window turns the camera back onto the soldier, who otherwise stands off the right edge
   const a=cam.aspect;if(a<1.5)cam.rotateY(-(1.5-a)*.3)},

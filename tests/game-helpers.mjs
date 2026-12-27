@@ -125,18 +125,23 @@ const addFingerGaps = () => {
 
 const TOUCHING = 4; // millimetres: the grips are fitted to within 3
 
-// Every way a player can stand or move, as the numbers that pose one. `ph` is where in a step the legs are.
+// Every way a player can stand or move, as the numbers that pose one. `ph` is where in a stride the legs are, a turn a cycle.
 const POSES = {
   aiming: {}, 'aiming up': { pitch: 0.8 }, 'aiming down': { pitch: -0.8 }, resting: { ready: 0.2 }, walking: { vz: -1.5, ph: 1 }, running: { ready: 0, vz: -5.5, ph: 1 }, 'running, next step': { ready: 0, vz: -5.5, ph: 2.6 },
   sidestepping: { vx: 3, ph: 1 }, 'backing off': { vz: 2.5, ph: 2 }, crouching: { crouch: 1 }, 'walking crouched': { crouch: 1, vz: -1.5, ph: 4 }, kneeling: { crouch: 1, kneel: 1 }, prone: { prone: 1 }, 'prone, resting': { prone: 1, ready: 0 }, 'prone, reloading': { prone: 1, rel: 0.55 },
   crawling: { prone: 1, vz: -0.8, ph: 1.5 }, sliding: { slide: 1 }, jumping: { air: 1 }, 'leaning left': { lean: -1 }, 'leaning right': { lean: 1 }, reloading: { rel: 0.55 }, out: { outT: 1, out: true },
 };
 
-// Runs in the page. It adds `posed(c, how)`, which holds a player in one of POSES until every damped number has settled.
+// Runs in the page. It adds `posed(c, how)`, which holds a player in one of POSES for a second, until every damped number has settled.
+// The gait reads the ground a player covers, so one who moves walks up to the spot: once to see how far the stride gets, then again so that it ends at `ph`.
 const addPosed = () => {
   window.posed = (c, how) => {
-    Object.assign(c, { x: -10, y: 0, z: 9, yaw: 0, pitch: 0, ready: 1, rel: 0, vx: 0, vz: 0, spd: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, air: 0, land: 0, lean: 0, outT: 0, out: false, kick: 0 }, how);
-    for (let i = 0; i < 60; i++) { c.ph = how.ph ?? 0; c.pose(1 / 60); }
+    const walk = (from) => {
+      Object.assign(c, { x: -10, y: 0, z: 9, yaw: 0, pitch: 0, ready: 1, rel: 0, vx: 0, vz: 0, spd: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, air: 0, lean: 0, outT: 0, out: false, kick: 0, gait: newGait(from) }, how);
+      for (let i = 59; i >= 0; i--) { c.x = -10 - c.vx * i / 60; c.z = 9 - c.vz * i / 60; c.pose(1 / 60); }
+      return c.gait.ph - from;
+    };
+    const at = (how.ph ?? 0) / TAU; walk(at - walk(0));
     c.root.updateMatrixWorld(true);
   };
 };
@@ -172,9 +177,10 @@ const still = async () => {
 };
 
 // Otis starts 3 m to the side of a spot 8 m in front of you, walks to it in three seconds, stands for one and fires one real
-// dart at your chest. Returns where you stood and where the dart is drawn on you, at the step that tags you.
-const tagged = async () => {
+// dart at your chest. Returns where you stood and where the dart is drawn on you, at the step that tags you. `first` runs in the page before he sets off.
+const tagged = async (first = '') => {
   await match();
+  await value(`${first};0`);
   return value(`(() => {
     const s = game.chars[5], y = game.you, step = (n) => { for (let i = 0; i < n; i++) OTB.step(1 / 60, false); };
     for (let i = 0; i < 180; i++) { Object.assign(s, { x: y.x + 8, z: y.z + 3 * (1 - i / 180), vz: -1, yaw: Math.PI / 2 }); step(1); }
