@@ -27,7 +27,7 @@ npm run sim -- --match 6 --hub 15 --seconds 30
 
 With the server running, `npm start` in the repository root opens the game on its sign-in screen; continuing as a guest or signing in with Google joins a local hub. Another browser, or a private window, is a second player, and the simulated players fill the hub. Vite passes the page's calls on to `http://127.0.0.1:8787`; set `GAME_SERVER` to use another server. Without a server the game goes straight to its title and you walk alone.
 
-The Google button needs `GOOGLE_CLIENT_ID` in `wrangler.jsonc`, a public value. The registration at Google lists the page addresses it works from, such as `http://localhost:5173`.
+The Google button uses `GOOGLE_CLIENT_ID` in `wrangler.jsonc`, a public value. The registration at Google lists the page addresses it works from: `http://127.0.0.1:5173` and `http://localhost:5173`. On another port Google refuses the button.
 
 `hub.html#room=<ws address with a ticket>` skips the sign-in and takes the place that ticket gives.
 

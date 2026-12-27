@@ -9,7 +9,7 @@
   "observability": { "enabled": true, "head_sampling_rate": 1, "redact_query_string": true },
   // Sites, besides the Worker's own, whose pages may call it. Comma-separated, such as "https://example.com".
   // GOOGLE_CLIENT_ID is the game's registration with Google, which every page shows anyway. Empty, there is no Google sign-in.
-  "vars": { "ALLOWED_ORIGINS": "", "GOOGLE_CLIENT_ID": "" },
+  "vars": { "ALLOWED_ORIGINS": "", "GOOGLE_CLIENT_ID": "75687729456-clqj5raqgg7lgs7ks0i07kpva3qtbivj.apps.googleusercontent.com" },
   // Sign-ins per address, and profile changes and searches per player. Cloudflare counts in each of its locations separately and only approximately.
   "ratelimits": [
     { "name": "SIGN_IN_LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } },

@@ -34,7 +34,7 @@ h2{font-size:clamp(44px,9vh,84px);font-weight:800;text-transform:uppercase;lette
 .entry input{width:240px;min-height:40px;padding:6px 14px;border:1px solid rgba(255,246,242,.4);background:rgba(20,12,16,.6);color:var(--paper);font:inherit;letter-spacing:.04em}
 .entry button,#makecode{background:rgba(20,12,16,.6)}
 #whoami{margin-left:18px;font-size:20px;font-weight:600;letter-spacing:.04em;text-transform:none;color:var(--pink)}
-#profilestats{max-width:560px}  /* ends before the soldier */
+#profilestats{max-width:480px}  /* ends before the soldier */
 .entry input:focus{outline:2px solid #ffd9a0}
 #profile .choice>:is(span,label){min-width:230px}
 #profile h2{font-size:clamp(34px,7vh,64px);text-transform:none;letter-spacing:.03em}
