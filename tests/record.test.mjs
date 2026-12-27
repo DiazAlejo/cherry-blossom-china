@@ -12,7 +12,7 @@ const READY = `!!window.OTB && !document.querySelector('#play').disabled && (OTB
 const PLAY = (points) => `(() => {
   const s = rng(7); let i = 0;
   while (record.rounds.length < ${points} && i < 40000) { i++;
-    if (i % 12 === 0) { for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'KeyQ', 'KeyE', 'KeyF']) app.keys[k] = s() < ({ KeyW: .7, ShiftLeft: .5, KeyF: .3 }[k] ?? .15); app.mouse = s() < .3 ? 4 : 0; }
+    if (i % 12 === 0) { for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'KeyQ', 'KeyE', 'KeyF']) app.keys[k] = s() < ({ KeyW: .7, ShiftLeft: .5, KeyF: .3 }[k] ?? .15); app.mouse = s() < .5 ? [4, 8, 16][Math.floor(s() * 3)] : 0; }
     if (s() < .4) { me.yaw += (s() - .5) * .2; me.pitch = (s() - .5) * .2; }
     if (s() < .1) game.key(['Space', 'KeyC', 'KeyX', 'KeyZ', 'KeyR', 'Digit1', 'Digit2', 'Digit3', 'Mouse0', 'Mouse0', 'Mouse0', 'Mouse0'][Math.floor(s() * 12)]);
     if (s() < .01) replay.skip();
@@ -30,7 +30,8 @@ test('a recorded match round plays again to the same darts and knockouts, from a
     assert.equal(await page.value('record.on || !!recorder.round'), false, 'a match recorded itself with the setting never touched');
 
     await page.value(`menu.pause(); document.querySelector('[data-s=record]').click(); 0`);
-    await page.value('menu.play(); app.active = true; 0');
+    // a player may aim or lean with a mouse's side buttons
+    await page.value(`setBind('aim', 1, 'Mouse3'); setBind('leanLeft', 1, 'Mouse4'); menu.play(); app.active = true; 0`);
     await page.value(`step(1 / 60, false); step(1 / 60, false); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' })); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' })); 0`);
     assert.equal(await page.value(`document.querySelector('#recmark').hidden`), false, 'no mark while a round is being written');
     assert.equal(await page.value(PLAY(2)), 2);
@@ -46,6 +47,7 @@ test('a recorded match round plays again to the same darts and knockouts, from a
     assert.equal(file.rounds.length, 2);
     const keys = file.rounds[0].inputs.filter(([, what]) => what === 'key').map(([, , code]) => code);
     assert.ok(keys.includes('KeyC') && !keys.includes('KeyP'), 'a key the game does not use was kept');
+    for (const button of [8, 16]) assert.ok(file.rounds[1].inputs.some(([, what, , mouse]) => what === 'hold' && mouse === button), `held button ${button} was not kept`);
     assert.equal(await page.value(`record.writing() || !document.querySelector('#recmark').hidden`), false, 'the mark stays after saving ended the round');
 
     // a file can come from anyone: a damaged or crafted one is refused, and the one the game wrote is not

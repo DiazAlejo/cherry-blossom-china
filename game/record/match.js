@@ -48,7 +48,7 @@ return{dice,begin,fresh,rest,keep,bring,view,look,get seed(){return seed}}})();
 /* ---------- writing one ---------- */
 const recorder=(()=>{
 let due=false,round=null,last=null,mouse=[0,0],point=0,open=false;
-const heldNow=()=>[Object.keys(app.keys).filter(k=>app.keys[k]&&actionOf(k)).sort(),[0,1,2].reduce((m,i)=>actionOf('Mouse'+i)?m|app.mouse&1<<i:m,0),actionOf(app.wheel)?app.wheel:null];  // the keys and buttons the game uses, and no other
+const heldNow=()=>[Object.keys(app.keys).filter(k=>app.keys[k]&&actionOf(k)).sort(),[0,1,2,3,4].reduce((m,i)=>actionOf('Mouse'+i)?m|app.mouse&1<<i:m,0),actionOf(app.wheel)?app.wheel:null];  // the keys and buttons the game uses, and no other
 const seenNow=()=>({skill:settings.skill,replay:settings.replay,fov:settings.fov,near:GFX.charNear});  // near is how far off players are drawn in full, which also decides how finely their boots, and so what a dart can hit, are worked out
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const put=(...what)=>round.inputs.push([round.steps.length,...what]);
