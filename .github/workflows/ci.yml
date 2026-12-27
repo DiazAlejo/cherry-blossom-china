@@ -19,11 +19,12 @@ permissions:
 
 jobs:
   # Pull requests run the server and the size budget, the full game suites when movement, darts, match rules, the server,
-  # sign-in or the browser test harness change, and the menu suite when game/ui or game/audio.js changes. The slow hub, online, bell and level suites run nightly only.
+  # sign-in or the browser test harness change, the menu suite when game/ui or game/audio.js changes, and the sign-in suite when
+  # the server, the sign-in pages or that harness change. The slow hub, online, bell and level suites run nightly only.
   # Decides what the other jobs run. A push to main skips a job only when that same job passed, not merely the run around
   # it, in a green run of the same files, documents aside. Comparing with what passed, not with the previous push, keeps
   # a change under test when its own run was replaced by a later merge's.
-  # On a pull request, the real-server tests in backend/test/e2e.test.ts run only when backend/ changed.
+  # On a pull request, the real-server tests in backend/test/e2e.test.ts and accounts.test.ts run only when backend/ changed.
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -35,6 +36,7 @@ jobs:
       e2e: ${{ steps.plan.outputs.e2e }}
       full: ${{ steps.plan.outputs.full }}
       menus: ${{ steps.plan.outputs.menus }}
+      signin: ${{ steps.plan.outputs.signin }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,6 +53,7 @@ jobs:
           e2e=true
           full=false
           menus=false
+          signin=false
           # The top-level files and folders of a commit with their content hashes, without the documents.
           files() { gh api "repos/$GITHUB_REPOSITORY/git/trees/$1" --jq '.tree[] | select(.path | test("^docs$|[.]md$") | not) | .path + " " + .sha'; }
           if [ "$EVENT" = push ]; then
@@ -59,7 +62,7 @@ jobs:
               there=$(files "$sha") || continue
               [ "$there" = "$here" ] || continue
               jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "success") | .name') || continue
-              for job in server game-menus game-moves; do
+              for job in server game-menus game-moves sign-in; do
                 if grep -qx "$job" <<< "$jobs" && [[ "$passed" != *",$job,"* ]]; then
                   echo "$job passed on these files in run $run"
                   passed="$passed$job,"
@@ -72,13 +75,15 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             # Movement, darts, match rules, the server, sign-in and the browser harness run the full game suites; menus run one of them.
             changed=$(git diff --name-only "$BASE" HEAD)
-            if echo "$changed" | grep -Eq '^(backend/|game/(player|blaster|match)/|game/hub/(16-walk|17-shooting|17b-others)\.js$|game/(online|net-shared)\.js$|tests/(page|game-helpers|game-menus-and-body|game-moves-and-replays)\.mjs$|tools/(browser|bake-models|check-budget)\.mjs$)'; then full=true; fi
+            if echo "$changed" | grep -Eq '^(backend/|game/(player|blaster|match)/|game/hub/(16-walk|17-shooting|17b-others)\.js$|game/(online|net-shared)\.js$|game/ui/account\.js$|tests/(page|game-helpers|game-menus-and-body|game-moves-and-replays)\.mjs$|tools/(browser|bake-models|check-budget)\.mjs$)'; then full=true; fi
             if echo "$changed" | grep -Eq '^game/(ui/|audio\.js$)'; then menus=true; fi
+            if echo "$changed" | grep -Eq '^(backend/|game/ui/(account|menu)\.js$|game/hub/(17b-others|19-title)\.js$|game/net-shared\.js$|hub\.html$|vite\.config\.js$|tests/(sign-in\.test|page)\.mjs$|tools/browser\.mjs$)'; then signin=true; fi
           fi
           echo "passed=$passed" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
           echo "full=$full" >> "$GITHUB_OUTPUT"
           echo "menus=$menus" >> "$GITHUB_OUTPUT"
+          echo "signin=$signin" >> "$GITHUB_OUTPUT"
 
   server:
     needs: plan
@@ -116,7 +121,7 @@ jobs:
           if [ "$E2E" = true ]; then
             npm test
           else
-            node --test $(ls test/*.test.ts | grep -v '^test/e2e\.test\.ts$')
+            node --test $(ls test/*.test.ts | grep -Ev '^test/(e2e|accounts)\.test\.ts$')
           fi
 
       - name: Match draw and models size budget
@@ -203,6 +208,43 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: browser-traces-game-browser-tests-moves-strides-and-replays
+          path: test-results/traces
+          if-no-files-found: ignore
+          retention-days: 7
+
+  sign-in:
+    needs: plan
+    if: ${{ !contains(needs.plan.outputs.passed, ',sign-in,') && (github.event_name != 'pull_request' || needs.plan.outputs.signin == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Game dependencies
+        run: npm ci
+
+      - name: Backend dependencies for the sign-in server
+        working-directory: backend
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium --with-deps
+
+      - name: Sign-in browser tests
+        run: node --test tests/sign-in.test.mjs
+        env:
+          CI: true
+          TRACE_DIR: test-results/traces
+
+      - name: Keep the browser traces of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-traces-sign-in
           path: test-results/traces
           if-no-files-found: ignore
           retention-days: 7

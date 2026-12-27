@@ -7,10 +7,10 @@
 | ID | Requirement | Status |
 |---|---|---|
 | HUB-01 | A hub holds about 10-15 players; arrivals go to the fullest one with room, per region | Partly: the server fills the fullest hub, limit 15; one region, run locally only |
-| HUB-02 | Players see each other move, join and leave; hubs share no live state | Partly: shown in the game with name and vest; needs a local server until sign-in exists |
+| HUB-02 | Players see each other move, join and leave; hubs share no live state | Built: signing in or continuing as a guest joins a hub, shown with name and vest; the server runs locally only |
 | HUB-03 | The game spawns you in the hub, in third person | Built: starts in the hub under the title screen; the view goes to first person while the blaster is out on the range |
 | HUB-04 | Preset quick chat and emotes; no free text or voice | Planned |
-| HUB-05 | View, equip and keep your soldier and vest; looks change no stats | Partly: vest choice kept in the browser; blue and yellow are worn in the hub only |
+| HUB-05 | View, equip and keep your soldier and vest; looks change no stats | Partly: the vest and name are saved to the profile or account and shown to others; blue and yellow are worn in the hub only; nothing else can be chosen yet |
 | HUB-06 | Store layout: items, prices, ownership; buying adds to your inventory | Partly: shelves and price signs |
 | HUB-07 | A retried purchase never charges twice | Planned |
 | HUB-08 | Coins are earned by playing and can be bought with real money | Planned |
@@ -60,10 +60,10 @@
 | NET-02 | Predict your own movement; show others slightly in the past | Built: one physics engine puts page and server in identical places, and standing players block each other. Late players are drawn moving on for at most 0.1 s, never through cover |
 | NET-03 | A dropped player can return within 20 seconds, still out if they were out | Built (server) |
 | NET-04 | Matchmaking and match rooms in US East; delay, tick rate and ping measured on Cloudflare | Partly: placement hint in place; nothing measured on Cloudflare yet |
-| DATA-01 | Keep accounts, owned and equipped items, matches, players, scores and completion | Partly: accounts, matches and players |
-| ACC-01 | Guests get everything except the store; signed-in players get everything ([spec](specs/hub.md#accounts)) | Partly: guests get walking and bots today, enforced by the server; the rest of the guest rule is Planned; sign-in is a local stand-in |
-| ACC-02 | Sign in with Google; the server keeps the Google subject, never the email | Planned |
-| ACC-03 | Guest device profile: a searchable name#1234, saved stats and a one-time link code (10 minutes) to add another device; identified by a key in the browser, never by IP address | Planned |
+| DATA-01 | Keep accounts, owned and equipped items, matches, players, scores and completion | Partly: accounts, guest profiles, the equipped vest, matches and players |
+| ACC-01 | Guests get everything except the store; signed-in players get everything ([spec](specs/hub.md#accounts)) | Built, enforced by the server; the store and private games it speaks of are Planned |
+| ACC-02 | Sign in with Google; the server keeps the Google subject, never the email | Built; needs the game's Google client ID in `backend/wrangler.jsonc` |
+| ACC-03 | Guest device profile: a searchable name#1234, saved stats and a one-time link code (10 minutes) to add another device; identified by a key in the browser, never by IP address | Built; the stats are the online matches played until results are saved |
 
 ## Filed ideas, not yet approved to build here
 

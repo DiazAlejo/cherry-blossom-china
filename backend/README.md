@@ -15,7 +15,7 @@ npm run dev     # http://localhost:8787 is a plain test page
 
 Sign-in is limited to 30 a minute from one address, so a second large simulation within a minute can be refused.
 
-The test page asks for `DEV_SIGN_IN_KEY` from `.dev.vars`. That stand-in sign-in is used until Google or another provider is registered.
+The test page asks for `DEV_SIGN_IN_KEY` from `.dev.vars`. That stand-in sign-in is for the test page, tests and simulated players.
 
 Simulated players, against the running server:
 
@@ -25,13 +25,11 @@ npm run sim -- --match 6 --hub 15 --seconds 30
 
 ## Walk in the hub from the game
 
-`hub.html#room=<ws address with a ticket>` opens the hub with the other players in it; without a room you walk it alone. The game has no sign-in yet, so this prints such an address for a name of your choice, against the running server:
+With the server running, `npm start` in the repository root opens the game on its sign-in screen; continuing as a guest or signing in with Google joins a local hub. Another browser, or a private window, is a second player, and the simulated players fill the hub. Vite passes the page's calls on to `http://127.0.0.1:8787`; set `GAME_SERVER` to use another server. Without a server the game goes straight to its title and you walk alone.
 
-```sh
-npm run hub -- Ines
-```
+The Google button needs `GOOGLE_CLIENT_ID` in `wrangler.jsonc`, a public value. The registration at Google lists the page addresses it works from, such as `http://localhost:5173`.
 
-Open it within 30 seconds; it works once. Do it again with another name for a second window, or run the simulated players to fill the hub. The server needs `ALLOWED_ORIGINS=http://127.0.0.1:5173`, as below. `tests/hub-online.test.mjs` does all of this by itself.
+`hub.html#room=<ws address with a ticket>` skips the sign-in and takes the place that ticket gives.
 
 ## Play a match from the game
 

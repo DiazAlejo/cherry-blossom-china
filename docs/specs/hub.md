@@ -6,9 +6,11 @@ About 10-15 players. A new arrival joins the fullest hub with room. Players see 
 
 **Layout:** spawn temple in the middle with its ground floor open, store on the left, shooting range on the right, the arena at the top, through a big red gate. Behind the gate you walk all the way around the playing field; a net keeps you off it, with a framed opening at mid-court, facing the gate, that stays shut. Trees and a neon city ring it and cannot be entered.
 
-**Title screen:** the game opens in the hub with the title over it. It holds the vest, the bots' level and the field for a match against bots, settings and controls, and one press starts the walk. It has no way to start a match: you walk to a spot beside the field. Esc brings it back. Walking the park is not offered.
+**Sign-in screen:** on a browser the server does not know, the game first shows Sign in with Google, Continue as guest, and a field for a link code. A known browser goes straight to the title. When no server answers within four seconds the title shows without it, and you walk alone.
 
-**Today:** the game starts in `hub.html`, a third-person walk through the temple, store and range, open to everyone until sign-in exists. Walking through the red gate starts nothing; the spots beside the field start matches against bots, with no queue, and every way out of a match leads back to the hub. With a place in an online hub, up to 14 other players are there too, green soldiers in their own vests with their names above them, and the server walks everyone between the hub's real walls. The page has no sign-in, so such a place comes only from a local server for now; if the connection ends you walk on alone.
+**Title screen:** the game opens in the hub with the title over it. It holds the vest, the bots' level and the field for a match against bots, your profile, settings and controls, and one press starts the walk. It has no way to start a match: you walk to a spot beside the field. Esc brings it back. Walking the park is not offered.
+
+**Today:** the game starts in `hub.html`, a third-person walk through the temple, store and range. Walking through the red gate starts nothing; the spots beside the field start matches against bots, with no queue, and every way out of a match leads back to the hub. Signed in or as a guest, you join an online hub: up to 14 other players are there too, green soldiers in their own vests with their names above them, and the server walks everyone between the hub's real walls. The server runs locally only for now; if the connection ends you walk on alone.
 
 **Your own soldier:** the camera follows behind the right shoulder of your green soldier, in your vest. It moves in when a wall is behind you and never goes through one.
 
@@ -36,16 +38,21 @@ Coins are earned by playing and can also be bought with real money. **Planned:**
 
 ## Accounts
 
-Guests keep a device profile: a searchable name#1234, saved stats and a one-time link code that adds another device (Planned). Signed-in players will sign in with Google (Planned; a local stand-in is used until then). The rules below are the decided ones; the server enforces only the first row today.
+Everyone has a profile: a searchable name#1234, the vest they wear and their stats, which are the online matches they have played until results are saved. A new player gets a made-up name, never the one Google has.
+
+- **Guest:** the profile belongs to the browser, known by a random key it keeps, never by IP address. A link code, good once and for 10 minutes, gives the profile to another browser. Clearing the browser's data loses it, unless another device is linked.
+- **Signed in with Google:** the profile belongs to the Google account and follows it to any browser. The server keeps only the id Google gives the player, not the email or name. A guest who signs in keeps their profile; if that Google account already has one, the browser changes to it and the guest's is not merged.
+- **Names:** 3 to 16 Latin letters, digits, spaces, _ and -, with at least one letter. Rude words are refused in English and Spanish, also when spelled with digits or drawn-out letters. The number stays the same after a rename unless it is taken under the new name.
 
 | | Guest | Signed in with Google |
 |---|---|---|
 | Walk and play bots | Yes | Yes |
-| Hub, matchmaking and private games | Yes (Planned) | Yes (Planned) |
-| Store | No | Yes (Planned) |
-| Saved on the server | Device profile and stats (Planned) | Account, items and stats (Planned) |
+| Hub and matchmaking | Yes | Yes |
+| Private games (Planned) | Yes | Yes |
+| Store (Planned) | No | Yes |
+| Saved on the server | Name, vest and stats | Name, vest and stats; bought items (Planned) |
 
-The server's enforcement is in [`backend/shared/access.ts`](../../backend/shared/access.ts). The device profile and its data are in [DATABASE.md](../DATABASE.md).
+The server's enforcement is in [`backend/shared/access.ts`](../../backend/shared/access.ts). The data is described in [DATABASE.md](../DATABASE.md).
 
 ## Server numbers in use
 

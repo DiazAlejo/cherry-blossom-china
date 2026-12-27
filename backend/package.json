@@ -10,7 +10,6 @@
     "dev": "npm run build:page && wrangler d1 migrations apply DB --local && wrangler dev",
     "build:page": "esbuild tools/page/page.ts --bundle --format=esm --outfile=tools/page/public/page.js --log-level=warning",
     "sim": "node tools/sim.ts",
-    "hub": "node tools/hub-link.ts",
     "typecheck": "wrangler types --include-env=false && tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "test": "node --test test/*.test.ts",
     "check": "npm run typecheck && npm test"

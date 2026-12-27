@@ -17,12 +17,30 @@ Matches run in the Durable Object alone. The rules live in `server/match-rules.t
 
 ## Getting into a room
 
-1. Sign in. A guest may walk and play bots today, and the planned rule adds the hub, matchmaking and private games; the store needs a Google sign-in. The rules are in [the hub spec](../docs/specs/hub.md#accounts).
+1. Sign in, with Google or as a guest. Guests may do everything except use the store. The rules are in [the hub spec](../docs/specs/hub.md#accounts).
 2. Ask for a hub place, or join the match queue and ask again until six are waiting.
 3. Receive a ticket: signed, naming one player, room and team, good for 30 seconds and one use.
 4. Open the WebSocket with the ticket.
 
 A dropped match player has 20 seconds to ask the queue again and return to the same place.
+
+## Accounts
+
+- A browser makes a random key of 32 bytes and keeps it. The server stores its SHA-256 beside a player (`server/accounts.ts`), and the key brings that player back on the next visit. Signing out forgets it.
+- Any way in answers with a session token, good for 12 hours and held only in the page's memory. The page asks for a new one with its key. A token already given is not cut short by signing out.
+- For Google, the page passes on the signed answer from Google's button. `server/google.ts` checks the signature against Google's public keys, that it was made for this game and that it is still good, and hands on only the subject. There is no Google secret to keep.
+- A link code is eight letters and digits, stored as a hash, and removed by the same statement that reads it, so it works once.
+
+| Call | Does |
+|---|---|
+| `GET /api/config` | The Google client ID, or null |
+| `POST /api/session`, `/api/guest`, `/api/google`, `/api/link` | The ways in, each with the browser's key |
+| `POST /api/sign-out` | Forgets the browser's key |
+| `GET`, `PATCH /api/me` | The profile; changes name or vest |
+| `GET /api/players?tag=` | Finds a player by name#1234 |
+| `POST /api/link-code` | A new link code, for guests |
+
+`npm start` passes `/api` and `/ws` on to the server at `http://127.0.0.1:8787`, or the one named in `GAME_SERVER`, so the page and the server share an address as they will once deployed.
 
 ## Movement
 
@@ -62,7 +80,8 @@ Cloudflare bills incoming messages at 20 to a request; the cost is in [DEPLOYMEN
 ## Safeguards
 
 - **Logs.** Workers Logs keeps every request, without query strings, since those carry tickets. It can still hold players' IP addresses.
-- **Sign-in limit.** One address gets 30 sign-ins a minute, guest and account together. Cloudflare counts in each location separately and approximately, and an attacker with many addresses is not stopped.
+- **Sign-in limit.** One address gets 30 sign-ins a minute, all ways in together, wrong link codes included. The address is used for this count alone and is not saved. Cloudflare counts in each location separately and approximately, and an attacker with many addresses is not stopped.
+- **Profile limit.** One player gets 60 name or vest changes, searches and link codes a minute.
 - **Origins.** A browser page may call the server only from the Worker's own site or one listed in `ALLOWED_ORIGINS`. Requests with no `Origin`, such as from scripts, are let through: sign-in and tickets are what guard those.
 
 ## Deploying
@@ -84,13 +103,13 @@ The wish for the match engine is to study [Speedball Legends](https://speedballl
 | First to 4 points, up to 5 minutes a point | First to 4, 3 minutes a point | rounds step |
 | Out players watch and can still talk | Watching teammates; no voice | decided |
 | Crouch, prone, sprint, slides, dives, leaning out of cover | Crouch, prone, sprint, jump, slide, kneel, lean, dive, vault | built |
-| Practice against bots; sign in with Google or email | Guests play bots; Google sign-in planned | later |
+| Practice against bots; sign in with Google or email | Guests play everything but the store; Google sign-in | built |
 
 When all six players are out together, nobody scores.
 
 ## Not built yet
 
-Rounds and objectives; the hub's shooting range and store on the server; results; bots; ranked, parties and private matches; a real sign-in provider; sending the darts left to a page that reconnects.
+Rounds and objectives; the hub's shooting range and store on the server; results; bots; ranked, parties and private matches; sending the darts left to a page that reconnects.
 
 The hub's models and layout are in `../game/hub/` (loaded by `../hub.html`): the spawn temple, the shooting range and the store, with a ring of trees and a ring of city around them that nobody can enter. The page shows the other players of its room (`../game/hub/17b-others.js`), but not whether they are shooting on the range.
 

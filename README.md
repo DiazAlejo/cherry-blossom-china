@@ -8,7 +8,7 @@ Run `npm install` once in this folder, then `npm start`. It serves the game at h
 
 The hub's code is in `game/hub/`: one plain script per section, loaded in the order `hub.html` lists them. Each file puts the names other files use on one shared object, `hub`, so they stay out of the game's global scope.
 
-With the server running, `hub.html` also shows the other players of an online hub. That server runs only on a local computer so far: see [backend/README.md](backend/README.md).
+With the server running, the game first asks you to sign in with Google or continue as a guest, and then shows the other players of an online hub. That server runs only on a local computer so far: see [backend/README.md](backend/README.md).
 
 ## Folders
 
@@ -45,6 +45,6 @@ With the server running, `hub.html` also shows the other players of an online hu
 ## Check
 
 - Game: `npm install` in the root and `npm ci` in `backend/`, then `node --test tests/game-menus-and-body.test.mjs tests/game-moves-and-replays.test.mjs tests/gait.test.mjs tests/pose-changes.test.mjs tests/first-person-feel.test.mjs tests/levels.test.mjs tests/hub.test.mjs tests/bell.test.mjs` needs Node 24 and Playwright's Chromium (`npx playwright install chromium`).
-- Online play: `npm ci` in `backend/`, then `node --test tests/online.test.mjs tests/hub-online.test.mjs` from the root.
+- Online play: `npm ci` in `backend/`, then `node --test tests/sign-in.test.mjs tests/online.test.mjs tests/hub-online.test.mjs` from the root.
 - Server: `npm run check` in `backend/`.
-- GitHub runs the server tests and the size budget on every pull request, and the two `game-` suites, the gait and pose suites and the first-person suite when the change is risky. A merge to `main` runs whichever of these has not passed on the same files; merges close together share a run. The hub, online, bell and level suites run nightly.
+- GitHub runs the server tests and the size budget on every pull request, the two `game-` suites, the gait and pose suites and the first-person suite when the change is risky, and the sign-in suite when the server or sign-in changes. A merge to `main` runs whichever of these has not passed on the same files; merges close together share a run. The hub, online, bell and level suites run nightly.
