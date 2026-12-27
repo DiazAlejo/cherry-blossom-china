@@ -236,7 +236,7 @@ test('draws the same match on Low with and without the unseen triangles', async 
 
 // Draws from [x, z, yaw, pitch] in the park with time standing still, so two pictures differ only by what was switched between them.
 // Two steps: the first draws the shadows, and the lake's mirror waits for the second, frame 6, which is a mirror frame on every level. The film grain follows the frame number, so it is the same in every picture.
-// No time at all passes in them: even a billionth of a second can carry a falling petal over the edge of its box, and it is then drawn elsewhere.
+// No time at all passes in them: even a billionth of a second now and then moves the edge of something that sways by a pixel.
 // differ(off) is the share of the picture that changes when the script `off` runs.
 const lookAround = () => value(`{
   menu.hide(); app.mode = 'walk'; app.active = true; game.show(false); OTB.hold(true); OTB.quality.tune = () => {};
@@ -245,12 +245,12 @@ const lookAround = () => value(`{
   window.changed = (a, b, least = 9) => { const out = new Uint8Array(a.length / 4); for (let i = 0; i < out.length; i++) out[i] = Math.abs(a[i * 4] - b[i * 4]) + Math.abs(a[i * 4 + 1] - b[i * 4 + 1]) + Math.abs(a[i * 4 + 2] - b[i * 4 + 2]) > least; return out; };
   window.share = (mask) => mask.reduce((n, v) => n + v, 0) / mask.length;
   window.differ = (off) => { applyLevel(quality.level); const on = picture(); off(); const without = picture(); applyLevel(quality.level); return share(changed(on, without)); }; 0 }`);
-const small = () => page.send('Emulation.setDeviceMetricsOverride', { width: 960, height: 600, deviceScaleFactor: 1, mobile: false });
+const small = (width = 960, height = 600) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
 
 // Intent: the approved plan's table of effects by level: "Medium adds" and "High adds", and Low gets none of them.
 test('draws each effect on the levels that have it and on no other', async () => {
   const effects = {
-    'wear on paint and lacquer': { at: [-10, 71.5, 0.25, 0.1], off: 'U.uWear.value = 0', on: ['medium', 'high'] },
+    'wear on paint and lacquer': { at: [-0.28, -80.13, 3.54, 0.12], off: 'U.uWear.value = 0', on: ['medium', 'high'] },
     'sun through grass': { at: [-30, 52, 0.55, -0.12], off: 'U.uThru.value = 0', on: ['medium', 'high'] },
     'sun through lantern paper': { at: [-12, 74.5, 0.9, 0.42], off: 'U.uThru.value = 0', on: ['medium', 'high'] },
     'light on the bed of shallow water': { at: [64.6, 35, -2.1, -0.42], off: 'U.uCaus.value = 0', on: ['medium', 'high'] },
@@ -259,7 +259,7 @@ test('draws each effect on the levels that have it and on no other', async () =>
     'light shafts': { at: [-22, 82, -0.48, 0.15], off: 'GFX.shafts = 0', on: ['high'] },
   };
   await computer(M1);
-  await small();
+  await small(640, 400);
   await lookAround();
   for (const level of ['low', 'medium', 'high']) {
     await value(`settings.graphics = '${level}'; OTB.quality.choose()`);
