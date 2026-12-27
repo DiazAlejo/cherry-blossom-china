@@ -1,14 +1,19 @@
 'use strict';
-/* ================= the army man and the blaster, from models.js ================= */
-const MODELS=globalThis.MODELS;if(!MODELS){fail('The players and blasters did not load. Keep models.js in the same folder as index.html and reload.');throw Error('models.js is missing')}
+/* ================= the army man and the blaster, from models.js and models.bin ================= */
+const modelsFailed=m=>{(typeof bootFailed==='function'?bootFailed:fail)(m);throw Error(m)};
+const MODELS=globalThis.MODELS;if(!MODELS)modelsFailed('The players and blasters did not load. Keep models.js in the same folder as index.html and reload.');
 const FIG=MODELS.figure,ARMS=MODELS.blaster;let modelBytes;
-globalThis.loading=new Response(new Blob([Uint8Array.from(atob(MODELS.data),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer().then(b=>{modelBytes=b;delete MODELS.data});
+globalThis.loading=Promise.all([fetch(modelsFile).then(r=>r.ok?new Response(r.body.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer():Promise.reject(Error('status '+r.status))),MeshoptDecoder.ready]).then(([b])=>{modelBytes=new Uint8Array(b)},()=>modelsFailed('The players and blasters did not load. Check the connection and reload.'));
+// A piece's lists as tools/bake-models.mjs packed them, in its order. q (points, 16 bits a side of the piece's box) and nor hold four numbers a point, the fourth unused; so do more and pull, the three further bones of a point and how hard they pull
+function unpack(name){const p=MODELS.pieces[name],n=p.nv,z=p.sizes;let at=p.at;
+  const next=(k,T,count,wide,how='decodeVertexBuffer')=>{const a=new T(count*wide);MeshoptDecoder[how](new Uint8Array(a.buffer),count,a.byteLength/count,modelBytes.subarray(at,at+=z[k]));return a};
+  let q=next('place',Uint16Array,p.np,4);if(z.placeOf){const of=next('placeOf',Uint32Array,n,1,'decodeIndexSequence'),each=new Uint16Array(n*4);for(let i=0;i<n;i++)for(let k=0,o=of[i]*4;k<3;k++)each[i*4+k]=q[o+k];q=each}
+  const pos=new Float32Array(n*3);for(let i=0;i<n;i++)for(let k=0;k<3;k++)pos[i*3+k]=p.lo[k]+q[i*4+k]/65535*p.size[k];
+  return{n,pos,nor:next('normal',Int8Array,n,4),s:next('tag',Uint8Array,n,4),more:z.bone&&next('bone',Uint8Array,n,4),pull:z.pull&&next('pull',Uint8Array,n,4),uv:z.uv&&next('uv',Int16Array,n,2),idx:next('index',n<65536?Uint16Array:Uint32Array,p.ni,1,'decodeIndexBuffer')}}
 // One piece is one draw. aS holds each point's paint slot, bone, edge wear and shade from the parts round it
-function model(name,skinned=false){const p=MODELS.pieces[name],n=p.nv,g=new THREE.BufferGeometry();let at=p.at;const take=(T,c)=>{const a=new T(modelBytes.slice(at,at+c*T.BYTES_PER_ELEMENT));at+=a.byteLength;return a};
-  const q=take(Uint16Array,n*3),d=take(Int8Array,n*3),s=take(Uint8Array,n*4),more=p.skin&&take(Uint8Array,n*3),pull=p.skin&&take(Uint8Array,n*3),uv=p.uv&&take(Int16Array,n*2),step=take(Int32Array,p.ni),pos=new Float32Array(n*3),nor=new Int8Array(n*4),idx=n<65536?new Uint16Array(p.ni):new Uint32Array(p.ni);
-  for(let i=0;i<n*3;i++)pos[i]=p.lo[i%3]+q[i]/65535*p.size[i%3];for(let i=0;i<n;i++)for(let k=0;k<3;k++)nor[i*4+k]=d[i*3+k];for(let i=0,v=0;i<p.ni;i++)idx[i]=v+=step[i];
+function model(name,skinned=false){const{n,pos,nor,s,more,pull,uv,idx}=unpack(name),g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,4,true));g.setAttribute('aS',new THREE.BufferAttribute(s,4));if(uv)g.setAttribute('aN',new THREE.BufferAttribute(uv,2));g.setIndex(new THREE.BufferAttribute(idx,1));
-  if(skinned){const b=new Uint8Array(n*4),w=new Uint8Array(n*4);for(let i=0;i<n;i++){b[i*4]=s[i*4+1];w[i*4]=255;if(more)for(let k=0;k<3;k++){b[i*4+k+1]=more[i*3+k];w[i*4]-=w[i*4+k+1]=pull[i*3+k]}}g.setAttribute('skinIndex',new THREE.BufferAttribute(b,4));g.setAttribute('skinWeight',new THREE.BufferAttribute(w,4,true))}
+  if(skinned){const b=new Uint8Array(n*4),w=new Uint8Array(n*4);for(let i=0;i<n;i++){b[i*4]=s[i*4+1];w[i*4]=255;if(more)for(let k=0;k<3;k++){b[i*4+k+1]=more[i*4+k];w[i*4]-=w[i*4+k+1]=pull[i*4+k]}}g.setAttribute('skinIndex',new THREE.BufferAttribute(b,4));g.setAttribute('skinWeight',new THREE.BufferAttribute(w,4,true))}
   return g}
 function joined(list){const g=new THREE.BufferGeometry();let n=0;for(const k of['position','normal','aS']){const L=list.map(x=>x.attributes[k]),a=new L[0].array.constructor(L.reduce((s,x)=>s+x.array.length,0));let at=0;for(const x of L){a.set(x.array,at);at+=x.array.length}g.setAttribute(k,new THREE.BufferAttribute(a,L[0].itemSize,L[0].normalized))}
   const I=[];for(const x of list){for(const i of x.index.array)I.push(n+i);n+=x.attributes.position.count}g.setIndex(I);return g}

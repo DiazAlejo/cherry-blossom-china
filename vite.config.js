@@ -20,8 +20,8 @@ const __debugName = (name, get, set) => { if (location.hash.includes('debug')) _
 const __debugValue = (name, value) => { if (location.hash.includes('debug')) Object.defineProperty(globalThis, name, { value, writable: true, configurable: true }); };
 `;
 const PRELUDE = {
-  'index.html': "import * as THREE from 'three';\nimport * as NetShared from '/backend/shared/browser.ts';\nglobalThis.THREE = THREE;\n__debugName('NetShared', () => NetShared);\n",
-  'hub.html': "import * as THREE from 'three';\nimport * as NetShared from '/backend/shared/browser.ts';\nimport { OrbitControls } from 'three/addons/controls/OrbitControls.js';\nglobalThis.THREE = THREE;\nhub.OrbitControls = OrbitControls;\n__debugName('NetShared', () => NetShared);\n",
+  'index.html': "import * as THREE from 'three';\nimport * as NetShared from '/backend/shared/browser.ts';\nimport { MeshoptDecoder } from 'meshoptimizer/decoder';\nimport modelsFile from '/models.bin?url';\nglobalThis.THREE = THREE;\n__debugName('NetShared', () => NetShared);\n",
+  'hub.html': "import * as THREE from 'three';\nimport * as NetShared from '/backend/shared/browser.ts';\nimport { MeshoptDecoder } from 'meshoptimizer/decoder';\nimport modelsFile from '/models.bin?url';\nimport { OrbitControls } from 'three/addons/controls/OrbitControls.js';\nglobalThis.THREE = THREE;\nhub.OrbitControls = OrbitControls;\n__debugName('NetShared', () => NetShared);\n",
 };
 
 const SCRIPT_TAG = /<script src="([^"]+)"><\/script>\n?/g;
@@ -102,7 +102,7 @@ function joinPlainScripts() {
       return HELPERS + PRELUDE[page] + early + files + late;
     },
     handleHotUpdate({ file, server }) {
-      if (!file.startsWith(ROOT + 'game/') && !file.endsWith('models.js')) return;
+      if (!file.startsWith(ROOT + 'game/') && !/models\.(js|bin)$/.test(file)) return;
       for (const page of joined.keys()) {
         const mod = server.moduleGraph.getModuleById('\0' + joinedId(page));
         if (mod) server.moduleGraph.invalidateModule(mod);
@@ -117,6 +117,8 @@ export default defineConfig({
   root: ROOT,
   plugins: [joinPlainScripts()],
   server: { host: '127.0.0.1', port: 5173 },
+  // The first load of a page cannot see what its joined module imports, and finding a package late reloads the page.
+  optimizeDeps: { include: ['meshoptimizer/decoder'] },
   build: {
     target: 'es2022',
     rollupOptions: {

@@ -30,7 +30,7 @@ The commands need a Cloudflare API token in `CLOUDFLARE_API_TOKEN`. Each release
 
 1. Checks pass on GitHub.
 2. Database additions apply first, with `npx wrangler d1 migrations apply DB --remote`, so the version still running keeps working.
-3. The server and the game go up together from one address. Only the two game pages (`index.html` and `hub.html`), `game/` and `models.js` are copied. The server's test page is left out.
+3. The server and the game go up together from one address. Only the two game pages (`index.html` and `hub.html`), `game/`, `models.js` and `models.bin` are copied. The server's test page is left out.
 4. A smoke test: one player signs in, enters the hub and finishes a bot match.
 
 Running rooms keep their old version until they go idle, or for up to one hour, then restart and drop their connections. New rooms and the Worker run the new code at once. So:

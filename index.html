@@ -7,6 +7,7 @@
 <!-- The game starts in the hub. This page is the match: index.html#match starts one at once, the hub's spots add its size as in #match&size=2v1, and an online room by its own address. -->
 <script>if(!location.hash){document.documentElement.hidden=true;location.replace('hub.html')}
 else if(location.hash.slice(1).split('&').includes('match'))document.documentElement.classList.add('fromdoor')</script>
+<link rel="preload" href="models.bin" as="fetch" crossorigin>
 <link rel="stylesheet" href="game/ui/ui.css">
 <link rel="stylesheet" href="game/ui/menu.css">
 </head>

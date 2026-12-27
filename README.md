@@ -17,7 +17,7 @@ With the server running, `hub.html` also shows the other players of an online hu
 | `index.html` | The match page: `index.html#match`, and `index.html#match&size=2v1` for another size |
 | `hub.html` | The hub page; `hub.html#views` shows the hub's models from fixed viewpoints |
 | `character.html`, `blaster.html` | The source pages for the soldier and blaster models |
-| `models.js` | The models, made from those two pages by `tools/bake-models.mjs`; never edit by hand |
+| `models.bin`, `models.js` | The models, packed with meshoptimizer, and the tables that describe them; made from those two pages by `tools/bake-models.mjs`, never edited by hand |
 | `game/` | The game's scripts: `world/`, `player/`, `blaster/`, `match/` and `ui/`, plus `online.js` and `net-shared.js` (the server's netcode, built from `backend/shared/`) |
 | `game/hub/` | The hub's scripts, one per section, loaded in order by `hub.html` |
 | `backend/` | The server: `server/` (the Worker and its rooms), `shared/` (rules the game also uses), `migrations/` (database changes), `tools/` and `test/` |
