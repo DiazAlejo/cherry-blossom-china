@@ -5,8 +5,8 @@ export interface Session { playerId: string; name: string; kind: AccountKind; ex
 export interface Ticket { playerId: string; name: string; kind: RoomKind; room: string; team: number; map?: string; expires: number; id: string }
 
 const encoder = new TextEncoder();
-const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-const fromBase64 = (text: string) => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+export const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+export const fromBase64 = (text: string) => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
 
 async function hmacKey(secret: string) {
   // A missing or short secret must stop the server rather than sign with something guessable.

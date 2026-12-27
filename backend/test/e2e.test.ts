@@ -1,13 +1,13 @@
 // Intent: the backend's "done when": run locally, 6 players move together in a match room at 60 Hz and 20 in a
 // hub room at 15 Hz, a bad or expired ticket is refused and an empty room stops its loop. Guest limits come from
-// the sign-in decision (guests get only the browser game), reconnecting and restarts from the approved plan. Darts
+// the accounts decision (guests may use everything except the store), reconnecting and restarts from the approved plan. Darts
 // tagging for everyone in a live match come from the ask that match rooms decide dart hits.
 import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, test } from 'node:test';
 import { RoomClient } from '../shared/netcode.ts';
 import { encodeClient, PHASE, PROTOCOL_VERSION } from '../shared/protocol.ts';
 import { connectWebSocket } from '../shared/transport.ts';
-import { call, joinHub, joinMatch, signIn, socketUrl, type Player } from '../tools/client.ts';
+import { call, deviceKey, joinHub, joinMatch, signIn, signInAsGuest, socketUrl, type Player } from '../tools/client.ts';
 import { startBot as connectBot, summarize, type Bot } from '../tools/sim.ts';
 import type { RoomStatus } from '../shared/status.ts';
 import { startServer, upgradeStatus } from './server.ts';
@@ -200,11 +200,12 @@ describe('rooms', () => {
 });
 
 describe('who gets in', () => {
-  test('a guest has no hub or match queue, and the stand-in sign-in needs its key', async () => {
-    const guest = (await call<Player>(server.url, 'POST', '/api/guest', { name: 'visitor' })).data;
-    assert.deepEqual(guest.features, ['walk', 'bots']);
-    assert.equal((await call(server.url, 'POST', '/api/hub/join', {}, guest.token)).status, 403);
-    assert.equal((await call(server.url, 'POST', '/api/queue', {}, guest.token)).status, 403);
+  test('a guest has the hub and the match queue but not the store, and the stand-in sign-in needs its key', async () => {
+    const guest = await signInAsGuest(server.url);
+    assert.deepEqual(guest.features, ['walk', 'bots', 'hub', 'matchmaking']);
+    assert.equal((await call(server.url, 'POST', '/api/hub/join', {}, guest.token)).status, 200);
+    assert.equal((await call(server.url, 'POST', '/api/queue', {}, guest.token)).status, 200);
+    await call(server.url, 'DELETE', '/api/queue', undefined, guest.token);
     assert.equal((await call(server.url, 'POST', '/api/hub/join', {})).status, 401);
     assert.equal((await call(server.url, 'POST', '/api/dev/sign-in', { name: 'mallory', key: 'wrong' })).status, 401);
     assert.equal((await fetch(`${server.url}/api/dev/rooms/hub/hub-us-east-1`)).status, 404);
@@ -297,12 +298,12 @@ describe('before the server is public', () => {
     assert.match(preflight.headers.get('Access-Control-Allow-Headers')!, /Authorization/);
   });
 
-  test('one address gets 30 sign-ins a minute across both ways in, and others are unaffected', async () => {
+  test('one address gets 30 sign-ins a minute across the ways in, and others are unaffected', async () => {
     // The count restarts on each minute of the clock, so the run must not straddle one.
     const left = 60_000 - (Date.now() % 60_000);
     if (left < 10_000) await wait(left + 100);
     const attempt = (path: string, address: string) =>
-      call(server.url, 'POST', path, { name: 'x', key: 'wrong' }, undefined, { 'CF-Connecting-IP': address });
+      call(server.url, 'POST', path, { name: 'x', key: path === '/api/guest' ? deviceKey() : 'wrong' }, undefined, { 'CF-Connecting-IP': address });
     for (let i = 0; i < 15; i++) {
       assert.equal((await attempt('/api/guest', '192.0.2.1')).status, 200);
       assert.equal((await attempt('/api/dev/sign-in', '192.0.2.1')).status, 401);

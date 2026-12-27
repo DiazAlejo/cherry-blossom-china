@@ -132,6 +132,7 @@ export abstract class Room extends DurableObject<Env> {
     let member = this.members.get(ticket.playerId);
     if (member) {
       member.socket?.close(4000, 'replaced by a newer connection');
+      member.name = ticket.name;
       member.authority.reset();
     } else {
       const slot = this.freeSlot();

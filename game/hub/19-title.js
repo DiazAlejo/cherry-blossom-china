@@ -72,7 +72,7 @@ function frame(now) {
   audio?.ear(); hub.renderer.render(scene, camera);
   if (hub.held) { vmSun.position.copy(SUN.dir).applyQuaternion(sunTurn.copy(camera.quaternion).invert()); hub.renderer.autoClear = false; hub.renderer.clearDepth(); hub.renderer.render(vmScene, vmCam); hub.renderer.autoClear = true; }
 }
-if (VIEWER) { $('views').hidden = $('fps').hidden = false; show('hub'); } else { fit(); show('walk'); menu.show('title'); menu.film(0); }
+if (VIEWER) { $('views').hidden = $('fps').hidden = false; show('hub'); } else { const first = await account.first(); fit(); show('walk'); menu.show(first); menu.film(0); }
 { const t = performance.now(); await hub.renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); } timed('firstFrame', () => { hub.renderer.render(scene, camera); stampShadows(); }); $('veil').classList.add('gone'); requestAnimationFrame(frame);
 hub.renderer.compileAsync(vmScene, vmCam).catch(() => {}); // behind the open page, so the blaster does not hold it up
 if (FLAGS.includes('debug')) window.HUB = { others: hub.others, THREE, U, renderer: hub.renderer, scene, camera, orbit, hub: hubGroup, parts, me, keys, solids, decks, show, step, floorAt, zoneAt, TARGETS, SPOTS, MAP, RUNNERS, SWITCHES, PIECES, darts, gun, app, bunkers, WALLS, dartI, solve, BL, pull, putAway, shoot, inArea, fireDart, get held() { return hub.held; }, setMoving, runTargets, lookOut, took, get moving() { return hub.moving; }, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };

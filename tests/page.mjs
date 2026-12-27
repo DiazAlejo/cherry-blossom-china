@@ -10,6 +10,8 @@ import { launchChromium } from '../tools/browser.mjs';
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 // One Vite server serves the pages for every browser open in this process: the first open starts it, the last close stops it.
+// The pages find no multiplayer server, whatever else runs on this computer, unless a test names its own in GAME_SERVER first.
+process.env.GAME_SERVER ??= 'http://127.0.0.1:1';
 let serving = null, users = 0, cacheDir = null;
 async function serve() {
   users++;

@@ -31,7 +31,7 @@ const others = {
   you: person(0), // the title screen's soldier too, which wears the vest picked there
   net: null, seats: new Map(), spare: [], vest: -1, said: '', saidAt: 0,
   join(address) {
-    this.net?.close(); let line; try { line = NetShared.webSocketTransport(address); } catch { return this.say('The online hub address is not valid. You are walking alone.'); }
+    this.net?.close(); for (const slot of [...this.seats.keys()]) this.leave(slot); let line; try { line = NetShared.webSocketTransport(address); } catch { return this.say('The online hub address is not valid. You are walking alone.'); }
     const net = this.net = new NetShared.RoomClient(line, 'hub'); let inside = false;
     net.onReady = () => { if (net.team !== NetShared.NO_TEAM) return net.close(); inside = true; this.vest = -1; }; // a match's ticket belongs to index.html
     net.onRoster = () => this.seat();
@@ -47,12 +47,14 @@ const others = {
       let c = this.seats.get(slot);
       if (!c) {
         c = this.spare.pop() ?? person(slot % 3);
-        c.x = c.z = NaN; c.tag = nameTag(name); c.tag.visible = false; this.seats.set(slot, c);
+        c.x = c.z = NaN; this.seats.set(slot, c);
       }
+      if (c.called !== name) { if (c.tag) this.untag(c); c.called = name; c.tag = nameTag(name); c.tag.visible = false; }
       c.wear(NetShared.VESTS[vest]);
     }
   },
-  leave(slot) { const c = this.seats.get(slot); c.show(false); scene.remove(c.tag); c.tag.material.map.dispose(); c.tag.material.dispose(); c.tag = null; this.seats.delete(slot); this.spare.push(c); },
+  untag(c) { scene.remove(c.tag); c.tag.material.map.dispose(); c.tag.material.dispose(); c.tag = c.called = null; },
+  leave(slot) { const c = this.seats.get(slot); c.show(false); this.untag(c); this.seats.delete(slot); this.spare.push(c); },
   // Your own step. False when nobody but this page decides it.
   walk(dt, ask) {
     const net = this.net; if (!net?.predictor?.state) return false;

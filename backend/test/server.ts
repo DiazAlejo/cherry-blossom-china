@@ -1,11 +1,12 @@
 // Runs the real Worker in the local Workers runtime, with its own throwaway storage and secrets.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { globSync, mkdtempSync, rmSync } from 'node:fs';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -56,6 +57,12 @@ export async function startServer(vars: Record<string, string> = {}) {
   await start();
   return {
     url, key, secret,
+    /** Asks the running server's own database, for what no route shows. */
+    sql(query: string): Record<string, unknown>[] {
+      const [file] = globSync('v3/d1/miniflare-D1DatabaseObject/*.sqlite', { cwd: state }).filter((name) => !name.endsWith('metadata.sqlite'));
+      const database = new DatabaseSync(join(state, file));
+      try { return database.prepare(query).all(); } finally { database.close(); }
+    },
     restart: async () => { await kill(); await start(); },
     stop: async () => { await kill(); rmSync(state, { recursive: true, force: true }); },
   };
