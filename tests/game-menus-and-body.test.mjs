@@ -504,7 +504,7 @@ test('shows a side in the colour of its soldiers on the darts, the match display
       clearDarts(); game.you.team = team; gun.refill();
       const d = fireDart(new V3(0, 2, 0), new V3(0, 0, -1), 30, team, game.you), P = vmG[gun.id], side = team ? 'b' : 'a';
       stepDarts(1 / 60); drawDarts(); gun.draw(1 / 60); hud();
-      const soldier = game.chars.find((c) => c !== game.you && c.team === team), body = FIG.bodySlots[FIG.bodySlots.findIndex((s) => FIG.slots[s].name === 'shell')];
+      const soldier = game.chars.find((c) => c !== game.you && c.team === team), body = FIG.bodySlots.find((s) => FIG.slots[s].name === 'shell');
       out.push({
         soldier: hue(new Col().fromArray(soldier.paint.c.value[body].toArray())),
         flying: of(dartI.instanceColor, d.i), trail: of(trailI.instanceColor, 0), magazine: of(P.foam.instanceColor, 0), barrel: of(P.round.instanceColor, 0),
