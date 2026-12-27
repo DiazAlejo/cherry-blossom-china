@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launch } from '../tools/chromium.mjs';
-import { siteAddress } from './page.mjs';
+import { NO_DRAWING, siteAddress } from './page.mjs';
 import { call, joinMatch, signIn, socketUrl } from '../backend/tools/client.ts';
 import { startBot } from '../backend/tools/sim.ts';
 import { startServer } from '../backend/test/server.ts';
@@ -32,6 +32,8 @@ async function openWindow(name) {
   const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
   const send = (method, params) => browser.send(method, params, sessionId);
   await send('Runtime.enable');
+  await send('Page.enable'); // scripts added for a new document run only with this on
+  if (!RECORD) await send('Page.addScriptToEvaluateOnNewDocument', { source: NO_DRAWING }); // a recording needs the picture
   await send('Emulation.setDeviceMetricsOverride', { width: 960, height: 600, deviceScaleFactor: 1, mobile: false });
   const value = async (expression) => {
     const answer = await send('Runtime.evaluate', { expression, returnByValue: true });
@@ -82,12 +84,12 @@ async function match(hash, botsWalk = true) {
   const bots = Promise.all(players.slice(2).map((p, i) => startBot(server.url, 'match', p, i, botsWalk)));
   const places = await Promise.all(players.slice(0, 2).map((p) => joinMatch(server.url, p)));
   // The room is in the address the window opens with, so the page builds that room's field.
-  for (const [i, w] of windows.entries()) {
+  await Promise.all(windows.map(async (w, i) => {
     await w.send('Page.navigate', { url: 'about:blank' });
     await w.send('Page.navigate', { url: `${PAGE}#${hash}&room=${socketUrl(server.url, places[i].ticket)}` });
     await w.until(`!!window.OTB && !document.querySelector('#play').disabled`);
     await w.value(`document.querySelector('#play').click()`);
-  }
+  }));
   return { players, bots: await bots };
 }
 
@@ -132,7 +134,9 @@ const STALL_MS = 250, WALKS = 3;
 
 /** One match walked in both windows, and what each window measured. */
 async function walk(t, lag) {
-  const { bots } = await match(`debug&lag=${lag}`);
+  // A walking teammate can bump into a window's player, who is then corrected at any ping: the page knows only where the
+  // teammate was. The walk measures the line, so they stand still.
+  const { bots } = await match(`debug&lag=${lag}`, false);
   t.after(() => bots.forEach((b) => b.stop()));
   for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
   const slots = await Promise.all(windows.map((w) => w.value('OTB.net.slot')));
