@@ -9,7 +9,7 @@ const FLAGS = location.hash.slice(1).split('&'), VIEWER = FLAGS.includes('views'
 const orbit = new OrbitControls(camera, canvas); Object.assign(orbit, { enableDamping: true, dampingFactor: 0.08, maxPolarAngle: PI * 0.495, minDistance: 1.5, maxDistance: 320, zoomToCursor: true });
 const touch = matchMedia('(pointer: coarse)').matches, CONTROLS = 'Click to shoot, hold the right button to aim, R to reload, G to put the blaster away.', LOOK = () => touch ? 'Drag to look around.' : `${locked() ? 'Move' : 'Click, then move'} the mouse to look. ${['forward', 'left', 'back', 'right'].map((a) => bindName(binds[a][0])).join(' ')} to walk, ${bindLabel('sprint')} to run, ${bindName(binds.leanLeft[0])} and ${bindName(binds.leanRight[0])} to lean, Esc ${VIEWER ? 'to let go' : 'for the menu'}.`, ORBIT = touch ? 'Drag to turn, pinch to zoom.' : 'Drag to turn, scroll to zoom, right-drag to move.';
 const VIEWS = {
-  hub: { at: [2, 5.5, -5], from: [40, 34, 56], fov: 42, label: ORBIT }, above: { at: [1, 0, -34], from: [30, 196, 164], fov: 50, label: ORBIT }, map: { at: [1, 0, -13.6], from: [1, 242, -13.5], fov: 20, label: 'North is up. The field behind the entrance is a plain stand-in.' },
+  hub: { at: [2, 5.5, -5], from: [40, 34, 56], fov: 42, label: ORBIT }, above: { at: [1, 0, -34], from: [30, 196, 164], fov: 50, label: ORBIT }, map: { at: [1, 0, -13.6], from: [1, 242, -13.5], fov: 20, label: 'North is up. The field inside the net is a plain stand-in.' },
   temple: { at: [0, 11.2, 0], from: [19, 6, 36], fov: 42, close: true }, range: { at: [28.9, 0.45, -4], from: [28.9, 2.8, 12.45], fov: 66, close: true }, store: { at: [-24, 2.6, 0], from: [-6.5, 3.4, 12.5], fov: 50, close: true }, inside: { at: [-31.5, 1.3, -1.7], from: [-23.0, 2.3, -2.2], fov: 78, close: true }, walk: { get fov() { return settings.fov - 4; } }, // as in a match
 };
 const TAGS = [['Store', -28, 3, 0], ['Spawn', 0, 24, 0], ['Range', 28.9, 5, 4], ['3v3 arena', 0, 0, -37.7]].map(([t, ...p]) => { const e = document.createElement('span'); e.className = 'panel'; e.textContent = t; $('tags').append(e); return { e, p: new V3(...p) }; });
@@ -21,8 +21,9 @@ function advise(now) { // the line at the foot of the walk
   const news = hub.others.notice(now); if (news) return news;
   if (now - refused < 2600 && !hub.held) return 'Blasters come out only in the shooting area of the firing range.';
   if (aimed) return `${locked() && !hub.held ? 'Click or press F' : 'Press F'} to ${hub.moving ? 'stop' : 'start'} the moving targets.`;
-  if (hub.held) return hub.heldFor < 7 && !hub.away ? CONTROLS : ''; if (!touch && inArea()) return 'Press G to pull out your blaster.'; if (spotAt(me.x, me.z) >= 0) return 'Step off this spot and back on to set up a private game.';
-  if (me.z < MAP.north + 7 && abs(me.x) < 13) return abs(me.x) < 4.5 ? 'Walk through the entrance to start a 3v3 match.' : 'Step on a glowing spot for a private game with bots, 1v1 to 3v3.';
+  if (hub.held) return hub.heldFor < 7 && !hub.away ? CONTROLS : ''; if (!touch && inArea()) return 'Press G to pull out your blaster.'; if (spotAt(me.x, me.z) >= 0) return 'Step off this spot and back on to set up a match.';
+  if (me.z < MAP.north && me.z > MAP.field.z1) return 'Step on a green spot, left or right of the net opening, for a match with bots, 1v1 to 3v3.';
+  if (me.z < MAP.north + 7 && me.z >= MAP.north && abs(me.x) < 4.5) return 'The red gate leads to the playing field.';
   return locked() && now - entered > 8000 ? '' : LOOK();
 }
 function show(name) { // a narrow window steps back to fit the view in, or widens it where something stands behind the camera

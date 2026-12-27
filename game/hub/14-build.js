@@ -19,7 +19,7 @@ timed('light', () => {
   bakeLight([{ meshes: T, center: new V3(0, 9, 0), radius: 17 }, { meshes: G, casters: H, center: new V3(28.9, 2.5, 1.3), radius: 22 }, { meshes: S, center: new V3(-27.4, 2.5, 0), radius: 18 }, { meshes: I, center: new V3(-28, 1.6, 0), radius: 16, inside: true }, { meshes: Y, casters: [...Y, ...T, ...H, ...S], center: new V3(0, 0, -13), radius: 56 }]);
 });
 { // One still shadow map for the whole hub, fitted to it as the sun sees it.
-  const D = SUN.dir, box3 = new THREE.Box3(new V3(-37, 0, -50), new V3(38, 9, 23)), view = new M4().lookAt(D, new V3(), UP), inv = view.clone().invert(), b = new THREE.Box3().copy(box3).applyMatrix4(inv), c = b.getCenter(new V3()).applyMatrix4(view), s = b.getSize(new V3());
+  const D = SUN.dir, box3 = new THREE.Box3(new V3(-37, 0, -55), new V3(38, 9, 23)), view = new M4().lookAt(D, new V3(), UP), inv = view.clone().invert(), b = new THREE.Box3().copy(box3).applyMatrix4(inv), c = b.getCenter(new V3()).applyMatrix4(view), s = b.getSize(new V3());
   sun.position.copy(c).addScaledVector(D, s.z / 2 + 20); sun.target.position.copy(c); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.00006; sun.shadow.normalBias = 0.04;
   Object.assign(sun.shadow.camera, { left: -s.x / 2, right: s.x / 2, top: s.y / 2 + 8, bottom: -s.y / 2, near: 1, far: s.z + 40 }); scene.add(sun, sun.target); hub.renderer.shadowMap.needsUpdate = true;
 }

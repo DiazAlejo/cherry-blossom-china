@@ -4,17 +4,17 @@
 /* ============================================================================
    1. MAP   metres; x east, y up, z south, the spawn at the origin
    Follows the sketch: store strip on the left, spawn in the middle, range strip
-   on the right with its targets up the lane, the 3v3 arena's open entrance at the
-   top between six spots for private games.
+   on the right with its targets up the lane. The red gate at the top opens onto a
+   walkway all round the netted field, with the spots a match starts from on it.
    ========================================================================== */
 const MAP = {
   west: -34.1, east: 36, north: -17.6, south: 20.6,
   store: { x0: -33.3, x1: -22.6, z0: -15, z1: 15 },
   range: { x0: 22.6, x1: 35.2, line: 9, back: 19.8, end: -17.2 },
-  entrance: -19.2, // z at which someone is through the north gate and a 3v3 match starts; the server's walk ends at -21
-  spots: { r: 0.9, z: -15.2, xs: [-10.7, -8.3, -5.9, 5.9, 8.3, 10.7] }, // for private games, three each side of the gate
-  lane: { half: 3.9, z0: -17.6, z1: -27.4 },
-  field: { x0: -20, x1: 20, z0: -48, z1: -27.4 },
+  gate: { half: 3.9 }, // the gap in the north wall
+  arena: { x0: -25, x1: 25, z0: -53, apron: 3 }, // walled ground round the field, from the north wall up; apron: how far the dark strip reaches from the net
+  field: { x0: -20, x1: 20, z0: -48, z1: -27.4, mouth: 2.5 }, // netted on every side; mouth: half the framed opening at mid-court, which a net gate closes
+  spots: { r: 0.85, z: -25.9, xs: [-15.8, -13.8, -11.8, 11.8, 13.8, 15.8] }, // where matches start: as on a 2K court, outside the near sideline, three toward each end
 };
 const LANES = 6, LANE_W = (MAP.range.x1 - MAP.range.x0 - 0.4) / LANES, laneX = (i) => MAP.range.x0 + 0.2 + LANE_W * (i + 0.5);
 // Named areas for the logic that comes later, first match wins.
@@ -22,6 +22,7 @@ const ZONES = [
   { id: 'spawn', name: 'Spawn temple', x0: -7.1, x1: 7.1, z0: -7.1, z1: 7.1 },
   { id: 'shooting', name: 'Firing range: shooting area', x0: 22.9, x1: 35.2, z0: 9.6, z1: 19.6 },
   { id: 'store', name: 'Blossom Mart', x0: -33.3, x1: -22.6, z0: -15, z1: 15 },
+  { id: 'arena', name: 'Playing field', x0: MAP.arena.x0, x1: MAP.arena.x1, z0: MAP.arena.z0, z1: MAP.north - 1 },
 ];
 const SPAWN = { x: 0, z: 1.1, yaw: 0 };
 // The walk itself is shared with the server, in backend/shared/hub.ts.

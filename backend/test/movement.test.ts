@@ -191,13 +191,35 @@ const inHub = (x: number, z: number, hop: number, yaw: number, seconds: number, 
   return state;
 };
 
-test('the hub lets a runner through the arena entrance, and stops one at the west wall and a temple post', () => {
-  // Intent: "no door", an open entrance. The page starts the match at z -19.2; the hub itself ends at -21.
-  assert.equal(inHub(0, -12, 0, 0, 4, BUTTON.sprint).z, -21);
+test('the hub lets a runner through the red gate up to the net, and stops one at the west wall and a temple post', () => {
+  // Intent: the red door takes you "to the area where the playing field is", with "a net to keep you out". The net stands at z -27.4, 0.15 m to each face.
+  assert.ok(Math.abs(inHub(0, -12, 0, 0, 4, BUTTON.sprint).z - -26.91) < 1e-3);
   // A walker is 0.34 m from middle to side. The south-west corner's wall runs along x -34.1 and is 0.25 m to each face.
   assert.ok(Math.abs(inHub(-28, 18.5, 0, Math.PI / 2, 4, BUTTON.sprint).x - -33.51) < 1e-3);
   // Straight at the middle of the post at (2.3, 2.3), 0.34 m round.
   assert.ok(Math.abs(inHub(2.3, 4.5, 0.5, 0, 2).z - 2.98) < 1e-3);
+});
+
+test('a runner gets all the way around the field, and the net keeps them off it on every side', () => {
+  // Intent: "we should be able to walk around the field but there should be a net to keep you out".
+  const run = (x: number, z: number, yaw: number, seconds: number) => inHub(x, z, 0, yaw, seconds, BUTTON.sprint);
+  // From the red gate: west, north, east and south, each leg from where the last one ended, up to the wall that turns it. A runner is 0.34 m from middle to side and a wall 0.25 m.
+  const legs: [yaw: number, axis: 'x' | 'z', wall: number][] = [[Math.PI / 2, 'x', -24.41], [0, 'z', -52.41], [-Math.PI / 2, 'x', 24.41], [Math.PI, 'z', -18.19]];
+  let at = { x: 0, z: -22 };
+  for (const [yaw, axis, wall] of legs) {
+    at = run(at.x, at.z, yaw, 10);
+    assert.ok(Math.abs(at[axis] - wall) < 1e-3, `the leg to ${axis} ${wall} ended at ${at.x}, ${at.z}`);
+  }
+  assert.ok(run(at.x, -22, Math.PI / 2, 10).x < -24.4, 'the last leg, back past the red gate, was blocked');
+  // Straight at the net every metre along each side, the opening at mid-court included.
+  for (let x = -19; x <= 19; x++) {
+    assert.ok(run(x, -24, 0, 2).z > -27, `through the south net at x ${x}`);
+    assert.ok(run(x, -51, Math.PI, 2).z < -48.4, `through the north net at x ${x}`);
+  }
+  for (let z = -47; z <= -28; z++) {
+    assert.ok(run(-23, z, -Math.PI / 2, 2).x < -20.4, `through the west net at z ${z}`);
+    assert.ok(run(23, z, Math.PI / 2, 2).x > 20.4, `through the east net at z ${z}`);
+  }
 });
 
 test('the hub lifts a walker up the temple steps and sets them down on the other side', () => {

@@ -10,7 +10,7 @@ export interface HubDeck { x: number; z: number; hx: number; hz: number; c: numb
 export const HUB_MOVE = { walk: MOVE.walk, sprint: MOVE.sprint, accel: MOVE.accel, radius: 0.34, step: 0.55, tall: 1.75 } as const;
 
 /** Half extents hold a player whatever the walls do: they reach just past the outermost ones. */
-export const HUB_BOUNDS = { x: 36, z: 21, solids: SOLIDS, decks: DECKS };
+export const HUB_BOUNDS = { x: 36, z: 54, solids: SOLIDS, decks: DECKS };
 
 /** The highest floor here that a player whose feet are at `y` can stand on or step up to. */
 export function floorAt(x: number, z: number, y: number, decks: HubDeck[]): number {
