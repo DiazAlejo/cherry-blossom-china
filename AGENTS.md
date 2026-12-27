@@ -6,7 +6,7 @@
 - postprocessing: runs the match's screen effects, which are the game's own shaders as its passes (`game/world/effects.js`). Its present release lists Three.js below 0.188; `package.json` lets it take ours, and that override goes once a release lists 0.188. Built.
 - meshoptimizer: simplifies and packs the models the bake tool writes, and unpacks them in the pages. Built.
 - Vite 8: builds and serves the pages (`npm start`, `npm run build`); `vite.config.js` joins the plain scripts of each page. Built.
-- Playwright 1.66.1: the browser tests and tools, on Playwright's own Chromium. Built.
+- Playwright 1.66.1: the browser tests and tools, on Playwright's own Chromium, except the online suite. That suite still drives Chromium itself through tools/chromium.mjs, because its pages stall under Playwright on GitHub. Built.
 
 ## Reuse
 - Reuse existing code that works instead of rewriting it; extend or share it.

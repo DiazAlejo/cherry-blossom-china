@@ -60,12 +60,13 @@ function setup() {
 // Runs in a page before its own scripts, and leaves every picture blank for as long as the page is open. The frame loop, the
 // shaders and all that the game decides still run. Without a graphics chip a drawn frame takes over a second, and whatever
 // a test asks the page waits for that frame. For tests that look at no picture and need the game to run in real time.
-const noDrawing = () => {
+// The online suite still runs its pages through tools/chromium.mjs, which takes this same source as a string.
+export const NO_DRAWING = `(${() => {
   const gl = WebGL2RenderingContext.prototype;
   for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) gl[name] = () => {};
-};
+}})()`;
 
-// draws: false opens every page in this window without drawing (see noDrawing).
+// draws: false opens every page in this window without drawing (see NO_DRAWING).
 export async function openPage(file, { viewport, draws = true } = {}) {
   const errors = [];
   const base = await serve();
@@ -77,7 +78,7 @@ export async function openPage(file, { viewport, draws = true } = {}) {
   let cdp = null;
   try {
     await context.addInitScript(setup);
-    if (!draws) await context.addInitScript(noDrawing);
+    if (!draws) await context.addInitScript({ content: NO_DRAWING });
     if (TRACE_DIR) await context.tracing.start({ screenshots: false, snapshots: false });
     const page = await context.newPage();
     // Uncaught errors, and the shader errors Three.js logs without throwing: it only logs a shader that does not compile.
