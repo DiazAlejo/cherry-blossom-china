@@ -121,8 +121,9 @@ const proxy = { '/api': { target: GAME_SERVER }, '/ws': { target: GAME_SERVER, w
 export default defineConfig({
   root: ROOT,
   plugins: [joinPlainScripts()],
-  server: { host: '127.0.0.1', port: 5173, proxy },
-  preview: { proxy },
+  // By name: Google refuses its sign-in button on a page at 127.0.0.1, even when the registration lists that address.
+  server: { host: 'localhost', port: 5173, proxy },
+  preview: { host: 'localhost', proxy },
   // The first load of a page cannot see what its joined module imports, and finding a package late reloads the page.
   // Bundled ahead for the dev server, Rapier's script would get a second copy of the glue its .wasm file loads, never set up.
   optimizeDeps: { include: ['meshoptimizer/decoder', 'postprocessing'], exclude: ['@dimforge/rapier3d'] },

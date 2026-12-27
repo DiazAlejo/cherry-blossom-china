@@ -27,7 +27,7 @@ npm run sim -- --match 6 --hub 15 --seconds 30
 
 With the server running, `npm start` in the repository root opens the game on its sign-in screen; continuing as a guest or signing in with Google joins a local hub. Another browser, or a private window, is a second player, and the simulated players fill the hub. Vite passes the page's calls on to `http://127.0.0.1:8787`; set `GAME_SERVER` to use another server. Without a server the game goes straight to its title and you walk alone.
 
-The Google button uses `GOOGLE_CLIENT_ID` in `wrangler.jsonc`, a public value. The registration at Google lists the page addresses it works from: `http://127.0.0.1:5173` and `http://localhost:5173`. On another port Google refuses the button.
+The Google button uses `GOOGLE_CLIENT_ID` in `wrangler.jsonc`, a public value. The registration at Google lists the page addresses it works from. Locally that is `http://localhost`, on any port; Google refuses the button at `http://127.0.0.1`.
 
 `hub.html#room=<ws address with a ticket>` skips the sign-in and takes the place that ticket gives.
 
@@ -35,7 +35,7 @@ The Google button uses `GOOGLE_CLIENT_ID` in `wrangler.jsonc`, a public value. T
 
 The game's online mode is off unless its address names a room: `index.html#room=<ws address with a ticket>`. A ticket comes from the match queue, which needs six players, and works once. It names the match's field: open the page with the room already in its address, or the page reloads to build that field and Play must be pressed again. `tests/online.test.mjs` does all of this with two browser windows: `node --test tests/online.test.mjs` from the repository root, after `npm ci` here.
 
-The game's pages come from Vite at `http://127.0.0.1:5173` (`npm start` in the repository root), so a local server needs `ALLOWED_ORIGINS=http://127.0.0.1:5173` in `.dev.vars`. Never allow `null` on a deployed server: any sandboxed page can claim it.
+The game's pages come from Vite at `http://localhost:5173` (`npm start` in the repository root), so a local server needs `ALLOWED_ORIGINS=http://localhost:5173` in `.dev.vars`. Never allow `null` on a deployed server: any sandboxed page can claim it.
 
 Add `#debug&lag=80&jitter=10&hold=200` before `&room=` to add that many milliseconds of round trip, of uneven arrival and of a stop every five seconds, and to show ping, correction size and time without fresh data.
 
