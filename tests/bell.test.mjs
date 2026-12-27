@@ -163,7 +163,7 @@ const HELD = {
   rail: { L: [[-0.294, 1.24, -0.58], [0.08, 1, -0.32]], R: [[0.294, 1.24, -0.58], [-0.08, 1, -0.32]] },
   'top rung': { L: [[0, 1.5, -0.65], [1, 0, 0]], R: [[0, 1.5, -0.65], [1, 0, 0]] },
   // the left hand stays on the ladder's top while the right one rings
-  rope: { L: [[0, 1.5, -0.65], [1, 0, 0]], R: [[0, 2.47, -0.57], [0, 1, 0]] },
+  rope: { L: [[0, 1.5, -0.65], [1, 0, 0]], R: [[0, 2.43, -0.62], [0, 1, 0]] },
 };
 // how far the middle joint of each of the four fingers is from that line
 const fingersFrom = (side, [point, along]) => value(`[1, 4, 7, 10].map((i) => {
@@ -184,6 +184,33 @@ test('the fingers of both hands close round the rail and the top rung, and then 
       assert.ok(far.every((d) => d < 0.09), `${side} hand off the ${what}: ${far.map((d) => d.toFixed(2))}`);
     }
   }
+});
+
+// Intent: the user's words about a match clip, "the bell animation hands are not following the bell and and not real physics":
+// the ringing hand stays closed on the rope as the rope is drawn, and pulls set the bell swinging the same at any picture rate.
+for (const rate of [30, 60, 120]) test(`at ${rate} pictures a second the ringing hand stays on the moving rope and the bell swings, strikes and settles`, async () => {
+  await goToTheirLadder();
+  await hold('keydown');
+  await play(3.95);
+  const seen = await value(`(() => { const { game: { you }, BELLS, THREE } = OTB, V = THREE.Vector3, bell = BELLS.find((b) => b.team === 0), m = new THREE.Matrix4(), strikes = [];
+    const real = bell.swing.step; bell.swing.step = function (...a) { const hit = real.apply(this, a); if (hit > 0) strikes.push(hit); return hit; };
+    let off = 0, most = 0, late = 0; const drawn = [], line = new THREE.Line3(), near = new V();
+    for (let i = 1; i <= 12 * ${rate}; i++) { if (i === 3 * ${rate}) game.phase = 'idle';
+      OTB.step(1 / ${rate}, false);
+      const lean = 2 * Math.acos(Math.min(1, Math.abs(bell.bell.quaternion.dot(bell.turn)))) * 180 / Math.PI; most = Math.max(most, lean); if (i > 11 * ${rate}) late = Math.max(late, lean);
+      if (i > 1.25 * ${rate}) continue;
+      you.root.updateMatrixWorld(true);
+      const rope = Array.from({ length: bell.rope.count }, (_, k) => { bell.rope.getMatrixAt(k, m); return new V().setFromMatrixPosition(m).applyMatrix4(bell.rope.matrixWorld); });
+      drawn.push(rope[8]);
+      for (const f of [1, 4, 7, 10]) { const p = you.fingers.R[f].getWorldPosition(new V()); let best = 9;
+        for (let k = 1; k < rope.length; k++) { line.set(rope[k - 1], rope[k]).closestPointToPoint(p, true, near); best = Math.min(best, near.distanceTo(p)); } off = Math.max(off, best); } }
+    const drew = Math.max(...drawn.map((p) => p.distanceTo(drawn[0])));
+    return { off, most, late, drew, strikes: strikes.length }; })()`);
+  assert.ok(seen.drew > 0.15, `the rope moved ${seen.drew.toFixed(2)} m`);
+  assert.ok(seen.off < 0.09, `a finger was ${seen.off.toFixed(3)} m from the rope`);
+  assert.ok(seen.most > 20 && seen.most < 28, `the bell swung ${seen.most.toFixed(1)} degrees`);
+  assert.ok(seen.strikes >= 4 && seen.strikes <= 6, `${seen.strikes} strikes`);
+  assert.ok(seen.late < 6, `still ${seen.late.toFixed(1)} degrees 12 s after the first pull`);
 });
 
 // Intent: the same ask for the grip: hands on the ladder hold it, and do not wait in the air on their way to its top.

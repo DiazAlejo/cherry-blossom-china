@@ -10,7 +10,7 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
  end(){net?.close();this.on=false;this.newPoint(true);clearTimeout(big.t);$('#feed').textContent=''},
  newPoint(demo){clearDarts();replay.reset();this.phase=demo?'idle':'count';this.t=5.99;this.clock=180;this.cleared=null;this.filmed=false;
   for(const c of this.chars){const d=TEAM[c.team].dir;Object.assign(c,{x:-d*(FX-1.15),z:[3.4,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,dive:0,vault:0,recover:0,out:false,outT:0,ready:.2,rel:0,mag:LOAD,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:Math.random()*.2,adv:rr(9,18),leanT:0,st:'stand',react:0,duck:0,climb:null,vy:0,alarm:false,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}
-  const y=this.you;Object.assign(me,{x:y.x,z:y.z,y:0,vx:0,vz:0,yaw:-PI/2,pitch:0});stance.reset();this.you.ghost(!demo);this.spec=this.specPos=null;this.wasOut=false;tip('');gun.refill();$('#out').style.opacity=0;big('');this.lastN=6;hud()},
+  const y=this.you;Object.assign(me,{x:y.x,z:y.z,y:0,vx:0,vz:0,yaw:-PI/2,pitch:0});stance.reset();this.you.ghost(!demo);this.spec=null;this.wasOut=false;tip('');gun.refill();$('#out').style.opacity=0;big('');this.lastN=6;hud()},
  key(k){if(this.phase==='scene'||this.you.climb!=null)return;
   if(this.you.out){if(bound('jump',k)||bound('fire',k))this.nextSpec();return}
   if(bound('jump',k))stance.jump();else if(bound('fire',k))gun.press();else if(bound('reload',k))gun.reload();else if(bound('crouch',k))stance.crouch();else if(bound('kneel',k))stance.set(stance.st==='kneel'?'stand':'kneel');else if(bound('prone',k)){const diving=sprintWanted()&&stance.st!=='prone';if(diving&&!net)stance.diveStart();else stance.set(diving?'prone':stance.st==='prone'?'crouch':'prone')}else if(bound('gun1',k))gun.swap(0);else if(bound('gun2',k))gun.swap(1);else if(bound('gun3',k))gun.swap(2)},
@@ -22,18 +22,16 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
  drop(c){const h=c.climb==null?c.y:climbRise(c.climb);c.climb=null;c.vy=0;if(c===this.you){stance.hop=h;stance.vy=0;stance.air=h>0}c.y=h},
  climbs(dt){for(const c of this.chars){if(c.climb==null){if(c!==this.you&&c.y>0){c.vy-=AIR.g*dt;c.y=max(0,c.y+c.vy*dt)}continue}
    const was=c.climb;
-   if(this.phase==='won'||this.phase==='over'){c.climb+=dt;this.ring(c,was);continue}
+   if(this.phase==='won'||this.phase==='over'){c.climb+=dt;continue}
    if(this.phase==='scene'&&this.t>4.6)continue;  // the cut scene shows the foot of the ladder first
    const holding=this.phase==='scene'||c!==this.you||held('climb'),h=climbRise(was);
-   if(climbStep(c,holding,dt)){this.win(c.team,`${c.name} rang the bell`);this.ring(c,was)}
+   if(climbStep(c,holding,dt)){this.win(c.team,`${c.name} rang the bell`)}
    else if(c.climb==null){c.climb=was;this.drop(c);if(c!==this.you)brain.go(c,c.spot)}
    else if(floor(was/STEP+.4)!==floor(c.climb/STEP+.4)&&h<RUNG*2.9)audio?.thup('wood',c.J[11],.7)}},
- // three pulls on the rope, .4 s apart
- ring(c,was){for(let i=0;i<3;i++){const at=CLIMB+.4*i;if(was<at&&c.climb>=at-1e-9)audio?.bell(_v3.set(TEAM[c.team].dir*BELL_X,3,0))}},
  // the winners of the field did not ring in time: the game shows one of them doing it
  cutscene(team){const c=climberOf(this.chars,team)??(this.you.team===team&&!this.you.out?this.you:this.chars.find(c=>c.team===team&&!c.out));
   if(c.climb==null){const f=ladderFoot(team);Object.assign(c,{x:f.x,z:f.z});this.climb(c)}
-  c.climb=0;this.phase='scene';this.t=5;this.cleared=null;this.filmed=true;this.filmDir=TEAM[team].dir;this.you.ghost(false);tip('');big(`${TEAM[team].name.split(' ')[1]} ring it in`,'Time to ring ran out');clearTimeout(big.t);big.t=setTimeout(()=>big(''),1400);audio?.horn(.7)},
+  c.climb=0;this.phase='scene';this.t=5;this.cleared=null;this.filmed=true;this.filmDir=TEAM[team].dir;this.you.ghost(false);tip('');big(`${TEAM[team].name.split(' ')[1]} ring it in`,'Time to ring ran out',true);clearTimeout(big.t);big.t=setTimeout(()=>big(''),1400);audio?.horn(.7)},
  hitChar(c,d){if(c.out||this.phase!=='live')return;if(c===this.you)replay.tagged(d);this.putOut(c);this.tell(c,d)},
  putOut(c){if(c.climb!=null)this.drop(c);c.out=true;if(c.vault>0)pushOut(c,.32,0);c.dive=c.vault=c.recover=0;c.mode='off';c.offT=0},
  tell(c,d){const by=d.by,dist=hypot(d.from.x-c.x,d.from.z-c.z);
@@ -42,9 +40,9 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
  go(){this.phase='live';big('Go','');audio?.horn(.7);clearTimeout(big.t);big.t=setTimeout(()=>big(''),700)},
  win(t,why){if(this.phase!=='live'&&this.phase!=='scene')return;this.cleared=null;
   for(const c of this.chars)if(c.climb!=null&&c.climb<CLIMB-1e-9)this.drop(c);  // the point is over, so a half-done climb rings nothing
-  this.phase='won';this.t=4.2;clearTimeout(big.t);audio?.horn(1.1);if(t===null)big('No point',why);else{this.score[t]++;audio?.chord(t===0);const f=this.score[t]>=4;big(f?`${TEAM[t].name} take the match`:`Point to the ${TEAM[t].name.split(' ')[1]}`,f?`${this.score[0]} to ${this.score[1]}`:why);if(f)this.t=1.8,this.phase='over',tip('')}hud()},
+  this.phase='won';this.t=4.2;clearTimeout(big.t);audio?.horn(1.1);if(t===null)big('No point',why);else{this.score[t]++;audio?.chord(t===0);const f=this.score[t]>=4;big(f?`${TEAM[t].name} take the match`:`Point to the ${TEAM[t].name.split(' ')[1]}`,f?`${this.score[0]} to ${this.score[1]}`:why,this.chars.some(c=>c.climb!=null));if(f)this.t=1.8,this.phase='over',tip('')}hud()},
 // a side with nobody left to watch watches the other one, or the picture would stand still until the point ends
- nextSpec(){const up=this.chars.filter(c=>!c.out),mates=up.filter(c=>c.team===this.you.team),L=mates.length||this.spec?mates:up;if(!L.length)return;this.spec=L[(L.indexOf(this.spec)+1)%L.length]},
+ nextSpec(){const up=this.chars.filter(c=>!c.out),mates=up.filter(c=>c.team===this.you.team),L=mates.length||this.spec?mates:up;if(!L.length)return;this.spec=L[(L.indexOf(this.spec)+1)%L.length];this.view.fresh=true},
  tick(dt){this.t-=dt;if(this.phase==='count'){const n=floor(this.t);if(n!==this.lastN){this.lastN=n;if(n>0){big(String(n),'Off the break in');audio?.ui(520,.1,.25)}}if(this.t<=1){this.go();for(const c of this.chars)if(c!==this.you)brain.open(c)}}
   else if(this.phase==='live'){this.clock-=dt;if(this.clock<=0){this.clock=0;const a=this.alive(0),b=this.alive(1);this.win(a===b?null:a>b?0:1,a===b?'Time: both sides level':'Time: more players left standing')}}
   else if(this.phase==='won'&&this.t<=0)this.newPoint();

@@ -26,7 +26,7 @@ buildBatches();shadeBases();
 if(!game.chars.length)game.make();
 // the soldier on the menus is a seventh figure, so posing it never moves a player in a paused match
 const hero=menu.hero=new Char(0,0);hero.wear(settings.vest);hero.ghost(false);hero.show(false);
-const CHIMES=BELLS.flatMap(b=>[b.ladder,b.bell]),MOVERS=[...CHIMES,...game.chars.map(c=>c.root),hero.root];
+const CHIMES=BELLS.flatMap(b=>[b.ladder,b.bell,b.clapper,b.rope]),MOVERS=[...CHIMES,...game.chars.map(c=>c.root),hero.root];
 moving.children=MOVERS;
 const stillPlay=[...forest.flatMap(f=>f.s),...shrubs.map(o=>o.s)];
 for(const o of scene.children){let c=false;o.traverse(q=>c||=q.castShadow&&!q.isLight);if(c&&!moving.children.includes(o))stillPlay.push(o)}

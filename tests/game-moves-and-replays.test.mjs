@@ -543,6 +543,34 @@ test('shows the teammate view straight away when the replay is turned off in Set
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: the user's words about a match clip, "why are the clips shooped of apper behind the leves": the camera that shows a
+// player at a start stood behind the bamboo wall there, so the bamboo filled the picture.
+// Runs in the page: whether cover hides the head or the chest from the camera, or they lie outside the picture.
+const lost = (c) => cam.updateMatrixWorld() || [2, 1].some((b) => { const p = c.J[b], at = p.clone().project(cam); return !segClear(cam.position, p) || Math.abs(at.x) > 1 || Math.abs(at.y) > 1 || at.z > 1; });
+
+test('watching a teammate at a start, the bamboo behind them does not hide them', async () => {
+  await match();
+  await value('settings.replay = false; game.hitChar(game.you, { by: game.chars[3], from: { x: 0, z: 0 } }); 0');
+  const seen = await value(`(() => { const lost = ${lost}, m = game.chars[1], d = TEAM[0].dir, hidden = []; game.spec = m;
+    for (const z of [0.9, -0.6, -2]) { Object.assign(m, { x: -d * (FX - 0.95), z, yaw: d > 0 ? -PI / 2 : PI / 2 });
+      for (let i = 0; i < 180; i++) { OTB.step(1 / 60, false); if (i > 120 && lost(m)) hidden.push(z); } }
+    return { hidden, out: game.you.out, watched: game.spec === m }; })()`);
+  assert.deepEqual(seen, { hidden: [], out: true, watched: true });
+});
+
+test('a replay of a tag from a start shows who fired in front of the bamboo', async () => {
+  await match();
+  const seen = await value(`(() => { const lost = ${lost}, s = game.chars[3], y = game.you, d = TEAM[1].dir; const hidden = []; let pictures = 0;
+    Object.assign(me, { x: -d * (FX - 6), z: 0 });
+    for (let i = 0; i < 260; i++) { Object.assign(s, { x: -d * (FX - 0.95), z: -3.6 + i / 130, vz: 0.5, yaw: d > 0 ? -PI / 2 : PI / 2 }); OTB.step(1 / 60, false); }
+    game.hitChar(y, { by: s, from: s.muz.clone(), p: y.J[1].clone(), t: 0.05, id: -1, team: 1 });
+    const real = renderFrame; renderFrame = () => { if (replay.on) { pictures++; if (lost(s)) hidden.push(pictures); } };
+    for (let i = 0; i < 400; i++) OTB.step(1 / 60, true);
+    renderFrame = real; return { hidden, pictures }; })()`);
+  assert.ok(seen.pictures > 200, `${seen.pictures} pictures`);
+  assert.deepEqual(seen.hidden, [], 'pictures that do not show who fired');
+});
+
 test('a sprinting prone dives, a jump over the log vaults, and walking prone still drops in place', async () => {
   await match();
   await value('app.active = true; app.mode = "game"; Object.assign(me, { x: -20, z: 16, yaw: -Math.PI / 2, vx: 0, vz: 0 }); stance.reset(); gun.refill()');
