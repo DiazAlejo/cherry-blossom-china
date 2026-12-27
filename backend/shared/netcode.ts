@@ -299,7 +299,7 @@ export class RoomClient {
     predictor.drawn(this.waiting / length, dt, this.draw);
   }
 
-  /** Whether others have nothing newer to be drawn towards, so they stand still. */
+  /** Whether others have nothing newer to be drawn towards: in a match they move on for a moment, then stand still. */
   get stalled(): boolean {
     const view = this.viewTime();
     return view !== null && view > this.lastTick / this.tickHz;
