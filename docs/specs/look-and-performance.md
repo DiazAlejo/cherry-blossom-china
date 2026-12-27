@@ -66,7 +66,9 @@ Blasters, magazines, darts, footsteps (other players' too, muffled by cover), th
 
 ## Screens
 
-Title, pause, result and settings screens work by keyboard and mouse. Settings has a Raw mouse switch, on by default, and a Controls tab that rebinds keys, mouse buttons and the wheel. A match shows only the score at the top, ammunition at the bottom and short tag messages; the replay of your tag adds its own caption.
+Title, pause, result and settings screens work by keyboard and mouse. Settings has a Raw mouse switch, on by default, and a Controls tab that rebinds keys, mouse buttons and the wheel. A match shows only the score at the top, ammunition at the bottom and short tag messages; the replay of your tag adds its own caption. The score and ammunition panels together cover at most 2% of the window, down to 1280 x 600.
+
+When the computer takes the graphics chip away, a screen says the graphics stopped. An offline match loads again by itself once the chip is back, or from a button, and waits paused at its score with the point to play over; a finished one returns to its result. An online match cannot be rejoined from the page, so the button leads to the hub.
 
 ## Speed
 

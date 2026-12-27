@@ -5,8 +5,8 @@ const SIZES=(!/[#&]room=/.test(location.hash)&&/[#&]size=([1-3])v([1-3])(?![^&])
 const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',t:0,clock:180,score:[0,0],feedN:0,
  make(){for(let t=0;t<2;t++)for(let i=0;i<SIZES[t];i++)this.chars.push(new Char(t,i));this.you=this.chars[0];this.you.wear(settings.vest)},
  show(v){if(!v)net?.close();if(v&&!this.chars.length)this.make();if(v){this.saved={x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch};if(!this.on)this.newPoint(true)}else Object.assign(me,this.saved,{vx:0,vz:0})},
- // Every start is a new match: the only way back into a running one is to resume it
- start(){this.on=true;this.score=[0,0];this.tags=0;this.newPoint();$('#feed').textContent='';online.join();hud()},
+ // Every start is a new match, except the one after the graphics were lost, which takes up its score; a paused one is resumed instead
+ start(score=[0,0],tags=0){this.on=true;this.score=score;this.tags=tags;this.newPoint();$('#feed').textContent='';online.join();hud()},
  end(){net?.close();this.on=false;this.newPoint(true);clearTimeout(big.t);$('#feed').textContent=''},
  newPoint(demo){clearDarts();replay.reset();this.phase=demo?'idle':'count';this.t=5.99;this.clock=180;this.cleared=null;this.filmed=false;
   for(const c of this.chars){const d=TEAM[c.team].dir;Object.assign(c,{x:-d*(FX-1.15),z:[3.4,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,dive:0,vault:0,recover:0,out:false,outT:0,ready:.2,rel:0,mag:LOAD,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:Math.random()*.2,adv:rr(9,18),leanT:0,st:'stand',react:0,duck:0,climb:null,vy:0,alarm:false,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}

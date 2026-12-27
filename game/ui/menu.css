@@ -6,6 +6,7 @@
 #menu{position:fixed;inset:0;z-index:20;overflow:auto;font-family:var(--cond);font-weight:700;font-size:18px;line-height:normal;
  background:linear-gradient(90deg,rgba(24,14,18,.94) 0,rgba(24,14,18,.72) 34%,rgba(24,14,18,0) 66%),linear-gradient(0deg,rgba(24,14,18,.7),rgba(24,14,18,0) 30%)}
 #menu[data-screen=pause],#menu[data-screen=result]{background:linear-gradient(90deg,rgba(24,14,18,.95) 0,rgba(24,14,18,.78) 40%,rgba(52,14,18,.35) 100%)}
+#menu[data-screen=lost]{background:var(--ink)}  /* nothing is drawn behind it */
 #menu[data-screen=settings]{background:rgba(30,16,20,.86);bottom:72px;scroll-padding-top:56px;scroll-padding-bottom:12px}  /* the list is taller than the window, so the menu stops above the key strip; top padding keeps a focused row below the sticky warning */
 .screen{padding:clamp(28px,8vh,72px) clamp(20px,6.4vw,110px) 90px;animation:enter .22s ease-out}
 #title{padding-bottom:64px}  /* just clears #keys, so a 640 px high window shows every row without scrolling */

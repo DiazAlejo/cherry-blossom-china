@@ -90,3 +90,5 @@ Offline bots move between cover, lean, shoot with a real dart path and duck from
 ## Online
 
 The server decides positions, hits and results ([design](../../backend/ARCHITECTURE.md)). The game's online mode only walks today.
+
+When nothing new about the other players has arrived for half a second, they stand still and a small sign under the score says the connection stalled. It goes when they move again.

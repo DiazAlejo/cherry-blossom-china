@@ -249,8 +249,7 @@ export class RoomClient {
     const predictor = this.predictor;
     if (!predictor?.state) return;
     if (!(dt > 0)) dt = 0;
-    const view = this.viewTime();
-    if (view !== null && view > this.lastTick / this.tickHz) this.staleMs += dt * 1000;
+    if (this.stalled) this.staleMs += dt * 1000;
     const length = 1 / this.inputHz;
     // The server saves up at most a quarter second for a late player, so a longer stall is not made up.
     this.waiting = Math.min(this.waiting + dt, 0.25);
@@ -260,6 +259,12 @@ export class RoomClient {
       this.waiting -= length;
     }
     predictor.drawn(this.waiting / length, dt, this.draw);
+  }
+
+  /** Whether others have nothing newer to be drawn towards, so they stand still. */
+  get stalled(): boolean {
+    const view = this.viewTime();
+    return view !== null && view > this.lastTick / this.tickHz;
   }
 
   ping(): void { this.transport.send(encodeClient({ type: 'ping', time: Math.floor(this.now()) })); }

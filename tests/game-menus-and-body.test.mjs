@@ -165,6 +165,79 @@ test('shows only the score and the darts during a match', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: the audit's approved part "Say what went wrong", with the brief's "On-screen panels cover at most 2% of the match screen".
+test('keeps the score and dart panels within 2% of the screen in the windows players use', async (t) => {
+  t.after(() => send('Emulation.clearDeviceMetricsOverride'));
+  await fresh();
+  await value('app.locked = true');
+  await click('#play');
+  await play(6.5);
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 650], [1280, 720], [1280, 600]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    const covered = await value(`['#score', '#gun'].reduce((sum, s) => { const b = document.querySelector(s).getBoundingClientRect(); return sum + b.width * b.height; }, 0) / innerWidth / innerHeight`);
+    assert.ok(covered > 0.005 && covered <= 0.02, `${width} x ${height}: ${(covered * 100).toFixed(2)}%`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+const loseGraphics = () => value(`window.before = true; window.graphics = OTB.renderer.getContext().getExtension('WEBGL_lose_context'); graphics.loseContext(); 0`);
+const cameBack = () => until(`!window.before && ${ready}`);
+
+// Intent: "Show a message and a way back when the graphics context is lost": the page used to load again without a word and end the match.
+test('says the graphics stopped and brings an offline match back at its score', async () => {
+  await fresh();
+  await click('#play');
+  await play(8);
+  await value('OTB.game.score = [2, 1]');
+  await loseGraphics();
+  await until(`OTB.app.screen === 'lost'`);
+  assert.equal(await shown('#lost'), true);
+  assert.equal(await text('#lostmatch'), 'Your match comes back at Lantern Foxes 2 · Stone Herons 1. The point starts over.');
+  assert.equal(await focused(), 'Load the game again');
+
+  await value('graphics.restoreContext(); 0');
+  await cameBack();
+  assert.equal(await screen(), 'pause');
+  assert.equal(await text('#standing'), 'Lantern Foxes 2 · Stone Herons 1');
+  assert.equal(await shown('#lostnote'), true);
+  await click('#resume');
+  assert.deepEqual(await value('[OTB.game.score, OTB.game.phase]'), [[2, 1], 'count']);
+  await play(6);
+  assert.equal(await value('OTB.game.phase'), 'live');
+  await value('OTB.menu.pause()');
+  assert.equal(await shown('#lostnote'), false);
+
+  // The computer may never give the chip back, so the button works by itself. A finished match returns to its result.
+  await value('OTB.game.score = [4, 1]');
+  await loseGraphics();
+  await until(`OTB.app.screen === 'lost'`);
+  await click('#loadagain');
+  await cameBack();
+  assert.deepEqual([await screen(), await text('#verdict')], ['result', 'Victory']);
+  await click('#again');
+  assert.deepEqual(await value('OTB.game.score'), [0, 0]);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the same part: an online place cannot be taken up again after a reload, so the player is told so and led to the hub.
+test('says an online match is left when the graphics stop, and leads to the hub', async (t) => {
+  const sockets = [];
+  const room = createServer().on('upgrade', (request, socket) => sockets.push(socket));
+  await new Promise((ok) => room.listen(0, '127.0.0.1', ok));
+  t.after(() => { sockets.forEach((socket) => socket.destroy()); room.close(); });
+  await open(`#debug&room=ws://127.0.0.1:${room.address().port}`);
+  await until(ready);
+  await click('#play');
+  await loseGraphics();
+  await until(`OTB.app.screen === 'lost'`);
+  assert.equal(await value('OTB.net'), null);
+  assert.equal(await text('#lostmatch'), 'You have left the online match.');
+  await value('graphics.restoreContext(); 0');
+  await click('#loadagain');
+  await until(`location.pathname.endsWith('/hub.html')`);
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: the approved flow: a start is always a new match, resume is the only way back into one, and "After a match players return to the same hub".
 test('resumes a paused match, starts a new one from the result screen, and leaves for the hub', async () => {
   await fresh();

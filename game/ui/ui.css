@@ -26,6 +26,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 #gun{position:absolute;right:28px;bottom:24px;display:flex;align-items:baseline;justify-content:flex-end;gap:8px;min-width:150px;padding:8px 22px 6px 28px;background:rgba(36,25,30,.84);border-bottom:3px solid var(--fox-lit);clip-path:polygon(14px 0,100% 0,100% 100%,0 100%);font-variant-numeric:tabular-nums}
 #gun.b{border-bottom-color:var(--heron-lit)}
 #gun b{font-size:52px;line-height:1}#gun small{font-size:24px}
+#stall{position:absolute;top:76px;left:50%;transform:translateX(-50%);padding:3px 14px;background:rgba(36,25,30,.78);font-size:18px;white-space:nowrap}
 #feed{position:absolute;right:24px;top:18px;display:grid;gap:4px;justify-items:end;font-size:20px;font-weight:700}
 #feed div{padding:3px 12px;background:rgba(36,25,30,.7);animation:tag 4.5s forwards}#feed .f{color:var(--fox-lit)}#feed .h{color:var(--heron-lit)}
 @keyframes tag{0%{opacity:0;transform:translateX(16px)}5%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}
@@ -38,6 +39,8 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 
 /* a touch screen has the pause button in the corner, so the tag messages start under it */
 @media(pointer:coarse){#pausebtn{display:block}#feed{top:64px}}
+/* a smaller window has smaller panels, so the two together stay within 2% of it down to 1280 x 600 */
+@media(max-width:1439px),(max-height:899px){#score,#gun{zoom:.8}}
 @media(max-width:900px){#feed{top:64px}}
 @media(max-width:560px){#score{gap:9px;padding-inline:16px}#hint{bottom:110px}}
 @media(prefers-reduced-motion:reduce){#feed div{animation:none}}

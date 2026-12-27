@@ -1,7 +1,7 @@
 'use strict';
 /* ================= what every screen shares: showing one, its keys and the soldier behind it. match-menu.js and hub.html each add their own screens ================= */
 function askLock(raw){let p;try{p=raw?canvas.requestPointerLock({unadjustedMovement:true}):canvas.requestPointerLock()}catch(e){return Promise.reject(e)}return p&&p.then?p:Promise.resolve()}
-const HINTS={title:[['↑↓','Select'],['Enter','Confirm']],pause:[['↑↓','Select'],['Enter','Confirm'],['Esc','Resume']],result:[['↑↓','Select'],['Enter','Confirm']],settings:[['↑↓','Select'],['← →','Change'],['R','Restore defaults'],['Esc','Back']]};
+const HINTS={title:[['↑↓','Select'],['Enter','Confirm']],pause:[['↑↓','Select'],['Enter','Confirm'],['Esc','Resume']],lost:[['↑↓','Select'],['Enter','Confirm']],result:[['↑↓','Select'],['Enter','Confirm']],settings:[['↑↓','Select'],['← →','Change'],['R','Restore defaults'],['Esc','Back']]};
 // where the soldier stands and where the camera looks from, about menu.at: open ground, for nothing may stand between the two
 const HERO={x:4.25,z:5.5,yaw:PI+.35},EYEPOINT=new V3(3.45,1.45,9.1),AIM=new V3(3.25,1.12,5.5);
 // Each page adds cover(), which puts away what it shows in play, stage(on), run before the first screen and after the last, and pause().

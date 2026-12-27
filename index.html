@@ -6,7 +6,7 @@
 <title>Cherry Blossom China</title>
 <!-- The game starts in the hub. This page is the match: index.html#match starts one at once, the hub's spots add its size as in #match&size=2v1, and an online room by its own address. -->
 <script>if(!location.hash){document.documentElement.hidden=true;location.replace('hub.html')}
-else if(location.hash.slice(1).split('&').includes('match'))document.documentElement.classList.add('fromdoor')</script>
+else if(history.state?.match||location.hash.slice(1).split('&').includes('match'))document.documentElement.classList.add('fromdoor')</script>
 <link rel="preload" href="models.bin" as="fetch" crossorigin>
 <link rel="stylesheet" href="game/ui/ui.css">
 <link rel="stylesheet" href="game/ui/menu.css">
@@ -39,7 +39,17 @@ else if(location.hash.slice(1).split('&').includes('match'))document.documentEle
     <button class="item" data-row data-open="controls">Controls</button>
     <button class="item quit" data-row>Back to the hub</button>
   </div>
+  <p class="note" id="lostnote" hidden>The graphics stopped, so the game loaded again. This point starts over.</p>
   <p class="note" id="quitnote">Going back to the hub ends this match.</p>
+</section>
+<section class="screen" id="lost" aria-labelledby="lostname" hidden>
+  <h2 id="lostname">The graphics stopped</h2>
+  <p class="note">The computer stopped the graphics chip from drawing the game, so the game has to load again.</p>
+  <p class="note" id="lostmatch"></p>
+  <div class="items">
+    <button class="item primary" id="loadagain" data-row>Load the game again</button>
+    <button class="item quit" data-row>Back to the hub</button>
+  </div>
 </section>
 <section class="screen" id="result" aria-labelledby="verdict" hidden>
   <p class="kicker">Off the Break · First to four</p>
@@ -61,6 +71,7 @@ else if(location.hash.slice(1).split('&').includes('match'))document.documentEle
   <svg id="hitm" viewBox="0 0 34 34"><path d="M4 4l8 8M30 4l-8 8M4 30l8-8M30 30l-8-8" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>
   <div id="big"><b></b><span></span></div><div id="tip"></div>
   <div id="replaycap" hidden><b>Replay</b><span></span></div>
+  <div id="stall" role="status" hidden>Connection stalled: others are frozen</div>
   <div id="feed"></div>
   <div id="gun"></div>
 </div>
