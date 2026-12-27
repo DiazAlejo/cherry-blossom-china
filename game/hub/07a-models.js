@@ -6,8 +6,7 @@ const { V3, MOVE, ORANGE, SPAWN, camera, canvas, canvasTex, COND, cv, scene } = 
    7. MODELS
    The game's own blaster and soldier, whole or taken apart for the shelves.
    Blaster: metres, muzzle toward -z, bore at y = 0. Soldier: feet at y = 0,
-   facing -z. models.js packs points and normals as whole numbers and each index
-   as the step from the one before.
+   facing -z. game/model-data.js unpacks them.
    ========================================================================== */
 const MODELS = globalThis.MODELS; if (!MODELS) { bootFailed('The blasters did not load. Keep models.js in the same folder as hub.html and reload.'); throw new Error('models.js is missing'); }
 // The game's blaster, hands and darts expect these names from the park. This page gives them its own: `bunkers` holds what darts

@@ -2,12 +2,10 @@
 (function () {
 'use strict';
 const { clamp, Color, cos, max, min, mix, PI, round, sin, sqrt, GOLD, cyl, face, memo, shape, unit, vert, MODELS } = hub;
-const packed = modelBytes;
 // A shape with four tags at each point in s: color slot, bone, edge wear, shade.
 const piece = memo((name) => {
-  const { at, nv, ni, lo, size, uv, skin } = MODELS.pieces[name]; let o = at, v = 0;
-  const take = (T, n) => { const a = new T(packed.slice(o, o + n * T.BYTES_PER_ELEMENT)); o += a.byteLength; return a; }, p = take(Uint16Array, nv * 3), n = take(Int8Array, nv * 3), s = take(Uint8Array, nv * 4); if (skin) o += nv * 6; if (uv) o += nv * 4;
-  return { p: Array.from(p, (q, k) => lo[k % 3] + q / 65535 * size[k % 3]), n: Array.from(n, (q) => q / 127), u: Array(nv * 2).fill(0), s: Array.from(s), i: Array.from(take(Int32Array, ni), (q) => (v += q)) };
+  const { n, pos, nor, s, idx } = unpack(name);
+  return { p: Array.from(pos), n: Array.from({ length: n * 3 }, (_, k) => nor[(k / 3 | 0) * 4 + k % 3] / 127), u: Array(n * 2).fill(0), s: Array.from(s), i: Array.from(idx) };
 });
 function join(...list) { const o = { ...shape(), s: [] }; for (const g of list) { const n = o.p.length / 3; for (const k of ['p', 'n', 'u', 's']) for (const q of g[k]) o[k].push(q); for (const q of g.i) o.i.push(n + q); } return o; }
 function only(g, keep) { // the triangles that pass, told by their place in g.i

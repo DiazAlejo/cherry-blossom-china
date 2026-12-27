@@ -1,25 +1,36 @@
-// Turns the two showcase models, character.html and blaster.html, into models.js, the light copies the match in index.html draws.
-// Run it again after changing either page:  node tools/bake-models.mjs   (Node 22 or newer, Playwright's Chromium, internet for three.js)
+// Turns the two showcase models, character.html and blaster.html, into models.bin, the light copies the match in index.html draws, and models.js, the tables that describe them.
+// Run it again after changing either page:  node tools/bake-models.mjs   (Node 24 or newer, npm install, Playwright's Chromium)
 // The Chromium comes from Playwright's own cache (npx playwright install chromium). CHROME names another Chrome or Chromium program.
 import { createServer } from 'vite';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
+import { MeshoptEncoder } from 'meshoptimizer/encoder';
 import { launch } from './chromium.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 
 /* Both pages keep their models inside a module, so each is served with one line added that hands them out. */
 const PAGES = {
-  '/character.html': ['window.FIGURE = {', 'window.BAKE = { THREE, meshes, bones, figure, setJoint, spreadHands, HAND_BONES, RECIPE, TEAMS, BODY, teamPaint, VESTS, VEST_PARTS, INK, contrast, BIND, bakeOcclusion };\n'],
-  '/blaster.html': ['window.BLASTER = {', 'window.BAKE = { THREE, blaster, magPath, magDepth, columnOffset };\n'],
+  '/character.html': ['window.FIGURE = {', 'import { MeshoptSimplifier } from "meshoptimizer/simplifier";\nwindow.BAKE = { THREE, MeshoptSimplifier, meshes, bones, figure, setJoint, spreadHands, HAND_BONES, RECIPE, TEAMS, BODY, teamPaint, VESTS, VEST_PARTS, INK, contrast, BIND, bakeOcclusion };\n'],
+  '/blaster.html': ['window.BLASTER = {', 'import { MeshoptSimplifier } from "meshoptimizer/simplifier";\nwindow.BAKE = { THREE, MeshoptSimplifier, blaster, magPath, magDepth, columnOffset };\n'],
 };
 
 /* ---------- runs in the page ---------- */
 const IN_PAGE = async () => {
-  const { MeshoptSimplifier: S } = await import('https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_simplifier.module.js');
-  await S.ready; S.useExperimentalFeatures = true; // simplifyWithAttributes sits behind this switch in 0.22
-  const { THREE } = window.BAKE;
+  const { THREE, MeshoptSimplifier: S } = window.BAKE;
+  await S.ready;
+  // Whole numbers instead of fractions: a point as 16 bits a side of the piece's box, a normal as 8 bits a side. Lists come back as base64
+  window.quantize = ({ P, N, X, U, B, W, I }) => {
+    const box = new THREE.Box3().setFromArray(P), size = box.getSize(new THREE.Vector3());
+    const base64 = (t) => { const c = new Uint8Array(t.buffer); let text = ''; for (let i = 0; i < c.length; i += 8192) text += String.fromCharCode(...c.subarray(i, i + 8192)); return btoa(text); };
+    const lists = {
+      point: Uint16Array.from(P, (x, i) => Math.round((x - box.min.getComponent(i % 3)) / (size.getComponent(i % 3) || 1) * 65535)),
+      normal: Int8Array.from(N, (x) => Math.round(x * 127)), tag: Uint8Array.from(X, Math.round), index: Uint32Array.from(I),
+      ...(W && { bone: Uint8Array.from(B), pull: Uint8Array.from(W) }), ...(U && { uv: Int16Array.from(U, (x) => Math.round(Math.max(-8, Math.min(8, x)) * 4000)) }),
+    };
+    return { lo: box.min.toArray(), size: size.toArray(), lists: Object.fromEntries(Object.entries(lists).map(([k, t]) => [k, base64(t)])) };
+  };
   // One piece per call: every source mesh is simplified alone to `error` metres, then packed into one buffer set.
   // A source is { mesh, matrix, slot, bone, uv(p, n) }; its matrix lands it in the piece's own space, in metres. A mesh with aSeen, the most any pose shows of each point in 255 parts, leaves out what no pose shows. bone is one number, or for a mesh with a skin the list its own bones become.
   // With `skin`, a point also keeps the three bones that pull on it after its first, and how hard, in 255 parts
@@ -74,16 +85,7 @@ const IN_PAGE = async () => {
       };
       for (const i of tris) for (let k = 0; k < 3; k++) I.push(put(idx[i + k]));
     }
-    const box = new THREE.Box3().setFromArray(P), size = box.getSize(new THREE.Vector3()), lo = box.min, any = U.some((x) => x > -9);
-    const chunks = [], add = (t) => { chunks.push(new Uint8Array(t.buffer)); };
-    add(Uint16Array.from(P, (x, i) => Math.round((x - lo.getComponent(i % 3)) / (size.getComponent(i % 3) || 1) * 65535)));
-    add(Int8Array.from(N, (x) => Math.round(x * 127))); add(Uint8Array.from(X, Math.round));
-    if (skin) { add(Uint8Array.from(B)); add(Uint8Array.from(W)); }
-    if (any) add(Int16Array.from(U, (x) => Math.round(Math.max(-8, Math.min(8, x)) * 4000)));
-    // Neighbouring triangles share corners, so steps between indices are small and pack well
-    let last = 0; add(Int32Array.from(I, (x) => { const d = x - last; last = x; return d; }));
-    let text = ''; for (const c of chunks) for (let i = 0; i < c.length; i += 8192) text += String.fromCharCode(...c.subarray(i, i + 8192));
-    return { nv: P.length / 3, ni: I.length, lo: lo.toArray(), size: size.toArray(), uv: any, skin, bytes: btoa(text) };
+    return window.quantize({ P, N, X, U: U.some((x) => x > -9) && U, B: skin && B, W: skin && W, I });
   };
 };
 
@@ -222,6 +224,27 @@ const BLASTER = () => {
 };
 
 /* ---------- runs here ---------- */
+// Packs one piece with meshoptimizer: points renumbered in the order triangles use them, then each list encoded by itself.
+// The encoder wants 4 or 8 bytes a point, so lists of three get an empty fourth.
+await MeshoptEncoder.ready;
+function packPiece(lists, store) {
+  const TYPES = { point: Uint16Array, normal: Int8Array, tag: Uint8Array, bone: Uint8Array, pull: Uint8Array, uv: Int16Array, index: Uint32Array };
+  const list = Object.fromEntries(Object.entries(lists).map(([k, text]) => [k, new TYPES[k](new Uint8Array(Buffer.from(text, 'base64')).buffer)]));
+  const bytes = (t) => new Uint8Array(t.buffer), { index } = list, [renumber, nv] = MeshoptEncoder.reorderMesh(index, true, true);
+  const spread = (from, wide, n = wide) => { const out = new from.constructor(nv * n); renumber.forEach((to, i) => { if (to !== 0xffffffff) for (let c = 0; c < wide; c++) out[to * n + c] = from[i * wide + c]; }); return out; };
+  const vertices = (t, count) => store(MeshoptEncoder.encodeVertexBuffer(bytes(t), count, t.byteLength / count));
+  // A machined edge repeats a point once per face that meets there. Those pieces keep each place once, and a list of which place each point takes
+  const points = spread(list.point, 3, 4), places = [], placeOf = new Uint32Array(nv), seen = new Map();
+  for (let i = 0; i < nv; i++) { const p = points.subarray(i * 4, i * 4 + 4), k = p.join(); if (!seen.has(k)) { seen.set(k, seen.size); places.push(...p); } placeOf[i] = seen.get(k); }
+  const np = seen.size, shared = np < nv * 0.8, sizes = {};
+  if (shared) { sizes.place = vertices(Uint16Array.from(places), np); sizes.placeOf = store(MeshoptEncoder.encodeIndexSequence(bytes(placeOf), nv, 4)); } else sizes.place = vertices(points, nv);
+  sizes.normal = vertices(spread(list.normal, 3, 4), nv); sizes.tag = vertices(spread(list.tag, 4), nv);
+  if (list.pull) { sizes.bone = vertices(spread(list.bone, 3, 4), nv); sizes.pull = vertices(spread(list.pull, 3, 4), nv); }
+  if (list.uv) sizes.uv = vertices(spread(list.uv, 2), nv);
+  sizes.index = store(MeshoptEncoder.encodeIndexBuffer(bytes(index), index.length, 4));
+  return { nv, ni: index.length, np: shared ? np : nv, sizes };
+}
+
 // Vite serves the two pages as the game does, with the one line added to each page's module before it runs.
 const inject = {
   name: 'bake-models-inject',
@@ -233,7 +256,7 @@ const inject = {
     return html.replace(mark, () => line + mark);
   } },
 };
-const server = await createServer({ root: ROOT, logLevel: 'error', clearScreen: false, plugins: [inject], server: { host: '127.0.0.1', port: 0 } });
+const server = await createServer({ root: ROOT, logLevel: 'error', clearScreen: false, plugins: [inject], optimizeDeps: { include: ['three', 'meshoptimizer/simplifier'] }, server: { host: '127.0.0.1', port: 0 } });
 await server.listen();
 const base = server.resolvedUrls.local[0];
 const { send, close } = await launch();
@@ -250,20 +273,24 @@ try {
   const PACK_MARKS = String((list) => {
     const { THREE } = window.BAKE, P = [], U = [], I = [], v = new THREE.Vector3();
     for (const { m, matrix } of list) { const g = m.geometry, p = g.attributes.position, u = g.attributes.uv, o = P.length / 3; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(matrix); P.push(v.x, v.y, v.z); U.push(u.getX(i), u.getY(i)); } for (let i = 0; i < (g.index?.count ?? p.count); i++) I.push(o + (g.index ? g.index.getX(i) : i)); }
-    const box = new THREE.Box3().setFromArray(P), size = box.getSize(new THREE.Vector3()), n = P.length / 3, chunks = [];
-    chunks.push(new Uint8Array(Uint16Array.from(P, (x, i) => Math.round((x - box.min.getComponent(i % 3)) / size.getComponent(i % 3) * 65535)).buffer), new Uint8Array(n * 3), new Uint8Array(n * 4), new Uint8Array(Int16Array.from(U, (x) => Math.round(x * 4000)).buffer));
-    let last = 0; chunks.push(new Uint8Array(Int32Array.from(I, (x) => { const d = x - last; last = x; return d; }).buffer));
-    let text = ''; for (const c of chunks) for (let i = 0; i < c.length; i += 8192) text += String.fromCharCode(...c.subarray(i, i + 8192));
-    return { nv: n, ni: I.length, lo: box.min.toArray(), size: size.toArray(), uv: true, bytes: btoa(text) };
+    const n = P.length / 3; return window.quantize({ P, N: Array(n * 3).fill(0), X: Array(n * 4).fill(0), U, I });
   });
   const [figure, blaster] = await Promise.all([
     bake('/character.html', "window.BAKE && document.getElementById('boot').classList.contains('done')", CHARACTER),
     bake('/blaster.html', 'window.BLASTER && window.BAKE', BLASTER),
   ]);
   const parts = [], pieces = {}; let at = 0;
-  for (const [k, { bytes, ...p }] of Object.entries({ ...figure.pieces, ...blaster.pieces })) { const b = Buffer.from(bytes, 'base64'); pieces[k] = { ...p, at }; at += b.length; parts.push(b); console.log(k.padEnd(14), String(p.ni / 3).padStart(6), 'triangles', String(p.nv).padStart(6), 'points'); }
+  const store = (bytes) => { parts.push(bytes); at += bytes.length; return bytes.length; };
+  for (const [k, { lo, size, lists }] of Object.entries({ ...figure.pieces, ...blaster.pieces })) {
+    pieces[k] = { lo, size, at, ...packPiece(lists, store) };
+    console.log(k.padEnd(14), String(pieces[k].ni / 3).padStart(6), 'triangles', String(pieces[k].nv).padStart(6), 'points');
+  }
   delete figure.pieces; delete blaster.pieces;
-  const data = deflateRawSync(Buffer.concat(parts), { level: 9 }).toString('base64');
-  writeFileSync(join(ROOT, 'models.js'), `// Made by tools/bake-models.mjs from character.html and blaster.html. Do not edit: change those pages and run the tool again.\nglobalThis.MODELS=${JSON.stringify({ pieces, figure, blaster })};\nglobalThis.MODELS.data='${data}';\n`);
-  console.log('models.js', Math.round(readFileSync(join(ROOT, 'models.js')).length / 1024), 'KB');
+  for (const way of Object.values(blaster.ways)) if (way.marks) { const start = at; way.marks = [start, store(Buffer.from(way.marks.split(',')[1], 'base64'))]; }
+  // Deflated here, not left to the host: many hosts send an unknown binary file as it is
+  const packed = deflateRawSync(Buffer.concat(parts), { level: 9 });
+  writeFileSync(join(ROOT, 'models.bin'), packed);
+  const tables = `// Made by tools/bake-models.mjs from character.html and blaster.html. Do not edit: change those pages and run the tool again. The shapes these tables describe are in models.bin.\nglobalThis.MODELS=${JSON.stringify({ pieces, figure, blaster })};\n`;
+  writeFileSync(join(ROOT, 'models.js'), tables);
+  console.log('models.bin', packed.length, 'bytes, models.js', tables.length, 'bytes');
 } finally { await server.close(); await close(); }

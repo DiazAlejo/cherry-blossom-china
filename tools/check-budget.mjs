@@ -1,19 +1,21 @@
-// Intent: gate match draw calls, triangles and models.js size against ci/budget.json on Low graphics.
+// Intent: gate match draw calls, triangles and the models' download size against ci/budget.json on Low graphics.
 // Run: node tools/check-budget.mjs. Needs Playwright Chromium and network for Three.js.
 // Re-measure medians on Low at 1440×900@2x before raising any limit in ci/budget.json.
 import assert from 'node:assert/strict';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { openPage } from '../tests/page.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const budget = JSON.parse(readFileSync(join(ROOT, 'ci/budget.json'), 'utf8'));
 
-const modelsBytes = statSync(join(ROOT, 'models.js')).size;
+// What a first visit downloads: models.bin is compressed as it stands, models.js by the host.
+const modelsBytes = readFileSync(join(ROOT, 'models.bin')).length + gzipSync(readFileSync(join(ROOT, 'models.js'))).length;
 assert.ok(
-  modelsBytes <= budget.max.modelsJsBytes,
-  `models.js is ${modelsBytes} bytes, over the ${budget.max.modelsJsBytes} byte limit`,
+  modelsBytes <= budget.max.modelsDownloadBytes,
+  `models.bin and models.js download as ${modelsBytes} bytes, over the ${budget.max.modelsDownloadBytes} byte limit`,
 );
 
 const page = await openPage('index.html', { viewport: { width: 1440, height: 900, deviceScaleFactor: 2 } });
@@ -56,7 +58,7 @@ try {
     draw.triangles <= budget.max.triangles,
     `match triangles ${draw.triangles}, over the ${budget.max.triangles} limit on Low`,
   );
-  console.log(JSON.stringify({ modelsJsBytes: modelsBytes, ...draw, max: budget.max }));
+  console.log(JSON.stringify({ modelsDownloadBytes: modelsBytes, ...draw, max: budget.max }));
 } finally {
   await page.close();
 }
