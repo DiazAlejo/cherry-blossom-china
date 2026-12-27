@@ -1,10 +1,10 @@
 // Hub section 17b: others. A plain script hub.html loads in order; its names go on the shared hub object.
 (function () {
 'use strict';
-const { camera, canvasTex, COND, cv, green, hypot, max, me, scene } = hub;
+const { camera, canvasTex, COND, cv, green, hypot, max, me, MOVE, scene } = hub;
 /* ============================================================================
    17b. OTHERS
-   The other players of an online hub. The room comes from the address,
+   Your own soldier, and the other players of an online hub. The room comes from the address,
    hub.html#room=<ws address with a ticket>, and without one you walk alone.
    The server decides where everyone is; your own step is predicted.
    ========================================================================== */
@@ -25,7 +25,10 @@ const shades = (() => {
   m.count = 0; m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m; // after the paving, which is drawn last of what is solid
 })(), spot = new THREE.Matrix4();
 
+const person = (seat) => { const c = new Char(0, seat); green(c.paint); c.root.traverse((o) => { o.castShadow = false; }); c.ready = 0; c.show(false); return c; }; // the hub's shadow map is drawn once and would keep a soldier's shadow
+
 const others = {
+  you: person(0), // the title screen's soldier too, which wears the vest picked there
   net: null, seats: new Map(), spare: [], vest: -1, said: '', saidAt: 0,
   join(address) {
     this.net?.close(); let line; try { line = NetShared.webSocketTransport(address); } catch { return this.say('The online hub address is not valid. You are walking alone.'); }
@@ -43,8 +46,8 @@ const others = {
       if (slot === mine) continue;
       let c = this.seats.get(slot);
       if (!c) {
-        c = this.spare.pop() ?? new Char(0, slot % 3); green(c.paint); c.root.traverse((o) => { o.castShadow = false; }); // the hub's shadow map is drawn once and would keep them
-        c.x = c.z = NaN; c.ready = 0; c.show(false); c.tag = nameTag(name); c.tag.visible = false; this.seats.set(slot, c);
+        c = this.spare.pop() ?? person(slot % 3);
+        c.x = c.z = NaN; c.tag = nameTag(name); c.tag.visible = false; this.seats.set(slot, c);
       }
       c.wear(NetShared.VESTS[vest]);
     }
@@ -57,8 +60,13 @@ const others = {
     net.frame(dt, ask); const { state } = net.predictor; me.x = net.draw.x; me.z = net.draw.z; me.y = net.draw.hop; me.vx = state.vx; me.vz = state.vz; return true;
   },
   rest(dt) { still.yaw = me.yaw; still.pitch = me.pitch; this.walk(dt, still); }, // a menu is up: stand, and stay in the hub
-  draw(dt) {
-    let n = 0;
+  // `afoot` is false while the title or a view of the models has the picture
+  draw(dt, afoot) {
+    let n = 0; const y = this.you;
+    if (afoot) {
+      Object.assign(y, { x: me.x, y: me.eye - MOVE.eye, z: me.z, vx: me.vx, vz: me.vz, yaw: me.yaw, pitch: me.pitch, lean: me.lean, ready: 0 }); // on the smoothed height the camera uses, or it would jump up each step
+      if (y.shown === y.hidden) y.show(!y.hidden); y.pose(dt); if (!y.hidden) shades.setMatrixAt(n++, spot.makeTranslation(y.x, y.y + 0.02, y.z));
+    }
     for (const [slot, c] of this.seats) {
       if (!this.net.remote(slot, at)) continue;
       const dx = at.x - c.x, dz = at.z - c.z, k = dx * dx + dz * dz < 1 ? 1 / max(dt, 1e-3) : 0; // false for NaN too, the first time

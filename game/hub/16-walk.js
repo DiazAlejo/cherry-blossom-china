@@ -1,7 +1,7 @@
 // Hub section 16: walk. A plain script hub.html loads in order; its names go on the shared hub object.
 (function () {
 'use strict';
-const { $, abs, clamp, cos, exp, hypot, sin, MAP, MOVE, ZONES, decks, solids, camera, PODIUM, me } = hub;
+const { $, abs, ceil, clamp, cos, exp, hypot, min, sin, MAP, MOVE, ZONES, decks, solids, camera, PODIUM, me } = hub;
 /* ============================================================================
    16. WALK
    ========================================================================== */
@@ -29,9 +29,23 @@ function step(dt) {
   const spot = spotAt(me.x, me.z); if (spot !== onSpot) { onSpot = spot; if (spot >= 0) hub.openSpot(); }
 }
 const inSolid = (x, y, z, r) => solids.some((o) => { if (y < o.y0 || y > o.y1) return false; const a = x - o.x, b = z - o.z; return o.r ? hypot(a, b) < o.r + r : abs(a * o.c - b * o.s) < o.hx + r && abs(a * o.s + b * o.c) < o.hz + r; });
-function lookOut() { // the camera at the player's eye, leaning as in the game: 46 cm out, 7 cm down, 9 degrees over, and never into a wall
-  const C = cos(me.yaw), S = sin(me.yaw), full = me.lean * 0.46; let L = 0; for (let i = 1; i <= 12; i++) { const l = full * i / 12; if (inSolid(me.x + C * l, me.eye, me.z - S * l, 0.12)) break; L = l; }
-  camera.position.set(me.x + C * L, me.eye - abs(me.lean) * 0.07, me.z - S * L); camera.rotation.set(clamp(me.pitch + (hub.held ? gun.kickP * 0.02 : 0), -1.5, 1.5), me.yaw, -me.lean * 0.16); camera.updateMatrixWorld();
+// The camera stands behind the soldier's right shoulder, and goes to the eye while the blaster is out: practice is for matches, which are in first person.
+const BEHIND = { back: 2.7, side: 0.45, menu: -0.9, up: 0.14, wall: 0.2, floor: 0.2, high: 0.95, ease: 6, hides: 0.8 }; // metres; menu: the side while a spot's menu is up, which puts the soldier clear of its words; high: the most it rises over the eye, which keeps it under every ceiling; ease: per second, how fast it moves back out from a wall; hides: nearer than this to the eye it would be inside the soldier
+const blocked = (x, y, z, r) => inSolid(x, y, z, r) || decks.some((o) => { const a = x - o.x, b = z - o.z; return y < o.top + BEHIND.floor && abs(a * o.c - b * o.s) < o.hx && abs(a * o.s + b * o.c) < o.hz; });
+function clear(x, y, z, dx, dy, dz, far, r) { // how many of the `far` metres along a direction are free of walls, tried every few centimetres so none is stepped over
+  const n = ceil(far / 0.06); for (let i = 1; i <= n; i++) { const l = far * i / n; if (blocked(x + dx * l, y + dy * l, z + dz * l, r)) return far * (i - 1) / n; } return far;
+}
+let boom = BEHIND.back, shoulder = BEHIND.side; // how far behind the soldier the camera is, and how far to the right
+function lookOut(dt = 1, atMenu = false) {
+  shoulder += ((atMenu ? BEHIND.menu : BEHIND.side) - shoulder) * (1 - exp(-BEHIND.ease * dt));
+  const C = cos(me.yaw), S = sin(me.yaw), out = hub.drawn, away = 1 - out; // at the eye it leans as in the game: 46 cm out, 7 cm down, 9 degrees over
+  const lean = me.lean * 0.46 * out, side = shoulder * away + lean, way = side < 0 ? -1 : 1, y = me.eye + BEHIND.up * away - abs(me.lean) * 0.07 * out;
+  const L = way * clear(me.x, y, me.z, way * C, 0, -way * S, abs(side), 0.12), x = me.x + C * L, z = me.z - S * L;
+  const flat = cos(me.pitch), dx = S * flat, dy = -sin(me.pitch), dz = C * flat, feet = me.eye - MOVE.eye;
+  let far = BEHIND.back; if (dy > 0) far = min(far, (BEHIND.high - BEHIND.up) / dy); else if (dy < 0) far = min(far, (y - feet - BEHIND.floor) / -dy);
+  far = clear(x, y, z, dx, dy, dz, far, BEHIND.wall); boom = far < boom ? far : boom + (far - boom) * (1 - exp(-BEHIND.ease * dt)); // in at once, or the wall would fill the view
+  const l = boom * away; camera.position.set(x + dx * l, y + dy * l, z + dz * l); camera.rotation.set(clamp(me.pitch + (hub.held ? gun.kickP * 0.02 : 0), -1.5, 1.5), me.yaw, -me.lean * 0.16 * out); camera.updateMatrixWorld();
+  hub.others.you.hidden = hypot(camera.position.x - me.x, camera.position.y - me.eye, camera.position.z - me.z) < BEHIND.hides;
 }
 const zoneAt = (x, z) => ZONES.find((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1);
 

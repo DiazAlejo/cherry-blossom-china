@@ -8,11 +8,13 @@ About 10-15 players. A new arrival joins the fullest hub with room. Players see 
 
 **Title screen:** the game opens in the hub with the title over it. It holds the vest, the bots' level and the field for a match against bots, settings and controls, and one press starts the walk. It has no way to start a match: you walk to a spot beside the field. Esc brings it back. Walking the park is not offered.
 
-**Today:** the game starts in `hub.html`, a first-person walk through the temple, store and range, open to everyone until sign-in exists. Walking through the red gate starts nothing; the spots beside the field start matches against bots, with no queue, and every way out of a match leads back to the hub. With a place in an online hub, up to 14 other players are there too, green soldiers in their own vests with their names above them, and the server walks everyone between the hub's real walls. The page has no sign-in, so such a place comes only from a local server for now; if the connection ends you walk on alone.
+**Today:** the game starts in `hub.html`, a third-person walk through the temple, store and range, open to everyone until sign-in exists. Walking through the red gate starts nothing; the spots beside the field start matches against bots, with no queue, and every way out of a match leads back to the hub. With a place in an online hub, up to 14 other players are there too, green soldiers in their own vests with their names above them, and the server walks everyone between the hub's real walls. The page has no sign-in, so such a place comes only from a local server for now; if the connection ends you walk on alone.
+
+**Your own soldier:** the camera follows behind the right shoulder of your green soldier, in your vest. It moves in when a wall is behind you and never goes through one.
 
 ## Shooting range
 
-The blaster comes out inside the shooting area and goes away on leaving it. Targets react to hits. Range play counts toward nothing.
+The blaster comes out inside the shooting area and goes away on leaving it. While it is out the view is first person, as in the matches it practises for. Targets react to hits. Range play counts toward nothing.
 
 ## Online matches
 
