@@ -254,12 +254,12 @@ test('walks through the red gate to the net around the field without starting a 
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: green spots, "the left and right 3 spots", beside the opening in the net: "stepping on a spot opens a menu to ready up with the players there or add bots, for any custom size such as 1v1 or 2v2".
+// Intent: green spots, "the left and right 3 spots", "closer to the net entrance like right by the sides": "stepping on a spot opens a menu to ready up with the players there or add bots, for any custom size such as 1v1 or 2v2".
 test('each of the six spots opens the match menu, which starts a match of the chosen size', async () => {
   await openTitle();
   await click('#enter');
-  for (const x of [-15.8, -13.8, -11.8, 11.8, 13.8, 15.8]) {
-    await stand(x, -23.6);
+  for (const x of [-7.7, -5.7, -3.7, 3.7, 5.7, 7.7]) {
+    await stand(x, -24.6); // between the stone lantern and the nearest spot
     assert.equal(await screen(), null);
     await walkWith('KeyW', 1);
     assert.equal(await screen(), 'spot', `the spot at ${x}`);
@@ -269,7 +269,7 @@ test('each of the six spots opens the match menu, which starts a match of the ch
     await walkWith('KeyW', 0.1); // still on it, which opens nothing
     assert.equal(await screen(), null, `still on the spot at ${x}`);
   }
-  await stand(11.8, -23.6);
+  await stand(3.7, -24.6);
   await walkWith('KeyW', 0.1);
   await walkWith('KeyW', 1);
   assert.equal(await page.value(`document.querySelector('#spotname').textContent`), '1 v 1');
@@ -295,7 +295,7 @@ test('takes a player from the hub\'s address, through a spot by the field into a
   await game.value(`document.querySelector('#field [data-v=shipment]').click()`);
   await game.value(`document.querySelector('#enter').click()`);
   // From inside the red gate straight at the nearest spot on the right, at the page's own pace.
-  await game.value(`Object.assign(HUB.me, { x: 0, z: -19, y: 0, yaw: -Math.atan2(11.8, 6.9) })`);
+  await game.value(`Object.assign(HUB.me, { x: 0, z: -19, y: 0, yaw: -Math.atan2(3.7, 6.9) })`);
   await game.value(`dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }))`);
   await game.until(`HUB.app.screen === 'spot'`);
   await game.value(`document.querySelector('#ready').click()`);
