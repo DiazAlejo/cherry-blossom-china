@@ -103,7 +103,7 @@ test('signing in with Google keeps the guest, and the vest follows the account t
   await guest(bo);
   await google(bo, '110169484474386276334');
   await bo.until(`document.querySelector('#whoami').textContent === '${tag}'`);
-  await inHub(bo);
+  await bo.until(`HUB.others.net?.roster.get(HUB.others.net.slot)?.name === 'Ines Rivera'`);
   assert.equal(await bo.value('HUB.others.said'), '');
   assert.equal(await bo.value(`document.querySelector('#vest [aria-pressed=true]').dataset.v`), 'sakura');
 
