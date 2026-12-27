@@ -225,8 +225,10 @@ test('sends a hip dart toward the look line and past own cover', async () => {
     const lookPastMate = firstLook(eye, dir).distanceTo(eye);
     mate.out = true;
     const foe = game.chars.find((c) => c.team !== game.you.team);
-    // A look at eye height misses a soldier facing along the lane: the head sits off the body line and the chest sits below the look.
+    // The look passes over the chest and the pose holds the head off the body line, so the soldier stands where their own eyes are on the look line.
     Object.assign(foe, { out: false, x: far.x, z: far.z, y: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, air: 0, lean: 0, ready: 1 });
+    foe.pose(1 / 60);
+    foe.z -= EYE.clone().applyQuaternion(foe.bones[2].quaternion).add(foe.bones[2].position).z;
     foe.pose(1 / 60);
     const lookFar = firstLook(eye, dir).distanceTo(eye);
     clearDarts(); gun.refill(); gun.cy = 9;
