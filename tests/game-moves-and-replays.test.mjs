@@ -1,5 +1,5 @@
 // Intent: the game plays from its separate files and still opens and plays through the build's local address; each later test names its own.
-// Run: node --test tests/game-moves-and-replays.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
+// Run: node --test tests/game-moves-and-replays.test.mjs, after `npm ci` in backend/. Needs Playwright's Chromium and the internet, for Three.js.
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { BODY } from '../backend/server/combat.ts';
@@ -619,6 +619,58 @@ test('a sprinting prone dives, a jump over the log vaults, and walking prone sti
   assert.equal(inside, false);
   await up('Space');
   await up('KeyW');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "tagged players still walk off": someone tagged halfway over the log ends beside it and walks to the side line,
+// and a point or match that ends under a vault leaves nobody standing in the log.
+test('a vault cut short by a tag or the end of a point leaves nobody inside the cover', async () => {
+  await open();
+  await until(ready);
+  await value('OTB.hold(true)');
+  await click('#play');
+  await play(6);
+  const seen = await value(`(() => {
+    const bot = game.chars[1], y = game.you, by = game.chars[4], tick = brain.tick, out = {};
+    // Bots choose nothing here, so only the tag or the end of the point moves them.
+    brain.tick = (c, dt) => { if (game.phase !== 'live') tick.call(brain, c, dt); };
+    game.clock = 1e6;
+    const inLog = (c) => pushOut({ x: c.x, z: c.z }, 0.3, 0);
+    const over = (c) => {
+      game.phase = 'live';
+      game.t = 1e6;
+      game.chars.forEach((o, i) => Object.assign(o, { x: -18, z: 13 + i * 0.7, y: 0, vx: 0, vz: 0, out: false, dive: 0, vault: 0, recover: 0, path: null }));
+      Object.assign(me, { x: -14, z: 16, vx: 0, vz: 0, yaw: Math.PI });
+      stance.reset();
+      Object.assign(c === y ? me : c, { x: 7.34, z: -5.2 });
+      const { dist } = vaultAhead(7.34, -5.2, 0, 1);
+      if (c === y) { me.vz = 2; stance.jump(); for (let i = 0; i < 10; i++) OTB.step(1 / 60, false); }  // early, so that braking at the end of a match stops you on top
+      else Object.assign(c, { z: -5.2 + dist / 2, vault: VAULT / 2, vz: dist / VAULT });
+      return inLog(c);
+    };
+    const run = (seconds) => { for (let i = 0; i < seconds * 60; i++) OTB.step(1 / 60, false); };
+    for (const [name, c] of [['bot', bot], ['you', y]]) {
+      const before = over(c);
+      game.hitChar(c, { by, from: { x: 0, z: 0 } });
+      const after = inLog(c);
+      run(20);
+      out[name + ' tagged'] = { before, after, side: Math.abs(c.z) > FZ + 0.9 };
+    }
+    for (const [name, c, phase] of [['bot at the end of a point', bot, 'won'], ['you at the end of the match', y, 'over']]) {
+      const before = over(c);
+      game.phase = phase;
+      do OTB.step(1 / 60, false); while (stance.vault > 0);  // read at the landing: Rapier may ease a body out of the log later
+      out[name] = { before, after: inLog(c) };
+    }
+    brain.tick = tick;
+    return out;
+  })()`);
+  assert.deepEqual(seen, {
+    'bot tagged': { before: true, after: false, side: true },
+    'you tagged': { before: true, after: false, side: true },
+    'bot at the end of a point': { before: true, after: false },
+    'you at the end of the match': { before: true, after: false },
+  });
   assert.deepEqual(page.errors, []);
 });
 

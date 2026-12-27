@@ -34,7 +34,7 @@ const brain={
  shoot(c,e,sk){const r=hypot(e.x-c.muz.x,e.z-c.muz.z),B0=BL[0],v0=B0.v*(1+gauss()*.03),aimHead=!segClear(c.muz,e.J[1]),T=aimHead?e.hd:e.J[1];let[a,t]=solve(r,T.y-c.muz.y,v0);const lx=T.x+e.vx*t*.75,lz=T.z+e.vz*t*.75,yaw=atan2(-(lx-c.muz.x),-(lz-c.muz.z)),mv=1+hypot(c.vx,c.vz)*.35;[a,t]=solve(hypot(lx-c.muz.x,lz-c.muz.z),T.y-c.muz.y,v0);const y2=yaw+gauss()*sk.err*mv,p2=a+gauss()*sk.err*.7*mv;
   if(c.dive>0||c.vault>0||c.recover>0)return;fireDart(c.muz,_a.set(-sin(y2)*cos(p2),sin(p2),-cos(y2)*cos(p2)),v0,c.team,c);c.kick=1;c.mag--;c.pump=.62+Math.random()*.25;audio?.fire(0,c.muz,.7,muffled(c.muz,SHOT_MUFFLED));if(c.muz.distanceTo(cam.position)<12){const m=c.muz.clone(),bolt=k=>app.active&&audio?.prime(0,k,m,.5,muffled(m,SHOT_MUFFLED));setTimeout(bolt,140,0);setTimeout(bolt,300,1)}c.wantYaw=yaw;c.wantPitch=a},
  tick(c,dt){const sk=SK[c.team===0?1:settings.skill],d=TEAM[c.team].dir;c.pump-=dt;c.tm+=dt;c.duck-=dt;let mx=0,mz=0,sp=0,wy=c.wantYaw??(d>0?-PI/2:PI/2),wp=c.wantPitch??0,cr=0,pr=0,ln=0,rd=1;
-  if(game.phase!=='live'){c.vx=damp(c.vx,0,8,dt);c.vz=damp(c.vz,0,8,dt);step2(c,dt);c.ready=damp(c.ready,game.phase==='count'?.25:.1,4,dt);if(game.phase==='count')c.crouch=damp(c.crouch,.35,4,dt);return}
+  if(game.phase!=='live'){if(c.vault>0){c.vault=0;pushOut(c,.32,0)}c.vx=damp(c.vx,0,8,dt);c.vz=damp(c.vz,0,8,dt);step2(c,dt);c.ready=damp(c.ready,game.phase==='count'?.25:.1,4,dt);if(game.phase==='count')c.crouch=damp(c.crouch,.35,4,dt);return}
   if((c.think-=dt)<0){c.think=.13+Math.random()*.08;const e=this.see(c);if(e&&e!==c.seen)c.react=sk.react*(.7+Math.random()*.7);c.seen=e;if(e){(c.last??={}).x=e.x;c.last.z=e.z;c.aimP=solve(hypot(e.x-c.x,e.z-c.z),e.J[1].y-1.3,BL[0].v)[0]}
     // darts in the air: work out the nearest pass and drop if it is close
     if(c.duck<=0)for(const q of darts){if(!q.live||q.team===c.team||q.dk>>c.i+c.team*SIDE&1)continue;const rx=c.x-q.p.x,rz=c.z-q.p.z,vv=q.v.x**2+q.v.z**2,t=(rx*q.v.x+rz*q.v.z)/vv;if(t<.16||t>1)continue;if(hypot(rx-q.v.x*t,rz-q.v.z*t)<.75){q.dk|=1<<c.i+c.team*SIDE;if(Math.random()<sk.dodge*(t>.32?1.35:.6)){c.duck=.75;c.dside=Math.random()<.5?-1:1}}}}
@@ -67,6 +67,6 @@ const brain={
   if(diving){c.dive=NetShared.runDown(c.dive,dt);pr=1;rd=0;c.y=4*DIVEHOP*(1-c.dive/DIVETIME)*(c.dive/DIVETIME)}
   else if(vaulting){c.vault=NetShared.runDown(c.vault,dt);rd=0;cr=1;c.y=sin(PI*(1-c.vault/VAULT))*(VAULTMAX+VAULTCLEAR)}
   else{if(c.recover>0){pr=1;rd=0}c.y=0}
-  if(diving||vaulting){if(diving)step2(c,dt);else{c.x+=c.vx*dt;c.z+=c.vz*dt}if(c.dive<=0&&c.vault<=0){c.y=0;if(diving)c.recover=RECOVER}}
+  if(diving||vaulting){if(diving)step2(c,dt);else{c.x+=c.vx*dt;c.z+=c.vz*dt;if(c.vault<=0)pushOut(c,.32,0)}if(c.dive<=0&&c.vault<=0){c.y=0;if(diving)c.recover=RECOVER}}
   else{c.vx=damp(c.vx,mx*sp,9,dt);c.vz=damp(c.vz,mz*sp,9,dt);step2(c,dt)}
   c.yaw+=clamp(angDiff(c.yaw,wy)*min(1,dt*11),-9*dt,9*dt);c.pitch=damp(c.pitch,wp,9,dt);c.crouch=diving||c.recover>0?1:damp(c.crouch,cr,8,dt);c.kneel=damp(c.kneel,cr>.7&&!pr&&sp<.4?1:0,6,dt);c.prone=diving||c.recover>0?1:damp(c.prone,pr,7,dt);c.lean=damp(c.lean,ln,8,dt);c.ready=damp(c.ready,rd,9,dt)}};

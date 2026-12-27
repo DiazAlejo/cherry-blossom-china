@@ -44,7 +44,7 @@ With the server running, `hub.html` also shows the other players of an online hu
 
 ## Check
 
-- Game: `npm install` in the root, then `node --test tests/game-menus-and-body.test.mjs tests/game-moves-and-replays.test.mjs tests/gait.test.mjs tests/pose-changes.test.mjs tests/levels.test.mjs tests/hub.test.mjs tests/bell.test.mjs` needs Node 24 and Playwright's Chromium (`npx playwright install chromium`).
+- Game: `npm install` in the root and `npm ci` in `backend/`, then `node --test tests/game-menus-and-body.test.mjs tests/game-moves-and-replays.test.mjs tests/gait.test.mjs tests/pose-changes.test.mjs tests/levels.test.mjs tests/hub.test.mjs tests/bell.test.mjs` needs Node 24 and Playwright's Chromium (`npx playwright install chromium`).
 - Online play: `npm ci` in `backend/`, then `node --test tests/online.test.mjs tests/hub-online.test.mjs` from the root.
 - Server: `npm run check` in `backend/`.
 - GitHub runs the server tests and the size budget on every pull request, and the two `game-` suites and the gait suite when the change is risky. A merge to `main` runs whichever of these has not passed on the same files; merges close together share a run. The hub, online, bell and level suites run nightly.
