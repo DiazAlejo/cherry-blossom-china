@@ -184,10 +184,11 @@ test('binds an action to the wheel and a side button', async () => {
 
 // Intent: the technical audit's part "make server shots fair": the hit body leans too. The server's body has to lean as
 // far as the soldier others see. A soldier braces a little differently to each side, so the two sides are averaged.
-test('a leaning soldier is drawn where the server hits them', async () => {
+// And the hits part's ask that kneeling and sliding players have hit bodies of their own, where they are drawn.
+test('a soldier in every stance, upright and leaning, is drawn where the server hits them', async () => {
   await match();
   const drawn = await value(`(() => {
-    const c = game.chars.find((c) => c !== game.you), poses = [{}, { crouch: 1 }, { crouch: 1, prone: 1 }];
+    const c = game.chars.find((c) => c !== game.you), poses = [{}, { crouch: 1 }, { crouch: 1, prone: 1 }, { crouch: 1, kneel: 1 }, { crouch: 1, slide: 1 }];
     const pose = (how, lean) => {
       Object.assign(c, { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, spd: 0, ready: 1, rel: 0, kick: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, air: 0, land: 0, dive: 0, vault: 0, recover: 0 }, how, { lean });
       for (let i = 0; i < 30; i++) c.pose(1 / 60);
@@ -204,6 +205,10 @@ test('a leaning soldier is drawn where the server hits them', async () => {
     };
     const server = { chin: head.a[2], crown: head.b[2], hips: along(trunk, places[2]), chest: along(trunk, places[3]) };
     Object.entries(server).forEach(([name, aside], i) => assert.ok(Math.abs(aside - places[i][2]) < 0.025, `stance ${stance}, ${name}: ${aside} m aside on the server, ${places[i][2]} drawn`));
+    // The middle of the drawn head lies within 3 cm of the line down the middle of the server's.
+    const [forward, height] = [0, 1].map((k) => (places[0][k] + places[1][k]) / 2), t = (height - head.a[1]) / (head.b[1] - head.a[1]);
+    const off = Math.hypot(forward - head.a[0] - (head.b[0] - head.a[0]) * Math.max(0, Math.min(1, t)), height - Math.max(head.a[1], Math.min(head.b[1], height)));
+    assert.ok(off < 0.03, `stance ${stance}: the head is drawn at ${forward}, ${height}, ${off} m off the server's`);
   });
   assert.deepEqual(page.errors, []);
 });

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { RoomClient } from '../shared/netcode.ts';
 import { decodeServer, encodeClient, encodeServer, PHASE, type ServerMessage } from '../shared/protocol.ts';
-import { BLASTERS } from '../shared/darts.ts';
+import { BLASTERS, BOLT_WAIT } from '../shared/darts.ts';
 import { MAPS } from '../shared/maps.ts';
 import '../tools/rapier.ts';
 import { STEADY } from './steady-darts.ts';
@@ -18,7 +18,7 @@ const { Combat } = await load('combat');
 
 type Spot = [x: number, z: number];
 // A lane whose shots pass over the log at z -5.75, and a line past the tansu chest that stands at (14.6, 0).
-const SHOOTER: Spot = [-8, -5.75], TARGET: Spot = [0, -5.75], ASIDE: Spot = [0, -4.55];
+const SHOOTER: Spot = [-8.3, -5.75], TARGET: Spot = [0, -5.75], ASIDE: Spot = [0, -4.55];
 const BY_TANSU: Spot = [7, 0], IN_VIEW: Spot = [16, 2.5], BEHIND_TANSU: Spot = [16, 0];
 
 function setUp(t: TestContext, teams = [0, 1], live = true) {
@@ -28,6 +28,7 @@ function setUp(t: TestContext, teams = [0, 1], live = true) {
   if (live) room.match.phase = PHASE.live;
   const players = teams.map((team, i) => {
     const got: ServerMessage[] = [];
+    let seq = 0;
     let listeners: Record<string, (event: { data?: ArrayBuffer; code?: number }) => void> = {};
     const join = () => {
       listeners = {};
@@ -50,6 +51,12 @@ function setUp(t: TestContext, teams = [0, 1], live = true) {
         const viewTick = room.status().tick - viewAge;
         listeners.message({ data: encodeClient({ type: 'shot', blaster, yaw: Math.atan2(x - at[0], z - at[1]), pitch: 0, viewTick, ads: 1 }).slice().buffer as ArrayBuffer });
       },
+      input: (...inputs: { forward?: number; buttons?: number }[]) => {
+        const { yaw } = member.authority.state;
+        listeners.message({ data: encodeClient({ type: 'input', inputs: inputs.map((input) => ({ seq: ++seq, forward: 0, right: 0, yaw, pitch: 0, buttons: 0, ...input })) }).slice().buffer as ArrayBuffer });
+      },
+      recovering: (recover: number) => { member.authority.state = { ...member.authority.state, stance: 2, recover }; },
+      place: (): Spot => [member.authority.state.x, member.authority.state.z],
       swap: (blaster: number) => {
         listeners.message({ data: encodeClient({ type: 'swap', blaster }).slice().buffer as ArrayBuffer });
       },
@@ -169,13 +176,17 @@ test('a target behind cover all along is not tagged', (t) => {
   assert.deepEqual(hits(), []);
 });
 
+// Intent: the finding that a changed page could shoot a blaster every 0.3 s where the page's own takes 0.4 s.
 test('a blaster gives one dart for each cycle of its bolt, however fast it is asked', (t) => {
-  const { shooter, run, fired } = duel(t);
-  for (let i = 0; i < 5; i++) shooter.shoot(ASIDE);
-  assert.equal(fired(), 1);
-  run(18);
-  shooter.shoot(ASIDE);
-  assert.equal(fired(), 2);
+  for (const [blaster, cycle] of [[0, 0.4], [1, 0.29], [2, 0.6]]) {
+    const { shooter, run, fired } = duel(t);
+    shooter.swap(blaster);
+    run(40);
+    for (let step = 0; step < 180; step++) { shooter.shoot(ASIDE, 0, blaster); run(1); }
+    // Three seconds, and the tenth by which a held-up message may be early.
+    assert.equal(fired(), Math.floor(3.1 / cycle) + 1, `blaster ${blaster}`);
+    t.mock.timers.reset();
+  }
 });
 
 test('nothing is fired before the match is live', (t) => {
@@ -189,7 +200,7 @@ test('nothing is fired before the match is live', (t) => {
 test('a blaster carries twenty-five darts and refuses shots once they are gone until a reload', (t) => {
   const { shooter, run, fired } = duel(t);
   let count = 0;
-  const cycle = Math.ceil((BLASTERS[0].back + BLASTERS[0].fwd) * 60) + 1;
+  const cycle = Math.ceil((BOLT_WAIT + BLASTERS[0].back + BLASTERS[0].fwd) * 60) + 1;
   while (count < 25) {
     shooter.shoot(ASIDE);
     run(cycle);
@@ -226,6 +237,42 @@ test('everyone is told that a leaning player’s dart left from the leaning eye'
   shooter.shoot(TARGET);
   const told = other.got.find((m) => m.type === 'fired')!;
   // Facing +x, the right is +z.
-  const at = [told.x, told.y, told.z], eye = [-8, 1.6 - 0.07, -5.75 + 0.46];
+  const at = [told.x, told.y, told.z], eye = [SHOOTER[0], 1.6 - 0.07, SHOOTER[1] + 0.46];
   for (const i of [0, 1, 2]) assert.ok(Math.abs(at[i] - eye[i]) < 1e-5, `${at} is not ${eye}`);
+});
+
+// Intent: the review's finding that a shot overtook the inputs sent before it, so a walking player's dart left from behind them.
+test('a shot waits for the inputs sent before it, and what is asked after it waits behind the shot', (t) => {
+  const { shooter, run, players } = duel(t);
+  for (let i = 0; i < 10; i++) { shooter.input({ forward: 127 }, { forward: 127 }); run(2); }
+  const before = shooter.place();
+  shooter.input({ forward: 127 }, { forward: 127 });
+  shooter.shoot(ASIDE);
+  shooter.swap(1);
+  run(5);
+  const told = players[1].got.filter((m) => m.type === 'fired'), [x, z] = shooter.place();
+  assert.equal(told.length, 1);
+  assert.ok(Math.hypot(x - before[0], z - before[1]) > 0.1, 'both inputs moved the player');
+  assert.ok(Math.hypot(told[0].x - x, told[0].z - z) < 1e-5, `left ${told[0].x}, ${told[0].z}, the player is at ${x}, ${z}`);
+});
+
+test('a shot asked as a dive’s recovery ends counts once the input that ends it is applied', (t) => {
+  const { shooter, run, fired } = duel(t);
+  shooter.recovering(1 / 60);
+  shooter.input({}, {});
+  shooter.shoot(ASIDE);
+  assert.equal(fired(), 0);
+  run(3);
+  assert.equal(fired(), 1);
+});
+
+test('the wait for the shooter’s inputs does not shorten the rewind', (t) => {
+  // The dart needs seven steps to the target, who steps aside as the shot arrives; the four inputs take three.
+  const { shooter, target, run, hits } = duel(t, [-7.3, -5.75]);
+  shooter.input({}, {});
+  shooter.input({}, {});
+  shooter.shoot(TARGET, 9);
+  target.stand(ASIDE);
+  run(30);
+  assert.deepEqual(hits(), [[shooter.slot, target.slot]]);
 });

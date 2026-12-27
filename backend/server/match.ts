@@ -101,23 +101,28 @@ export class MatchRoom extends Room {
   }
 
   protected override shot(member: Member, shot: Extract<ClientMessage, { type: 'shot' }>): void {
-    // A shot that arrives during the countdown or after a tag is late, not hostile: it is ignored.
-    if (this.match.phase !== PHASE.live || member.out) return;
-    const { slot, team } = member;
-    const { state } = member.authority;
-    if (!this.combat.fire({ slot, team, state }, shot, this.tickCount)) return;
-    const { blaster, yaw, pitch } = shot;
-    this.broadcast({ type: 'fired', slot, blaster, ...this.combat.eyeOf(state), yaw, pitch });
+    const arrived = this.tickCount;
+    member.authority.after(() => {
+      // A shot that arrives during the countdown or after a tag is late, not hostile: it is ignored.
+      if (this.match.phase !== PHASE.live || member.out) return;
+      const { slot, team } = member;
+      const { state } = member.authority;
+      if (!this.combat.fire({ slot, team, state }, shot, this.tickCount, arrived)) return;
+      const { blaster, yaw, pitch } = shot;
+      this.broadcast({ type: 'fired', slot, blaster, ...this.combat.eyeOf(state), yaw, pitch });
+    });
   }
 
   protected override reload(member: Member): void {
-    if (this.match.phase !== PHASE.live || member.out) return;
-    this.combat.reload(member.slot, this.tickCount);
+    // Behind the inputs like a shot, or it would overtake the shot before it.
+    member.authority.after(() => {
+      if (this.match.phase === PHASE.live && !member.out) this.combat.reload(member.slot, this.tickCount);
+    });
   }
 
   /** Allowed before the match is live, so a player can start it with the blaster they want. */
   protected override swap(member: Member, blaster: number): void {
-    if (!member.out) this.combat.swap(member.slot, blaster, this.tickCount);
+    member.authority.after(() => { if (!member.out) this.combat.swap(member.slot, blaster, this.tickCount); });
   }
 
   /** Lapsed places are handled here rather than in the loop, which is stopped when nobody is connected. */

@@ -59,11 +59,49 @@ test('a blaster put away before its bolt closed closes it once back in hand', ()
   assert.equal(gun.combat.swap(0, 0, gun.now()), true);
   gun.wait(0.5);
   assert.equal(gun.combat.swap(0, 2, gun.now()), true);
-  // Up to half the change to come into the hand, then Midnight's 0.5 s bolt.
-  gun.wait(0.7);
+  // Half the change to come into the hand, then Midnight's 0.5 s bolt, less the tenth allowed for held-up messages.
+  gun.wait(0.6);
   assert.equal(gun.fire(2), false);
-  gun.wait(0.1);
+  gun.wait(0.05);
   assert.equal(gun.fire(2), true);
+});
+
+// Intent: the ask for lag compensation. The page shoots the moment its reload or bolt is over, and an uneven line brings
+// that shot up to a tenth early: it must count, and buy no time.
+test('a shot that a held-up line brings a little early counts, and the next is not sooner for it', () => {
+  const gun = shooter();
+  gun.wait(1);
+  assert.equal(gun.fire(0), true);
+  gun.wait(0.25);
+  assert.equal(gun.fire(0), false);
+  gun.wait(0.05);
+  assert.equal(gun.fire(0), true, 'a tenth before the bolt is over');
+  gun.wait(0.35);
+  assert.equal(gun.fire(0), false, 'the second bolt runs from when the first was over');
+  gun.wait(0.05);
+  assert.equal(gun.fire(0), true);
+
+  gun.wait(1);
+  assert.equal(gun.combat.reload(0, gun.now()), true);
+  gun.wait(1.6);
+  assert.equal(gun.fire(0), false);
+  gun.wait(0.06);
+  assert.equal(gun.fire(0), true, 'a tenth before the 1.75 s reload is over');
+  gun.wait(0.35);
+  assert.equal(gun.fire(0), false);
+  gun.wait(0.05);
+  assert.equal(gun.fire(0), true);
+});
+
+// Intent: the review's finding that a reload a little early, before the server's bolt closed, cost the shot after it.
+test('a reload that a held-up line brings before the bolt closed keeps the dart it chambers', () => {
+  const gun = shooter();
+  gun.wait(1);
+  assert.equal(gun.fire(0), true);
+  gun.wait(0.35);
+  assert.equal(gun.combat.reload(0, gun.now()), true);
+  gun.wait(1.75);
+  assert.equal(gun.fire(0), true, 'at once after the 1.75 s reload');
 });
 
 test('a blaster is not changed during a reload, nor reloaded during a change', () => {

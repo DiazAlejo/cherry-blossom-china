@@ -1,7 +1,7 @@
 import { FIRST_VEST, MIN_VIEW_DELAY, type RoomKind } from './config.ts';
 import { HUB_BOUNDS } from './hub.ts';
 import { MAPS } from './maps.ts';
-import { emptyMove, matchBounds, step, type Bounds, type Input, type MoveState } from './movement.ts';
+import { emptyMove, matchBounds, step, walkAlong, type Bounds, type Input, type MoveState } from './movement.ts';
 import { decodeServer, encodeClient, quantizeInput, type ServerMessage, type SnapshotPlayer } from './protocol.ts';
 import type { Transport } from './transport.ts';
 
@@ -115,27 +115,40 @@ export class Predictor {
 }
 
 export interface Pose { x: number; z: number; yaw: number; pitch: number; stance: number; hop: number; slide: number; lean: number; dive: number; vault: number; recover: number }
-export interface Sample extends Pose { time: number }
+export interface Sample extends Pose { time: number; vx: number; vz: number }
 
 /** Snapshots kept for each player: half a second of a match. */
 const HELD = 32;
 /** Nobody runs this far between two snapshots, so it is a move to a new place and is not swept through walls. */
 const JUMPED = 3;
+/** How long a player is drawn moving on once no newer snapshot has come, in seconds. */
+const AHEAD = 0.1;
+/** How fast the gap between a guessed place and the real one closes, per second: nine tenths in 0.15 s. */
+const EASE = 15;
+
+interface Seen { ring: Sample[]; count: number; ahead: boolean; at: number; upTo: number; x: number; z: number; dx: number; dz: number }
 
 const emptyPose = (): Pose => ({ x: 0, z: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, slide: 0, lean: 0, dive: 0, vault: 0, recover: 0 });
 
-/** Draws other players slightly in the past, between two snapshots that have already arrived. */
+/**
+ * Draws other players slightly in the past, between two snapshots that have already arrived. Given a match's bounds, one
+ * whose next snapshot is late keeps moving as they last did, for a moment and never into cover, and then holds still.
+ */
 export class Interpolator {
-  private players = new Map<number, { ring: Sample[]; count: number }>();
+  private players = new Map<number, Seen>();
+  private bounds: Bounds | null;
+
+  constructor(bounds: Bounds | null = null) { this.bounds = bounds; }
 
   push(slot: number, sample: Sample): void {
     let player = this.players.get(slot);
     if (!player) {
-      player = { ring: Array.from({ length: HELD }, () => ({ time: 0, ...emptyPose() })), count: 0 };
+      player = { ring: Array.from({ length: HELD }, () => ({ time: 0, vx: 0, vz: 0, ...emptyPose() })), count: 0, ahead: false, at: 0, upTo: 0, x: 0, z: 0, dx: 0, dz: 0 };
       this.players.set(slot, player);
     }
     const kept = player.ring[player.count++ % HELD];
     kept.time = sample.time; kept.x = sample.x; kept.z = sample.z;
+    kept.vx = sample.vx; kept.vz = sample.vz;
     kept.yaw = sample.yaw; kept.pitch = sample.pitch; kept.stance = sample.stance;
     kept.hop = sample.hop; kept.slide = sample.slide; kept.lean = sample.lean;
     kept.dive = sample.dive; kept.vault = sample.vault; kept.recover = sample.recover;
@@ -148,7 +161,6 @@ export class Interpolator {
     const player = this.players.get(slot);
     if (!player) return null;
     const { ring, count } = player;
-    // Past the newest snapshot the player holds still: guessing ahead would draw them through walls later.
     let a = count - 1, b = a;
     while (a > 0 && a > count - HELD && ring[a % HELD].time > time) b = a--;
     const from = ring[a % HELD], to = ring[b % HELD];
@@ -167,7 +179,30 @@ export class Interpolator {
     out.dive = from.dive + (to.dive - from.dive) * t;
     out.vault = from.vault + (to.vault - from.vault) * t;
     out.recover = from.recover + (to.recover - from.recover) * t;
+    if (this.bounds) this.moveOn(player, to, time, this.bounds, out);
     return out;
+  }
+
+  /** Carries `out` past the newest snapshot, and eases it back from there once a newer one has come. */
+  private moveOn(player: Seen, newest: Sample, time: number, bounds: Bounds, out: Pose): void {
+    const late = Math.min(AHEAD, time - newest.time);
+    const ahead = late > 0;
+    // A vault's way leads over cover, where a guess would be stopped.
+    if (ahead && out.vault <= 0 && (newest.vx || newest.vz)) walkAlong(out, newest.vx * late, newest.vz * late, bounds, out.hop);
+    if (player.ahead && player.upTo !== player.count) {
+      player.dx = player.x - out.x;
+      player.dz = player.z - out.z;
+      if (Math.hypot(player.dx, player.dz) >= JUMPED) player.dx = player.dz = 0;
+    } else {
+      const fade = Math.exp(-EASE * Math.max(0, time - player.at));
+      player.dx *= fade;
+      player.dz *= fade;
+    }
+    player.ahead = ahead;
+    player.at = time;
+    player.upTo = player.count;
+    player.x = out.x += player.dx;
+    player.z = out.z += player.dz;
   }
 }
 
@@ -200,7 +235,7 @@ export class RoomClient {
   out = new Set<number>();
   onFired: (message: Extract<ServerMessage, { type: 'fired' }>) => void = () => {};
   onHit: (message: Extract<ServerMessage, { type: 'hit' }>) => void = () => {};
-  readonly interpolator = new Interpolator();
+  private interpolator = new Interpolator();
   onReady: () => void = () => {};
   onRoster: () => void = () => {};
   onPhase: (phase: number, remainingMs: number) => void = () => {};
@@ -231,11 +266,14 @@ export class RoomClient {
     const input = this.predictor?.predict(control);
     if (input) this.unsent.push(input);
     // A player coming to rest must not leave half a message behind.
-    if (this.unsent.length && (!input || this.unsent.length >= Math.round(this.inputHz / this.sendHz))) {
-      this.transport.send(encodeClient({ type: 'input', inputs: this.unsent }));
-      this.unsent.length = 0;
-    }
+    if (!input || this.unsent.length >= Math.round(this.inputHz / this.sendHz)) this.flush();
     return !!input;
+  }
+
+  private flush(): void {
+    if (!this.unsent.length) return;
+    this.transport.send(encodeClient({ type: 'input', inputs: this.unsent }));
+    this.unsent.length = 0;
   }
 
   /** `dt` seconds of play: sends the inputs due, pings, and moves `draw`. */
@@ -261,7 +299,7 @@ export class RoomClient {
     predictor.drawn(this.waiting / length, dt, this.draw);
   }
 
-  /** Whether others have nothing newer to be drawn towards, so they stand still. */
+  /** Whether others have nothing newer to be drawn towards: in a match they move on for a moment, then stand still. */
   get stalled(): boolean {
     const view = this.viewTime();
     return view !== null && view > this.lastTick / this.tickHz;
@@ -277,8 +315,12 @@ export class RoomClient {
 
   /** Asks for one dart, naming the step at which the others are being drawn so the server can judge it from there. */
   fire(blaster: number, yaw: number, pitch: number, ads = 0): void {
-    const time = this.viewTime();
-    if (time === null) return;
+    const view = this.viewTime();
+    if (view === null) return;
+    // The inputs so far go first: the room applies them before the shot, so the dart leaves from where this side has the player.
+    this.flush();
+    // Others are never drawn further on than this, however long the line has been silent.
+    const time = Math.min(view, this.lastTick / this.tickHz + AHEAD);
     this.transport.send(encodeClient({ type: 'shot', blaster, yaw, pitch, viewTick: time * this.tickHz, ads }));
   }
 
@@ -341,6 +383,7 @@ export class RoomClient {
         if (!MAPS[message.map]) return this.refuse();
         ({ slot: this.slot, team: this.team, map: this.map, tickHz: this.tickHz, snapshotHz: this.snapshotHz, inputHz: this.inputHz, sendHz: this.sendHz } = message);
         this.roster.set(message.slot, { team: message.team, name: '', vest: FIRST_VEST });
+        if (this.kind === 'match') this.interpolator = new Interpolator(matchBounds(MAPS[message.map]));
         this.predictor = new Predictor(this.kind, message.inputHz, this.kind === 'hub' ? HUB_BOUNDS : { ...matchBounds(MAPS[message.map]), others: () => this.blockers() });
         this.onReady();
         // onReady may leave a room it did not want, and nothing is said after onClose.
@@ -379,7 +422,7 @@ export class RoomClient {
         for (const player of message.players) {
           this.latest.set(player.slot, player);
           if (player.slot === this.slot) this.predictor!.reconcile(player, message.ackSeq);
-          else this.interpolator.push(player.slot, { time, x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch, stance: player.stance, hop: player.hop, slide: player.slide, lean: player.lean, dive: player.dive, vault: player.vault, recover: player.recover });
+          else this.interpolator.push(player.slot, { time, ...player });
         }
         this.onSnapshot(message);
         break;

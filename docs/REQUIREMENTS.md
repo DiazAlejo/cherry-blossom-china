@@ -35,7 +35,7 @@
 | ID | Requirement | Status |
 |---|---|---|
 | GAME-01 | First person, 3v3, first to 4 points | Built offline |
-| GAME-02 | One hit puts you out until the next point; no respawn inside it | Built offline; server tags, no next point |
+| GAME-02 | One hit puts you out until the next point; no respawn inside it | Built offline; online the server decides each tag and the game shows it, no next point yet |
 | GAME-03 | A point is won by ringing the bell at the other side's start, after a climb | Built offline |
 | GAME-04 | A cleared field gives 20 seconds to ring, then the game rings it | Built offline |
 | GAME-05 | After 3 minutes the side with more players standing wins; level means no point | Built offline |
@@ -44,7 +44,7 @@
 | GAME-08 | Offline matches against bots at three skill levels | Built |
 | GAME-09 | Four fields in the same Japanese cover (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the hub's title screen; online rooms take them in turn |
 | GAME-10 | Raw mouse on by default, with a fallback lock if the browser refuses it, and rebindable keys, mouse buttons and the wheel in the park and the offline match | Built |
-| GAME-11 | Run-and-gun hip fire that follows the dot and clears your own cover, an optional scope, and faster darts | Built offline; the server uses the same speeds and spread |
+| GAME-11 | Run-and-gun hip fire that follows the dot and clears your own cover, an optional scope, and faster darts | Built offline and online; the server uses the same speeds and spread |
 | GAME-12 | A tagged player sees the last four seconds again from behind the shooter, can skip it and can turn it off | Built offline |
 | GAME-13 | Dive from a sprint into prone and vault cover up to 1.1 m, with no shots during either; bots use both | Built offline and in online movement; only the tournament field has cover that low |
 | GAME-14 | If both sides ring their bell at the same moment, nobody scores and the point is replayed | Planned |
@@ -56,8 +56,8 @@
 
 | ID | Requirement | Status |
 |---|---|---|
-| NET-01 | The server decides movement, shots, hits, objectives, time and score | Partly: movement, shots, hits |
-| NET-02 | Predict your own movement; show others slightly in the past | Built: one physics engine puts page and server in identical places, and standing players block each other |
+| NET-01 | The server decides movement, shots, hits, objectives, time and score | Partly: movement, shots and hits, sent and shown by the game |
+| NET-02 | Predict your own movement; show others slightly in the past | Built: one physics engine puts page and server in identical places, and standing players block each other. Late players are drawn moving on for at most 0.1 s, never through cover |
 | NET-03 | A dropped player can return within 20 seconds, still out if they were out | Built (server) |
 | NET-04 | Matchmaking and match rooms in US East; delay, tick rate and ping measured on Cloudflare | Partly: placement hint in place; nothing measured on Cloudflare yet |
 | DATA-01 | Keep accounts, owned and equipped items, matches, players, scores and completion | Partly: accounts, matches and players |

@@ -15,6 +15,9 @@ export const HISTORY_SECONDS = 1;
 /** The most a shot's targets are rewound to what its shooter saw: beyond this, cover would protect too late. */
 export const REWIND_MS = 150;
 
+/** Faster than this, metres a second, a kneeling player is up off the knee: drawn, and hit, crouched. */
+export const KNEE_DOWN = 0.5;
+
 export const HUB_CAPACITY = 15;
 /** The game's vests, in the order messages number them. */
 export const VESTS = ['blue', 'orange', 'teal', 'yellow', 'arctic', 'sakura', 'midnight', 'volt'] as const;

@@ -14,6 +14,9 @@ export const LOAD = 25;
 /** Quadratic drag, per metre. */
 const DRAG = (0.5 * 1.225 * DART.cd * PI * DART.r ** 2) / DART.m;
 
+/** Seconds between a shot and the start of the bolt's cycle. */
+export const BOLT_WAIT = 0.1;
+
 /** v: muzzle speed. back + fwd: the bolt's cycle. stab and reload mirror the game blasters. */
 export const BLASTERS = [
   { v: 65, back: 0.15, fwd: 0.15, zero: 12, stab: 1, reload: 1.75, mags: 5 },

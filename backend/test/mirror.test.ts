@@ -2,15 +2,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { EYE, fieldOf, LEAN } from '../server/combat.ts';
+import { bodyOf, EYE, fieldOf, LEAN } from '../server/combat.ts';
 import { MOVE } from '../shared/config.ts';
 import { coverOf, KINDS } from '../shared/cover.ts';
 import * as NetShared from '../shared/browser.ts';
 import { MAPS, placements } from '../shared/maps.ts';
-import { matchBounds } from '../shared/movement.ts';
+import { emptyMove, matchBounds } from '../shared/movement.ts';
 import { groundOf } from '../shared/physics.ts';
 import '../tools/rapier.ts';
-import { aimSpread, BLASTERS, DART, fly, launch, stepDart, SWAP } from '../shared/darts.ts';
+import { aimSpread, BLASTERS, BOLT_WAIT, DART, fly, launch, stepDart, SWAP } from '../shared/darts.ts';
 
 // The game files that hold the copied numbers and rules.
 const page = ['world/ground', 'world/covers', 'world/field', 'blaster/darts', 'blaster/blasters', 'blaster/gun', 'player/movement', 'match/draw']
@@ -47,15 +47,19 @@ test('the darts, blasters, sight lift and eye heights are the game page’s', ()
     assert.ok(Math.abs(velocity.y / -velocity.z - Math.tan(solve(blaster.zero, 0, blaster.v)[0])) < 1e-9, `lift of blaster ${i}`);
   });
 
-  const [, stand, crouch, prone] = /stance\.st==='stand'\?([\d.]+):.*?\?\.8:([\d.]+)\).*?:(\.\d+),dt\)/.exec(page)!;
-  assert.deepEqual(EYE, [stand, crouch, prone].map(Number));
+  const [, stand, slide, crouch, kneeMoving, kneel, prone] = /stance\.st==='stand'\?([\d.]+):.*?\?(\.\d+):([\d.]+)\).*?\(asked\?([\d.]+):([\d.]+)\):(\.\d+),dt\)/.exec(page)!;
+  assert.deepEqual(EYE, [stand, crouch, prone, kneel, slide].map(Number));
+  assert.equal(EYE[bodyOf({ ...emptyMove(), stance: 3, vx: 2.1 })], Number(kneeMoving));
 });
 
 // Intent: the technical audit's part "make server shots fair": a change of blaster and a lean are the offline game's.
-test('a change of blaster takes as long, and a lean carries the eye as far, as on the game page', () => {
+test('a change of blaster and the wait before a bolt take as long, and a lean carries the eye as far, as on the game page', () => {
   const [, seconds] = /swap\(i\)\{.*?this\.swapT=([\d.]+);/.exec(page)!;
   const [, half] = /this\.swapT<([\d.]+)&&!this\.swapped/.exec(page)!;
   assert.deepEqual([SWAP, SWAP / 2], [Number(seconds), Number(half)]);
+  // A shot is refused until this long after the last, and the bolt closes then too.
+  const [, wait] = /this\.cy<b\.back\+b\.fwd\+([\d.]+)/.exec(page)!;
+  assert.equal(BOLT_WAIT, Number(wait));
   const [, side] = /L=stance\.lean\*([\d.]+);/.exec(page)!;
   const [, drop] = /-abs\(stance\.lean\)\*([\d.]+)/.exec(page)!;
   assert.deepEqual(LEAN, { side: Number(side), drop: Number(drop) });
