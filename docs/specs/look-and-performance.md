@@ -42,7 +42,11 @@
 
 ## Sound
 
-Blasters, magazines, darts, footsteps (other players' too, muffled by cover), the park's wind, water and birds, and match signals. Each group has its own volume.
+Blasters, magazines, darts, footsteps (other players' too, muffled by cover), the park's wind, water and birds, match signals and music. Each group has its own volume.
+
+- Shots, footsteps, magazines, landing darts and the bell are heard from where they happen, all round and above or below, and stay there as you turn. Headphones show it best.
+- A footstep or a shot is muffled when cover stands between it and you.
+- At most 20 sounds play at once. When there are more, the farthest stops first, and your own sounds and the signals count as nearest.
 
 ## Screens
 

@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   # Pull requests run the server and the size budget, the full game suites when movement, darts, match rules, the server or
-  # sign-in change, and the menu suite when game/ui changes. The slow hub, online, bell and level suites run nightly only.
+  # sign-in change, and the menu suite when game/ui or game/audio.js changes. The slow hub, online, bell and level suites run nightly only.
   # Decides what the other jobs run. A push to main skips a job only when that same job passed, not merely the run around
   # it, in a green run of the same files, documents aside. Comparing with what passed, not with the previous push, keeps
   # a change under test when its own run was replaced by a later merge's.
@@ -73,7 +73,7 @@ jobs:
             # Movement, darts, match rules, the server and sign-in run the full game suites; menus run one of them.
             changed=$(git diff --name-only "$BASE" HEAD)
             if echo "$changed" | grep -Eq '^(backend/|game/(player|blaster|match)/|game/hub/(16-walk|17-shooting|17b-others)\.js$|game/(online|net-shared)\.js$)'; then full=true; fi
-            if echo "$changed" | grep -Eq '^game/ui/'; then menus=true; fi
+            if echo "$changed" | grep -Eq '^game/(ui/|audio\.js$)'; then menus=true; fi
           fi
           echo "passed=$passed" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"

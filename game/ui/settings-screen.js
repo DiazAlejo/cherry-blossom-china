@@ -7,11 +7,12 @@ $('#keys').insertAdjacentHTML('beforebegin',`<section class="screen" id="setting
   <div class="tabs" role="tablist" data-row><button role="tab" data-tab="sound">Sound</button><button role="tab" data-tab="mouse">Mouse</button><button role="tab" data-tab="picture">Picture</button><button role="tab" data-tab="controls">Controls</button></div>
   <div class="tabbody">
   <div role="tabpanel" data-panel="sound">
-<label class="set" data-row data-help="The volume of the whole game. The other four sliders are set within this one."><span>Everything</span><input type="range" data-s="volume" min="0" max="1" step="0.05"><output></output></label>
+<label class="set" data-row data-help="The volume of the whole game. The other five sliders are set within this one."><span>Everything</span><input type="range" data-s="volume" min="0" max="1" step="0.05"><output></output></label>
 <label class="set" data-row data-help="Shots, magazines and darts landing."><span>Blasters and darts</span><input type="range" data-s="blasters" min="0" max="1" step="0.05"><output></output></label>
 <label class="set" data-row data-help="Steps on grass, stone and wood."><span>Footsteps</span><input type="range" data-s="steps" min="0" max="1" step="0.05"><output></output></label>
 <label class="set" data-row data-help="The sounds of the park."><span>Wind, water, birds</span><input type="range" data-s="nature" min="0" max="1" step="0.05"><output></output></label>
-<label class="set" data-row data-help="Music, horns, countdown and menu sounds."><span>Music and signals</span><input type="range" data-s="music" min="0" max="1" step="0.05"><output></output></label>
+<label class="set" data-row data-help="The countdown, horns, tags, the bell and who took the point."><span>Match signals</span><input type="range" data-s="signals" min="0" max="1" step="0.05"><output></output></label>
+<label class="set" data-row data-help="Music and menu sounds."><span>Music</span><input type="range" data-s="music" min="0" max="1" step="0.05"><output></output></label>
 <label class="set tick" data-row data-help="Silences the game. The M key does the same at any time."><span>Mute everything</span><input type="checkbox" data-s="mute"><output></output></label>
   </div>
   <div role="tabpanel" data-panel="mouse" hidden>
@@ -62,7 +63,7 @@ function restoreDefaults(){Object.assign(settings,DEFAULTS,{vest:settings.vest,f
 // the keys that work on every screen and in play; says whether the code was one of them
 function press(code){if(bound('mute',code)){toggleMute();return true}if(bound('settings',code)){if(app.screen==='settings')menu.back();else menu.settings('sound');return true}return false}
 function wheelCode(e){const d=e.deltaY||e.deltaX;return d<0?'WheelUp':d>0?'WheelDown':null}
-const SAMPLE={volume:a=>a.fire(0),blasters:a=>a.fire(0),steps:a=>{a.foot('stone',2);setTimeout(()=>a.foot('stone',2),330)},music:a=>a.chord(true)};  // heard when a sound slider is let go
+const SAMPLE={volume:a=>a.fire(0),blasters:a=>a.fire(0),steps:a=>{a.foot('stone',2);setTimeout(()=>a.foot('stone',2),330)},signals:a=>a.horn(.4),music:a=>a.chord(true,'music')};  // heard when a sound slider is let go
 for(const e of $$('#settings [data-s]')){const k=e.dataset.s;e.oninput=()=>{settings[k]=e.type==='checkbox'?e.checked:+e.value;applySettings()};if(k in SAMPLE||k==='nature')e.onchange=()=>{wake();SAMPLE[k]?.(audio)}}
 for(const[k,v]of Object.entries(FIG.vests)){const b=document.createElement('button'),i=document.createElement('i'),hex=n=>'#'+n.toString(16).padStart(6,'0');b.dataset.v=k;b.title=k[0].toUpperCase()+k.slice(1);b.setAttribute('aria-label',b.title+' vest');i.style.background=`linear-gradient(90deg,${hex(v.hex[0])} 62%,${hex(v.hex[1])} 62%)`;b.append(i);b.onclick=()=>{settings.vest=k;applySettings()};$('#vest').append(b)}
 $$('#skill button').forEach(b=>b.onclick=()=>{settings.skill=+b.dataset.v;applySettings()});

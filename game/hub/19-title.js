@@ -69,7 +69,7 @@ function frame(now) {
   for (const [m, d, p] of DETAIL) m.visible = camera.position.distanceTo(p) < d;
   scene.fog.density = hub.view === 'map' ? 0 : HAZE.density * (hub.view === 'walk' ? 1 : min(1, 77 / camera.position.distanceTo(orbit.target))); // thinner as you zoom out past the Hub view
   frames++; if (!since) since = now, frames = 0; else if (now - since >= 1000) { fps = round(frames * 1000 / (now - since)); $('fps').textContent = `${fps} FPS`; pace(); frames = 0; since = now; } // before drawing: a new picture size clears the canvas
-  hub.renderer.render(scene, camera);
+  audio?.ear(); hub.renderer.render(scene, camera);
   if (hub.held) { vmSun.position.copy(SUN.dir).applyQuaternion(sunTurn.copy(camera.quaternion).invert()); hub.renderer.autoClear = false; hub.renderer.clearDepth(); hub.renderer.render(vmScene, vmCam); hub.renderer.autoClear = true; }
 }
 if (VIEWER) { $('views').hidden = $('fps').hidden = false; show('hub'); } else { fit(); show('walk'); menu.show('title'); menu.film(0); }

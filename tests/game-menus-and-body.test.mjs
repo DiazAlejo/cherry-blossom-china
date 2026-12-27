@@ -566,6 +566,124 @@ test('muffles a footstep that cover blocks', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// Runs in the page. It adds `heard(seconds, play)`: the game's own sound rendered to samples. `play` gets the sound .3 s in, once it has
+// faded up, with the listener at the origin facing -z. Every render draws the same random numbers, so two differ only by what was played.
+const addHeard = () => {
+  const random = Math.random, device = globalThis.soundDevice;
+  window.place = (x, y, z) => ({ x, y: 1.6 + y, z });
+  window.heard = async (seconds, play, set = {}) => {
+    let s = 7;
+    Math.random = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+    Object.assign(settings, DEFAULTS, { nature: 0 }, set);
+    cam.position.set(0, 1.6, 0); cam.rotation.set(0, 0, 0);
+    globalThis.soundDevice = new OfflineAudioContext(2, 44100 * seconds, 44100);
+    try {
+      const a = makeAudio();
+      let failed = null;
+      a.ctx.suspend(0.3).then(() => { try { play(a); } catch (e) { failed = e; } a.ctx.resume(); });
+      const b = await a.ctx.startRendering();
+      if (failed) throw failed;
+      return [b.getChannelData(0), b.getChannelData(1)];
+    } finally { Math.random = random; globalThis.soundDevice = device; }
+  };
+  window.level = (d, from = 0.3, to = 9) => { const p = d.slice(from * 44100, to * 44100); return Math.sqrt(p.reduce((n, x) => n + x * x, 0) / p.length); };
+  // how far apart two renders are, as a share of how loud the first is
+  window.apart = (a, b, from, to) => level(a[0].map((x, i) => x - b[0][i]), from, to) / level(a[0], from, to);
+};
+
+const rendered = async (body) => {
+  await value(`window.got = undefined; (async () => { ${body} })().then((r) => { got = r; }, (e) => { got = { failed: e.stack }; }); 0`);
+  await until('got !== undefined');
+  const got = await value('got');
+  assert.equal(got.failed, undefined);
+  return got;
+};
+
+const soundPage = async () => { await fresh(); await value(`(${addHeard})()`); };
+
+// Intent: "Shots, footsteps, reloads and the bell carry direction all round and height, not only left and right". Left or right
+// alone makes ahead, behind, above and below the same sound.
+test('places sounds all round and by height, and holds them there as you turn', async () => {
+  await soundPage();
+  const got = await rendered(`
+    const kinds = { shot: (a, p) => a.fire(0, p), step: (a, p) => a.foot('grass', 2, p), reload: (a, p) => a.mag(1, p), bell: (a, p) => a.bell(p) }, out = {};
+    for (const k in kinds) {
+      const r = {};
+      for (const [name, p] of Object.entries({ ahead: place(0, 0, -6), behind: place(0, 0, 6), above: place(0, 4.5, -4), below: place(0, -4.5, -4), left: place(-6, 0, 0), right: place(6, 0, 0) })) r[name] = await heard(1, (a) => kinds[k](a, p));
+      const toRight = (n) => level(r[n][1]) / level(r[n][0]);
+      out[k] = { right: toRight('right'), left: toRight('left'), ahead: toRight('ahead'), behind: apart(r.ahead, r.behind), above: apart(r.ahead, r.above), below: apart(r.ahead, r.below) };
+    }
+    const turned = await heard(2, (a) => { a.bell(place(6, 0, 0)); a.ctx.suspend(1).then(() => { cam.rotation.y = Math.PI; a.tick(1 / 60, cam.position, true); a.ctx.resume(); }); });
+    out.turned = [[0.4, 1], [1.2, 2]].map(([from, to]) => level(turned[1], from, to) / level(turned[0], from, to));
+    return out;`);
+  const { turned, ...kinds } = got;
+  for (const [kind, r] of Object.entries(kinds)) {
+    const all = `${kind} ${JSON.stringify(r)}`;
+    assert.ok(r.right > 1.2 && r.left < 1 / 1.2, all);
+    assert.ok(r.ahead > 0.9 && r.ahead < 1.1, all);
+    assert.ok(Math.min(r.behind, r.above, r.below) > 0.2, `not told from ahead: ${all}`);
+  }
+  assert.ok(turned[0] > 1.2 && turned[1] < 1 / 1.2, `a bell on the right is on the left once you face the other way: ${turned}`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "Sounds at once are capped, dropping the farthest first."
+test('plays at most 20 sounds at once and drops the farthest first', async () => {
+  await soundPage();
+  const got = await rendered(`
+    const near = Array.from({ length: 20 }, (_, i) => i + 1), all = Array.from({ length: 30 }, (_, i) => i * 7 % 30 + 1), out = {};
+    const ring = (list) => (a) => { for (const d of list) a.bell(place(0, 0, -d)); };
+    const only = await heard(2, ring(near));
+    // the bells still ringing a second later, once the first knock and the dropped ones have died away
+    out.same = apart(only, await heard(2, ring(near.map((d) => all.find((x) => x === d)).concat(all.filter((d) => d > 20)))), 1.3, 2);
+    out.mixed = apart(only, await heard(2, (a) => { ring(all)(a); out.kept = a.voices.map((v) => Math.round(v.d)).sort((x, y) => x - y); a.fire(0); out.withYours = a.voices.map((v) => Math.round(v.d)).sort((x, y) => x - y); }), 1.3, 2);
+    out.nearer = apart(only, await heard(2, ring(near.slice(0, 10))), 1.3, 2);
+    return out;`);
+  const upTo = (n) => Array.from({ length: n }, (_, i) => i + 1);
+  assert.deepEqual(got.kept, upTo(20));
+  assert.deepEqual(got.withYours, [0, ...upTo(19)], 'your own shot takes the place of the farthest');
+  assert.ok(got.same < 0.02, `ten farther bells change nothing: ${got.same}`);
+  assert.ok(got.mixed < 0.05, `the dropped bells are silent: ${got.mixed}`);
+  assert.ok(got.nearer > 0.1, `a missing bell would be heard: ${got.nearer}`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "Shots behind cover are muffled with the check footsteps already use."
+test('muffles a shot that cover blocks', async () => {
+  await match();
+  const shots = await value(`(() => {
+    const c = game.chars[1], heard = [];
+    audio.fire = (id, at, loud, lowpass) => heard.push(lowpass);
+    Object.assign(me, { x: 2, z: 7.82, yaw: -Math.PI / 2 }); // the castle keep, as in the footstep test above
+    const from = (x, z) => { Object.assign(c, { x, z, vx: 0, vz: 0, yaw: Math.PI / 2 }); for (let i = 0; i < 30; i++) OTB.step(1 / 60, false); heard.length = 0; brain.shoot(c, game.chars[4], { err: 0 }); return heard[0]; };
+    return { behind: from(6.8, 7.82), open: from(2, 11) }; })()`);
+  assert.ok(shots.behind > 0, `behind cover: ${shots.behind}`);
+  assert.equal(shots.open, 0);
+  await value(`(${addHeard})()`);
+  const snap = await rendered(`const high = async (hz) => { let [d] = await heard(1, (a) => a.fire(0, place(0, 0, -6), 1, hz)); for (let k = 0; k < 4; k++) d = d.map((x, i) => x - (d[i - 1] ?? 0)); return level(d); }; // each difference takes 6 dB an octave off the low notes
+     return await high(${shots.behind}) / await high(0);`);
+  assert.ok(snap < 0.5, `the muffled shot keeps ${snap} of its high notes`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "match signals get a volume of their own instead of sharing the music's", and a player who had turned both down keeps them down.
+test('gives match signals their own volume', async () => {
+  await soundPage();
+  const got = await rendered(`
+    const loud = async (play, set) => level((await heard(1, play, set))[0]), out = {};
+    for (const [name, play] of Object.entries({ horn: (a) => a.horn(.4), count: (a) => a.ui(520, .1, .25), bell: (a) => a.bell(place(0, 0, -6)), point: (a) => a.chord(true), music: (a) => a.chord(true, 'music'), menu: (a) => a.menu('confirm') }))
+      out[name] = [await loud(play, { music: 0 }) > 1e-4, await loud(play, { signals: 0 }) > 1e-4];
+    return out;`);
+  const signal = [true, false], music = [false, true];
+  assert.deepEqual(got, { horn: signal, count: signal, bell: signal, point: signal, music, menu: music });
+  await value(`localStorage.setItem('park-settings', JSON.stringify({ speed: 'auto', music: 0.3 }))`);
+  await open();
+  await until(ready);
+  assert.deepEqual(await value('[settings.signals, settings.music]'), [0.3, 0.3]);
+  await value('localStorage.clear()');
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: bots finish points on every field without getting stuck. A spot sealed off by pieces gets a path
 // straight through one of them, and a walker pushes against it for good.
 test('a walker gets from every cover spot to every other along the path found for it', async () => {
