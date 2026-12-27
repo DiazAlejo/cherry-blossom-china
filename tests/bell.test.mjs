@@ -1,7 +1,7 @@
 // Intent: the user's ask for a bell that is rung by climbing three steps, and the approved plan's answers: a bell at each
 // start, holding F for about 4 s, a tag or letting go drops the climber, only the bell or time scores, and a cleared
 // field has a countdown that ends in a cut scene of the climb.
-// Run: node --test tests/bell.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
+// Run: node --test tests/bell.test.mjs. Needs npm ci in the root and Playwright's Chromium.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { openPage } from './page.mjs';
@@ -205,11 +205,41 @@ test('both hands stay on the rails between the first two steps', async () => {
 // with each arm joined from the shoulder down, not only hands and forearms.
 const ownBones = () => value(`(() => { const own = OTB.game.you.own, bone = own.geometry.attributes.skinIndex, I = own.geometry.index;
   return own.visible ? [...new Set(Array.from({ length: I.count }, (_, i) => bone.getX(I.getX(i))))] : []; })()`);
-// metres between the nearest points of the upper arm and the forearm drawn with the blaster
-const elbowGap = (side) => value(`(() => { const points = (mesh) => { mesh.updateWorldMatrix(true, false); const at = mesh.geometry.attributes.position;
-    return Array.from({ length: at.count }, (_, i) => new OTB.THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld)); };
-  const { upper, arm } = OTB.hands.${side}, fore = points(arm);
-  return upper.visible ? Math.min(...points(upper).map((a) => Math.min(...fore.map((b) => a.distanceTo(b))))) : 9; })()`);
+// Runs in the page. Draws only the kept meshes on a flat backdrop, then looks for the backdrop across the middle of each
+// elbow, 5 cm towards the shoulder and 5 cm towards the wrist. It looks at the picture because the game drops a plain
+// mesh's points from memory once they are on the graphics card. An arm is its shoulder, elbow and wrist in the world.
+const holesIn = (scene, camera, kept, arms) => {
+  const { THREE, renderer } = OTB, V = THREE.Vector3;
+  const hidden = [], was = scene.background;
+  scene.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && !kept.includes(o) && o.visible) { o.visible = false; hidden.push(o); } });
+  scene.background = new THREE.Color(0xff00ff); renderer.setRenderTarget(null); renderer.render(scene, camera);
+  const from = renderer.domElement, canvas = document.createElement('canvas'); canvas.width = from.width; canvas.height = from.height;
+  const draw = canvas.getContext('2d', { willReadFrequently: true }); draw.drawImage(from, 0, 0);
+  scene.background = was; for (const o of hidden) o.visible = true;
+  const eye = camera.getWorldPosition(new V());
+  let seen = 0, holes = 0;
+  for (const [shoulder, elbow, wrist] of arms) {
+    for (const end of [shoulder, wrist]) {
+      const along = new V().copy(end).sub(elbow).normalize(), across = new V().copy(elbow).sub(eye).cross(along).normalize();
+      for (let t = 0; t <= 0.05; t += 0.002) for (let side = -0.035; side <= 0.0351; side += 0.0035) {
+        const p = new V().copy(elbow).addScaledVector(along, t).addScaledVector(across, side).project(camera);
+        if (Math.abs(p.x) >= 1 || Math.abs(p.y) >= 1 || p.z >= 1) continue;
+        const [r, g, bl] = draw.getImageData((p.x + 1) / 2 * canvas.width, (1 - p.y) / 2 * canvas.height, 1, 1).data;
+        seen++; if (r > 200 && g < 60 && bl > 200) holes++;
+      }
+    }
+  }
+  return { seen, holes };
+};
+// The elbow of one arm drawn with the blaster, seen square to the bend from half a metre, where neither half hides the other.
+const blasterElbow = (side) => value(`(() => { const { THREE, hands: { ${side}: { upper, arm } } } = OTB, V = THREE.Vector3, { foreArm${side}: from, hand${side}: to } = MODELS.figure.bind;
+  OTB.step(0);
+  for (const mesh of [upper, arm]) mesh.updateWorldMatrix(true, false);
+  const shoulder = new V().setFromMatrixPosition(upper.matrixWorld), wrist = new V().setFromMatrixPosition(arm.matrixWorld);
+  const elbow = new V(0, new V(...from).distanceTo(new V(...to)), 0).applyMatrix4(arm.matrixWorld);
+  const camera = new THREE.OrthographicCamera(-0.16, 0.16, 0.09, -0.09, 0.01, 1);
+  camera.position.copy(shoulder).sub(elbow).cross(new V().copy(wrist).sub(elbow)).setLength(0.5).add(elbow); camera.lookAt(elbow); camera.updateMatrixWorld();
+  return (${holesIn})(arm.parent, camera, [upper, arm], [[shoulder, elbow, wrist]]); })()`);
 const has = (bones, wanted) => wanted.filter((b) => bones.includes(b));
 
 test('in first person you see your own torso, legs and feet, and whole arms on the blaster and the ladder', async () => {
@@ -220,8 +250,8 @@ test('in first person you see your own torso, legs and feet, and whole arms on t
   // kept out of the park's water reflection like every other player, where it would show without a head
   assert.equal(await value('OTB.game.you.own.layers.mask'), await value('OTB.game.chars[1].full.layers.mask'));
   for (const side of ['L', 'R']) {
-    const gap = await elbowGap(side);
-    assert.ok(gap < 0.04, `${side} upper arm ${gap.toFixed(2)} m from its forearm`);
+    const { seen, holes } = await blasterElbow(side);
+    assert.ok(seen > 500 && holes === 0, `${side} arm on the blaster: backdrop at ${holes} of ${seen} points of its elbow`);
   }
   await goToTheirLadder();
   await hold('keydown');
@@ -272,29 +302,9 @@ test('no arm goes behind the head on the ladder, at the bell or cheering', async
 });
 
 // Intent: the user's words "i should see the full body connecte no matter what": no sky through an elbow in first person.
-// Draws your own body alone on a flat backdrop, then looks for the backdrop across the middle of each elbow.
-const elbowHoles = () => value(`(() => { const { THREE, renderer, scene, cam, game: { you } } = OTB, V = THREE.Vector3;
+const elbowHoles = () => value(`(() => { const { scene, cam, game: { you } } = OTB;
   OTB.step(0);
-  const hidden = [], was = scene.background;
-  scene.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o !== you.own && o.visible) { o.visible = false; hidden.push(o); } });
-  scene.background = new THREE.Color(0xff00ff); renderer.setRenderTarget(null); renderer.render(scene, cam);
-  const from = renderer.domElement, canvas = document.createElement('canvas'); canvas.width = from.width; canvas.height = from.height;
-  const draw = canvas.getContext('2d', { willReadFrequently: true }); draw.drawImage(from, 0, 0);
-  scene.background = was; for (const o of hidden) o.visible = true;
-  let seen = 0, holes = 0;
-  for (const b of [3, 6]) {
-    const elbow = new V().copy(you.J[b + 1]);
-    for (const end of [you.J[b], you.J[b + 2]]) {
-      const along = new V().copy(end).sub(elbow).normalize(), across = new V().copy(elbow).sub(cam.position).cross(along).normalize();
-      for (let t = 0; t <= 0.05; t += 0.002) for (let side = -0.035; side <= 0.0351; side += 0.0035) {
-        const p = elbow.clone().addScaledVector(along, t).addScaledVector(across, side).project(cam);
-        if (Math.abs(p.x) >= 1 || Math.abs(p.y) >= 1 || p.z >= 1) continue;
-        const [r, g, bl] = draw.getImageData((p.x + 1) / 2 * canvas.width, (1 - p.y) / 2 * canvas.height, 1, 1).data;
-        seen++; if (r > 200 && g < 60 && bl > 200) holes++;
-      }
-    }
-  }
-  return { seen, holes }; })()`);
+  return (${holesIn})(scene, cam, [you.own], [3, 6].map((b) => [you.J[b], you.J[b + 1], you.J[b + 2]])); })()`);
 
 test('no sky shows through either elbow while you ring and cheer', async () => {
   await goToTheirLadder();
