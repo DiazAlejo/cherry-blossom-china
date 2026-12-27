@@ -1,7 +1,7 @@
 // Hub section 10: grounds. A plain script hub.html loads in order; its names go on the shared hub object.
 (function () {
 'use strict';
-const { abs, atan2, ceil, cos, hypot, max, min, mix, PI, round, sin, sqrt, V3, CREAM, DEEP, DWOOD, GOLD, MAP, RED, STONE, STONE2, WHITE, ball, box, cyl, disc, face, Kit, own, pick, rr, shape, sheet, sub, panel, MAT, gable, paperLantern, stoneLantern, wall, TIERS, CELL, FRONT } = hub;
+const { abs, atan2, ceil, cos, hypot, max, min, mix, PI, round, sin, sqrt, V3, CREAM, DEEP, DWOOD, GOLD, MAP, PINK, RED, STONE, STONE2, WHITE, ball, box, cyl, disc, face, Kit, own, pick, rr, shape, sheet, sub, panel, MAT, gable, paperLantern, stoneLantern, wall, TIERS, CELL, FRONT } = hub;
 /* ============================================================================
    10. GROUNDS
    Plaza, boundary walls, the arena's gate, the walkway round the netted field, the spots matches
@@ -62,11 +62,12 @@ function buildGrounds() {
   // The threshold under the open gate, and the beam over it.
   k.add('stone', box(7.3, 0.03, 0.5, 0.01, 0.6), 0, 0.015, -18.1, STONE); k.add('wood', box(7.3, 0.2, 0.2, 0.02, 0.6), 0, 3.5, -18.1, DWOOD);
   // The spots matches start from: flat, so they are neither a solid nor a deck and the server's walk does not know them. Each layer lies a few millimetres over the last.
-  // As in 2K: a green ring lying in its own glow, and in it a triangle that points at the court.
+  // As in 2K: a green ring lying in its own glow, and in it a cherry blossom with one petal toward the court.
   for (const x of M.spots.xs) k.within(x, 0, M.spots.z, 0, () => {
-    const { r } = M.spots, band = (r0, r1, seg = 48) => sheet(shape(), seg, 4, (a, b) => { const q = mix(r0, r1, b), w = (a - 0.25) * PI * 2; return [cos(w) * q, 0, sin(w) * q]; }, (a, b, p) => [p[0], p[2]], [0, 1, 0]);
+    const { r } = M.spots, band = (r0, r1, seg = 48, edge = () => 1) => sheet(shape(), seg, 4, (a, b) => { const q = mix(r0, r1 * edge(a), b), w = (a - 0.25) * PI * 2; return [cos(w) * q, 0, sin(w) * q]; }, (a, b, p) => [p[0], p[2]], [0, 1, 0]);
     const halo = band(r * 0.72, r * 1.5); halo.c = []; for (let i = 0; i < halo.p.length; i += 3) { const t = 1 - (hypot(halo.p[i], halo.p[i + 2]) / r - 0.72) / 0.78; halo.c.push(0.02 * t * t, 0.5 * t * t, 0.24 * t * t); }
-    k.add('paint', disc(r), 0, 0.01, 0, 0x0c3b2a); k.add('halo', halo, 0, 0.014, 0); k.add('lamp', band(r * 0.84, r), 0, 0.018, 0, SPOT); k.add('lamp', band(r * 0.3, r * 0.62, 3), 0, 0.018, 0, SPOT);
+    const petals = (a) => { const u = abs(cos(a * PI * 5)); return 0.3 + 0.7 * sqrt(u) - (u > 0.99 ? 0.16 : 0); }; // five round petals, each notched at its tip
+    k.add('paint', disc(r), 0, 0.01, 0, 0x0c3b2a); k.add('halo', halo, 0, 0.014, 0); k.add('lamp', band(r * 0.84, r), 0, 0.018, 0, SPOT); k.add('lamp', band(r * 0.17, r * 0.72, 60, petals), 0, 0.018, 0, PINK); k.add('lamp', disc(r * 0.11, 20, 1), 0, 0.018, 0, GOLD);
   });
   for (const s of [-1, 1]) k.within(s * M.spots.xs.at(-2), 3, F.z1 + 0.12, 0, () => { k.add('lacquer', box(3.5, 0.84, 0.1, 0.015, 0.6), 0, 0, 0, RED); k.add('sign', panel(3.36, 0.7, CELL.spots), 0, 0, 0.056); });
   // Planting, lanterns and seats around the plaza, clear of both crossing paths.
