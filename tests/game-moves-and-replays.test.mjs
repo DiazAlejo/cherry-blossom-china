@@ -1,5 +1,5 @@
 // Intent: the game plays from its separate files and still opens and plays through the build's local address; each later test names its own.
-// Run: node --test tests/game-moves-and-replays.test.mjs, after `npm ci` in backend/. Needs Playwright's Chromium and the internet, for Three.js.
+// Run: node --test tests/game-moves-and-replays.test.mjs, after `npm ci` in backend/. Needs Playwright's Chromium.
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { BODY } from '../backend/server/combat.ts';
