@@ -13,7 +13,7 @@ let GFX=LEVELS.low;  // the row now drawn
 
 // The one place a row reaches the renderer. warm: at a token size, only so that the chip builds the row's pipelines while the game loads
 function applyLevel(name,step=0,warm=false){const L=LEVELS[name];GFX=warm?{...L,px:[2e5],shadow:1024}:{...L};
-  if(post.main.samples!==L.aa){post.main.dispose();post.main.samples=L.aa;post.main.depthTexture=L.corners||L.shafts?new THREE.DepthTexture(8,8):null}
+  if(post.main.samples!==L.aa){composer.multisampling=L.aa;post.main.depthTexture=L.corners||L.shafts?new THREE.DepthTexture(8,8):null}
   if(sun.shadow.mapSize.x!==GFX.shadow){sun.shadow.mapSize.set(GFX.shadow,GFX.shadow);sun.shadow.map?.dispose();sun.shadow.map=null;kept.setSize(GFX.shadow,GFX.shadow)}
   U.uCheap.value=L.soft?0:1;U.uRope.value=L.rope;U.uWear.value=L.wear;U.uThru.value=L.thru;U.uCaus.value=L.caustics;U.uGF.value=L.grassFar;pOut.uniforms.fx.value=L.filter;pOut.uniforms.rcas.value=L.rcas;
   grass.far=L.grassFar;grass.share(L.grass/GRASS_MOST);

@@ -20,7 +20,7 @@ const __debugName = (name, get, set) => { if (location.hash.includes('debug')) _
 const __debugValue = (name, value) => { if (location.hash.includes('debug')) Object.defineProperty(globalThis, name, { value, writable: true, configurable: true }); };
 `;
 const PRELUDE = {
-  'index.html': "import * as THREE from 'three';\nimport * as Rapier from '@dimforge/rapier3d';\nimport * as NetShared from '/backend/shared/browser.ts';\nimport { MeshoptDecoder } from 'meshoptimizer/decoder';\nimport modelsFile from '/models.bin?url';\nNetShared.useRapier(Rapier);\nglobalThis.THREE = THREE;\n__debugName('NetShared', () => NetShared);\n",
+  'index.html': "import * as THREE from 'three';\nimport { EffectComposer, Pass } from 'postprocessing';\nimport * as Rapier from '@dimforge/rapier3d';\nimport * as NetShared from '/backend/shared/browser.ts';\nimport { MeshoptDecoder } from 'meshoptimizer/decoder';\nimport modelsFile from '/models.bin?url';\nNetShared.useRapier(Rapier);\nglobalThis.THREE = THREE;\n__debugName('NetShared', () => NetShared);\n",
   'hub.html': "import * as THREE from 'three';\nimport * as Rapier from '@dimforge/rapier3d';\nimport * as NetShared from '/backend/shared/browser.ts';\nimport { MeshoptDecoder } from 'meshoptimizer/decoder';\nimport modelsFile from '/models.bin?url';\nNetShared.useRapier(Rapier);\nimport { OrbitControls } from 'three/addons/controls/OrbitControls.js';\nglobalThis.THREE = THREE;\nhub.OrbitControls = OrbitControls;\n__debugName('NetShared', () => NetShared);\n",
 };
 
@@ -119,7 +119,7 @@ export default defineConfig({
   server: { host: '127.0.0.1', port: 5173 },
   // The first load of a page cannot see what its joined module imports, and finding a package late reloads the page.
   // Bundled ahead for the dev server, Rapier's script would get a second copy of the glue its .wasm file loads, never set up.
-  optimizeDeps: { include: ['meshoptimizer/decoder'], exclude: ['@dimforge/rapier3d'] },
+  optimizeDeps: { include: ['meshoptimizer/decoder', 'postprocessing'], exclude: ['@dimforge/rapier3d'] },
   build: {
     target: 'es2022',
     rollupOptions: {
