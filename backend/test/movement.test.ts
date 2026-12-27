@@ -191,10 +191,10 @@ const inHub = (x: number, z: number, hop: number, yaw: number, seconds: number, 
   return state;
 };
 
-test('the hub stops a runner at the arena door, the west wall and a temple post', () => {
-  // A walker is 0.34 m from middle to side. The door's middle is at z -18.1 and it is 0.12 m to each face.
-  assert.ok(Math.abs(inHub(0, -12, 0, 0, 4, BUTTON.sprint).z - -17.64) < 1e-3);
-  // The south-west corner's wall runs along x -34.1 and is 0.25 m to each face.
+test('the hub lets a runner through the arena entrance, and stops one at the west wall and a temple post', () => {
+  // Intent: "no door", an open entrance. The page starts the match at z -19.2; the hub itself ends at -21.
+  assert.equal(inHub(0, -12, 0, 0, 4, BUTTON.sprint).z, -21);
+  // A walker is 0.34 m from middle to side. The south-west corner's wall runs along x -34.1 and is 0.25 m to each face.
   assert.ok(Math.abs(inHub(-28, 18.5, 0, Math.PI / 2, 4, BUTTON.sprint).x - -33.51) < 1e-3);
   // Straight at the middle of the post at (2.3, 2.3), 0.34 m round.
   assert.ok(Math.abs(inHub(2.3, 4.5, 0.5, 0, 2).z - 2.98) < 1e-3);

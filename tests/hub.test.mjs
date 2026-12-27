@@ -251,26 +251,57 @@ test('walks the hub with a key chosen in its settings, and names it', async (t) 
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: only the door starts a match: "you have to walk" to it "in the hub".
-test('stays in the hub beside the arena door, and leaves on touching it', async () => {
+const stand = (x, z, yaw = 0) => page.value(`Object.assign(HUB.me, { x: ${x}, z: ${z}, y: 0, vx: 0, vz: 0, yaw: ${yaw} })`);
+const matchOpens = (hash) => page.until(`location.pathname.endsWith('/index.html') && location.hash === '${hash}'`);
+
+// Intent: "no door should be open like": you walk through the entrance to start a match, and nowhere else does.
+test('stays in the hub at the gate and the wall beside it, and leaves on walking through', async () => {
   await openTitle();
   await click('#enter');
   const veiled = () => page.value(`!${gone}`);
-  await page.value('Object.assign(HUB.me, { x: 0, z: -16, y: 0, vx: 0, vz: 0, yaw: 0 })');
+  await stand(0, -17);
   await walkWith('KeyS', 0.5);
-  assert.equal(await veiled(), false);
-  await page.value('Object.assign(HUB.me, { x: 8, z: -16, y: 0, vx: 0, vz: 0, yaw: 0 })'); // the wall beside the gate
+  await stand(14, -16); // the wall beside the gate
   await walkWith('KeyW', 2);
   assert.equal(await veiled(), false);
-  await page.value('Object.assign(HUB.me, { x: 0, z: -16, y: 0, vx: 0, vz: 0, yaw: 0 })');
+  await stand(0, -16);
   await key('keydown', 'KeyW');
   await page.value('for (let i = 0; i < 120; i++) HUB.step(1 / 60)');
-  await page.until(`location.pathname.endsWith('/index.html') && location.hash === '#match'`);
+  await matchOpens('#match');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: six spots, "3 to the right of the door and 3 to the left": "stepping on a spot opens a menu to ready up with the players there or add bots, for any custom size such as 1v1 or 2v2".
+test('each of the six spots opens the private game menu, which starts a match of the chosen size', async () => {
+  await openTitle();
+  await click('#enter');
+  for (const x of [-10.7, -8.3, -5.9, 5.9, 8.3, 10.7]) {
+    await stand(x, -13);
+    assert.equal(await screen(), null);
+    await walkWith('KeyW', 1);
+    assert.equal(await screen(), 'spot', `the spot at ${x}`);
+    assert.equal(await page.value(`document.querySelector('#spot').checkVisibility()`), true);
+    await key('keydown', 'Escape');
+    assert.equal(await screen(), null);
+    await walkWith('KeyW', 0.1); // still on it, which opens nothing
+    assert.equal(await screen(), null, `still on the spot at ${x}`);
+  }
+  await stand(5.9, -13);
+  await walkWith('KeyW', 0.1);
+  await walkWith('KeyW', 1);
+  assert.equal(await page.value(`document.querySelector('#spotname').textContent`), '1 v 1');
+  await click('#mates [data-n="1"]');
+  await click('#rivals [data-n="3"]');
+  assert.equal(await page.value(`document.querySelector('#spotname').textContent`), '2 v 3');
+  await click('#ready');
+  await matchOpens('#match&size=2v3');
+  await page.until(`app.ready && app.screen === null`);
+  assert.deepEqual(await page.value('[0, 1].map((t) => game.chars.filter((c) => c.team === t).length)'), [2, 3]);
   assert.deepEqual(page.errors, []);
 });
 
 // Intent: "there shouldn't be a play match in the home screen, you have to walk to it in the hub", with no wait before a match against bots, and "keeps vest and settings".
-test('takes a player from the game\'s address to the hub, through the arena door into a running match with their picks, and back', async (t) => {
+test('takes a player from the game\'s address to the hub, through the arena entrance into a running match with their picks, and back', async (t) => {
   const game = await openPage('index.html');
   t.after(() => game.close());
   const hub = `location.pathname.endsWith('/hub.html') && ${gone}`;
@@ -280,7 +311,7 @@ test('takes a player from the game\'s address to the hub, through the arena door
   await game.value(`document.querySelector('#skill [data-v="2"]').click()`);
   await game.value(`document.querySelector('#field [data-v=shipment]').click()`);
   await game.value(`document.querySelector('#enter').click()`);
-  // The spawn faces the door, so holding the forward key walks there at the page's own pace.
+  // The spawn faces the entrance, so holding the forward key walks there at the page's own pace.
   await game.value(`dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }))`);
   await game.until(`location.pathname.endsWith('/index.html') && app.ready && app.screen === null`);
   assert.deepEqual(await game.value(`[game.on, app.active, app.mode, MAP.id, settings.skill, settings.vest]`), [true, true, 'game', 'shipment', 2, 'sakura']);

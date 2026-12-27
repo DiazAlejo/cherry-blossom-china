@@ -4,7 +4,7 @@ A browser game of 3 against 3 with foam-dart blasters, played by toy soldiers in
 
 ## Play
 
-Open `index.html` in a desktop browser with an internet connection (Three.js loads from a CDN). It starts in the hub, with the title screen over it: enter the hub to walk to the shooting range, the store and the arena door straight ahead, which starts a match against bots. `hub.html` is the hub and `index.html#match` the match; `hub.html#views` shows the hub's models from fixed viewpoints.
+Open `index.html` in a desktop browser with an internet connection (Three.js loads from a CDN). It starts in the hub, with the title screen over it: enter the hub to walk to the shooting range, the store and the arena's open entrance straight ahead, which starts a match against bots. The six glowing spots beside it start private games with bots, from 1v1 to 3v3. `hub.html` is the hub, `index.html#match` the match and `index.html#match&size=2v1` one of another size; `hub.html#views` shows the hub's models from fixed viewpoints.
 
 The hub's code is in `game/hub/`: one plain script per section, loaded in the order `hub.html` lists them. Each file puts the names other files use on one shared object, `hub`, so they stay out of the game's global scope.
 

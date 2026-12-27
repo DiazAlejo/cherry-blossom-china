@@ -1,7 +1,9 @@
 'use strict';
 /* ================= match rules ================= */
+// Players on each side: three, or what a private game in the address asks for, such as #match&size=2v1. An online room always takes three.
+const SIZES=(!/[#&]room=/.test(location.hash)&&/[#&]size=([1-3])v([1-3])(?![^&])/.exec(location.hash)||[0,SIDE,SIDE]).slice(1).map(Number);
 const game={on:false,chars:[],you:null,phase:'idle',t:0,clock:180,score:[0,0],feedN:0,
- make(){for(let t=0;t<2;t++)for(let i=0;i<SIDE;i++)this.chars.push(new Char(t,i));this.you=this.chars[0];this.you.wear(settings.vest)},
+ make(){for(let t=0;t<2;t++)for(let i=0;i<SIZES[t];i++)this.chars.push(new Char(t,i));this.you=this.chars[0];this.you.wear(settings.vest)},
  show(v){if(!v)net?.close();if(v&&!this.chars.length)this.make();if(v){this.saved={x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch};if(!this.on)this.newPoint(true)}else Object.assign(me,this.saved,{vx:0,vz:0})},
  // Every start is a new match: the only way back into a running one is to resume it
  start(){this.on=true;this.score=[0,0];this.tags=0;this.newPoint();$('#feed').textContent='';online.join();hud()},
@@ -39,7 +41,8 @@ const game={on:false,chars:[],you:null,phase:'idle',t:0,clock:180,score:[0,0],fe
  win(t,why){if(this.phase!=='live'&&this.phase!=='scene')return;this.cleared=null;
   for(const c of this.chars)if(c.climb!=null&&c.climb<CLIMB-1e-9)this.drop(c);  // the point is over, so a half-done climb rings nothing
   this.phase='won';this.t=4.2;clearTimeout(big.t);audio?.horn(1.1);if(t===null)big('No point',why);else{this.score[t]++;audio?.chord(t===0);const f=this.score[t]>=4;big(f?`${TEAM[t].name} take the match`:`Point to the ${TEAM[t].name.split(' ')[1]}`,f?`${this.score[0]} to ${this.score[1]}`:why);if(f)this.t=1.8,this.phase='over',tip('')}hud()},
- nextSpec(){const L=this.chars.filter(c=>c.team===0&&!c.out);if(!L.length)return;this.spec=L[(L.indexOf(this.spec)+1)%L.length]},
+// a side with nobody left to watch watches the other one, or the picture would stand still until the point ends
+ nextSpec(){const up=this.chars.filter(c=>!c.out),mates=up.filter(c=>c.team===0),L=mates.length||this.spec?mates:up;if(!L.length)return;this.spec=L[(L.indexOf(this.spec)+1)%L.length]},
  tick(dt){this.t-=dt;if(this.phase==='count'){const n=floor(this.t);if(n!==this.lastN){this.lastN=n;if(n>0){big(String(n),'Off the break in');audio?.ui(520,.1,.25)}}if(this.t<=1){this.go();for(const c of this.chars)if(c!==this.you)brain.open(c)}}
   else if(this.phase==='live'){this.clock-=dt;if(this.clock<=0){this.clock=0;const a=this.alive(0),b=this.alive(1);this.win(a===b?null:a>b?0:1,a===b?'Time: both sides level':'Time: more players left standing')}}
   else if(this.phase==='won'&&this.t<=0)this.newPoint();
