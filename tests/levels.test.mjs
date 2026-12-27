@@ -217,17 +217,21 @@ test('draws the same match on Low with and without the unseen triangles', async 
     const g = OTB.renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, a = new Uint8Array(w * h * 4), b = new Uint8Array(w * h * 4);
     // Time stands still, so two pictures of one spot differ only by what was left out.
     const shoot = (cull, into) => { GFX.cull = cull; lodAt.set(1e9, 0, 0); shadowDue = true; frameN = 0; OTB.step(0); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, into); };
-    let worst = 0, views = 0, used = 0;
+    let worst = 0, views = 0, used = 0, moved = 0;
     for (const [x, z] of [[0, 0], [NX - 3, NZ - 3], [3 - NX, 3 - NZ], [NX - 3, 3 - NZ], [3 - NX, NZ - 3]]) for (const yaw of [0, 1.57, 3.14, 4.71]) for (const pitch of [-0.5, 0.35]) {
       Object.assign(OTB.me, { x, z, y: 0, yaw, pitch, vx: 0, vz: 0 });
-      shoot(false, a); shoot(true, b); views++;
+      // Cover stands on the middle spot. The walk frees a body that starts inside cover over several steps, even with no time passing, which would move the eye between the two pictures.
+      pushOut(OTB.me, .32, 0);
+      shoot(false, a); const eye = cam.position.clone(); shoot(true, b); views++;
+      moved = Math.max(moved, eye.distanceTo(cam.position));
       if (fieldCull.box.containsPoint(cam.position)) used++;
       let off = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) off++;
       worst = Math.max(worst, off / (w * h));
     }
-    return { worst, views, used, kept: fieldCull.list.reduce((n, [, , seen]) => n + seen.index.count, 0) / fieldCull.list.reduce((n, [, whole]) => n + whole.index.count, 0) };
+    return { worst, views, used, moved, kept: fieldCull.list.reduce((n, [, , seen]) => n + seen.index.count, 0) / fieldCull.list.reduce((n, [, whole]) => n + whole.index.count, 0) };
   })()`);
   assert.equal(result.used, result.views);
+  assert.ok(result.moved < 1e-4, `the eye moved ${result.moved} m between two pictures of one spot`);
   assert.ok(result.kept < 0.8, `Low keeps ${result.kept} of those triangles`);
   assert.ok(result.worst < 0.001, `${result.worst} of a picture differs`);
   assert.deepEqual(page.errors, []);
