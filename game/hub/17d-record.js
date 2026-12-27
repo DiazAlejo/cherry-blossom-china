@@ -1,9 +1,9 @@
-// Hub section 17c: recording practice. A plain script hub.html loads in order; its names go on the shared hub object.
+// Hub section 17d: recording practice. A plain script hub.html loads in order; its names go on the shared hub object.
 (function () {
 'use strict';
 const { $, me, app, keys, camera, TARGETS } = hub;
 /* ============================================================================
-   17c. RECORDING PRACTICE
+   17d. RECORDING PRACTICE
    One round is the time the blaster is out. It keeps the same log as a match,
    with where you stood and looked at every step and the keys you held. The step
    replay is for matches: a round here is read from its log.
