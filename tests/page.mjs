@@ -1,8 +1,5 @@
 // Opens a page of the project in a headless Chromium, through the address of a Vite server, for the browser tests.
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { launch } from '../tools/chromium.mjs';
@@ -81,14 +78,4 @@ export async function openPage(file, { viewport } = {}) {
       await send('Page.navigate', { url: new URL(file, base).href + hash });
     },
   };
-}
-
-// A copy of the page and the files it needs, without some of them. The test t removes it at its end.
-// Used only by the tests skipped while the captain decides on them (see each test's skip reason).
-export function copyWithout(t, file, ...missing) {
-  const copy = mkdtempSync(join(tmpdir(), 'page-'));
-  t.after(() => rmSync(copy, { recursive: true, force: true }));
-  for (const p of [file, 'models.js', 'game']) cpSync(join(ROOT, p), join(copy, p), { recursive: true });
-  for (const p of missing) rmSync(join(copy, p));
-  return copy;
 }

@@ -3,7 +3,7 @@
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { READ_SHAPE } from '../tools/bake-hub-shape.mjs';
-import { copyWithout, openPage } from './page.mjs';
+import { openPage } from './page.mjs';
 
 let page;
 before(async () => {
@@ -180,19 +180,6 @@ test('draws every model whole', async () => {
     return out; })()`);
   assert.deepEqual(torn, {});
   assert.deepEqual(page.errors, []);
-});
-
-test('says what to do when a game file is missing', { skip: 'Waiting for the captain: the build joins the files before the page runs, so a missing file stops the build and no runtime message is shown.' }, async (t) => {
-  await page.open(copyWithout(t, 'hub.html', 'game/world/lanterns.js'));
-  await page.until(`document.querySelector('#veil')?.textContent.startsWith('The buildings')`);
-  assert.equal(await page.value(`document.querySelector('#veil').textContent`), 'The buildings did not load. Keep the game folder beside hub.html and reload.');
-});
-
-// Intent: a missing hub file says what to do too, as a missing game file does.
-test('says what to do when a hub file is missing', { skip: 'Waiting for the captain: the build joins the files before the page runs, so a missing file stops the build and no runtime message is shown.' }, async (t) => {
-  await page.open(copyWithout(t, 'hub.html', 'game/hub/09-store.js'));
-  await page.until(`document.querySelector('#veil')?.textContent.startsWith('The hub')`);
-  assert.equal(await page.value(`document.querySelector('#veil').textContent`), 'The hub did not load. Keep the game folder beside hub.html and reload.');
 });
 
 const gone = `document.querySelector('#veil')?.classList.contains('gone')`;

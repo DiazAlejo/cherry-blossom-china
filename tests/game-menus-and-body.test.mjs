@@ -3,7 +3,6 @@
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { copyWithout } from './page.mjs';
 import { openGame, page,  key, FIELDS, POSES, TOUCHING, addArmAngles, addFingerGaps, addPosed, click, down, focused, fresh, match, open, openField, play, press, ready, screen, send, shown, still, text, trustedClick, until, up, uploaded, value } from './game-helpers.mjs';
 
 before(openGame);
@@ -265,23 +264,6 @@ test('keeps menu and match text at 18 px or more, and stills the screens under r
   assert.deepEqual(await small(), []);
   await send('Emulation.clearDeviceMetricsOverride');
   assert.deepEqual(page.errors, []);
-});
-
-test('says what to do when a game file is missing', { skip: 'Waiting for the captain: the build joins the files before the page runs, so a missing file stops the build and no runtime message is shown.' }, async (t) => {
-  const copy = copyWithout(t, 'index.html', 'game/match/rules.js');
-  await open(copy);
-  await until(`document.querySelector('#err')?.hidden === false`);
-  assert.equal(await text('#err'), 'The game did not load. Keep the game folder beside index.html and reload.');
-});
-
-test('stops at the message when models.js is missing', { skip: 'Waiting for the captain: the build joins the files before the page runs, so a missing file stops the build and no runtime message is shown.' }, async (t) => {
-  const copy = copyWithout(t, 'index.html', 'models.js');
-  await open(copy);
-  await until(`document.querySelector('#err')?.hidden === false`);
-  // Long enough for the later files to have loaded and thrown, had the loader gone on to them.
-  await new Promise((r) => setTimeout(r, 2000));
-  assert.equal(await text('#err'), 'The players and blasters did not load. Keep models.js in the same folder as index.html and reload.');
-  assert.equal(page.errors.length, 1, page.errors.join('\n'));
 });
 
 // Intent: players said the hands holding the blaster looked horrible, so every finger rests on it in both views.
