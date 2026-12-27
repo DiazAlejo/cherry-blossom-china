@@ -185,6 +185,9 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
+      - name: Game dependencies
+        run: npm ci
+
       - name: Install Playwright Chromium
         run: npx playwright@1.66.1 install chromium --with-deps
 
@@ -210,6 +213,9 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
+      - name: Game dependencies
+        run: npm ci
+
       - name: Install Playwright Chromium
         run: npx playwright@1.66.1 install chromium --with-deps
 
@@ -233,6 +239,9 @@ jobs:
         with:
           node-version: "24"
 
+      - name: Game dependencies
+        run: npm ci
+
       - name: Install Playwright Chromium
         run: npx playwright@1.66.1 install chromium --with-deps
 
@@ -251,6 +260,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+
+      - name: Game dependencies
+        run: npm ci
 
       - name: Install Playwright Chromium
         run: npx playwright@1.66.1 install chromium --with-deps
