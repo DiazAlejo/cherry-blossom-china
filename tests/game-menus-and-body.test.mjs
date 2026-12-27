@@ -493,22 +493,29 @@ test('changes the magazine by hand in both views', async () => {
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: players asked for darts that differ by side and match the team's color.
-test('gives darts the color of the team that fires them', async () => {
+// Intent: "Yellow and blue, like the soldiers: one colour a side". The hexes are the soldier plastic's in docs/BRIEF.md.
+test('shows a side in the colour of its soldiers on the darts, the match display and the signs', async () => {
   await match();
-  const hues = await value(`(() => {
+  const sides = await value(`(() => {
     const hue = (c) => Math.round(c.getHSL({}).h * 360), of = (a, i) => hue(new Col().fromArray(a.array, i * 3)), out = [];
+    const css = (q, k = 'color') => hue(new Col(getComputedStyle(document.querySelector(q))[k]));
+    feed('', 0); feed('', 1);
     for (const team of [0, 1]) {
       clearDarts(); game.you.team = team; gun.refill();
-      const d = fireDart(new V3(0, 2, 0), new V3(0, 0, -1), 30, team, game.you), P = vmG[gun.id];
+      const d = fireDart(new V3(0, 2, 0), new V3(0, 0, -1), 30, team, game.you), P = vmG[gun.id], side = team ? 'b' : 'a';
       stepDarts(1 / 60); drawDarts(); gun.draw(1 / 60); hud();
-      out.push({ team: hue(new Col(TEAM[team].c)), flying: of(dartI.instanceColor, d.i), trail: of(trailI.instanceColor, 0), magazine: of(P.foam.instanceColor, 0), barrel: of(P.round.instanceColor, 0),
-        counter: hue(new Col(getComputedStyle(document.querySelector('#gun')).borderBottomColor)) });
+      const soldier = game.chars.find((c) => c !== game.you && c.team === team), body = FIG.bodySlots.find((s) => FIG.slots[s].name === 'shell');
+      out.push({
+        soldier: hue(new Col().fromArray(soldier.paint.c.value[body].toArray())),
+        flying: of(dartI.instanceColor, d.i), trail: of(trailI.instanceColor, 0), magazine: of(P.foam.instanceColor, 0), barrel: of(P.round.instanceColor, 0),
+        counter: css('#gun', 'borderBottomColor'), score: css('#score em.' + side), pips: css('#score .pips.' + side + ' i:not(.x)', 'backgroundColor'),
+        feed: css('#feed .' + (team ? 'h' : 'f')), result: css('#result .final .' + side),
+        sign: hue(new Col().setRGB(...[...plaqueTex2(team).image.getContext('2d').getImageData(80, 80, 1, 1).data].slice(0, 3).map((v) => v / 255), THREE.SRGBColorSpace)),
+      });
     }
-    game.you.team = 0; return out; })()`);
+    game.you.team = 0; return { plastic: ['#d39a12', '#1f4f96'].map((c) => hue(new Col(c))), out }; })()`);
   const apart = (a, b) => Math.abs((a - b + 540) % 360 - 180);
-  assert.ok(apart(hues[0].team, hues[1].team) > 90, `the teams are ${hues[0].team} and ${hues[1].team} degrees`);
-  for (const { team, ...darts } of hues) for (const [where, h] of Object.entries(darts)) assert.ok(apart(h, team) <= 6, `${where}: hue ${h}, team ${team}`);
+  sides.out.forEach((side, team) => { for (const [where, h] of Object.entries(side)) assert.ok(apart(h, sides.plastic[team]) <= 6, `${where}: hue ${h}, plastic ${sides.plastic[team]}`); });
   assert.deepEqual(page.errors, []);
 });
 
