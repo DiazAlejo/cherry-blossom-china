@@ -29,6 +29,8 @@ Only ringing a bell scores. Built offline; the server does not judge it yet.
 
 - A bell hangs over a three-step ladder at each start. You ring the other side's.
 - Hold F to climb, about 4 seconds, blaster away. Letting go or being tagged drops you and resets the climb. One climber per ladder.
+- The bell, its clapper and its rope are moved by Rapier, in `game/match/bell-swing.js`. The ringing hand draws the rope three times. Each strike of the clapper on the bell is one sound, louder for a harder strike. The swing decides nothing: the point is won when the climb ends.
+- From the last step your view looks up at the bell, over the bamboo.
 - If one side is all out, the other has 20 seconds to ring; then a short scene rings it for them.
 
 After 3 minutes the side with more players standing wins the point; level sides, or everyone out together, score nothing.
@@ -41,7 +43,7 @@ After 3 minutes the side with more players standing wins the point; level sides,
 
 ## Out players
 
-The camera follows a living teammate; click or Space moves to the next. When your side has nobody left, it follows an opponent. Out players cannot move, fire or use objectives.
+The camera follows a living teammate; click or Space moves to the next. When your side has nobody left, it follows an opponent. Out players cannot move, fire or use objectives. When cover comes between the camera and the player it shows, such as the bamboo behind each start, the camera goes round the player to a clear view. A replay's camera does the same.
 
 Before that, an offline match replays your own tag: the last four seconds, seen from behind whoever hit you, with the dart's path marked. It starts 1.7 seconds after the hit. Any key or click ends it, and Replay your tag in Settings turns it off. The match runs on underneath, so the ring scene or the next point cuts the replay short. It draws on the last five seconds of all six players and the darts, sampled 30 times a second into a fixed buffer under 1 MB.
 
