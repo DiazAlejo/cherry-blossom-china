@@ -72,8 +72,8 @@ const api={on:false,time:0,at:0,
     for(let k=0;k<count;k++){const a=slot(k)*W;for(let i=0;i<buf[a];i++){const r=a+DARTS+i*DW;if(buf[r+1]===d.id)add(p.fromArray(buf,r+2),times[slot(k)])}}
     d.p.toArray(way,n*4);way[n++*4+3]=t;
     for(let i=0;i<PATH;i++)pathI.setColorAt(i,FOAM[d.team]);pathI.instanceColor.needsUpdate=true;
-    // a head alone showing over cover hides who shot, so their body has to show too. With no clear view, the highest is taken
-    torso(you,chest);torso(s,body);const l=hypot(you.x-s.x,you.z-s.z)||1;held=VIEWS.find(([back,side,up])=>{standBy(s,(you.x-s.x)/l,(you.z-s.z)/l,back,side,s.y+up-s.prone*.5,0,spot);return!bunkerHit(spot.x,spot.y,spot.z)&&segClear(spot,s.hd)&&segClear(spot,body)&&segClear(spot,chest)})??VIEWS.at(-1);
+    // a head alone showing over cover hides who shot, so their body has to show too. With no clear view the usual one is taken, and the camera goes round whatever hides the shooter
+    torso(you,chest);torso(s,body);const l=hypot(you.x-s.x,you.z-s.z)||1;held=VIEWS.find(([back,side,up])=>{standBy(s,(you.x-s.x)/l,(you.z-s.z)/l,back,side,s.y+up-s.prone*.5,0,spot);return!bunkerHit(spot.x,spot.y,spot.z)&&segClear(spot,s.hd)&&segClear(spot,body)&&segClear(spot,chest)})??VIEWS[0];
     tag={t,by:s,points:n};
     $('#replaycap span').textContent=`${s.name} got you from ${hypot(d.from.x-you.x,d.from.z-you.z).toFixed(0)} m. Any key or click skips.`},
   // one frame of it, false when there is none left to show
