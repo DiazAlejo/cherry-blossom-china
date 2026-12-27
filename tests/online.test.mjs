@@ -260,6 +260,29 @@ test('a line with jitter and held-up packets stays connected and says how long i
   }
 });
 
+// Intent: the audit's approved part "Show a small sign when other players stop updating", which goes away when they move again.
+test('a sign shows while a stalled line freezes the other players, and goes when they move again', async (t) => {
+  const { bots } = await match('debug&hold=2000');
+  t.after(() => bots.forEach((b) => b.stop()));
+  const [w] = windows;
+  await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
+  await w.value(`(() => {
+    window.signs = []; let on = false, newest = 0;
+    const heard = OTB.net.onSnapshot; OTB.net.onSnapshot = (m) => { newest = performance.now(); heard(m); };
+    requestAnimationFrame(function note() {
+      const now = document.querySelector('#stall').checkVisibility();
+      if (now !== on) { on = now; signs.push({ on, silentMs: performance.now() - newest }); }
+      if (OTB.net) requestAnimationFrame(note);
+    });
+  })()`);
+  await w.until('signs.length >= 2');
+  const [shown, gone] = await w.value('signs');
+  t.diagnostic(JSON.stringify([shown, gone]));
+  assert.ok(shown.on && shown.silentMs >= 500, `the sign came after ${shown.silentMs} ms of silence`);
+  assert.ok(!gone.on && gone.silentMs < 500, `the sign went ${gone.silentMs} ms after the newest word of the others`);
+  assert.deepEqual(w.errors, []);
+});
+
 test('the online page jumps, slides, crouches, kneels, crawls and leans, including on short frames', async (t) => {
   const { bots } = await match('debug');
   t.after(() => {

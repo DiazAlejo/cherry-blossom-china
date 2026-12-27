@@ -5,7 +5,7 @@ const gl=renderer.getContext(),unfinished=[];
 // The screen's rate, from how often the browser asks for a frame. The best of the last few seconds, and never below 60: our own slow stretch, however long, is not a slower screen
 let lastRefresh=performance.now(),refreshGaps=[],rates=[60],hz=60,beat=0;
 function screenRate(t){refreshGaps.push(t-lastRefresh);lastRefresh=t;if(refreshGaps.length<40)return;refreshGaps.sort((a,b)=>a-b);rates=[...rates.slice(-7),1000/refreshGaps[8]];refreshGaps=[];hz=max(60,...rates)}
-function frame(t){requestAnimationFrame(frame);if(hold)return;screenRate(t);
+function frame(t){requestAnimationFrame(frame);if(hold||gl.isContextLost())return;screenRate(t);
   // a screen faster than the aim is drawn every second or third refresh, never at uneven gaps
   const target=quality.target(),every=max(1,floor(hz/target+.1));if(++beat<every)return;
   while(unfinished.length&&gl.getSyncParameter(unfinished[0],gl.SYNC_STATUS)===gl.SIGNALED)gl.deleteSync(unfinished.shift());
@@ -36,11 +36,14 @@ scene.updateMatrixWorld(true);scene.traverse(o=>o.matrixAutoUpdate=false);scene.
 {const drop=function(){this.array=null},seen=new Set([dartI.geometry]),solid=new Set([farGun,...VAR.map(v=>v.hiT),...bunkers.map(b=>b.kind.solid??b.kind.geo),...WALLS.map(m=>m.geometry)]);  // darts look for these surfaces
   const free=o=>{const g=o.geometry;if(!g||o.isSkinnedMesh||seen.has(g))return;seen.add(g);if(!g.boundingSphere)g.computeBoundingSphere();const keep=solid.has(g);for(const k in g.attributes)if(!keep||k!=='position')g.attributes[k].onUpload(drop);if(!keep)g.index?.onUpload(drop)};scene.traverse(free);vmScene.traverse(free);still.children=stillPlay;for(const f of stillPlay)free(f);
   const wipe=t=>{const i=t.image;if(i.getContext)i.width=i.height=0;else i.data=null};for(const t of TEX)t.onUpdate=wipe;
-  canvas.addEventListener('webglcontextrestored',()=>location.reload())}  // the copies needed to rebuild the scene are gone
+  // The copies needed to rebuild the scene are gone, so only a reload draws again. Without a match to bring back, the player starts it
+  canvas.addEventListener('webglcontextlost',()=>{hold=true;menu.lost()});
+  canvas.addEventListener('webglcontextrestored',()=>{if(history.state?.match)location.reload()})}
 fieldCull.build(new Set(MOVERS.flatMap(o=>{const all=[];o.traverse(q=>all.push(q));return all}).concat(skyMesh,water)));
 lightScene();quality.apply();applySettings();
 // the rest waits a moment, so the page can draw before the long compile
 setTimeout(()=>{
+if(gl.isContextLost())return;  // lost while loading: that screen is up and offers the reload
 // build the players and compile both modes' shaders now, so the first switch does not freeze
 // Every level is drawn once, so a first change of level does not freeze either. The level in use comes last and is drawn
 // as a real countdown from the spawn, so the first match frame has nothing left to upload. The others stay cheap

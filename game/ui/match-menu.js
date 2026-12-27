@@ -1,5 +1,6 @@
 'use strict';
 /* ================= the match's own screens: setting one up, pause and result ================= */
+const standing=s=>`Lantern Foxes ${s[0]} · Stone Herons ${s[1]}`;
 menu.at.set(MAP.menu[0],0,MAP.menu[1]);
 Object.assign(menu,{
  cover(){$('#hud').hidden=true;$('#pausebtn').hidden=true;hint('');$('#place').style.opacity=0;placeNow=null},
@@ -7,15 +8,23 @@ Object.assign(menu,{
  stage(on){game.chars.forEach(c=>c.setAside(on));
   this.hero?.show(on);gate.visible=on||app.mode==='game';dartI.visible=trailI.visible=!on&&app.mode==='game'},
  view(dt){this.film(dt);setFov(40);return fieldView(4,null,1)},
- ready(){$('#play').disabled=false;$('#play').textContent='Play match';this.show('title');
+ ready(){$('#play').disabled=false;$('#play').textContent='Play match';const match=history.state?.match;history.replaceState(null,'');if(match)return this.comeBack(match);this.show('title');
   if(document.documentElement.classList.contains('fromdoor'))this.play();  // the choices were made on the hub's title
   else if(picked)$('#field [aria-pressed=true]').focus()},
  mode(m){if(m===app.mode)return;  // leaving a match puts the walker back where they stood, so only a real change may run it
   app.mode=m;quality.reset();game.show(m==='game')},
  resume(){this.hide();app.active=true;app.free=false;$('#hud').hidden=app.mode!=='game';$('#pausebtn').hidden=false;canvas.focus();lockPointer()},
  play(){if(!app.ready)return;this.hide();this.mode('game');game.start();this.resume()},
- pause(){if(!app.active)return;const match=app.mode==='game';$('#standing').textContent=match?`Lantern Foxes ${game.score[0]} · Stone Herons ${game.score[1]}`:'Cherry Blossom China';$('#quitnote').hidden=!match;this.show('pause');if(document.pointerLockElement)document.exitPointerLock()},
- quit(){location.href='hub.html'},
+ pause(){if(!app.active)return;const match=app.mode==='game';$('#standing').textContent=match?standing(game.score):'Cherry Blossom China';$('#quitnote').hidden=!match;$('#lostnote').hidden=true;this.show('pause');if(document.pointerLockElement)document.exitPointerLock()},
+ // The page cannot draw again without loading again. An offline match waits in the history entry, which outlives a reload even
+ // where the browser refuses storage. An online place cannot be taken up again from here: its ticket is spent.
+ lost(){const m=history.state?.match??(!net&&app.ready&&app.mode==='game'?{score:game.score,tags:game.tags,used:online.used}:null),room=!!net;
+  net?.close();if(m)history.replaceState({match:m},'');
+  $('#lostmatch').textContent=m?`Your match comes back at ${standing(m.score)}.${max(...m.score)<4?' The point starts over.':''}`:room?'You have left the online match.':'';
+  $('#loadagain').textContent=room?'Back to the hub':'Load the game again';$('#loadagain').onclick=()=>room?this.quit():location.reload();$('#lost .quit').hidden=room;
+  this.show('lost');if(document.pointerLockElement)document.exitPointerLock()},
+ comeBack({score,tags,used}){online.used=used;this.mode('game');game.start(score,tags);if(max(...score)>=4)return this.result();app.active=true;this.pause();$('#lostnote').hidden=false},
+ quit(){history.replaceState(null,'');location.href='hub.html'},
  result(){const[a,b]=game.score;$('#verdict').textContent=a>b?'Victory':'Defeat';$('#result .final .a').textContent=a;$('#result .final .b').textContent=b;this.show('result');if(document.pointerLockElement)document.exitPointerLock()}});
 $('#play').onclick=$('#again').onclick=()=>menu.play();$('#resume').onclick=()=>menu.resume();$('#pausebtn').onclick=()=>menu.pause();
 for(const b of $$('#menu .quit'))b.onclick=()=>menu.quit();
