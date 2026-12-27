@@ -32,16 +32,16 @@ async function computer(chip, saved) {
   await page.send('Runtime.evaluate', { awaitPromise: true, expression: `new Promise((done) => { const real = requestAnimationFrame.bind(window); window.requestAnimationFrame = () => 0; real(done); })` });
   // The clock starts from now: the game drops a gap of over a second as time in another tab, so a slow load would shift every speed window by a frame.
   // emptyFrames counts drawn frames that left an empty canvas for the screen to show: a canvas given a new size is cleared.
-  // screenTicks draws the game's picture only on the first frame of each size and paints the others white, for without a graphics chip a picture takes seconds.
+  // screenTicks draws the game's picture only on the first frame of each size, or never when pictures is false, and paints the other frames white, for without a graphics chip a picture takes seconds.
   await value(`gl.getSyncParameter = () => gl.SIGNALED;
-    window.drawn = 0; window.emptyFrames = 0; window.ticking = false; { const draw = renderFrame; let size; renderFrame = (o) => { drawn++; const { width, height } = gl.canvas;
-      if (size !== (size = width + 'x' + height) || !ticking) return draw(o);
+    window.drawn = 0; window.emptyFrames = 0; window.ticking = false; window.pictures = true; { const draw = renderFrame; let size; renderFrame = (o) => { drawn++; const { width, height } = gl.canvas;
+      if (!ticking || size !== (size = width + 'x' + height) && pictures) return draw(o);
       renderer.setRenderTarget(null); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); renderer.resetState(); }; }
     OTB.hold(false); last = window.at = performance.now();
     window.screenTicks = (count, ms) => { ticking = true; const pixel = new Uint8Array(4); for (let i = 0; i < count; i++) { const before = drawn; frame(at += ms); if (drawn === before) continue;
       gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); if (!(pixel[0] || pixel[1] || pixel[2])) emptyFrames++; } ticking = false; }`);
 }
-const ticks = (count, ms) => value(`screenTicks(${count}, ${ms})`);
+const ticks = (count, ms, pictures = true) => value(`pictures = ${pictures}; screenTicks(${count}, ${ms})`);
 
 // Intent: the approved plan's table of which chip starts on which level; "made-up chip names start each group on its level".
 test('starts each kind of graphics chip on its level', async () => {
@@ -179,7 +179,7 @@ test('holds off cuts for only about twenty seconds after sharper steps have fail
 // No 120 or 144 Hz screen is here, so the frames' screen times stand in for one.
 test('draws 60 on Low and up to 120 on High, evenly on a faster screen, as the speed setting says', async () => {
   // Frames drawn over one second of screen refreshes, once the game has measured the screen.
-  const second = async (hz) => { await ticks(hz, 1000 / hz); await value('drawn = 0'); await ticks(hz, 1000 / hz); return value('drawn'); };
+  const second = async (hz) => { await ticks(hz, 1000 / hz, false); await value('drawn = 0'); await ticks(hz, 1000 / hz, false); return value('drawn'); };
   await computer('ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)');
   assert.equal(await pressed('speed'), 'Auto');
   assert.equal(await second(120), 60);
@@ -212,7 +212,7 @@ test('drops a graphics choice saved before the speed setting, once', async () =>
 // Intent: "if low looks good then the med and high will lokk good": Low leaves out only triangles nobody on the field can see, so its match shows every surface.
 test('draws the same match on Low with and without the unseen triangles', async () => {
   await computer('ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)');
-  await small();
+  await small(640, 400);
   await click('#play');
   await value('for (let i = 0; i < 360; i++) OTB.step(1 / 60, false)');
   const result = await value(`(() => {
