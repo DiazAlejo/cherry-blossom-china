@@ -20,7 +20,7 @@ const online={seats:Array(6).fill(null),used:'',at:{x:0,z:0,yaw:0,pitch:0,stance
  seat(){for(let slot=0;slot<6;slot++){const p=net.roster.get(slot),S=this.seats,was=S[slot];if(was&&was.team===p?.team)continue;if(was){was.out=true;was.show(false);S[slot]=null}if(!p)continue;
    const c=game.chars.find(c=>c.team===p.team&&!S.includes(c));if(!c)continue;S[slot]=c;const mine=slot===net.slot;
    if(mine&&c!==game.you){game.you.out=true;game.you.show(false);game.you.ghost(false);game.you.wear(ROSTER[game.you.team][game.you.i][2]);game.you=c;c.wear(settings.vest)}
-   c.out=false;c.crouch=c.kneel=c.prone=c.slide=c.air=c.land=c.lean=0;c.ghost(mine);c.show(true);if(mine)me.yaw=-TEAM[c.team].dir*PI/2}},
+   c.out=false;c.crouch=c.kneel=c.prone=c.slide=c.air=c.lean=0;c.ghost(mine);c.show(true);if(mine)me.yaw=-TEAM[c.team].dir*PI/2}},
  phase(p,ms){game.t=ms/1000;game.lastN=-1;clearTimeout(big.t);if(p===2)game.go();else{game.phase='count';big('',p?'':'Waiting for players')}},
  // your own step: the prediction moves you, the server corrects it. Aiming slows you by asking for less, which the server grants
  move(dt,f,r,sprint,can){const c=this.say,run=sprintWanted();const k=can?gun.ads>.5&&!run&&stance.st==='stand'?127*2.2/3.9:127:0;c.forward=f*k;c.right=r*k;c.yaw=me.yaw;c.pitch=me.pitch;c.buttons=(run?1:0)|(stance.st==='crouch'?2:0)|(stance.st==='prone'?4:0)|(stance.st==='kneel'?8:0)|(can&&held('jump')?16:0)|(held('leanLeft')?32:0)|(held('leanRight')?64:0);const seq=net?.predictor?.seq,was=net?.predictor?.state,wasHop=was?.hop??0,wasVy=was?.vy??0,wasSlide=was?.slide??0,wasDive=was?.dive??0,wasVault=was?.vault??0;net.frame(dt,c);
