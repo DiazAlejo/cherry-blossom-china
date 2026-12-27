@@ -18,7 +18,7 @@ A hub-first game, in the way Club Penguin is: you spawn in a social hub with oth
 | Hub | Models, layout, store shelves and shooting range built as a walk in first person, with other players when joined through a local server; the game starts there, under the title screen, walking through the arena's open entrance starts a match against bots, and six spots beside it start private ones from 1v1 to 3v3 |
 | Online server | Sign-in stand-in, hub and match rooms, queue, movement and dart hits, run locally only |
 | Online play from the game | Two or more windows walk in one match; no shots or rounds yet |
-| Deployment | None |
+| Deployment | None yet; the plan is in [DEPLOYMENT.md](DEPLOYMENT.md) |
 
 ## 3. Scope
 
@@ -31,7 +31,7 @@ A hub-first game, in the way Club Penguin is: you spawn in a social hub with oth
 - One private game room per hub, joined from six spots beside the arena entrance.
 - First-person 3v3 rounds won at the bell, with no respawn inside a round and teammate spectating.
 - Accounts, owned items, equipped look and match results that last.
-- Guests play the base game; signed-in players get everything.
+- Guests play everything except the store, with a device profile of name, number and saved stats. Signed-in players, through Google sign-in, also get the store. Rules are in [specs/hub.md](specs/hub.md#accounts).
 
 ### Not in the first release
 
@@ -43,7 +43,7 @@ A hub-first game, in the way Club Penguin is: you spawn in a social hub with oth
 
 ## 4. Player journey
 
-1. Open the game in a browser. As a guest you can walk and play bots; signing in opens the hub, store and matchmaking.
+1. Open the game in a browser. As a guest you can walk, play bots and join the hub, matchmaking and private games, but not use the store; signing in with Google opens the store too.
 2. Arrive in a hub with other players.
 3. Change your soldier, visit the store or use the range.
 4. Walk through the arena entrance for an online match, or step on one of the six spots for a private game.
@@ -61,6 +61,7 @@ The first release is playable when every requirement in [REQUIREMENTS.md](REQUIR
 - Out players can watch teammates and cannot act.
 - Several matches run at once without sharing state.
 - Results last, and players return to their hub.
+- A new player finishes the loop in the [creative brief](BRIEF.md) without help.
 
 ## 6. Milestones
 
@@ -73,16 +74,23 @@ The first release is playable when every requirement in [REQUIREMENTS.md](REQUIR
 
 ## 7. Open questions
 
-1. Match length: the game plays first to 4 points of up to 3 minutes, which can run past 20 minutes. Is that right, or should it be first to 3 to stay within 5-15 minutes?
-2. What does the store sell: cosmetics only, or also the consumables on its shelves? Do any of them change play?
-3. What do coins cost, what does a match earn, and which payment provider takes real money?
-4. Which sign-in provider?
-5. Should a soldier be green for everyone with the team shown by the vest? Today the plastic is yellow or blue by team and the vest is the player's choice.
-6. What happens when a player leaves for good in mid-match: a bot, or a short-handed team? Is there any penalty?
-7. Do both bells rung at the same moment give the point to the first the server hears, or to nobody?
-8. Can a guest join a private game from a shared link, given that guests get only the base game?
-9. Can Cloudflare meet the delay and placement targets?
+Still open. The first two are parked with the store; the third waits on measurement.
+
+1. What does the store sell: cosmetics only, or also the consumables on its shelves? Do any of them change play? The store is parked until its owner reopens it.
+2. What do coins cost, what does a match earn, and which payment provider takes real money? Parked with the store.
+3. Can Cloudflare meet the delay and placement targets? Nothing is measured there yet; the [private test site](DEPLOYMENT.md#private-test-site) measures it.
+
+### Closed
+
+| Question | Answer | Where it is written |
+|---|---|---|
+| Match length | First to 4 points, each point up to 3 minutes | [match](specs/match.md) |
+| Sign-in provider | Google | [hub](specs/hub.md#accounts), [server](../backend/ARCHITECTURE.md) |
+| Soldier colour | The plastic shows the team in a match; soldiers are green only in the hub; the vest is always the player's | [look and performance](specs/look-and-performance.md#look) |
+| A player who leaves for good | A bot takes the place at the next point; no penalty | [match](specs/match.md#winning-a-point) |
+| Two bells rung at once | Nobody scores; the point is replayed | [match](specs/match.md#winning-a-point) |
+| Guests and private games | Guests may use everything except the store, private games included; joining from a link waits for the invite link | [hub](specs/hub.md#accounts) |
 
 ## 8. Later
 
-Ranked queues, parties, outside spectators, more maps, team sizes, modes and regions. Keep room for them; do not let them delay the first release.
+Ranked queues, parties, outside spectators, more maps, team sizes, modes and regions, and invite links for private games. Keep room for them; do not let them delay the first release.

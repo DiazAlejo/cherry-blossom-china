@@ -17,7 +17,7 @@ Matches run in the Durable Object alone. The rules live in `server/match-rules.t
 
 ## Getting into a room
 
-1. Sign in. A guest may only walk the city and play bots, both inside the browser. An account also gets the hub, the store and matchmaking.
+1. Sign in. A guest may walk and play bots today, and the planned rule adds the hub, matchmaking and private games; the store needs a Google sign-in. The rules are in [the hub spec](../docs/specs/hub.md#accounts).
 2. Ask for a hub place, or join the match queue and ask again until six are waiting.
 3. Receive a ticket: signed, naming one player, room and team, good for 30 seconds and one use.
 4. Open the WebSocket with the ticket.
@@ -48,7 +48,7 @@ Not decided here yet: wind, hits on walkers in the hub, and separate bodies for 
 
 The messages are at protocol version 8. The welcome names the room's field, and a player is announced with name and vest, again after changing vest. Snapshots carry hop, vertical speed, slide, lean, the buttons last applied, and the dive, vault and recovery timers. The game's online mode (`game/online.js`) walks in a match on them; it does not yet send shots or show the server's hits.
 
-Cloudflare bills incoming messages, 20 to a request: six players at 30 a second is 32,400 requests an hour. Local runs hold 60 Hz; Cloudflare timing is unmeasured.
+Cloudflare bills incoming messages at 20 to a request; the cost is in [DEPLOYMENT.md](../docs/DEPLOYMENT.md#cost-and-limits). Local runs hold 60 Hz. The tick rate and ping on Cloudflare are not measured yet.
 
 ## Safeguards
 
@@ -56,16 +56,9 @@ Cloudflare bills incoming messages, 20 to a request: six players at 30 a second 
 - **Sign-in limit.** One address gets 30 sign-ins a minute, guest and account together. Cloudflare counts in each location separately and approximately, and an attacker with many addresses is not stopped.
 - **Origins.** A browser page may call the server only from the Worker's own site or one listed in `ALLOWED_ORIGINS`. Requests with no `Origin`, such as from scripts, are let through: sign-in and tickets are what guard those.
 
-## Updating the server
+## Deploying
 
-Deploy with `npx wrangler deploy`. A running hub or match room keeps its old code until it goes idle, or for one hour, then restarts and drops its connections. New rooms and the Worker itself run the new code at once, so:
-
-- Keep the calls and stored data between the Worker, lobby and rooms compatible with the previous version for an hour.
-- A new protocol version cannot rejoin a room still on the old one.
-- For a fix that cannot wait, add `--durable-objects-code-update-mode immediate`. This drops every live match.
-- Do not use gradual deployments; nothing here is planned around them.
-
-Cloudflare gives [this delay](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/) on a best-effort basis, and it does not cover its own runtime updates.
+Releases, undo, cost and the launch checklist are in [DEPLOYMENT.md](../docs/DEPLOYMENT.md). Its update rules follow from how rooms run: a room keeps the code it started with until it goes idle, so the server must stay compatible across a release.
 
 ## Speedball Legends as the reference
 
@@ -82,7 +75,7 @@ The wish for the match engine is to study [Speedball Legends](https://speedballl
 | First to 4 points, up to 5 minutes a point | First to 4, 3 minutes a point | rounds step |
 | Out players watch and can still talk | Watching teammates; no voice | decided |
 | Crouch, prone, sprint, slides, dives, leaning out of cover | Crouch, prone, sprint, jump, slide, kneel, lean, dive, vault | built |
-| Practice against bots; sign in with Google or email | Guests play bots; provider not yet chosen | later |
+| Practice against bots; sign in with Google or email | Guests play bots; Google sign-in planned | later |
 
 When all six players are out together, nobody scores.
 
@@ -92,11 +85,3 @@ Rounds and objectives; the hub's shooting range and store on the server; results
 
 The hub's models and layout are in `../game/hub/` (loaded by `../hub.html`): the spawn temple, the shooting range and the store, with a ring of trees and a ring of city around them that nobody can enter. The page shows the other players of its room (`../game/hub/17b-others.js`), but not whether they are shooting on the range.
 
-## Before any deploy
-
-- The D1 database named in `wrangler.jsonc` has its tables. Apply a later migration with `npx wrangler d1 migrations apply DB --remote`, with a Cloudflare API token in `CLOUDFLARE_API_TOKEN`.
-- Check that the account has a `workers.dev` subdomain.
-- Set `SIGNING_SECRET` as a Worker secret, at least 32 characters.
-- Leave `DEV_SIGN_IN_KEY` unset except for a short private test: whoever holds it can sign in as any name.
-- List the game page's site in `ALLOWED_ORIGINS` in `wrangler.jsonc` if the Worker does not serve the page itself.
-- Measure on real Cloudflare. Nothing has been measured there.

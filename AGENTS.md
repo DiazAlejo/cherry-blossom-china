@@ -29,6 +29,7 @@
 ## Product documents
 - [docs/PRD.md](docs/PRD.md) says what the game is for and what the first release holds. [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) numbers each requirement. [docs/specs/](docs/specs/) gives the rules in detail. [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md) is the server's design.
 - Read the parts your work touches before you start, and build toward them. The game is hub-first.
+- Read [docs/BRIEF.md](docs/BRIEF.md) before visual work, [docs/DATABASE.md](docs/DATABASE.md) before a migration and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before a deploy.
 - "Built" means on main today. Code that differs from a "Planned" rule is work still to do, not the rule.
 - A change that builds or alters a requirement updates its status and spec in the same change.
 - Do not settle an open question in [docs/PRD.md](docs/PRD.md) by yourself. Ask, then record the answer.
