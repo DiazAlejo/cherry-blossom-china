@@ -1,7 +1,7 @@
 // Hub section 17: shooting. A plain script hub.html loads in order; its names go on the shared hub object.
 (function () {
 'use strict';
-const { abs, hypot, M4, V3, MAP, solids, scene, app, bunkers, me, stance, vmScene, FIG, TARGETS, SUN, meshesOf, hitPiece, inSolid, zoneAt } = hub;
+const { abs, clamp, hypot, max, M4, V3, MAP, solids, scene, app, bunkers, me, stance, vmScene, FIG, TARGETS, SUN, meshesOf, hitPiece, inSolid, zoneAt } = hub;
 /* ============================================================================
    17. SHOOTING
    The game's blaster, hands and darts, for practice. The blaster comes out only
@@ -17,7 +17,8 @@ function pull() { // false outside the shooting area
   if (!inArea()) return false; if (held) return true; wake(); gun.refill(); gun.ads = gun.run = 0; held = true; away = false; heldFor = 0;
   gun.swapT = HAND; gun.swapped = true; audio.mag(2); return true; // the second half of the game's change of blaster: up from below the view
 }
-function putAway(now = false) { if (now) { held = app.active = false; app.mouse = 0; return; } if (!held || away) return; away = true; app.mouse = gun.q = gun.rel = gun.rack = 0; gun.swapT = 2 * HAND; gun.swapped = true; audio?.mag(2); }
+function putAway(now = false) { if (now) { held = app.active = false; app.mouse = 0; return; } if (!held || away) return; away = true; app.mouse = gun.q = gun.rel = gun.rack = 0; gun.swapT = 2 * HAND - max(0, gun.swapT); gun.swapped = true; audio?.mag(2); }
+const drawn = () => { if (!held) return 0; const t = max(0, gun.swapT) / HAND; return clamp(away ? t - 1 : 1 - t); }; // 0 put away .. 1 in the hands
 function shoot(dt) {
   if (held) {
     if (!inArea()) putAway(); app.active = !away; heldFor += dt; stance.lean = me.lean; gun.s.spare = 1; // practice never runs out of magazines
@@ -44,6 +45,7 @@ for (const t of TARGETS) {
 
 Object.defineProperty(hub, 'held', { get: () => held, set: (v) => { held = v; }, enumerable: true });
 Object.defineProperty(hub, 'heldFor', { get: () => heldFor, set: (v) => { heldFor = v; }, enumerable: true });
+Object.defineProperty(hub, 'drawn', { get: drawn, enumerable: true });
 Object.defineProperty(hub, 'away', { get: () => away, set: (v) => { away = v; }, enumerable: true });
 Object.assign(hub, { inArea, putAway, pull, green, shoot, vmSun });
 })();

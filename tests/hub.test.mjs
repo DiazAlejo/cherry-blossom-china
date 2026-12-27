@@ -221,6 +221,56 @@ test('opens the game on the title over the hub, and one press starts the walk at
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: "Third person in the hub, first person in matches", soldiers "are green only in the hub, and the player's vest always shows". The blaster comes out to practise for matches, so it is held in first person.
+test('shows the walker\'s own green soldier and vest from behind, and looks from its eyes while the blaster is out', async (t) => {
+  t.after(() => page.value('localStorage.clear()'));
+  await openTitle();
+  await click('#vest [data-v=sakura]');
+  await click('#enter');
+  const seen = await page.value(`(() => {
+    window.requestAnimationFrame = () => 0;
+    const { me, others, camera, gun, lookOut, shoot, step } = HUB, soldier = others.you;
+    const at = (x, z, more) => { Object.assign(me, { x, z, y: 0.12, eye: 1.78, vx: 0, vz: 0, yaw: 0, pitch: 0, lean: 0, ...more }); lookOut(); others.draw(1 / 60, true); };
+    const slot = (list, i) => soldier.paint.c.value[list[i]].toArray().slice(0, 3);
+    const look = () => { const p = new HUB.THREE.Vector3(me.x, me.eye - 0.6, me.z).project(camera); return { back: camera.position.z - me.z, side: camera.position.x - me.x, up: camera.position.y - me.eye, soldier: soldier.root.visible, framed: Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1 }; };
+    const play = (seconds) => { for (let i = 0; i < seconds * 60; i++) shoot(1 / 60); lookOut(); others.draw(1 / 60, true); };
+    at(28, 14.7); const out = { plastic: slot(FIG.bodySlots, 0), green: FIG.teams.green[0], vest: slot(FIG.vestSlots, 0), sakura: FIG.vests.sakura.colors[0], behind: look() };
+    HUB.pull(); play(1); out.armed = look();
+    HUB.putAway(); play(1); out.after = look();
+    return out;
+  })()`);
+  const same = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-4, `${a} is not ${b}`));
+  same(seen.plastic, seen.green);
+  same(seen.vest, seen.sakura);
+  for (const view of [seen.behind, seen.after]) assert.ok(view.back > 2 && view.soldier && view.framed, JSON.stringify(view));
+  assert.ok(Math.hypot(seen.armed.back, seen.armed.side, seen.armed.up) < 0.001 && !seen.armed.soldier, JSON.stringify(seen.armed));
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the third-person hub is walked past walls, counters and under roofs, so the view must stay on the walker's side of them.
+test('keeps the camera behind the walker out of walls, floors and roofs', async () => {
+  await openTitle();
+  await click('#enter');
+  const seen = await page.value(`(() => {
+    window.requestAnimationFrame = () => 0;
+    const { me, camera, lookOut, WALLS, parts, THREE } = HUB, ray = new THREE.Raycaster(), eye = new THREE.Vector3(), through = [];
+    const meshes = [...WALLS]; parts.storeInside.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && /plaster|floor/.test(o.name)) meshes.push(o); });
+    // against the range's back wall, a temple post, the store's side wall and back shelves, the boundary wall, and the middle of each roof
+    const places = [[28.9, 19.2, 0.12], [2.3, 1.6, 0.5], [-26, 14.0, 0.12], [-31.9, 9.35, 0.12], [10, 20, 0], [0, 0, 0.5], [28.9, 14.7, 0.12], [-27, 0, 0.12]];
+    let tried = 0;
+    for (const [x, z, y] of places) for (const yaw of [0, 1.57, 3.14, -1.57]) for (const pitch of [-1.4, -0.5, 0, 0.6]) {
+      Object.assign(me, { x, z, y, eye: y + 1.66, vx: 0, vz: 0, yaw, pitch, lean: 0 }); lookOut(); tried++;
+      eye.set(me.x, me.eye, me.z); const way = camera.position.clone().sub(eye), far = way.length(); if (far < 0.05) continue;
+      ray.set(eye, way.normalize()); ray.far = far; const [hit] = ray.intersectObjects(meshes, false);
+      if (hit) through.push([x, z, yaw, pitch, hit.object.name]);
+    }
+    return { tried, through };
+  })()`);
+  assert.equal(seen.tried, 128);
+  assert.deepEqual(seen.through, []);
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: "a chosen key works" where the game starts, and "on-screen prompts name the chosen key".
 test('walks the hub with a key chosen in its settings, and names it', async (t) => {
   t.after(() => page.value('localStorage.clear()'));

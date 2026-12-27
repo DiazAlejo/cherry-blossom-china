@@ -15,8 +15,8 @@ const VIEWS = {
 const TAGS = [['Store', -28, 3, 0], ['Spawn', 0, 24, 0], ['Range', 28.9, 5, 4], ['3v3 arena', 0, 0, -37.7]].map(([t, ...p]) => { const e = document.createElement('span'); e.className = 'panel'; e.textContent = t; $('tags').append(e); return { e, p: new V3(...p) }; });
 let view = '', zone = '', placeTimer = 0, said = '', aimed = false, refused = -1e9, entered = 0;
 function hint(t = '') { if (t === said) return; said = t; $('hint').hidden = !t; $('hint').textContent = t; }
-const locked = () => document.pointerLockElement === canvas, ray = new THREE.Raycaster(), spot = new THREE.Vector2();
-const onButton = (x, y, reach, slack) => { ray.setFromCamera(spot.set(x, y), camera); return SWITCHES.some((p) => p.distanceTo(camera.position) < reach && ray.ray.distanceToPoint(p) < slack); }; // x, y in -1..1 across the picture
+const locked = () => document.pointerLockElement === canvas, ray = new THREE.Raycaster(), spot = new THREE.Vector2(), eye = new V3();
+const onButton = (x, y, reach, slack) => { ray.setFromCamera(spot.set(x, y), camera); return SWITCHES.some((p) => p.distanceTo(view === 'walk' ? eye.set(me.x, me.eye, me.z) : camera.position) < reach && ray.ray.distanceToPoint(p) < slack); }; // x, y in -1..1 across the picture; the reach is the soldier's in the walk
 function advise(now) { // the line at the foot of the walk
   const news = hub.others.notice(now); if (news) return news;
   if (now - refused < 2600 && !hub.held) return 'Blasters come out only in the shooting area of the firing range.';
@@ -28,7 +28,7 @@ function advise(now) { // the line at the foot of the walk
 }
 function show(name) { // a narrow window steps back to fit the view in, or widens it where something stands behind the camera
   view = name; const o = VIEWS[name], walk = name === 'walk', narrow = max(1, 1.4 / camera.aspect); for (const b of document.querySelectorAll('#views button')) b.setAttribute('aria-pressed', b.dataset.view === name);
-  camera.fov = o.close ? min(84, 2 * Math.atan(Math.tan(o.fov * PI / 360) * narrow) * 180 / PI) : o.fov; camera.near = walk || name === 'inside' ? 0.08 : 0.5; camera.updateProjectionMatrix(); orbit.enabled = !walk; orbit.enableRotate = name !== 'map'; $('tags').hidden = name !== 'map'; $('cross').hidden = !walk; $('drill').hidden = name !== 'range'; keys.clear(); me.lean = 0; aimed = false; zone = ''; putAway(true); $('ammo').hidden = true;
+  camera.fov = o.close ? min(84, 2 * Math.atan(Math.tan(o.fov * PI / 360) * narrow) * 180 / PI) : o.fov; camera.near = walk || name === 'inside' ? 0.08 : 0.5; camera.updateProjectionMatrix(); orbit.enabled = !walk; orbit.enableRotate = name !== 'map'; $('tags').hidden = name !== 'map'; if (!walk) { $('cross').hidden = true; hub.others.you.show(false); } $('drill').hidden = name !== 'range'; keys.clear(); me.lean = 0; aimed = false; zone = ''; putAway(true); $('ammo').hidden = true;
   $('place').classList.remove('on'); if (!walk) { document.exitPointerLock?.(); camera.position.set(...o.from); orbit.target.set(...o.at); orbit.maxPolarAngle = name === 'map' ? 0.001 : PI * 0.495; if (!o.close) camera.position.sub(orbit.target).multiplyScalar(narrow).add(orbit.target); orbit.update(); }
   entered = performance.now(); hint(walk ? LOOK() : o.label); hub.fit();
 }
