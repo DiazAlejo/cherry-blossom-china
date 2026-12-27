@@ -1,6 +1,7 @@
 'use strict';
 /* ================= match display ================= */
-function big(a,b=''){const e=$('#big');e.children[0].textContent=a;e.children[1].textContent=b}
+// low: under the middle of the picture, where it does not cover a bell being rung
+function big(a,b='',low=false){const e=$('#big');e.classList.toggle('low',low);e.children[0].textContent=a;e.children[1].textContent=b}
 function tip(t){const e=$('#tip');if(e.textContent!==t)e.textContent=t}
 function feed(t,team){const e=document.createElement('div');e.className=team?'h':'f';e.textContent=t;$('#feed').prepend(e);while($('#feed').children.length>5)$('#feed').lastChild.remove();setTimeout(()=>e.remove(),4500)}
 function hitMark(){const e=$('#hitm');e.style.transition='none';e.style.opacity=1;requestAnimationFrame(()=>{e.style.transition='opacity .45s .1s';e.style.opacity=0})}
