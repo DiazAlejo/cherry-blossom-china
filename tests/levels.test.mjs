@@ -30,6 +30,7 @@ async function computer(chip, saved) {
   // The test hands the game its frames, each with the screen time it chooses; the chip counts as keeping up.
   // A page loaded without drawing has its loop on hold with one real frame queued. That frame passes first, still on hold, or it would later run in the middle of a test and settle a waiting level.
   await page.send('Runtime.evaluate', { awaitPromise: true, expression: `new Promise((done) => { const real = requestAnimationFrame.bind(window); window.requestAnimationFrame = () => 0; real(done); })` });
+  // The clock starts from now: the game drops a gap of over a second as time in another tab, so a slow load would shift every speed window by a frame.
   // emptyFrames counts drawn frames that left an empty canvas for the screen to show: a canvas given a new size is cleared.
   // screenTicks draws the game's picture only on the first frame of each size and paints the others white, for without a graphics chip a picture takes seconds.
   await value(`gl.getSyncParameter = () => gl.SIGNALED;
