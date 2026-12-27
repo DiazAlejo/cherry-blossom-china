@@ -50,6 +50,8 @@ test('a shot arrives as sent, and one naming no blaster or view step is refused'
   assert.throws(() => decodeClient(encodeClient({ ...shot, viewTick: NaN })), /number/);
   assert.throws(() => decodeClient(encodeClient(shot).slice(0, -1)), /length/);
   assert.equal(decodeClient(encodeClient({ type: 'reload' })).type, 'reload');
+  assert.deepEqual(decodeClient(encodeClient({ type: 'swap', blaster: 2 })), { type: 'swap', blaster: 2 });
+  assert.throws(() => decodeClient(encodeClient({ type: 'swap', blaster: 3 })), /blaster/);
 });
 
 // Intent: the hub direction that "the player's vest always shows", to the others too.

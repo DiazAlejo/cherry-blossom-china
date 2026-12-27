@@ -2,16 +2,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { EYE, fieldOf } from '../server/combat.ts';
+import { EYE, fieldOf, LEAN } from '../server/combat.ts';
 import { MOVE } from '../shared/config.ts';
 import { coverOf, KINDS } from '../shared/cover.ts';
 import * as NetShared from '../shared/browser.ts';
 import { MAPS, placements } from '../shared/maps.ts';
 import { matchBounds, vaultAhead, walkOf } from '../shared/solids.ts';
-import { aimSpread, BLASTERS, DART, fly, launch, stepDart } from '../shared/darts.ts';
+import { aimSpread, BLASTERS, DART, fly, launch, stepDart, SWAP } from '../shared/darts.ts';
 
 // The game files that hold the copied numbers and rules.
-const page = ['world/ground', 'world/covers', 'world/field', 'blaster/darts', 'blaster/blasters', 'blaster/gun', 'player/movement']
+const page = ['world/ground', 'world/covers', 'world/field', 'blaster/darts', 'blaster/blasters', 'blaster/gun', 'player/movement', 'match/draw']
   .map((name) => readFileSync(new URL(`../../game/${name}.js`, import.meta.url), 'utf8'))
   .join('\n');
 const between = (from: string, to: string) => {
@@ -47,6 +47,16 @@ test('the darts, blasters, sight lift and eye heights are the game page’s', ()
 
   const [, stand, crouch, prone] = /stance\.st==='stand'\?([\d.]+):.*?\?\.8:([\d.]+)\).*?:(\.\d+),10,dt\)/.exec(page)!;
   assert.deepEqual(EYE, [stand, crouch, prone].map(Number));
+});
+
+// Intent: the technical audit's part "make server shots fair": a change of blaster and a lean are the offline game's.
+test('a change of blaster takes as long, and a lean carries the eye as far, as on the game page', () => {
+  const [, seconds] = /swap\(i\)\{.*?this\.swapT=([\d.]+);/.exec(page)!;
+  const [, half] = /this\.swapT<([\d.]+)&&!this\.swapped/.exec(page)!;
+  assert.deepEqual([SWAP, SWAP / 2], [Number(seconds), Number(half)]);
+  const [, side] = /L=stance\.lean\*([\d.]+);/.exec(page)!;
+  const [, drop] = /-abs\(stance\.lean\)\*([\d.]+)/.exec(page)!;
+  assert.deepEqual(LEAN, { side: Number(side), drop: Number(drop) });
 });
 
 test('aim spread on the server is the game page’s', () => {

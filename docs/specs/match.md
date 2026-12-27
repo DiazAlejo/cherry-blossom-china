@@ -77,6 +77,8 @@ Three Shrike S9, 25 darts loaded, one dart per press. The tables in `game/blaste
 | Carbon | 55 | 4 | 1.15 |
 | Midnight | 75 | 4 | 2.05 |
 
+Each blaster keeps its own darts and magazines. Changing to another takes 0.5 seconds, never refills one, and cannot start during a reload.
+
 Hip fire is the normal way to shoot, and the scope is optional. A hip shot goes toward what the dot covers, and leaves from the eye when your own cover is between the muzzle and that point. Spread is .004 from the hip and .0025 scoped. Crouch and kneel take 0.85 of it and prone 0.8. Moving adds .0015 and a jump adds .01; leaning and popping up add nothing. Midnight takes 0.6 of the total. Sprinting blocks fire. The scope has no range marks except Midnight's 30 m mark.
 
 ## Bots

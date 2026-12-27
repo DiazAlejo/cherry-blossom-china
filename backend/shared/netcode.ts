@@ -264,6 +264,11 @@ export class RoomClient {
     this.transport.send(encodeClient({ type: 'reload' }));
   }
 
+  /** Asks to change blaster. Until the change is over the room refuses shots and reloads. */
+  swap(blaster: number): void {
+    this.transport.send(encodeClient({ type: 'swap', blaster }));
+  }
+
   /** Tells the room which vest this player wears, by its number in VESTS. */
   wear(vest: number): void {
     this.transport.send(encodeClient({ type: 'wear', vest }));

@@ -140,8 +140,10 @@ export function fly(position: Vec, velocity: Vec, h: number): void {
   stepDart(position, velocity, { c: 0, a: 0, sp: 0, t: 0, live: false }, h);
 }
 
-/** A full magazine like the game page's `gun.refill` for one blaster. */
-export function newAmmo(blaster: number): { blaster: number; mag: number; chamber: boolean; spare: number } {
-  const { mags } = BLASTERS[blaster];
-  return { blaster, mag: LOAD - 1, chamber: true, spare: mags };
-}
+/** Seconds a change of blaster takes. The one in hand changes halfway. */
+export const SWAP = 0.5;
+
+export interface Ammo { mag: number; chamber: boolean; spare: number }
+
+/** Every blaster loaded, as the game page's `gun.refill` leaves them. */
+export const newAmmo = (): Ammo[] => BLASTERS.map(({ mags }) => ({ mag: LOAD - 1, chamber: true, spare: mags }));
