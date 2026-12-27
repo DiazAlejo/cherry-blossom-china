@@ -22,7 +22,7 @@ assert.ok(
 const scenes = ['hub', ...FIELDS], seen = {};
 const next = async () => {
   for (let scene; (scene = scenes.shift());) {
-    const frames = scene === 'hub' ? await hubWalk({ draws: false }) : (await matchOn(scene, ['low'], { draws: false })).low;
+    const frames = scene === 'hub' ? await hubWalk({ draws: false }) : await matchOn(scene, 'low', { draws: false });
     seen[scene] = { drawCalls: rank(frames.map((f) => f[2]), 0.5), triangles: rank(frames.map((f) => f[3]), 0.5) };
   }
 };

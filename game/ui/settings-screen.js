@@ -25,7 +25,7 @@ $('#keys').insertAdjacentHTML('beforebegin',`<section class="screen" id="setting
 <div class="set choice" id="graphics" data-row role="group" aria-labelledby="gq"><span id="gq">Graphics quality</span><button data-v="auto">Auto</button><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button></div>
 <div class="set choice" id="speed" data-row role="group" aria-labelledby="sp"><span id="sp">Frame rate limit</span><button data-v="auto">Auto</button><button data-v="60">60</button><button data-v="120">120</button></div>
 <label class="set" data-row data-help="How wide you see. Wider shows more and makes far things smaller."><span>Field of view</span><input type="range" data-s="fov" min="60" max="100" step="1"><output></output></label>
-<label class="set tick" data-row data-help="A small reading in the corner: frames drawn a second, and how many came late in the last five seconds."><span>Show frame rate</span><input type="checkbox" data-s="frameRate"><output></output></label>
+<label class="set tick" data-row data-help="A small frames-per-second reading in the top left corner."><span>Show frame rate</span><input type="checkbox" data-s="frameRate"><output></output></label>
 <label class="set tick" data-row data-help="After you are tagged, watch the last four seconds from behind the shooter. Any key or click skips it."><span>Replay your tag</span><input type="checkbox" data-s="replay"><output></output></label>
   </div>
   <div role="tabpanel" data-panel="controls" hidden>
@@ -51,7 +51,7 @@ function drawBinds(){const box=$('#bindlist');if(!box.childElementCount)box.inne
   const clash=bindClash(),warn=$('#bindwarn');warn.hidden=!clash.length;warn.textContent=clash.length?`${clash.map(bindName).join(', ')} ${clash.length>1?'are':'is'} used twice.`:'';
   const mute=$('[data-s=mute]').closest('.set');mute.dataset.help=`Silences the game. ${bindLabel('mute')} does the same at any time.`;
   const fire=fireHint(),note=$('#firenote');note.textContent=`The mouse looks, or drag if the pointer stays free. Crouch while sprinting to slide, or crawl while sprinting to dive. Jump into low cover to vault it.${fire?` ${fire} fires if the pointer stays free.`:''}`}
-// The reading in the corner: the average hides an uneven picture, so the late frames of the last five seconds stand beside it
+// Keep more history than the FPS average so late frames stay visible across brief stalls.
 const lateLately=[];
 function showRate(fps,late,perSecond){lateLately.push(late);while(lateLately.length>5*perSecond)lateLately.shift();$('#fps').textContent=`${fps} FPS, ${lateLately.reduce((a,b)=>a+b)} late`}
 function applySettings(){audio?.mix();$('#fps').hidden=!settings.frameRate;

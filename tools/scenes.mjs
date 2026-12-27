@@ -13,24 +13,28 @@ const VIEW = { width: 1440, height: 900, deviceScaleFactor: 2 };
 // Runs in each page before its own scripts.
 function recorder(virtualClock) {
   const real = window.requestAnimationFrame.bind(window);
-  let shown = 0, clock = 0, skip = 0, last = 0;
-  window.measured = { frames: [], wanted: 0, refresh: 0, done: null, walk: null,
+  let shown = 0, clock = 0, skip = 0, last = 0, drew = false;
+  window.measured = { frames: [], wanted: 0, refresh: 0, walk: null,
+    watch(renderer) {
+      const render = renderer.render;
+      renderer.render = function (...args) { render.apply(this, args); drew = true; };
+    },
     // Leaves out the first `warm` drawn frames, which upload what the scene needs, then keeps `wanted` of them.
-    start(warm, wanted, done) { skip = warm; Object.assign(this, { frames: [], wanted, done }); },
+    start(warm, wanted) { skip = warm; Object.assign(this, { frames: [], wanted }); },
     // One drawn frame: milliseconds since the one before, milliseconds of processor time, what it drew, and where everyone stands.
     add(ms, { calls, triangles }, mark) {
       const gap = this.refresh - last; last = this.refresh;
       if (skip-- > 0 || this.frames.length >= this.wanted) return;
       this.frames.push([gap, ms, calls, triangles, mark]);
-      if (this.frames.length === this.wanted) this.done?.();
     } };
   // The hub steps by the time it is handed, and lowers its picture size by it too, so there each refresh is handed 1/60 s more.
   window.requestAnimationFrame = (call) => real((at) => {
     if (at !== shown) { shown = at; clock = (clock || at) + 1000 / 60; }
     measured.refresh = at;
     const t = performance.now();
+    drew = false;
     call(virtualClock ? clock : at);
-    if (measured.walk) { measured.add(performance.now() - t, HUB.renderer.info.render, HUB.me.x * 31 + HUB.me.z * 17); measured.walk(); }
+    if (measured.walk && drew) { measured.add(performance.now() - t, HUB.renderer.info.render, HUB.me.x * 31 + HUB.me.z * 17); measured.walk(); }
   });
   window.seeded = (seed) => () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2 ** 32; };
 }
@@ -48,26 +52,26 @@ const open = async (file, settings, draws) => {
 const WARM = 90;
 const collected = async (page) => {
   const failed = () => { if (page.errors.length) throw new Error(page.errors[0]); };
-  while (await page.value('measured.frames.length < measured.wanted')) { failed(); await new Promise((r) => setTimeout(r, 500)); }
-  failed();
-  return page.value('measured.frames');
+  const deadline = performance.now() + 180_000;
+  for (;;) {
+    failed();
+    const [count, wanted] = await page.value('[measured.frames.length, measured.wanted]');
+    if (count === wanted) return page.value('measured.frames');
+    if (performance.now() > deadline) throw new Error(`Replay drew ${count} of ${wanted} frames in three minutes`);
+    await new Promise((r) => setTimeout(r, 500));
+  }
 };
 
 // Runs in the page: starts the same match at its first live second, with you walking, looking about and firing.
-function startMatch(level) {
+function startMatch() {
   OTB.hold(true);
-  settings.graphics = level;
-  OTB.quality.choose();
-  window.originalStep ??= step;
-  const plain = originalStep;
+  const plain = step;
+  window.originalStep = plain;
   Math.random = seeded(5);
-  if (app.mode === 'game') { menu.hide(); game.start(); } else document.querySelector('#play').click();
+  document.querySelector('#play').click();
   // Sounds draw their own numbers, by the sound device's clock, so they must not take the match's.
   const match = Math.random, sound = seeded(9);
-  if (audio && !audio.apart) {
-    audio.apart = true;
-    for (const [k, f] of Object.entries(audio)) if (typeof f === 'function') audio[k] = (...a) => { const back = Math.random; Math.random = sound; try { return f(...a); } finally { Math.random = back; } };
-  }
+  if (audio) for (const [k, f] of Object.entries(audio)) if (typeof f === 'function') audio[k] = (...a) => { const back = Math.random; Math.random = sound; try { return f(...a); } finally { Math.random = back; } };
   Math.random = match;
   game.hitChar = () => {}; // everyone stays in, so all six are drawn from first frame to last
   let n = 0;
@@ -122,6 +126,7 @@ function startWalk() {
     },
   };
   others.seat();
+  measured.watch(HUB.renderer);
   measured.walk = () => {
     gone += WALK / 60;
     const to = at(gone + 1);
@@ -131,18 +136,15 @@ function startWalk() {
   };
 }
 
-const levelStart = (level, frames) => `(${startMatch})('${level}'); measured.start(${WARM}, ${frames}, () => OTB.hold(true)); OTB.hold(false); 0`;
-
-/** The match on one field, once for each level in turn. draws: false counts what would be drawn without drawing it. */
-export async function matchOn(field, levels, { draws = true, frames = FRAMES } = {}) {
-  const page = await open('index.html', { field, graphics: levels[0] }, draws);
+/**
+ * The match on one field and graphics level, in a page of its own: a second match in the same page would start from what
+ * the first left behind. draws: false counts what would be drawn without drawing it.
+ */
+export async function matchOn(field, level, { draws = true, frames = FRAMES } = {}) {
+  const page = await open('index.html', { field, graphics: level }, draws);
   try {
-    const out = {};
-    for (const level of levels) {
-      await page.value(levelStart(level, frames));
-      out[level] = await collected(page);
-    }
-    return out;
+    await page.value(`(${startMatch})(); measured.start(${WARM}, ${frames}); OTB.hold(false); 0`);
+    return await collected(page);
   } finally { await page.close(); }
 }
 
@@ -150,7 +152,7 @@ export async function matchOn(field, levels, { draws = true, frames = FRAMES } =
 export async function hubWalk({ draws = true, frames = FRAMES } = {}) {
   const page = await open('hub.html', {}, draws);
   try {
-    await page.value(`(${startWalk})(); measured.start(${WARM}, ${frames}); 0`);
+    await page.value(`(${startWalk})(); measured.start(${WARM}, ${frames}); measured.walk(); 0`);
     const walk = await collected(page), share = await page.value('HUB.share');
     if (share !== 1) throw new Error(`the hub drew ${share} of its picture size`);
     return walk;
@@ -166,7 +168,7 @@ export async function memoryOn(field) {
       await cdp.send('HeapProfiler.collectGarbage');
       return { heapMB: (await cdp.send('Runtime.getHeapUsage')).usedSize / 2 ** 20, ...await page.value('(({ geometries, textures }) => ({ geometries, textures }))(OTB.renderer.info.memory)') };
     };
-    await page.value(`(${startMatch})('low'); 0`);
+    await page.value(`(${startMatch})(); 0`);
     const points = (count) => page.value(`for (let k = 0; k < ${count}; k++) { game.newPoint(); for (let i = 0; i < 500; i++) { playerInput(); originalStep(1 / 60, i % 25 === 0); } } 0`);
     const start = await read();
     await points(5);
