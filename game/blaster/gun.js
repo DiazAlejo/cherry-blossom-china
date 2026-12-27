@@ -5,8 +5,8 @@ const hands=Object.fromEntries(['R','L'].map(k=>{const wrist=new THREE.Bone(),jo
 // the upper arms are the body's, moved so each shoulder is at its mesh's origin
 for(const[k,b]of[['L',3],['R',6]]){const g=bodyPart(i=>i===b).clone().applyMatrix4(INV[b]);  // a copy: what a plain mesh draws is dropped from memory once uploaded, and the body needs its arrays
  const m=hands[k].upper=new THREE.Mesh(g,armMat);m.visible=m.frustumCulled=false;vmScene.add(m)}
-// Each shoulder trails its hand by BEHIND: from a fixed one the elbow folds when the hand is near, and the forearm drops out from behind the wrist
-const BEHIND=.48,SHOULDER={R:new V3(.26,-.34,0),L:new V3(-.15,-.27,0)},ELBOW={R:new V3(.45,-1,.1),L:new V3(-.6,-1,.1)},upperArm=new THREE.Object3D(),foreArm=new THREE.Object3D(),_h=new V3(),_hq=new Q4();
+// Your shoulders in metres from the eye, where the body has them with its chest turned side-on by HOLD.blade
+const SHOULDER={R:new V3(.177,-.204,.18),L:new V3(-.177,-.204,.016)},_shoulder=new V3(),upperArm=new THREE.Object3D(),foreArm=new THREE.Object3D(),_h=new V3(),_hq=new Q4();
 const spentMag={g:null,v:new V3(),t:9};for(const P of vmG){P.spent=P.mag.clone();P.spent.visible=false;vmScene.add(P.spent)}
 const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,lower:0,stow:0,swapT:0,next:0,state:[],ly:0,lp:0,trig:0,q:0,sway:0,rack:0,off:0,old:0,
  // sights are zeroed at one range, so the barrel points a little above the line of sight
@@ -58,7 +58,7 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
   const old=R0>=MAG.out&&R0<MAG.drop,fresh=R0>=MAG.fresh&&R0<MAG.home;P.mag.visible=!(R0>=MAG.drop&&R0<MAG.fresh);P.showDarts(old?this.old:fresh?LOAD-s.chamber:max(0,s.mag-(loading?1:0)),fresh||old?1:rise,you.team);
   if(old||fresh)carryMag(_h,_hq,P.mag.position,P.mag.quaternion);else{P.mag.position.copy(MAGC);P.mag.quaternion.identity()}P.g.updateMatrixWorld(true);
   this.off=damp(this.off,R0||r>.3||sw?1:0,16,dt);bend(rh.joints,GRIP.trigger.F,this.off>.02?ALONG:SQUEEZE,this.off>.02?this.off:this.trig);
-  const hold=(k,at,turn)=>{const h=hands[k];h.wrist.quaternion.copy(P.g.quaternion).multiply(turn);h.wrist.position.copy(at).applyMatrix4(P.g.matrixWorld);_v2.copy(h.wrist.position);SHOULDER[k].z=_v2.z+BEHIND;ik(upperArm,foreArm,SHOULDER[k],_v2,ARM[0],ARM[1],ELBOW[k],-1);h.arm.position.copy(h.wrist.position);rollArm(h.arm.quaternion,foreArm.quaternion,h.wrist.quaternion);
+  const hold=(k,at,turn)=>{const h=hands[k];h.wrist.quaternion.copy(P.g.quaternion).multiply(turn);h.wrist.position.copy(at).applyMatrix4(P.g.matrixWorld);_v2.copy(h.wrist.position);bendArm(upperArm,foreArm,_shoulder.copy(SHOULDER[k]),_v2,h.wrist.quaternion,k==='L'?-1:1);h.arm.position.copy(h.wrist.position);rollArm(h.arm.quaternion,foreArm.quaternion,h.wrist.quaternion);
    // hung from the forearm's own elbow end, so the two stay joined when the wrist is out of reach
    h.upper.quaternion.copy(upperArm.quaternion);h.upper.position.copy(h.wrist.position).add(_v2.set(0,ARM[1],0).applyQuaternion(h.arm.quaternion)).add(_v2.set(0,ARM[0],0).applyQuaternion(upperArm.quaternion))};
   hold('R',GRIP.trigger.at,GRIP.trigger.turn);hold('L',_h,_hq);

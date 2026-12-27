@@ -6,6 +6,7 @@
 - A Chinese-style park with cherry blossom, in carved stone, glazed tile, lacquer and grained wood. The direction, palette and always and never rules are in the [creative brief](../BRIEF.md).
 - Players are jointed plastic army men in foam-dart vests. In a match the plastic shows the team: yellow Foxes and blue Herons. In the hub, soldiers are green, as other players already are. The vest is always the player's own colour. The colours are in the [creative brief](../BRIEF.md#palette).
 - The left hand holds the blaster by a vertical grip under the barrel, in a closed fist with the thumb round the far side. The player's own view and every other soldier use the same hold.
+- Arms move as a person's do, in the player's own view and on every other soldier: a wrist bends at most 55 degrees back or in and 35 sideways, a forearm rolls at most 85, and an elbow folds at most 145. The trigger wrist bends at most 48 degrees in all while aiming level, and 60 in any move.
 - Darts take the team's colour and are toys: they stay where they land.
 - `character.html` and `blaster.html` are the source of the models.
 - In a match the players, cover, blasters and bell hold the strongest colours. What lies beyond the nets loses a third of its colour on every level.

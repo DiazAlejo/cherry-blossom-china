@@ -16,9 +16,9 @@ const _roll=new Q4();
 function rollArm(out,arm,hand,half=false){_roll.copy(arm).invert().multiply(hand);_roll.x=_roll.z=0;if(_roll.w<0)_roll.y*=-1,_roll.w*=-1;_roll.normalize();if(half){_roll.w+=1;_roll.normalize()}out.copy(arm).multiply(_roll)}
 /* The grips, in blaster space: where the wrist is, how the hand is turned, and the shape it closes into. Every finger was closed until it met the blaster's own mesh, so moving a wrist means fitting its fingers again */
 const grip=(k,at,turn,...F)=>({at:new V3(...at),turn:new Q4(...turn).normalize(),F:shape(k,...F)});
-const HOLDING=[[57,71,48],[50,63,42],[40,48,28],[7,29,19,23,-32]];  // the three fingers and the thumb round the pistol grip, whatever the first finger does
+const HOLDING=[[57,71,48],[51,63,42],[54,48,28,8],[7,29,19,23,-32]];  // the three fingers and the thumb round the pistol grip, whatever the first finger does
 const GRIP={
-  trigger:grip('R',[.0145,-.0383,.1258],[.6134,-.0628,.1114,.7793],[19,45,30,5],...HOLDING),
+  trigger:grip('R',[.0385,-.0776,.1194],[.7786,-.0208,.0131,.627],[20,45,30,5],...HOLDING),
   fore:grip('L',[-.0497,-.1134,-.1146],[.808,-.0783,.0893,.5772],[31,88,10,-10],[48,92,22,-10],[51,79,40,-10],[48,51,52,-10],[22,1,49,17,-18]),
   mag:grip('L',[-.0465,-.1593,.0053],[.8114,-.0869,.0518,.5757],[19,83,50],[28,90,56],[25,82,54],[17,61,33],[33,49,23,29,-22]),
   charge:grip('L',[-.0578,-.0141,.0872],[.73,.0111,-.0718,.6796],[14,80,49,-2],[18,87,55,3],[52,95,59],[55,96,60],[10,25,14,-1,1])};

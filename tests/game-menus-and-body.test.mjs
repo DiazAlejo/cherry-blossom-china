@@ -4,7 +4,7 @@ import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { copyWithout } from './page.mjs';
-import { openGame, page,  key, FIELDS, POSES, TOUCHING, addFingerGaps, addPosed, click, down, focused, fresh, match, open, openField, play, press, ready, screen, send, shown, still, text, trustedClick, until, up, uploaded, value } from './game-helpers.mjs';
+import { openGame, page,  key, FIELDS, POSES, TOUCHING, addArmAngles, addFingerGaps, addPosed, click, down, focused, fresh, match, open, openField, play, press, ready, screen, send, shown, still, text, trustedClick, until, up, uploaded, value } from './game-helpers.mjs';
 
 before(openGame);
 beforeEach(() => { page.errors.length = 0; });
@@ -301,6 +301,50 @@ test('keeps every finger on the blaster in both views', async () => {
     return out; })()`);
   assert.equal(Object.keys(seen).length, 30);
   for (const [name, gaps] of Object.entries(seen)) assert.ok(Math.max(...gaps) < TOUCHING, `${name}: ${gaps} mm away`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the user asked for broken wrists to be corrected and for realistic joint limits in both views. The limits are a person's: a wrist bends 55 degrees back or in and 35 sideways,
+// a forearm rolls 85 and an elbow folds 145. A trigger wrist also bends at most 48 in all while aiming level, and 60 in any move.
+test('bends no wrist, forearm or elbow past what a person can in both views', async () => {
+  await match();
+  await value(`(${addPosed})(); (${addArmAngles})()`);
+  const seen = await value(`(() => {
+    const out = {}, note = (name, k, a) => { const w = out[name + ', ' + k] ??= {}; for (const m in a) w[m] = Math.max(w[m] ?? 0, a[m]); };
+    const c = game.chars[1], third = (name) => { for (const k of ['L', 'R']) note('third person, ' + name, k, armAngles.third(c, k)); };
+    const more = { 'aiming far up': { pitch: 1.35 }, 'aiming far down': { pitch: -1.35 }, 'half ready, aiming far down': { ready: 0.55, pitch: -1.35 }, 'half ready, running': { ready: 0.5, vz: -5.5, ph: 1 },
+      'crouching, aiming down': { crouch: 1, pitch: -0.8 }, 'kneeling, aiming up': { crouch: 1, kneel: 1, pitch: 0.8 }, 'prone, aiming up': { prone: 1, pitch: 0.5 }, 'leaning right, aiming far down': { lean: 1, pitch: -1.35 }, 'leaning left, aiming up': { lean: -1, pitch: 0.8 } };
+    for (const [name, how] of Object.entries({ ...${JSON.stringify(POSES)}, ...more })) { posed(c, how); third(name); }
+    for (const [name, how] of Object.entries({ standing: {}, crouching: { crouch: 1 }, prone: { prone: 1 } })) { posed(c, how); for (let r = 0.99; r > 0; r -= 0.01) { c.rel = r; c.pose(1 / 60); third('a whole reload, ' + name); } }
+    const first = (name, steps, start, each) => {
+      app.keys = {}; app.mouse = 0; stance.reset(); gun.refill(); me.pitch = 0; for (let i = 0; i < 60; i++) OTB.step(1 / 60, false);
+      start(); for (let i = 0; i < steps; i++) { each?.(i); OTB.step(1 / 60, false); gun.draw(1 / 60); for (const k of ['L', 'R']) note('first person, ' + name, k, armAngles.first(k)); }
+    };
+    first('standing', 5, () => {}); first('aiming', 60, () => { app.mouse = 4; }); first('running', 60, () => { app.keys = { KeyW: true, ShiftLeft: true }; });
+    first('looking round', 60, () => {}, (i) => { me.yaw += 0.1; me.pitch = 0.6 * Math.sin(i / 6); }); first('diving', 60, () => { me.vz = 5; stance.diveStart(); });
+    first('firing', 30, () => { gun.press(); }); first('reloading', 150, () => { gun.s.mag = 9; gun.reload(); });
+    first('reloading and charging', 170, () => { gun.s.mag = 0; gun.s.chamber = false; gun.reload(); });
+    return out; })()`);
+  const LEVEL = /person, (aiming|standing|firing|walking|sidestepping|backing off|crouching|walking crouched|kneeling|prone|crawling|sliding|jumping|leaning left|leaning right), R$/;
+  assert.equal(Object.keys(seen).filter((name) => LEVEL.test(name)).length, 16);
+  for (const [name, { bend, flex, side, roll = 0, elbow }] of Object.entries(seen)) {
+    const said = (part, angle) => `${name}: the ${part} is at ${Math.round(angle)} degrees`;
+    if (name.endsWith('R')) assert.ok(bend <= (LEVEL.test(name) ? 48 : 60), said('trigger wrist', bend));
+    assert.ok(flex <= 55, said('wrist, back or in,', flex));
+    assert.ok(side <= 35, said('wrist, sideways,', side));
+    assert.ok(roll <= 85, said('forearm roll', roll));
+    assert.ok(elbow <= 145, said('elbow', elbow));
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the user asked for natural proportions and no disconnected joints. Shouldering the blaster once drew the head 10 cm off its neck.
+test('keeps the head on its neck in every pose', async () => {
+  await match();
+  await value(`(${addPosed})()`);
+  const stretch = await value(`(() => { const out = {}, c = game.chars[1]; for (const [name, how] of Object.entries(${JSON.stringify(POSES)})) { posed(c, how);
+    const [, chest, head] = c.bones; out[name] = new V3(0, BIND[2][1] - BIND[1][1], 0).applyQuaternion(chest.quaternion).add(chest.position).distanceTo(head.position); } return out; })()`);
+  for (const [name, metres] of Object.entries(stretch)) assert.ok(metres < 0.05, `${name}: the neck is ${Math.round(metres * 1000)} mm longer than it was made`);
   assert.deepEqual(page.errors, []);
 });
 
