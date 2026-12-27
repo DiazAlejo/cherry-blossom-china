@@ -22,7 +22,7 @@ The blaster comes out inside the shooting area and goes away on leaving it. Targ
 
 ## The six spots
 
-Matches, online and private, start from six green spots outside the net on the gate's side of the field: three left and three right of the mid-court opening, toward the ends of the field, as beside a 2K court. Stepping on one opens a menu to ready up with the players on the spots or add bots, in any size up to 3v3, such as 1v1 or 2v2. Each hub has one private game room. Online spots come first; an invite link to a private game comes later.
+Matches, online and private, start from six green spots outside the net on the gate's side of the field: three left and three right of the mid-court opening, right beside it. Stepping on one opens a menu to ready up with the players on the spots or add bots, in any size up to 3v3, such as 1v1 or 2v2. Each hub has one private game room. Online spots come first; an invite link to a private game comes later.
 
 **Today:** the spots work offline. Stepping on any of them opens a menu over the view: none to two bots with you, one to three against you, Ready up to start, Step off or Esc to go on walking. The bots' level and the field are the title screen's.
 
