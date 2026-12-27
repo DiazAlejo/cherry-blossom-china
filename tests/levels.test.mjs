@@ -1,5 +1,5 @@
 // Intent: "add better visual seetings make them so it can handel diffrent computers and power ect. for my mac always keep in low".
-// Run: node --test tests/levels.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
+// Run: node --test tests/levels.test.mjs. Needs npm ci in the root and Playwright's Chromium.
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { openPage } from './page.mjs';
@@ -22,22 +22,26 @@ async function computer(chip, saved) {
     source: `{ const get = WebGL2RenderingContext.prototype.getParameter; WebGL2RenderingContext.prototype.getParameter = function (p) { return p === 0x9246 ? ${JSON.stringify(chip)} : get.call(this, p); }; }`,
   }));
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1200, deviceScaleFactor: 2, mobile: false });
-  await page.open(undefined, undefined, { drawLoad: false });
+  await page.open(undefined, { drawLoad: false });
   await page.until(ready);
   await value(`localStorage.clear(); ${saved ? `localStorage.setItem('park-settings', ${JSON.stringify(JSON.stringify(saved))})` : ''}`);
-  await page.open(undefined, undefined, { drawLoad: false });
+  await page.open(undefined, { drawLoad: false });
   await page.until(ready);
   // The test hands the game its frames, each with the screen time it chooses; the chip counts as keeping up.
-  // emptyFrames counts drawn frames that left an empty canvas for the screen to show.
-  // The game has one real frame queued already. It runs here, or it would later run in the middle of a test and settle a waiting level.
+  // A page loaded without drawing has its loop on hold with one real frame queued. That frame passes first, still on hold, or it would later run in the middle of a test and settle a waiting level.
   await page.send('Runtime.evaluate', { awaitPromise: true, expression: `new Promise((done) => { const real = requestAnimationFrame.bind(window); window.requestAnimationFrame = () => 0; real(done); })` });
+  // The clock starts from now: the game drops a gap of over a second as time in another tab, so a slow load would shift every speed window by a frame.
+  // emptyFrames counts drawn frames that left an empty canvas for the screen to show: a canvas given a new size is cleared.
+  // screenTicks draws the game's picture only on the first frame of each size, or never when pictures is false, and paints the other frames white, for without a graphics chip a picture takes seconds.
   await value(`gl.getSyncParameter = () => gl.SIGNALED;
-    window.drawn = 0; window.emptyFrames = 0; { const draw = renderFrame; renderFrame = (o) => { drawn++; draw(o); }; }
-    window.at = performance.now() + 100;
-    window.screenTicks = (count, ms) => { const pixel = new Uint8Array(4); for (let i = 0; i < count; i++) { const before = drawn; frame(at += ms); if (drawn === before) continue;
-      gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); if (!(pixel[0] || pixel[1] || pixel[2])) emptyFrames++; } }`);
+    window.drawn = 0; window.emptyFrames = 0; window.ticking = false; window.pictures = true; { const draw = renderFrame; let size; renderFrame = (o) => { drawn++; const { width, height } = gl.canvas;
+      if (!ticking || size !== (size = width + 'x' + height) && pictures) return draw(o);
+      renderer.setRenderTarget(null); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); renderer.resetState(); }; }
+    OTB.hold(false); last = window.at = performance.now();
+    window.screenTicks = (count, ms) => { ticking = true; const pixel = new Uint8Array(4); for (let i = 0; i < count; i++) { const before = drawn; frame(at += ms); if (drawn === before) continue;
+      gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); if (!(pixel[0] || pixel[1] || pixel[2])) emptyFrames++; } ticking = false; }`);
 }
-const ticks = (count, ms) => value(`screenTicks(${count}, ${ms})`);
+const ticks = (count, ms, pictures = true) => value(`pictures = ${pictures}; screenTicks(${count}, ${ms})`);
 
 // Intent: the approved plan's table of which chip starts on which level; "made-up chip names start each group on its level".
 test('starts each kind of graphics chip on its level', async () => {
@@ -175,7 +179,7 @@ test('holds off cuts for only about twenty seconds after sharper steps have fail
 // No 120 or 144 Hz screen is here, so the frames' screen times stand in for one.
 test('draws 60 on Low and up to 120 on High, evenly on a faster screen, as the speed setting says', async () => {
   // Frames drawn over one second of screen refreshes, once the game has measured the screen.
-  const second = async (hz) => { await ticks(hz, 1000 / hz); await value('drawn = 0'); await ticks(hz, 1000 / hz); return value('drawn'); };
+  const second = async (hz) => { await ticks(hz, 1000 / hz, false); await value('drawn = 0'); await ticks(hz, 1000 / hz, false); return value('drawn'); };
   await computer('ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)');
   assert.equal(await pressed('speed'), 'Auto');
   assert.equal(await second(120), 60);
@@ -198,7 +202,7 @@ test('drops a graphics choice saved before the speed setting, once', async () =>
   assert.equal(await pressed('graphics'), 'Auto: Low');
   assert.equal(await value(`document.querySelector('[data-s=volume]').value`), '0.5');
   await click('#graphics [data-v=high]');
-  await page.open(undefined, undefined, { drawLoad: false });
+  await page.open(undefined, { drawLoad: false });
   await page.until(ready);
   assert.equal(await pressed('graphics'), 'High');
   assert.equal(await value('OTB.quality.level'), 'high');
@@ -208,12 +212,13 @@ test('drops a graphics choice saved before the speed setting, once', async () =>
 // Intent: "if low looks good then the med and high will lokk good": Low leaves out only triangles nobody on the field can see, so its match shows every surface.
 test('draws the same match on Low with and without the unseen triangles', async () => {
   await computer('ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)');
+  await small(640, 400);
   await click('#play');
   await value('for (let i = 0; i < 360; i++) OTB.step(1 / 60, false)');
   const result = await value(`(() => {
     const g = OTB.renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, a = new Uint8Array(w * h * 4), b = new Uint8Array(w * h * 4);
     // Time stands still, so two pictures of one spot differ only by what was left out.
-    const shoot = (cull, into) => { GFX.cull = cull; lodAt.set(1e9, 0, 0); shadowDue = true; OTB.step(1e-9); OTB.step(1e-9); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, into); };
+    const shoot = (cull, into) => { GFX.cull = cull; lodAt.set(1e9, 0, 0); shadowDue = true; frameN = 0; OTB.step(0); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, into); };
     let worst = 0, views = 0, used = 0;
     for (const [x, z] of [[0, 0], [NX - 3, NZ - 3], [3 - NX, 3 - NZ], [NX - 3, 3 - NZ], [3 - NX, NZ - 3]]) for (const yaw of [0, 1.57, 3.14, 4.71]) for (const pitch of [-0.5, 0.35]) {
       Object.assign(OTB.me, { x, z, y: 0, yaw, pitch, vx: 0, vz: 0 });
@@ -231,21 +236,22 @@ test('draws the same match on Low with and without the unseen triangles', async 
 });
 
 // Draws from [x, z, yaw, pitch] in the park with time standing still, so two pictures differ only by what was switched between them.
-// Six steps, for the lake's mirror is drawn only every third frame on Low.
+// Two steps: the first draws the shadows, and the lake's mirror waits for the second, frame 6, which is a mirror frame on every level. The film grain follows the frame number, so it is the same in every picture.
+// No time at all passes in them: even a billionth of a second now and then moves the edge of something that sways by a pixel.
 // differ(off) is the share of the picture that changes when the script `off` runs.
 const lookAround = () => value(`{
   menu.hide(); app.mode = 'walk'; app.active = true; game.show(false); OTB.hold(true); OTB.quality.tune = () => {};
-  window.stand = (x, z, yaw, pitch) => { Object.assign(OTB.me, { x, z, y: OTB.floorAt(x, z, 3)[0], yaw, pitch, vx: 0, vz: 0, moved: true }); OTB.step(1 / 60); };
-  window.picture = () => { const g = OTB.renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, out = new Uint8Array(w * h * 4); lodAt.set(1e9, 0, 0); shadowDue = true; for (let i = 0; i < 6; i++) OTB.step(1e-9); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, out); return out; };
+  window.stand = (x, z, yaw, pitch) => { Object.assign(OTB.me, { x, z, y: OTB.floorAt(x, z, 3)[0], yaw, pitch, vx: 0, vz: 0, moved: true }); OTB.step(1 / 60, false); };
+  window.picture = () => { const g = OTB.renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, out = new Uint8Array(w * h * 4); lodAt.set(1e9, 0, 0); shadowDue = true; frameN = 4; for (let i = 0; i < 2; i++) OTB.step(0); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, out); return out; };
   window.changed = (a, b, least = 9) => { const out = new Uint8Array(a.length / 4); for (let i = 0; i < out.length; i++) out[i] = Math.abs(a[i * 4] - b[i * 4]) + Math.abs(a[i * 4 + 1] - b[i * 4 + 1]) + Math.abs(a[i * 4 + 2] - b[i * 4 + 2]) > least; return out; };
   window.share = (mask) => mask.reduce((n, v) => n + v, 0) / mask.length;
   window.differ = (off) => { applyLevel(quality.level); const on = picture(); off(); const without = picture(); applyLevel(quality.level); return share(changed(on, without)); }; 0 }`);
-const small = () => page.send('Emulation.setDeviceMetricsOverride', { width: 960, height: 600, deviceScaleFactor: 1, mobile: false });
+const small = (width = 960, height = 600) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
 
 // Intent: the approved plan's table of effects by level: "Medium adds" and "High adds", and Low gets none of them.
 test('draws each effect on the levels that have it and on no other', async () => {
   const effects = {
-    'wear on paint and lacquer': { at: [-10, 71.5, 0.25, 0.1], off: 'U.uWear.value = 0', on: ['medium', 'high'] },
+    'wear on paint and lacquer': { at: [-0.28, -80.13, 3.54, 0.12], off: 'U.uWear.value = 0', on: ['medium', 'high'] },
     'sun through grass': { at: [-30, 52, 0.55, -0.12], off: 'U.uThru.value = 0', on: ['medium', 'high'] },
     'sun through lantern paper': { at: [-12, 74.5, 0.9, 0.42], off: 'U.uThru.value = 0', on: ['medium', 'high'] },
     'light on the bed of shallow water': { at: [64.6, 35, -2.1, -0.42], off: 'U.uCaus.value = 0', on: ['medium', 'high'] },
@@ -254,7 +260,7 @@ test('draws each effect on the levels that have it and on no other', async () =>
     'light shafts': { at: [-22, 82, -0.48, 0.15], off: 'GFX.shafts = 0', on: ['high'] },
   };
   await computer(M1);
-  await small();
+  await small(640, 400);
   await lookAround();
   for (const level of ['low', 'medium', 'high']) {
     await value(`settings.graphics = '${level}'; OTB.quality.choose()`);
