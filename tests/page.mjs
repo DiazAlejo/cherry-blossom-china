@@ -26,18 +26,6 @@ async function release() {
   const vite = await serving; serving = null; await vite.close();
 }
 
-// One Chromium serves every page open in this process. Each page has its own context, so no storage is shared.
-let launching = null, sharing = 0;
-async function share() {
-  sharing++;
-  launching ??= launchChromium();
-  return launching;
-}
-async function unshare() {
-  if (--sharing) return;
-  const browser = await launching; launching = null; await browser.close();
-}
-
 // TRACE_DIR set (the CI workflow sets it) keeps a Playwright trace of every page, to upload when a test fails.
 const TRACE_DIR = process.env.TRACE_DIR;
 let traces = 0;
@@ -77,7 +65,8 @@ const noDrawing = () => {
 export async function openPage(file, { viewport, draws = true } = {}) {
   const errors = [];
   const base = await serve();
-  const browser = await share();
+  // A Chromium of its own for each page, as the hand-written driver started one per page.
+  const browser = await launchChromium();
   const context = await browser.newContext(viewport
     ? { viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: viewport.deviceScaleFactor ?? 1 }
     : { viewport: null });
@@ -85,7 +74,7 @@ export async function openPage(file, { viewport, draws = true } = {}) {
   try {
     await context.addInitScript(setup);
     if (!draws) await context.addInitScript(noDrawing);
-    if (TRACE_DIR) await context.tracing.start({ screenshots: true, snapshots: true });
+    if (TRACE_DIR) await context.tracing.start({ screenshots: false, snapshots: false });
     const page = await context.newPage();
     // Uncaught errors, and the shader errors Three.js logs without throwing: it only logs a shader that does not compile.
     page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
@@ -119,8 +108,8 @@ export async function openPage(file, { viewport, draws = true } = {}) {
             mkdirSync(TRACE_DIR, { recursive: true });
             await context.tracing.stop({ path: join(TRACE_DIR, `${basename(process.argv[1] ?? 'page', '.mjs')}-${process.pid}-${++traces}.zip`) });
           }
-          await context.close();
-        } finally { await unshare(); await release(); }
+          await browser.close();
+        } finally { await release(); }
       },
       // Up to 600 polls, each with its own round trip to the page, as before: a busy computer can take longer than a fixed
       // timeout would allow for the same wait.
@@ -138,8 +127,7 @@ export async function openPage(file, { viewport, draws = true } = {}) {
       },
     };
   } catch (e) {
-    await context.close();
-    await unshare();
+    await browser.close();
     await release();
     throw e;
   }
