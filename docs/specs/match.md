@@ -2,7 +2,7 @@
 
 ## Teams and field
 
-Lantern Foxes (orange) against Stone Herons (teal), three each. A [private game](hub.md#private-games) against bots has one to three on each side. A player's start is at their team's end.
+Lantern Foxes against Stone Herons, three each; the plastic colours are in the [creative brief](../BRIEF.md#palette). A [private game](hub.md#private-games) against bots has one to three on each side. A player's start is at their team's end.
 
 Every field is inside nets and built from the same Japanese cover pieces. `backend/shared/maps.ts` owns the layouts.
 
@@ -32,6 +32,12 @@ Only ringing a bell scores. Built offline; the server does not judge it yet.
 - If one side is all out, the other has 20 seconds to ring; then a short scene rings it for them.
 
 After 3 minutes the side with more players standing wins the point; level sides, or everyone out together, score nothing.
+
+**Planned:** if both sides ring their bell at the same moment, nobody scores and the point is replayed.
+
+## Leaving a match
+
+**Planned:** a player who leaves for good is replaced by a bot at the next point. Leaving costs no penalty, and a bad connection costs nothing either. Today a player who drops can return within 20 seconds, still out if they were out ([requirements](../REQUIREMENTS.md)).
 
 ## Out players
 

@@ -3,8 +3,8 @@
 ## Look
 
 - Golden hour is the only light.
-- A Chinese-style park with cherry blossom, in carved stone, glazed tile, lacquer and grained wood.
-- Players are jointed plastic army men in foam-dart vests. **Target:** green army men whose vest shows the team. **Today:** yellow or blue plastic by team, with a vest colour each player picks. The difference is an [open question](../PRD.md#7-open-questions).
+- A Chinese-style park with cherry blossom, in carved stone, glazed tile, lacquer and grained wood. The direction, palette and always and never rules are in the [creative brief](../BRIEF.md).
+- Players are jointed plastic army men in foam-dart vests. In a match the plastic shows the team: yellow Foxes and blue Herons. In the hub, soldiers are green, as other players already are. The vest is always the player's own colour. The colours are in the [creative brief](../BRIEF.md#palette).
 - The left hand holds the blaster by a vertical grip under the barrel, in a closed fist with the thumb round the far side. The player's own view and every other soldier use the same hold.
 - Darts take the team's colour and are toys: they stay where they land.
 - `character.html` and `blaster.html` are the source of the models.

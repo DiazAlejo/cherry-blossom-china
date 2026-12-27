@@ -47,6 +47,8 @@
 | GAME-11 | Run-and-gun hip fire that follows the dot and clears your own cover, an optional scope, and faster darts | Built offline; the server uses the same speeds and spread |
 | GAME-12 | A tagged player sees the last four seconds again from behind the shooter, can skip it and can turn it off | Built offline |
 | GAME-13 | Dive from a sprint into prone and vault cover up to about 1.1 m, with no shots during either; bots use both | Built offline and in online movement; only the tournament field has cover that low |
+| GAME-14 | If both sides ring their bell at the same moment, nobody scores and the point is replayed | Planned |
+| GAME-15 | A player who leaves a match for good is replaced by a bot at the next point; leaving costs no penalty | Planned |
 
 ## Server and data
 
@@ -55,10 +57,12 @@
 | NET-01 | The server decides movement, shots, hits, objectives, time and score | Partly: movement, shots, hits |
 | NET-02 | Predict your own movement; show others slightly in the past | Built |
 | NET-03 | A dropped player can return within 20 seconds, still out if they were out | Built (server) |
-| NET-04 | Matchmaking and match rooms in US East, delay measured | Partly: placement hint, unmeasured |
+| NET-04 | Matchmaking and match rooms in US East; delay, tick rate and ping measured on Cloudflare | Partly: placement hint in place; nothing measured on Cloudflare yet |
 | DATA-01 | Keep accounts, owned and equipped items, matches, players, scores and completion | Partly: accounts, matches and players |
-| ACC-01 | Guests get walking and bots; signed-in players get everything | Built (server); sign-in is a local stand-in |
+| ACC-01 | Guests get everything except the store; signed-in players get everything ([spec](specs/hub.md#accounts)) | Partly: guests get walking and bots today, enforced by the server; the rest of the guest rule is Planned; sign-in is a local stand-in |
+| ACC-02 | Sign in with Google; the server keeps the Google subject, never the email | Planned |
+| ACC-03 | Guest device profile: a searchable name#1234, saved stats and a one-time link code (10 minutes) to add another device; identified by a key in the browser, never by IP address | Planned |
 
 ## Filed ideas, not yet approved to build here
 
-A private game from a link, and automatic checks on changes.
+Invite links for private games, which come after the first release, and automatic checks on changes.
