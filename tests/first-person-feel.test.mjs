@@ -10,12 +10,12 @@ after(() => page.close());
 
 const RATES = [30, 60, 120];
 
-// Runs in the page. `run(rate, parts, look)` plays parts of [seconds, keys, what happens at the start] on open ground from a standstill, and calls look after each picture.
+// Runs in the page. `run(rate, parts, look)` plays parts of [seconds, keys, what happens at the start, what happens before each picture] on open ground from a standstill, and calls look after each picture.
 const addLab = () => {
-  const go = (rate, seconds, look) => { for (let i = 0; i < Math.round(seconds * rate); i++) { OTB.step(1 / rate, false); look?.(); } };
+  const go = (rate, seconds, look, each) => { for (let i = 0; i < Math.round(seconds * rate); i++) { each?.(i / rate); OTB.step(1 / rate, false); look?.(); } };
   window.run = (rate, parts, look) => {
     app.keys = {}; app.mouse = 0; Object.assign(me, { x: -14, z: 0, yaw: -PI / 2, pitch: 0, vx: 0, vz: 0 }); stance.reset(); gun.refill(); gun.id = 0; gun.sway = gun.sx = gun.sy = 0; go(rate, 0.8);
-    for (const [seconds, keys, start] of parts) { app.keys = Object.fromEntries(keys.map((k) => [k, true])); start?.(); go(rate, seconds, look); }
+    for (const [seconds, keys, start, each] of parts) { app.keys = Object.fromEntries(keys.map((k) => [k, true])); start?.(); go(rate, seconds, look, each); }
     app.keys = {}; app.mouse = 0;
   };
   const surface = (names) => names.map((n) => model('gun_' + n)).flatMap((g) => { const p = g.attributes.position, I = g.index.array, out = []; for (let i = 0; i < I.length; i += 3) out.push(new THREE.Triangle(...[0, 1, 2].map((k) => new V3().fromBufferAttribute(p, I[i + k])))); return out; });
@@ -91,7 +91,7 @@ test('dips the view on a landing and brings it back without a jump', async () =>
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: "the blaster never enters the near plane". The corners of the near plane are 11.8 mm from the eye at 16:9 and 13 mm at 21:9; past them, the picture would cut the blaster open.
+// Intent: "the blaster never enters the near plane". The corners of the near plane are 17 mm from the eye on a 21:9 screen; closer than that, the picture could cut the blaster open.
 test('keeps the blaster out of the near plane in every move', async () => {
   const seen = await value(`(() => {
     const out = {}, { near, fov } = vmCam, corner = near * Math.hypot(1, Math.tan(58 * PI / 360), Math.tan(58 * PI / 360) * 21 / 9);
@@ -167,10 +167,11 @@ test('sways the blaster from side to side with the steps you hear', async () => 
 test('moves the view and the blaster the same at 30, 60 and 120 pictures a second', async () => {
   const seen = await value(`(() => {
     const paths = ${JSON.stringify(RATES)}.map((rate) => {
+      const turn = (t) => { me.yaw += (t < 0.199 ? 9 : t < 0.399 ? -9 : 0) / rate; }; // a quick look aside and back, 9 radians a second
       let i = 0; const path = [], look = () => { if (++i % (rate / 30) === 0) { gun.draw(0); path.push([cam.position.y - me.y, ...vmG[0].g.position.toArray()]); } };
-      gun.ly = -PI / 2; run(rate, [[0.5, ['KeyW']], [0.5, ['KeyD']], [0.5, []], [0.7, ['KeyW', 'ShiftLeft']], [0.5, []], [0.8, [], () => { stance.st = 'prone'; }], [1.2, [], () => { stance.st = 'stand'; }], [1, [], () => stance.jump()]], look); return path; });
+      gun.ly = -PI / 2; run(rate, [[1, [], null, turn], [0.5, ['KeyW']], [0.5, ['KeyD']], [0.5, []], [0.7, ['KeyW', 'ShiftLeft']], [0.5, []], [0.8, [], () => { stance.st = 'prone'; }], [1.2, [], () => { stance.st = 'stand'; }], [1, [], () => stance.jump()]], look); return path; });
     return paths.map((p) => p.reduce((m, row, i) => row.map((v, k) => Math.max(m[k], Math.abs(v - paths[1][i][k]) * 1000)), [0, 0, 0, 0])); })()`);
   // a landing or a key is felt up to one picture later at 30 a second, and that much of the way is allowed
-  for (const [i, [view, ...blaster]] of seen.entries()) assert.ok(view < 20 && Math.max(...blaster) < 15, `at ${RATES[i]}, mm off the path at 60 for the view's height and the blaster's place: ${JSON.stringify(seen)}`);
+  for (const [i, [view, ...blaster]] of seen.entries()) assert.ok(view < 16 && Math.max(...blaster) < 15, `at ${RATES[i]}, mm off the path at 60 for the view's height and the blaster's place: ${JSON.stringify(seen)}`);
   assert.deepEqual(page.errors, []);
 });
