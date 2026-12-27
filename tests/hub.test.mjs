@@ -7,7 +7,7 @@ import { openPage } from './page.mjs';
 
 let page;
 before(async () => {
-  page = await openPage('hub.html');
+  page = await openPage('hub.html', { draws: false });
   const { open } = page;
   page.open = (hash = '#debug&views') => open(hash); // the models without the title, unless a test asks for the title
 });
@@ -285,7 +285,7 @@ test('each of the six spots opens the match menu, which starts a match of the ch
 
 // Intent: "there shouldn't be a play match in the home screen, you have to walk to it in the hub", with no wait before a match against bots, and "keeps vest and settings".
 test('takes a player from the hub\'s address, through a spot by the field into a running match with their picks, and back', async (t) => {
-  const game = await openPage('hub.html');
+  const game = await openPage('hub.html', { draws: false });
   t.after(() => game.close());
   const hub = `location.pathname.endsWith('/hub.html') && ${gone}`;
   await game.open();

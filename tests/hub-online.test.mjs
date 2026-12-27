@@ -12,7 +12,7 @@ let server, site, ann, bo;
 before(async () => {
   site = await siteAddress();
   server = await startServer({ ALLOWED_ORIGINS: new URL(site.base).origin }); // the pages come from Vite's address
-  [ann, bo] = await Promise.all([openPage('hub.html'), openPage('hub.html')]);
+  [ann, bo] = await Promise.all([1, 2].map(() => openPage('hub.html', { draws: false })));
 });
 after(async () => { await Promise.all([ann?.close(), bo?.close()]); await server?.stop(); await site?.stop(); });
 

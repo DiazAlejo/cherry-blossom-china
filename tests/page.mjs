@@ -41,7 +41,16 @@ const skipLoadDraws = () => {
   } });
 };
 
-export async function openPage(file, { viewport } = {}) {
+// Runs in a page before its own scripts, and leaves every picture blank for as long as the page is open. The frame loop, the
+// shaders and all that the game decides still run. Without a graphics chip a drawn frame takes over a second, and whatever
+// a test asks the page waits for that frame. For tests that look at no picture and need the game to run in real time.
+export const NO_DRAWING = `(${() => {
+  const gl = WebGL2RenderingContext.prototype;
+  for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) gl[name] = () => {};
+}})()`;
+
+// draws: false opens every page in this window without drawing (see NO_DRAWING).
+export async function openPage(file, { viewport, draws = true } = {}) {
   const errors = [];
   const base = await serve();
   const browser = await launch(({ method, params }) => {
@@ -54,6 +63,7 @@ export async function openPage(file, { viewport } = {}) {
   const send = (method, params) => browser.send(method, params, sessionId);
   await send('Runtime.enable');
   await send('Page.enable'); // scripts added for a new document run only with this on
+  if (!draws) await send('Page.addScriptToEvaluateOnNewDocument', { source: NO_DRAWING });
   let skipping = null;
   if (viewport) {
     await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false });
