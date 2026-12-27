@@ -134,7 +134,9 @@ const STALL_MS = 250, WALKS = 3;
 
 /** One match walked in both windows, and what each window measured. */
 async function walk(t, lag) {
-  const { bots } = await match(`debug&lag=${lag}`);
+  // A walking teammate can bump into a window's player, who is then corrected at any ping: the page knows only where the
+  // teammate was. The walk measures the line, so they stand still.
+  const { bots } = await match(`debug&lag=${lag}`, false);
   t.after(() => bots.forEach((b) => b.stop()));
   for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
   const slots = await Promise.all(windows.map((w) => w.value('OTB.net.slot')));
