@@ -50,6 +50,7 @@
 | GAME-14 | If both sides ring their bell at the same moment, nobody scores and the point is replayed | Planned |
 | GAME-15 | A player who leaves a match for good is replaced by a bot at the next point; leaving costs no penalty | Planned |
 | GAME-16 | Every soldier moves as one body: planted boots, hips turned into the move, and natural starts, stops, turns, jumps and landings, with no snap from one pose to the next ([spec](specs/look-and-performance.md#movement)) | Built for matches, replays, online soldiers and hub soldiers |
+| GAME-17 | Your own view moves like a person carrying a blaster: a sprint carry with the front hand in view, sway with your steps, a still scope, and one smooth curve between stances ([spec](specs/look-and-performance.md#your-own-view)) | Built for matches; the hub's range has the carry and the shift |
 
 ## Server and data
 

@@ -1,0 +1,176 @@
+// Intent: the owner asked for a first-person view with natural arms, subtle sway, smooth camera changes and minimal clipping, the same at any frame rate; each later test names its own part of that.
+// Run: node --test tests/first-person-feel.test.mjs. Needs Playwright's Chromium.
+import { test, before, beforeEach, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { openGame, page, match, value } from './game-helpers.mjs';
+
+before(async () => { await openGame(); await match(); await value(`(${addLab})()`); });
+beforeEach(() => { page.errors.length = 0; });
+after(() => page.close());
+
+const RATES = [30, 60, 120];
+
+// Runs in the page. `run(rate, parts, look)` plays parts of [seconds, keys, what happens at the start] on open ground from a standstill, and calls look after each picture.
+const addLab = () => {
+  const go = (rate, seconds, look) => { for (let i = 0; i < Math.round(seconds * rate); i++) { OTB.step(1 / rate, false); look?.(); } };
+  window.run = (rate, parts, look) => {
+    app.keys = {}; app.mouse = 0; Object.assign(me, { x: -14, z: 0, yaw: -PI / 2, pitch: 0, vx: 0, vz: 0 }); stance.reset(); gun.refill(); gun.id = 0; gun.sway = gun.sx = gun.sy = 0; go(rate, 0.8);
+    for (const [seconds, keys, start] of parts) { app.keys = Object.fromEntries(keys.map((k) => [k, true])); start?.(); go(rate, seconds, look); }
+    app.keys = {}; app.mouse = 0;
+  };
+  const surface = (names) => names.map((n) => model('gun_' + n)).flatMap((g) => { const p = g.attributes.position, I = g.index.array, out = []; for (let i = 0; i < I.length; i += 3) out.push(new THREE.Triangle(...[0, 1, 2].map((k) => new V3().fromBufferAttribute(p, I[i + k])))); return out; });
+  const faces = surface(['body', 'bolt', 'charge', 'trigger', 'mag', 'smoke']).map((t) => { const s = new THREE.Sphere(t.getMidpoint(new V3())); s.radius = Math.max(...[t.a, t.b, t.c].map((v) => v.distanceTo(s.center))); return [t, s]; }), eye = new V3(), near = new V3();
+  // metres from the eye to the nearest of the blaster
+  window.clearOfEye = () => { vmScene.updateMatrixWorld(true); vmG[gun.id].g.worldToLocal(eye.set(0, 0, 0)); let best = 9; for (const [t, s] of faces) if (s.center.distanceTo(eye) - s.radius < best) best = Math.min(best, t.closestPointToPoint(eye, near).distanceTo(eye)); return best; };
+  // the part of the front hand and of its forearm that shows: inside the picture and not behind the blaster
+  const fore = model('foreL').attributes.position, solid = new THREE.Mesh(model('gun_body')), ray = new THREE.Raycaster(); solid.geometry.computeBoundingSphere(); solid.matrixAutoUpdate = false;
+  window.shows = (aspect) => {
+    vmScene.updateMatrixWorld(true); solid.matrixWorld.copy(vmG[gun.id].g.matrixWorld); vmCam.aspect = aspect; vmCam.updateProjectionMatrix(); vmCam.updateMatrixWorld(true); const { g, arm } = hands.L; g.skeleton.update();
+    const share = (count, at) => { let seen = 0, n = 0; for (let i = 0; i < count; i += Math.ceil(count / 50)) { at(i); n++; const p = near.clone().project(vmCam); if (near.z > -vmCam.near || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) continue; ray.set(eye.set(0, 0, 0), near.clone().normalize()); ray.far = near.length() - 0.004; if (!ray.intersectObject(solid).length) seen++; } return seen / n; };
+    return { hand: share(g.geometry.attributes.position.count, (i) => g.getVertexPosition(i, near)), forearm: share(fore.count, (i) => near.fromBufferAttribute(fore, i).applyMatrix4(arm.matrixWorld)) };
+  };
+  window.holds = () => { const { position: p, quaternion: q } = vmG[gun.id].g; return [...p.toArray(), ...q.toArray()]; };
+};
+
+// Intent: while sprinting, the blaster comes across the chest with the front hand and its forearm in view. It used to drop to the corner with both hidden.
+test('shows the front hand and its forearm through a whole sprint', async () => {
+  const least = await value(`[16 / 9, 4 / 3].map((aspect) => {
+    const out = { hand: 1, forearm: 1, strides: 0 }; run(60, [[0.8, ['KeyW', 'ShiftLeft']]]); app.keys = { KeyW: true, ShiftLeft: true }; const from = me.bob;
+    for (let i = 0; i < 70; i++) { OTB.step(1 / 60, false); if (i % 5) continue; const s = shows(aspect); out.hand = Math.min(out.hand, s.hand); out.forearm = Math.min(out.forearm, s.forearm); }
+    out.strides = (me.bob - from) / 2; app.keys = {}; return out; })`);
+  for (const { hand, forearm, strides } of least) {
+    const said = JSON.stringify(least);
+    assert.ok(strides > 1, `a whole stride was watched: ${said}`);
+    assert.ok(hand > 0.4, `the front hand: ${said}`);
+    assert.ok(forearm > 0.25, `its forearm: ${said}`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "The camera moves between standing, crouched, kneeling and prone on one smooth curve" and "never moves more than 3 cm in 1/60 s in any stance change".
+// The server fires from the heights at rest, 1.6, 1.04 and 0.42 m, so the view has to end there.
+const HEIGHT = { stand: 1.6, crouch: 1.04, kneel: 1.14, prone: 0.42 };
+test('changes the height of the view smoothly in every stance change', async () => {
+  const seen = await value(`(() => {
+    const out = [], all = Object.keys(${JSON.stringify(HEIGHT)});
+    const watch = (name, rate, parts, end) => {
+      let most = 0, low = 9, high = 0, last = 0; const n = rate / 60;
+      const seen = []; run(rate, parts, () => { seen.push(cam.position.clone().sub(me)); });
+      seen.forEach((v, i) => { low = Math.min(low, v.y); high = Math.max(high, v.y); last = v.y; const k = Math.max(1, n); if (i >= k) most = Math.max(most, v.distanceTo(seen[i - k]) * Math.min(1, n)); });
+      out.push({ name: name + ' at ' + rate, most: most * 100, low, high, last, ...end });
+    };
+    for (const rate of ${JSON.stringify(RATES)}) {
+      for (const a of all) for (const b of all) if (a !== b && (rate === 60 || a + b === 'standprone' || a + b === 'pronestand')) for (const walk of [[], ['KeyW']]) watch(a + ' to ' + b + (walk.length ? ', walking' : ''), rate, [[1.2, walk, () => { stance.st = a; }], [1.5, walk, () => { stance.st = b; }]], walk.length ? {} : { a, b });
+      watch('slide', rate, [[1, ['KeyW', 'ShiftLeft']], [1.5, ['KeyW'], () => stance.crouch()]]);
+      watch('dive', rate, [[1, ['KeyW', 'ShiftLeft']], [2, [], () => stance.diveStart()]]);
+      watch('crouch and up again', rate, [[0.2, [], () => { stance.st = 'crouch'; }], [0.2, [], () => { stance.st = 'stand'; }], [1, [], () => { stance.st = 'prone'; }]]);
+    }
+    return out; })()`);
+  assert.equal(seen.length, 41);
+  for (const { name, most, low, high, last, a, b } of seen) {
+    assert.ok(most <= 3, `${name}: the view moves ${most.toFixed(2)} cm in a 60th of a second`);
+    if (!a) continue;
+    assert.ok(Math.abs(last - HEIGHT[b]) < 0.003, `${name}: the view ends at ${last} m`);
+    assert.ok(low > Math.min(HEIGHT[a], HEIGHT[b], 1.6) - 0.003 && high < 1.603, `${name}: the view swings past, from ${low} to ${high} m`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the camera "dips on landing", and does not jump there: it once dropped 10 cm in one picture.
+test('dips the view on a landing and brings it back without a jump', async () => {
+  const seen = await value(`${JSON.stringify(RATES)}.map((rate) => {
+    const h = []; let before = 0; run(rate, [[1.6, [], () => stance.jump()]], () => { if (stance.air) before++; h.push(cam.position.y - me.y - stance.hop); });
+    const k = Math.max(1, rate / 60); let most = 0; for (let i = k; i < h.length; i++) most = Math.max(most, Math.abs(h[i] - h[i - k]) * Math.min(1, rate / 60));
+    return { rate, dip: (1.6 - Math.min(...h)) * 100, over: (Math.max(...h) - 1.6) * 100, most: most * 100, left: (1.6 - h.at(-1)) * 100, before }; })`);
+  for (const { dip, over, most, left, before, rate } of seen) {
+    const said = JSON.stringify(seen);
+    assert.ok(before > rate * 0.5, `it jumped: ${said}`);
+    assert.ok(dip > 3 && dip < 8, `cm down: ${said}`);
+    assert.ok(over < 0.2 && Math.abs(left) < 0.2 && most <= 3, `cm past its height, left at the end, and in a 60th of a second: ${said}`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "the blaster never enters the near plane". The corners of the near plane are 11.8 mm from the eye at 16:9 and 13 mm at 21:9; past them, the picture would cut the blaster open.
+test('keeps the blaster out of the near plane in every move', async () => {
+  const seen = await value(`(() => {
+    const out = {}, { near, fov } = vmCam, corner = near * Math.hypot(1, Math.tan(58 * PI / 360), Math.tan(58 * PI / 360) * 21 / 9);
+    const watch = (name, parts) => { let least = 9, i = 0; run(60, parts, () => { if (i++ % 2 === 0) least = Math.min(least, clearOfEye()); }); out[name] = least * 1000; };
+    const sprint = ['KeyW', 'ShiftLeft'], turn = (r) => () => { me.yaw += r; };
+    watch('walking, both ways, and back', [[0.5, ['KeyW']], [0.4, ['KeyD']], [0.4, ['KeyA']], [0.5, ['KeyS']], [0.5, []]]);
+    watch('sprinting and stopping', [[1, sprint], [0.5, []]]); watch('sprinting, sharp turns', [[0.6, sprint], ...Array.from({ length: 12 }, (_, i) => [0.05, sprint, turn(i < 6 ? 0.5 : -0.5)])]);
+    watch('sprint to scope', [[0.6, sprint], [0.6, ['KeyW'], () => { app.mouse = 4; }], [0.6, sprint, () => { app.mouse = 0; }]]);
+    watch('looking up and down', [[0.1, [], () => { me.pitch = 1.4; }], [0.3, [], () => { me.pitch = -1.4; }], [0.3, [], () => { me.pitch = 0; }]]);
+    watch('jumping', [[1.2, ['KeyW'], () => stance.jump()]]); watch('sliding', [[0.8, sprint], [1, ['KeyW'], () => stance.crouch()]]); watch('diving', [[0.8, sprint], [1.2, [], () => stance.diveStart()]]);
+    watch('prone', [[1, [], () => { stance.st = 'prone'; }], [1, ['KeyW']]]);
+    watch('reloading', [[2.6, [], () => { gun.s.mag = 0; gun.s.chamber = false; gun.reload(); }]]); watch('changing blaster in a sprint', [[0.5, sprint], [0.7, sprint, () => gun.swap(1)]]);
+    watch('firing scoped', [[0.5, [], () => { app.mouse = 4; }], [0.4, [], () => gun.press()]]);
+    return { out, corner: corner * 1000 }; })()`);
+  assert.equal(Object.keys(seen.out).length, 12);
+  for (const [name, mm] of Object.entries(seen.out)) assert.ok(mm > seen.corner, `${name}: the blaster comes to ${mm.toFixed(1)} mm from the eye, and the near plane reaches ${seen.corner.toFixed(1)}`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "Scoped aim stays still": walking, stepping sideways, turning or crouching moves no part of the blaster off the sight.
+test('holds the blaster still in the scope', async () => {
+  const seen = await value(`(() => {
+    const out = {}, scope = () => { app.mouse = 4; };
+    for (const [name, part] of Object.entries({ walking: [1, ['KeyW']], 'stepping sideways': [0.6, ['KeyD']], turning: [0.5, [], null, () => { me.yaw += 0.05; me.pitch += 0.01; }], crouching: [0.8, [], () => { stance.st = 'crouch'; }], landing: [1, [], () => stance.jump()] })) {
+      let first = null, off = 0; run(60, [[1.2, [], scope]]); app.mouse = 4; app.keys = Object.fromEntries(part[1].map((k) => [k, true])); part[2]?.();
+      for (let i = 0; i < part[0] * 60; i++) { part[3]?.(); OTB.step(1 / 60, false); const h = holds(); first ??= h; h.forEach((v, k) => { off = Math.max(off, Math.abs(v - first[k])); }); }
+      out[name] = off * 1000; }
+    app.mouse = 0; app.keys = {}; return out; })()`);
+  assert.equal(Object.keys(seen).length, 5);
+  for (const [name, off] of Object.entries(seen)) assert.ok(off < 0.1, `${name}: ${off.toFixed(2)} mm or thousandths of a turn off its place`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "Starting, stopping and stepping sideways shift it a little and it settles without ringing".
+test('shifts the blaster on a start, a stop and a sidestep, and lets it settle once', async () => {
+  const seen = await value(`(() => {
+    const out = {};
+    // the bob of the steps is taken out, so what is left is the shift
+    const watch = (name, axis, lead, part) => {
+      const path = []; run(60, lead); const keep = me.bobA; app.keys = Object.fromEntries(part.map((k) => [k, true]));
+      for (let i = 0; i < 72; i++) { OTB.step(1 / 60, false); const b = me.bobA, t = U.uTime.value; me.bobA = 0; U.uTime.value = 0; gun.draw(0); path.push(vmG[0].g.position.getComponent(axis)); me.bobA = b; U.uTime.value = t; }
+      const rest = path.at(-1), off = path.map((v) => (v - rest) * 1000), peak = off.reduce((a, b) => Math.abs(b) > Math.abs(a) ? b : a), at = off.indexOf(peak);
+      out[name] = { peak, back: Math.max(...off.slice(at).map((v) => -v * Math.sign(peak))), late: Math.max(...off.slice(45).map(Math.abs)) }; };
+    watch('start', 2, [], ['KeyW']); watch('stop', 2, [[1, ['KeyW']]], []); watch('sidestep right', 0, [], ['KeyD']); watch('sidestep left', 0, [], ['KeyA']);
+    app.keys = {}; return out; })()`);
+  const said = JSON.stringify(seen);
+  for (const [name, sign] of [['start', 1], ['stop', -1], ['sidestep right', -1], ['sidestep left', 1]]) {
+    const { peak, back, late } = seen[name];
+    assert.ok(peak * sign > 5 && peak * sign < 30, `${name}: mm shifted, the way its weight goes: ${said}`);
+    assert.ok(back < 0.5 && late < 2, `${name}: mm swung past its place, and mm left after three quarters of a second: ${said}`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the blaster's "sway follows the steps you hear": it is furthest to one side as one boot is heard, and to the other side as the next one is.
+test('sways the blaster from side to side with the steps you hear', async () => {
+  const seen = await value(`(() => {
+    const was = audio.foot, at = {}; let heard = false; audio.foot = (kind, loud, from) => { if (!from) heard = true; };
+    for (const [name, keys] of [['walk', ['KeyW']], ['sprint', ['KeyW', 'ShiftLeft']]]) {
+      const x = [], steps = []; run(60, [[1, keys]]); app.keys = Object.fromEntries(keys.map((k) => [k, true])); heard = false;
+      for (let i = 0; i < 90; i++) { OTB.step(1 / 60, false); if (heard) steps.push(i); heard = false; x.push(vmG[0].g.position.x); }
+      const mid = (Math.max(...x) + Math.min(...x)) / 2, wide = (Math.max(...x) - Math.min(...x)) / 2; at[name] = { wide: wide * 1000, sides: steps.map((i) => (x[i] - mid) / wide) }; }
+    audio.foot = was; app.keys = {}; return at; })()`);
+  for (const [name, { wide, sides }] of Object.entries(seen)) {
+    const said = `${name}: ${JSON.stringify(seen[name])}`;
+    assert.ok(sides.length >= 4 && wide > 3 && wide < 20, said);
+    sides.forEach((s, i) => assert.ok(Math.abs(s) > 0.75 && (!i || s * sides[i - 1] < 0), said));
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "Everything moves in bounded time steps, so it feels the same at 30, 60 and 120 frames per second".
+test('moves the view and the blaster the same at 30, 60 and 120 pictures a second', async () => {
+  const seen = await value(`(() => {
+    const paths = ${JSON.stringify(RATES)}.map((rate) => {
+      let i = 0; const path = [], look = () => { if (++i % (rate / 30) === 0) { gun.draw(0); path.push([cam.position.y - me.y, ...vmG[0].g.position.toArray()]); } };
+      gun.ly = -PI / 2; run(rate, [[0.5, ['KeyW']], [0.5, ['KeyD']], [0.5, []], [0.7, ['KeyW', 'ShiftLeft']], [0.5, []], [0.8, [], () => { stance.st = 'prone'; }], [1.2, [], () => { stance.st = 'stand'; }], [1, [], () => stance.jump()]], look); return path; });
+    return paths.map((p) => p.reduce((m, row, i) => row.map((v, k) => Math.max(m[k], Math.abs(v - paths[1][i][k]) * 1000)), [0, 0, 0, 0])); })()`);
+  // a landing or a key is felt up to one picture later at 30 a second, and that much of the way is allowed
+  for (const [i, [view, ...blaster]] of seen.entries()) assert.ok(view < 20 && Math.max(...blaster) < 15, `at ${RATES[i]}, mm off the path at 60 for the view's height and the blaster's place: ${JSON.stringify(seen)}`);
+  assert.deepEqual(page.errors, []);
+});

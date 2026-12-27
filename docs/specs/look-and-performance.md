@@ -29,6 +29,17 @@
 - A soldier put somewhere else, more than 1.2 m from one picture to the next, stands in the new pose at once. A replay fades by itself and starts without a fade.
 - `BODY_MOVE`, 100 percent today, scales the bounce, sway, pelvis turn, list and lean.
 
+### Your own view
+
+- In a sprint the blaster comes across the chest, muzzle up and to the left, with the front hand and its forearm in view.
+- The blaster sways from side to side with the steps you hear. A start, a stop, a sidestep, a jump and a landing leave it behind by 5 to 30 mm for a moment, and it settles without swinging past its place.
+- In the scope nothing but the kick of a shot and a change of blaster or magazine moves the blaster.
+- The eye rests at 1.6 m standing, 1.04 crouched or walking on a knee, 1.14 kneeling still, 0.8 sliding and 0.42 prone. It goes from one to the next on one curve, and the view moves at most 3 cm against the body in a 60th of a second. Lying down takes about a second and crouching half of one. A dive takes the eye straight down.
+- A landing dips the view by about 5 cm.
+- The blaster never reaches the near plane.
+- 30, 60 and 120 pictures a second show the same movement.
+- In a jump and over cover the view moves with the body, which is faster.
+
 ### Effects by graphics level
 
 | Effect | Low | Medium | High |
