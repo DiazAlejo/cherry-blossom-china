@@ -10,12 +10,15 @@ const SWING={R:[0,1.25],L:[-.8,1]};
 const HANG=new V3(0,-1,.4).normalize();  // where an elbow falls: down, and a little back so an arm hanging straight down still has a side for it
 const TRIES=12;
 const _to=new V3(),_down=new V3(),_side=new V3(),_pole=new V3(),_wrist=new V3(),_turn=new V3(),_in=new Q4(),_near=new Q4();
+// Moves a shoulder toward a wrist too far for it, or back from one too near. It gives the metres between them that the arm then spans, and leaves the way to the wrist in _to
+function slideShoulder(shoulder,wrist){
+  _to.copy(wrist).sub(shoulder);let L=_to.length();if(L>LONG_ARM)shoulder.addScaledVector(_to,min(L-LONG_ARM,GIVE)/L);
+  _to.copy(wrist).sub(shoulder);L=_to.length();_to.divideScalar(L);if(L<SHORT_ARM){shoulder.addScaledVector(_to,L-SHORT_ARM);L=SHORT_ARM}return min(L,LONG_ARM)}
 // The grip fixes the wrist and the hand, so the one freedom left is where the elbow goes: it swings to where the wrist bends least against its limits.
 // A hand that is `free` of the blaster, 0..1, turns with its forearm instead, and leaves the elbow to rest.
 // `shoulder` slides toward a far hand, and both it and `wrist` are written back. sd is -1 for the left arm and 1 for the right. `hang` is the way the elbow falls: near the line to the hand it has no side to fall to, and the elbow would spin
 function bendArm(upper,fore,shoulder,wrist,hand,sd,swing=SWING[sd<0?'L':'R'],free=0,hang=HANG){
-  _to.copy(wrist).sub(shoulder);let L=_to.length();if(L>LONG_ARM)shoulder.addScaledVector(_to,min(L-LONG_ARM,GIVE)/L);
-  _to.copy(wrist).sub(shoulder);L=_to.length();_to.divideScalar(L);if(L<SHORT_ARM){shoulder.addScaledVector(_to,L-SHORT_ARM);L=SHORT_ARM}L=min(L,LONG_ARM);
+  const L=slideShoulder(shoulder,wrist);
   _down.copy(hang).addScaledVector(_to,-hang.dot(_to)).normalize();
   _side.crossVectors(_to,_down).multiplyScalar(-sd);
   // the forearm in the hand's own space is v = a + d cos(swing) + s sin(swing), so a try costs a few multiplications

@@ -10,6 +10,7 @@ const TOO_FAST=9;  // m/s: nothing moves a soldier this fast, so it is a jump to
 const SKIM=.035;  // metres a swinging boot keeps over the ground, or its toe would scrape along it
 const PASS=.14,PASS_PACE=60;  // metres a swinging boot keeps to its own side of the other, or the calves would meet, and how fast it goes round
 const CRAWL=1.05;  // steps heard for a metre crawled
+const VAULT_LEGS=.6;  // how fast legs run over a cover, of what their speed over the ground would ask
 const VAULT_DROP=2;  // m/s: how fast the body meets the ground after a vault, which lets itself down
 const SWINGS=0,STEPS=1,CATCHES=2,HANGS=3;  // a boot off the ground: in a stride, adjusting on the spot, recovering, or with no ground under the body
 // The way a foot goes from leaving the ground to landing, in 16 parts: `u` how far along, `h` how high in metres, `f` its pitch in radians.
@@ -34,7 +35,7 @@ const newFoot=sd=>({sd,down:true,quiet:false,mode:SWINGS,t:9,T:.2,
   ex:0,ey:0,ez:0,ef:0,ea:0,         // how far it was from its plan when it left, which fades while it swings
   px:0,pz:0});                       // how far it is going round the other boot
 // `ph` counts cycles and is never wrapped; `steps` counts boots put down. `behind` is how far the body and the view are off it, in cycles: a start picks the boot that leaves, and a crawl moves the legs faster. The last row is what the pose reads
-const newGait=(ph=0,back=false)=>({ph,behind:0,steps:0,go:null,x:null,z:0,y:0,yaw:0,vx:0,vz:0,ax:0,az:0,vy:0,way:0,back,dir:1,hip:-.25,idle:0,clock:0,w:0,air:0,fine:true,flying:false,aloft:false,top:0,sink:0,sinkV:0,drop:0,row:new Float64Array(12),low:new Float64Array(12),feet:[newFoot(-1),newFoot(1)],
+const newGait=(ph=0,back=false)=>({ph,behind:0,steps:0,go:null,x:null,z:0,y:0,yaw:0,vx:0,vz:0,ax:0,az:0,vy:0,way:0,back,dir:1,hip:-.25,idle:0,clock:0,w:0,air:0,fine:true,flying:false,aloft:false,vaulted:false,top:0,sink:0,sinkV:0,drop:0,row:new Float64Array(12),low:new Float64Array(12),feet:[newFoot(-1),newFoot(1)],
   height:.945,side:0,fore:0,turn:0,list:0,lean:0,roll:0,counter:0});
 const wrap1=x=>x-floor(x);
 function atSpeed(T,v,o){let i=0;while(i<T.length-2&&v>T[i+1][0])i++;const a=T[i],b=T[i+1],t=clamp((v-a[0])/(b[0]-a[0]));for(let k=1;k<12;k++)o[k]=mix(a[k],b[k],t)}
@@ -65,8 +66,8 @@ function planRest(f,cr){const right=f.sd>0;PLAN.a=(right?-.62:-.02)*mix(1,.6,cr)
 // in a jump the knees come up, then the boots reach for the ground
 function planAir(s,f,v){const lead=f.sd<0,k=clamp(s.vy/3.1,-1,1),far=ss(.5,2,v);PLAN.x=f.sd*.1;PLAN.z=mix(lead?-.1:.12,lead?-.2:.26,far);PLAN.y=mix(.24,k>0?.12:0,abs(k))*(lead?.8:1.15);PLAN.f=mix(-.25,-.75,clamp(k*.5+.5));PLAN.a=f.sd*-.12;PLAN.down=false}
 // over a cover the legs run on without the ground
-function planVault(s,f,c,v){const p=s.ph*TAU+(f.sd<0?0:PI),up=max(0,sin(p)),st=-cos(p)*waveLength(c,v)*.25,l=hypot(c.vx,c.vz)||1,sy=sin(s.yaw),cy=cos(s.yaw);PLAN.x=f.sd*.1+(c.vx*cy-c.vz*sy)/l*st;PLAN.z=(c.vx*sy+c.vz*cy)/l*st;PLAN.y=up*(.05+.045*v);PLAN.f=-up*.75*(st<0?1:-.35);PLAN.a=f.sd*-.12;PLAN.down=false}
-const waveLength=(c,v)=>(.85+.33*v)*(1-.35*c.crouch)*(c.prone>.5?.5:1);  // metres a cycle of a crawl, and of the legs over a cover
+function planVault(s,f,c,v){const p=s.ph*TAU+(f.sd<0?0:PI),up=max(0,sin(p)),st=-cos(p)*waveLength(c,v)*.25,l=hypot(c.vx,c.vz)||1,sy=sin(s.yaw),cy=cos(s.yaw);PLAN.x=f.sd*(.1+.08*up)+(c.vx*cy-c.vz*sy)/l*st;PLAN.z=(c.vx*sy+c.vz*cy)/l*st;PLAN.y=up*(.05+.045*v)*(1-.35*c.crouch);PLAN.f=-up*.75*mix(-.35,1,ss(-.6,.6,cos(p)));PLAN.a=f.sd*-.12;PLAN.down=false}
+const waveLength=(c,v)=>(.85+.33*v)*(1-.35*c.crouch)*(c.prone>.5&&!(c.vault>0)?.5:1);  // metres a cycle of a crawl, and of the legs over a cover
 // It leaves from where it is, not from its plan: what it is off by is kept, as a turn about the body and the rest, and fades while it is in the air.
 // Turning it back about the body takes it round the other leg, not through it
 function liftBoot(f,mode,T){f.down=false;f.mode=mode;f.t=f.px=f.pz=0;f.T=T;f.ea=angDiff(PLAN.a,f.aw);const c=cos(f.ea),q=sin(f.ea);f.ex=f.ax-PLAN.x*c-PLAN.z*q;f.ez=f.az+PLAN.x*q-PLAN.z*c;f.ey=f.ay-PLAN.y;f.ef=f.af-PLAN.f}
@@ -89,7 +90,7 @@ function stepGait(s,c,dt,fine=true){
   for(let i=1;i<=n;i++){const k=i/n;s.x=mix(x,c.x,k);s.z=mix(z,c.z,k);s.y=mix(y,c.y,k);s.yaw=yaw===c.yaw?yaw:yaw+turn*k;s.vy=damp(s.vy,(c.y-y)/dt,25,dt/n);walkOn(s,c,dt/n,vx,vz,fine)}}
 // on the ladder nobody walks: the next step starts from wherever the body is then
 function restGait(s){if(s.x===null)return;s.x=s.go=null;s.back=s.flying=s.aloft=false;s.sink=s.sinkV=0;for(const f of s.feet){f.x=null;f.down=true}}
-function walkOn(s,c,dt,vx,vz,fine){const cr=c.crouch*(1-c.air),g=s.row,sy=sin(s.yaw),cy=cos(s.yaw),crawls=c.prone>.5;s.clock+=dt;
+function walkOn(s,c,dt,vx,vz,fine){const cr=c.crouch*(1-c.air),g=s.row,sy=sin(s.yaw),cy=cos(s.yaw),crawls=c.prone>.5&&!(c.vault>0);s.clock+=dt;
   // the velocity and the push the body feels, both smoothed
   const ox=s.vx,oz=s.vz;s.vx=damp(s.vx,vx,20,dt);s.vz=damp(s.vz,vz,20,dt);if(dt>0){s.ax=damp(s.ax,clamp((s.vx-ox)/dt,-14,14),7,dt);s.az=damp(s.az,clamp((s.vz-oz)/dt,-14,14),7,dt)}
   const v=hypot(s.vx,s.vz),ahead=-(s.vx*sy+s.vz*cy),right=s.vx*cy-s.vz*sy,start=s.go===null;
@@ -100,19 +101,19 @@ function walkOn(s,c,dt,vx,vz,fine){const cr=c.crouch*(1-c.air),g=s.row,sy=sin(s.
   s.idle=v<.6&&hypot(vx,vz)<1.5?s.idle+dt:0;const go=s.go?s.idle<.07:v>.45,changed=!start&&(go!==s.go||fine!==s.fine);s.fine=fine;
   if(go&&!s.go&&!start){const q=sin(s.way)*(s.back?-1:1),p=cos(s.way)*(s.back?-1:1),L=s.feet[0],R=s.feet[1],left=abs(q)>.7?q>0:L.ax*q+L.az*p>=R.ax*q+R.az*p;const was=s.ph;s.ph=floor(s.ph)+(s.back?(left?.98:.48):wrap1(g[AT_SPEED.duty]+(left?.02:.52)));s.behind+=was-s.ph;s.behind-=Math.round(s.behind)}  // the boot further behind leaves first, or to the side the one on that side
   s.go=go;if(!crawls)s.behind=damp(s.behind,0,10,dt);
-  if(crawls||c.vault>0){const was=s.ph+s.behind,legs=v/waveLength(c,v)*dt;s.ph+=legs;
+  if(crawls||c.vault>0){const was=s.ph+s.behind,legs=v/waveLength(c,v)*(crawls?1:VAULT_LEGS)*dt;s.ph+=legs;
     if(crawls){s.behind+=min(v,7)*CRAWL/2*dt-legs;if(floor(2*(s.ph+s.behind))!==floor(2*was))s.steps++;s.behind-=Math.round(s.behind)}}  // the legs of a crawl run far faster than it sounds and sways the view
   else if(go)s.ph+=s.dir*v*dt/g[AT_SPEED.length];
   if(go)s.hip=damp(s.hip,clamp(s.way*mix(.62,.5,ss(4,6,v)),-1.05,.6),start?1e3:10,start?1:dt);
   else{let mean=0;for(const f of s.feet)mean+=angDiff(s.yaw,f.yaw)/2+(f.sd>0?.31:.01)*mix(1,.6,cr);if(!start)s.hip=damp(s.hip,clamp(mean*.75-.2,-.95,.5),14,dt)}  // turning on the spot, the boots stay and the hips give before a boot steps round
-  const aloft=s.flying||c.vault>0,landed=s.aloft&&!aloft,off=aloft&&!s.aloft;s.aloft=aloft;
+  const aloft=s.flying||c.vault>0,landed=s.aloft&&!aloft,off=aloft&&!s.aloft;s.aloft=aloft;if(aloft)s.vaulted=c.vault>0;
   let busy=false;for(const f of s.feet)if(!f.down&&f.mode===STEPS)busy=true;
   for(const f of s.feet){
     if(aloft)c.vault>0?planVault(s,f,c,v):planAir(s,f,v);else if(go)planStride(s,f,wrap1(s.ph+(f.sd>0?.5:0)),v,cr,fine);else planRest(f,cr);
     if(f.x===null){f.ax=PLAN.x;f.ay=PLAN.y;f.az=PLAN.z;f.af=PLAN.f;f.aw=PLAN.a;plantBoot(s,f);if(!PLAN.down)liftBoot(f,aloft?HANGS:SWINGS,.18);f.t=9}
     else if(f.down)standBoot(s,f);
-    if(off)liftBoot(f,HANGS,.18);
-    else if(landed){liftBoot(f,go?CATCHES:STEPS,.14);f.quiet=true}
+    if(off)liftBoot(f,HANGS,s.vaulted?0:.18);  // on and off a cover the boots are where they belong at once, and the fade between poses takes them there
+    else if(landed){liftBoot(f,go?CATCHES:STEPS,s.vaulted?0:.14);f.quiet=true}
     else if(changed&&!f.down&&!aloft)liftBoot(f,go?CATCHES:STEPS,.2);  // the plan it was following is gone
     else if(f.down){const far=hypot(f.ax-PLAN.x,f.az-PLAN.z),twist=abs(angDiff(PLAN.a,f.aw));
       if(go){if(!PLAN.down)liftBoot(f,SWINGS,0);else if((far>.34||twist>.9))liftBoot(f,CATCHES,.17)}
