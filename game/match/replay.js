@@ -15,7 +15,7 @@ const VIEWS=[[2.9,.9,2.1],[2.9,-.9,2.1],[1.9,.7,2.7],[1.2,.5,3.3]];
 const buf=new Float32Array(N*W),times=new Float64Array(N),stuckId=new Int32Array(DMAX),stuckAt=new Float64Array(DMAX),at0=new Int32Array(DMAX),at1=new Int32Array(DMAX),way=new Float32Array((PATH+1)*4);
 const pathI=streak(1,.85,PATH);pathI.frustumCulled=false;pathI.visible=false;pathI.renderOrder=7;pathI.setColorAt(0,FOAM[0]);scene.add(pathI);
 let head=0,count=0,due=0,tag=null,applied=false,held=null,walked=-1;  // walked: the moment the replayed boots have been taken to
-const own=[],spot=new V3(),gaze=new V3(),want=new V3(),chest=new V3(),body=new V3(),p=new V3(),v=new V3(),b3=new V3(),q=new Q4();
+const own=[],view=newWatch(),spot=new V3(),gaze=new V3(),want=new V3(),chest=new V3(),body=new V3(),p=new V3(),v=new V3(),b3=new V3(),q=new Q4();
 const slot=k=>(head-count+k+N)%N;  // where sample k is kept, 0 the oldest
 function sample(){const o=head*W,t=api.time;times[head]=t;
   for(let j=0;j<game.chars.length;j++){const c=game.chars[j],a=o+1+j*CW;for(let i=0;i<FIELDS.length;i++)buf[a+i]=c[FIELDS[i]];buf[a+REL]=reloadOf(c);buf[a+CLB]=c.climb??-1;buf[a+BWD]=c.gait.back?1:0}
@@ -58,9 +58,6 @@ function dartsAt(t,ka,kb){const a=ka*W,b=kb*W;at0.fill(-1);at1.fill(-1);
 function mark(t){let n=0;for(let i=1;i<tag.points&&way[i*4-1]<t;i++){const t0=way[i*4-1],t1=way[i*4+3];p.fromArray(way,i*4-4);b3.fromArray(way,i*4).sub(p).multiplyScalar(clamp((t-t0)/(t1-t0||1)));
     const l=b3.length();if(l<1e-4)continue;_m.compose(p,q.setFromUnitVectors(v.set(0,0,1),b3.divideScalar(l)),_v2.set(DART.r*2.4,DART.r*2.4,l)).toArray(pathI.instanceMatrix.array,n++*16)}
   pathI.count=n;pathI.instanceMatrix.needsUpdate=true;pathI.visible=true}
-function stand(s,you,[back,side,up],out){let x=you.x-s.x,z=you.z-s.z;const l=hypot(x,z)||1;x/=l;z/=l;
-  return out.set(clamp(s.x-x*back-z*side,-NX+.3,NX-.3),s.y+up-s.prone*.5,clamp(s.z-z*back+x*side,-NZ+.3,NZ-.3))}
-const torso=(c,out)=>out.set(c.x,c.y+1.1-c.prone*.85,c.z);
 function show(on){$('#replaycap').hidden=!on}
 const api={on:false,time:0,at:0,
   bytes:buf.byteLength+times.byteLength+stuckId.byteLength+stuckAt.byteLength+at0.byteLength+at1.byteLength+way.byteLength,
@@ -76,7 +73,7 @@ const api={on:false,time:0,at:0,
     d.p.toArray(way,n*4);way[n++*4+3]=t;
     for(let i=0;i<PATH;i++)pathI.setColorAt(i,FOAM[d.team]);pathI.instanceColor.needsUpdate=true;
     // a head alone showing over cover hides who shot, so their body has to show too. With no clear view, the highest is taken
-    torso(you,chest);torso(s,body);held=VIEWS.find(o=>{stand(s,you,o,spot);return!bunkerHit(spot.x,spot.y,spot.z)&&segClear(spot,s.hd)&&segClear(spot,body)&&segClear(spot,chest)})??VIEWS.at(-1);
+    torso(you,chest);torso(s,body);const l=hypot(you.x-s.x,you.z-s.z)||1;held=VIEWS.find(([back,side,up])=>{standBy(s,(you.x-s.x)/l,(you.z-s.z)/l,back,side,s.y+up-s.prone*.5,0,spot);return!bunkerHit(spot.x,spot.y,spot.z)&&segClear(spot,s.hd)&&segClear(spot,body)&&segClear(spot,chest)})??VIEWS.at(-1);
     tag={t,by:s,points:n};
     $('#replaycap span').textContent=`${s.name} got you from ${hypot(d.from.x-you.x,d.from.z-you.z).toFixed(0)} m. Any key or click skips.`},
   // one frame of it, false when there is none left to show
@@ -87,10 +84,10 @@ const api={on:false,time:0,at:0,
     const t=this.at;if(t>tag.t+HOLD){this.stop();return false}
     let k=count-1;while(k>0&&times[slot(k)]>t)k--;
     const a=slot(k),b=k+1<count?slot(k+1):a,f=b===a?0:clamp((t-times[a])/(times[b]-times[a]));
-    players(t,a,b,f);moveBells(game.chars);dartsAt(min(t,tag.t),a,b);mark(t);applied=true;
-    const s=tag.by,you=game.you,ease=first?1:1-exp(-8*dt);
-    stand(s,you,held,want);for(let i=0;i<5&&bunkerHit(want.x,want.y,want.z);i++)want.lerp(s.hd,.3);
-    cam.position.copy(spot.lerp(want,ease));cam.lookAt(gaze.lerp(torso(you,chest),ease));setFov(50);return true},  // narrower than in play, so you at the far end are not a speck
+    players(t,a,b,f);moveBells(game.chars,true);dartsAt(min(t,tag.t),a,b);mark(t);applied=true;
+    const s=tag.by,you=game.you,l=hypot(you.x-s.x,you.z-s.z)||1;if(first)view.fresh=true;
+    const cut=watch(view,s,(you.x-s.x)/l,(you.z-s.z)/l,held[0],held[1],s.y+held[2]-s.prone*.5,8,dt);cam.position.copy(view.at);
+    keepIn(view,s,torso(you,want).sub(view.at));gaze.lerp(want,cut?1:1-exp(-8*dt));cam.lookAt(want.copy(view.at).add(gaze));setFov(50);return true},  // narrower than in play, so you at the far end are not a speck
   // after the picture: everything goes back to how the match has it
   restore(){if(!applied)return;applied=false;pathI.visible=false;
     for(let j=0;j<game.chars.length;j++){const c=game.chars[j],s=own[j];for(const k of FIELDS)c[k]=s[k];c.climb=s.climb;c.gait=s.gait;c.fade=s.fade;if(c===game.you)gun.rel=s.rel;else c.rel=s.rel;c.pose(0)}

@@ -73,8 +73,10 @@ for(const K of kinds.values())for(const[geo,mat]of[[K.geo,K.mats],...(K.dress??[
 {for(const s of[-1,1]){const t=plaqueTex2(s<0?0:1),m=new THREE.Mesh(new THREE.PlaneGeometry(2.1,1.05),Std({map:t,roughness:.4}));m.position.set(s*(FX-.35-.236),1.04,0);m.rotation.y=-s*PI/2;scene.add(m)}}
 function plaqueTex2(i){const[c,x]=cv(1024,512);x.fillStyle=TEAM[i].c;x.fillRect(0,0,1024,512);x.strokeStyle='#e8c983';x.lineWidth=14;x.strokeRect(20,20,984,472);x.lineWidth=5;x.strokeRect(42,42,940,428);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font=`800 200px ${COND}`;x.fillText(i?'HERONS':'FOXES',512,200);x.font=`700 96px ${COND}`;x.fillText('START STATION',512,380);return ctex(c)}
 // the moving half of each bell. team is the side that climbs it: the one whose start is at the other end
-const BELLS=bunkers.filter(b=>b.type==='bell').map(b=>{const make=(part,x,y,z)=>{const B=new Build();BK.bell[part](B);const[geo,mats]=coverGeo(B),m=new THREE.Mesh(geo,mats);m.castShadow=m.receiveShadow=true;m.rotation.order='YXZ';m.position.set(x,y,z);m.rotation.y=b.r;scene.add(m);return m};
-  return{team:b.x>0?0:1,x:b.x,ladder:make('ladder',b.x,0,0),bell:make('chime',b.x-.62*b.s,3.57,-.62*b.c)}});
+const BELLS=bunkers.filter(b=>b.type==='bell').map(b=>{const hang=BEAM.clone().applyMatrix4(b.m.matrixWorld),turn=new Q4().copy(b.m.quaternion);
+  const make=(part,at,n=0)=>{const B=new Build();BK.bell[part](B);const[geo,mats]=coverGeo(B),m=n?new THREE.InstancedMesh(geo,mats,n):new THREE.Mesh(geo,mats);m.castShadow=m.receiveShadow=true;m.rotation.order='YXZ';if(at){m.position.copy(at);m.quaternion.copy(turn)}scene.add(m);return m};
+  const o={team:b.x>0?0:1,x:b.x,hang,turn,ladder:make('ladder',b.m.position),bell:make('chime',hang),clapper:make('clapper',hang),rope:make('link',null,ROPE.n+1),swing:newSwing(),drawn:null};
+  o.rope.boundingSphere=new THREE.Sphere(hang.clone(),1.2);hangBell(o,o.swing.rest);return o});  // its links hold places in the world, so its own bounds would be those of one link
 const FIELD=scene.children.slice(fieldFrom);
 { // soft shade on the turf under each piece of cover, painted once over the turf's own picture. The shadow blur draws it: not every browser filters a canvas
   const W=1024,H=Math.round(W*(NZ+.24)/(NX+.24)),k=W/((NX+.24)*2),[c,x]=cv(W,H);x.fillStyle='#000';x.fillRect(0,0,W,H);x.shadowColor='#fff';x.shadowBlur=.7*k;x.shadowOffsetX=W;x.fillStyle='#fff';

@@ -165,12 +165,14 @@ const BK={
  // the bell's red timber frame; its ladder runs ahead along -Z. The ladder and bell are built apart so they can move
  bell:{cls:'start',h:3.9,rad:1.4,
   build(B){for(const s of[-1,1]){B.bar('lacq',[s*1.05,0,-.62],[s*1.05,3.75,-.62],.08,.08,RED,10);B.add('stone',rbox(.3,.14,.3,.03,1),s*1.05,.07,-.62,STONE);B.add('gold',sph(.12,12,8),s*1.05,3.86,-.62,GOLD)}
-    B.bar('lacq',[-1.35,3.62,-.62],[1.35,3.62,-.62],.075,.075,RED,10);B.bar('gold',[-1.15,3.34,-.62],[1.15,3.34,-.62],.04,.04,GOLD,10)},
+    B.bar('lacq',[-1.35,3.62,-.62],[1.35,3.62,-.62],.075,.075,RED,10);B.bar('gold',[-1.15,3.34,-.62],[1.15,3.34,-.62],.04,.04,GOLD,10);B.bar('gold',[0,3.57,-.62],[0,3.37,-.62],.03,.03,GOLD)},
   ladder(B){for(const s of[-1,1]){B.bar('wood',[s*.36,0,-.18],[s*.24,1.5,-.66],.035,.035,0x7a4a2c);B.bar('wood',[s*.36,0,-1.15],[s*.24,1.5,-.7],.03,.03,0x7a4a2c)}
     for(let k=1;k<=3;k++){const y=RUNG*k;B.add('lacq',rbox(.68-.05*k,.06,.17,.012,1),0,y-.03,-.2-.48*y/1.5,RED)}B.add('lacq',rbox(.54,.07,.16,.012,1),0,1.5,-.68,RED)},
-  // hung from the origin, so it swings about its hanger
-  chime(B){const out=[[.02,-.18],[.14,-.2],[.2,-.28],[.21,-.52],[.27,-.64],[.3,-.68]];B.bar('gold',[0,0,0],[0,-.2,0],.03,.03,GOLD);B.add('gold',lathe(out,28),0,0,0,0x3a2c16);B.add('gold',lathe([...out].reverse(),28),0,0,0,0xf2b330);
-    B.add('gold',new THREE.TorusGeometry(.3,.028,8,32),0,-.68,0,GOLD,PI/2);B.add('gold',sph(.06,10,8),0,-.68,0,GOLD);B.bar('lacq',[0,-.68,0],[0,-1.05,.05],.016,.016,DRED);B.add('lacq',sph(.05,10,8),0,-1.07,.05,DRED)},
+  // the three parts the swing moves: the bell and its clapper about the lower beam, and one link of the rope about its middle
+  chime(B){const out=[[.02,.05],[.14,.03],[.2,-.05],[.21,-.29],[.27,-.41],[.3,-.45]];B.add('gold',lathe(out,28),0,0,0,0x3a2c16);B.add('gold',lathe([...out].reverse(),28),0,0,0,0xf2b330);
+    B.add('gold',new THREE.TorusGeometry(.3,.028,8,32),0,-.45,0,GOLD,PI/2)},
+  clapper(B){B.bar('gold',[0,0,0],[0,-CLAPPER.len,0],.022,.022,GOLD);B.add('gold',sph(CLAPPER.r,16,12),0,-CLAPPER.len,0,GOLD)},
+  link(B){const h=ROPE.len/2;B.bar('lacq',[0,h,0],[0,-h,0],ROPE.r,ROPE.r,DRED,8);for(const s of[-1,1])B.add('lacq',sph(ROPE.r,8,6),0,s*h,0,DRED)},
   hit:[...[1,2,3].map(k=>({b:[0,RUNG*k-.03,-.2-.32*RUNG*k,.34-.025*k,.03,.085]})),{b:[0,1.5,-.68,.27,.035,.08]},
     ...[-1,1].flatMap(s=>[0,1,2].flatMap(i=>[{b:[s*(.34-.04*i),.25+.5*i,-.26-.16*i,.04,.25,.085]},{b:[s*(.34-.04*i),.25+.5*i,-1.07+.15*i,.035,.25,.08]}])),
     ...[-1,1].map(s=>({b:[s*1.05,1.875,-.62,.08,1.875,.08]})),{b:[0,3.62,-.62,1.35,.075,.075]},{b:[0,3.34,-.62,1.15,.04,.04]},{b:[0,3.12,-.62,.22,.25,.22]}],
