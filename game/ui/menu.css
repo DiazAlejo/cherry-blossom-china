@@ -1,5 +1,5 @@
 /* The title, pause, result and settings screens, shared by index.html and hub.html. The colors are set on #menu too, for hub.html has its own under the same names. */
-:root,#menu{--ink:#1d1418;--paper:#fff6f2;--seal:#c8312b;--pink:#f3b6c6;--fox:#ff6a2b;--heron:#22b3c4;--flame:#ff7a38;
+:root,#menu{--ink:#1d1418;--paper:#fff6f2;--seal:#c8312b;--pink:#f3b6c6;--flame:#ff7a38;
 --serif:"Songti SC","STSong","Noto Serif SC","SimSun",Georgia,serif;--sans:"Avenir Next","Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
 --cond:"Avenir Next Condensed","DIN Condensed","Bahnschrift","Arial Narrow","Roboto Condensed",sans-serif;
 --cut:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%)}
@@ -39,7 +39,7 @@ h2{font-size:clamp(44px,9vh,84px);font-weight:800;text-transform:uppercase;lette
 .who b{display:block;font-size:34px;letter-spacing:.06em}
 .note{margin:22px 0 0 33px;font-family:var(--sans);font-weight:500;color:rgba(255,246,242,.8)}
 .final{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 26px;margin:14px 0 0;text-transform:uppercase;letter-spacing:.24em}
-.final b{font-size:clamp(56px,10vh,96px);line-height:1;letter-spacing:0}.final .a{color:var(--flame)}.final .b{color:#5fd6e3}
+.final b{font-size:clamp(56px,10vh,96px);line-height:1;letter-spacing:0}.final .a{color:var(--fox-lit)}.final .b{color:var(--heron-lit)}
 #keys{position:fixed;left:clamp(20px,6.4vw,110px);bottom:26px;margin:0;display:flex;flex-wrap:wrap;gap:8px 28px;text-transform:uppercase;letter-spacing:.16em;pointer-events:none}
 #menu[data-screen=settings] #keys{left:0;right:0;bottom:0;min-height:72px;align-items:center;padding:16px clamp(20px,6.4vw,110px) 22px;background:rgba(30,16,20,.96)}  /* opaque band so a scrolled row cannot print through Select */
 #keys span{display:flex;align-items:center;gap:10px}
@@ -66,7 +66,7 @@ kbd{font:inherit;min-width:40px;text-align:center;border:1px solid rgba(255,246,
 .set:focus-within input[type=range]::-webkit-slider-runnable-track{background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 3px),#7d2520 calc(5% - 3px) 5%),linear-gradient(90deg,#fff calc(var(--p)*100%),rgba(255,246,242,.25) 0)}
 .set input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:26px;margin-top:-4px;background:transparent}
 .set input[type=range]::-moz-range-thumb{width:10px;height:26px;border:0;background:transparent}
-.set input[type=checkbox]{width:28px;height:28px;accent-color:var(--fox);justify-self:start}
+.set input[type=checkbox]{width:28px;height:28px;accent-color:var(--flame);justify-self:start}
 .set.bind{grid-template-columns:minmax(150px,300px) 1fr}
 .bindkeys{display:flex;gap:8px;justify-content:flex-end}
 .bindkeys button{min-width:96px;min-height:40px;padding:6px 12px;border:1px solid rgba(255,246,242,.3);text-transform:uppercase;letter-spacing:.08em;font-weight:800;font-size:18px}
