@@ -7,6 +7,7 @@ import { RoomClient } from '../shared/netcode.ts';
 import { decodeServer, encodeClient, encodeServer, PHASE, type ServerMessage } from '../shared/protocol.ts';
 import { BLASTERS } from '../shared/darts.ts';
 import { MAPS } from '../shared/maps.ts';
+import '../tools/rapier.ts';
 import { STEADY } from './steady-darts.ts';
 import { lobbyNamespace, roomContext } from './workers-stand-in.ts';
 

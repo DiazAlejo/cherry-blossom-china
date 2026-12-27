@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { matchSpawn } from '../server/match-rules.ts';
-import { RADIUS } from '../shared/movement.ts';
-import { pushOut, walkOf } from '../shared/solids.ts';
+import { groundOf } from '../shared/physics.ts';
 import { MAPS } from '../shared/maps.ts';
+import '../tools/rapier.ts';
 
 test('six players spawn on six different spots, each on their own side, however teams and slots pair up', () => {
   // Slots follow the order of connection and teams the order of the queue, so any mix can happen.
@@ -25,7 +25,7 @@ test('no starting place touches anything a player cannot walk through', () => {
     for (const team of [0, 1]) {
       for (let slot = 0; slot < 6; slot++) {
         const spot = matchSpawn(team, slot, map);
-        assert.equal(pushOut({ x: spot.x, z: spot.z }, RADIUS, walkOf(map)), false, `${map.id}: team ${team} slot ${slot} starts at z ${spot.z} inside a solid`);
+        assert.equal(groundOf(map).topAt(spot.x, spot.z), 0, `${map.id}: team ${team} slot ${slot} starts at z ${spot.z} inside a solid`);
       }
     }
   }

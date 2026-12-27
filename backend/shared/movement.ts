@@ -1,6 +1,9 @@
 import { MOVE, type RoomKind } from './config.ts';
-import { clearSolids, floorAt, type HubDeck, type HubSolid } from './hub.ts';
-import { pushOut, vaultAhead, type WalkSolid } from './solids.ts';
+import { floorAt } from './hub.ts';
+import type { MapData } from './maps.ts';
+import { groundOf, vaultAhead, type Ground, type Spot } from './physics.ts';
+
+export { RADIUS } from './physics.ts';
 
 export const BUTTON = { sprint: 1, crouch: 2, prone: 4, kneel: 8, jump: 16, leanLeft: 32, leanRight: 64 } as const;
 
@@ -22,8 +25,13 @@ export interface MoveState {
   dive: number; vault: number; recover: number;
 }
 
-/** A walkable area: in a match with the cover standing in it, in the hub with its walls and raised floors. */
-export interface Bounds { x: number; z: number; walk?: WalkSolid[]; solids?: HubSolid[]; decks?: HubDeck[] }
+/** A walkable area and what stands in it, if anything does. `others` says where the players are who block the one that moves, asked at every step. */
+export interface Bounds { x: number; z: number; ground?: Ground; others?: () => Iterable<Spot> }
+
+const cm = (v: number) => Math.round(v * 100) / 100;
+
+/** The netting stands 2.2 m outside the painted field; a walker stays half a metre inside it. */
+export const matchBounds = (map: MapData) => ({ x: cm(map.fx + 1.7), z: cm(map.fz + 1.7), ground: groundOf(map) });
 
 export const emptyMove = (): MoveState => ({
   x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, vy: 0, slide: 0, lean: 0, held: 0,
@@ -32,16 +40,21 @@ export const emptyMove = (): MoveState => ({
 
 const SUBSTEP = 1 / 60;
 const GRAVITY = 9.81;
-export const RADIUS = 0.32;
+/** Two players' middles come no closer than this. */
+const APART = 0.6;
+/** The most one step moves a player out of another, so a landing on someone is eased apart. */
+const SHOVE = 0.13;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const pressed = (buttons: number, bit: number) => (buttons & bit) !== 0;
 const rose = (buttons: number, held: number, bit: number) => pressed(buttons, bit) && !pressed(held, bit);
 
+/** Rounded to the 32 bits a snapshot carries, so the state the browser is told is exactly the one the server goes on from. */
 const fill = (out: MoveState, state: MoveState): MoveState => {
-  out.x = state.x; out.z = state.z; out.vx = state.vx; out.vz = state.vz;
+  const { fround } = Math;
+  out.x = fround(state.x); out.z = fround(state.z); out.vx = fround(state.vx); out.vz = fround(state.vz);
   out.yaw = state.yaw; out.pitch = state.pitch; out.stance = state.stance;
-  out.hop = state.hop; out.vy = state.vy; out.slide = state.slide; out.lean = state.lean; out.held = state.held;
-  out.dive = state.dive; out.vault = state.vault; out.recover = state.recover;
+  out.hop = fround(state.hop); out.vy = fround(state.vy); out.slide = fround(state.slide); out.lean = fround(state.lean); out.held = state.held;
+  out.dive = fround(state.dive); out.vault = fround(state.vault); out.recover = fround(state.recover);
   return out;
 };
 
@@ -63,24 +76,20 @@ function hubStep(state: MoveState, input: Input, dt: number, bounds: Bounds, out
   // Sprinting stands a crouched player up, as in the game, so nobody runs at full speed while still low.
   const stance = prone ? 2 : pressed(input.buttons, BUTTON.crouch) && !sprinting ? 1 : 0;
   const speed = stance === 2 ? MOVE.prone : sprinting ? MOVE.sprint : stance === 1 ? MOVE.crouch : MOVE.walk;
-  let { x, z, vx, vz, hop } = state;
-  const at = { x, z };
+  let { vx, vz, hop } = state;
+  const at = { x: state.x, z: state.z };
   const parts = Math.max(1, Math.ceil(dt / SUBSTEP - 1e-6));
   const h = dt / parts;
   const blend = 1 - Math.exp(-MOVE.accel * h);
   for (let i = 0; i < parts; i++) {
     vx += (wx * speed - vx) * blend;
     vz += (wz * speed - vz) * blend;
-    at.x = x + vx * h;
-    at.z = z + vz * h;
-    clearSolids(at, hop, bounds.solids ?? []);
-    x = clamp(at.x, -bounds.x, bounds.x);
-    z = clamp(at.z, -bounds.z, bounds.z);
-    hop = floorAt(x, z, hop, bounds.decks ?? []);
+    walkAlong(at, vx * h, vz * h, bounds, hop);
+    hop = bounds.ground ? floorAt(at.x, at.z, hop, bounds.ground) : 0;
   }
   const leanWanted = sprinting ? 0 : (pressed(input.buttons, BUTTON.leanRight) ? 1 : 0) - (pressed(input.buttons, BUTTON.leanLeft) ? 1 : 0);
   const lean = state.lean + (leanWanted - state.lean) * (1 - Math.exp(-MOVE.lean * dt));
-  return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop, vy: 0, slide: 0, lean, held: input.buttons, dive: 0, vault: 0, recover: 0 });
+  return fill(out, { ...at, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop, vy: 0, slide: 0, lean, held: input.buttons, dive: 0, vault: 0, recover: 0 });
 }
 
 /**
@@ -100,22 +109,33 @@ function heading(asked: boolean, wx: number, wz: number, vx: number, vz: number,
   return [x / length, z / length];
 }
 
-/** Moves `at` for `h` seconds in hops too short to skip through cover, then holds it on the field. */
-function walkAlong(at: { x: number; z: number }, vx: number, vz: number, h: number, bounds: Bounds): void {
-  const hops = Math.max(1, Math.ceil(Math.hypot(vx, vz) * h / 0.12));
-  for (let s = 0; s < hops; s++) {
-    at.x += vx * h / hops;
-    at.z += vz * h / hops;
-    pushOut(at, RADIUS, bounds.walk ?? []);
-  }
+/** Walks `at` by `dx` and `dz` round what is in the way, held on the field. */
+export function walkAlong(at: Spot, dx: number, dz: number, bounds: Bounds, feet = 0): void {
+  dx = clamp(at.x + dx, -bounds.x, bounds.x) - at.x;
+  dz = clamp(at.z + dz, -bounds.z, bounds.z) - at.z;
+  if (bounds.ground) bounds.ground.walk(at, dx, dz, feet);
+  else { at.x += dx; at.z += dz; }
+  // Sliding along something slanted can still carry past the edge.
   at.x = clamp(at.x, -bounds.x, bounds.x);
   at.z = clamp(at.z, -bounds.z, bounds.z);
 }
 
+/** Moves `at` out of the players it stands in, sliding along cover. Only the one who moves gives way. */
+export function giveWay(at: Spot, others: Iterable<Spot>, bounds: Bounds): void {
+  for (const other of others) {
+    const dx = at.x - other.x, dz = at.z - other.z, d = Math.hypot(dx, dz);
+    if (d >= APART) continue;
+    const by = Math.min(APART - d, SHOVE);
+    // Two on one spot have no way that leads apart, so one is picked.
+    if (d < 1e-3) walkAlong(at, by, 0, bounds);
+    else walkAlong(at, (dx / d) * by, (dz / d) * by, bounds);
+  }
+}
+
 function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, out: MoveState): MoveState {
-  let { x, z, vx, vz, hop, vy, slide, lean, stance, dive, vault, recover } = state;
+  let { vx, vz, hop, vy, slide, lean, stance, dive, vault, recover } = state;
   const held = state.held;
-  const walk = bounds.walk ?? [];
+  const at = { x: state.x, z: state.z };
   const { f, x: wx, z: wz } = wish(input);
   const asked = Math.hypot(wx, wz) > 0.1;
   const busy = dive > 0 || vault > 0;
@@ -124,7 +144,7 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
     if (stance === 2) stance = 1;
     else if (hop <= 0 && vy <= 0 && recover <= 0) {
       const [dirX, dirZ] = heading(asked, wx, wz, vx, vz, input.yaw);
-      const over = asked || Math.hypot(vx, vz) > 1.2 ? vaultAhead(walk, x, z, dirX, dirZ) : null;
+      const over = bounds.ground && (asked || Math.hypot(vx, vz) > 1.2) ? vaultAhead(bounds.ground, bounds, at.x, at.z, dirX, dirZ) : null;
       if (over) {
         vault = MOVE.vault;
         stance = 0;
@@ -167,19 +187,11 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
     vy = 0;
     const parts = Math.max(1, Math.ceil(dt / SUBSTEP - 1e-6));
     const h = dt / parts;
-    for (let i = 0; i < parts; i++) {
-      const at = { x, z };
-      walkAlong(at, vx, vz, h, bounds);
-      ({ x, z } = at);
-    }
+    for (let i = 0; i < parts; i++) walkAlong(at, vx * h, vz * h, bounds);
     if (dive <= 0) {
       hop = 0;
       stance = 2;
       recover = MOVE.recover;
-      const p = { x, z };
-      pushOut(p, RADIUS, walk);
-      x = p.x;
-      z = p.z;
     }
   } else if (vault > 0) {
     vault = runDown(vault, dt);
@@ -188,15 +200,10 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
     stance = 0;
     slide = 0;
     vy = 0;
-    x = clamp(x + vx * dt, -bounds.x, bounds.x);
-    z = clamp(z + vz * dt, -bounds.z, bounds.z);
-    if (vault <= 0) {
-      hop = 0;
-      const p = { x, z };
-      pushOut(p, RADIUS, walk);
-      x = clamp(p.x, -bounds.x, bounds.x);
-      z = clamp(p.z, -bounds.z, bounds.z);
-    }
+    // Over the cover, not round it: the vault began only because the landing has room.
+    at.x += vx * dt;
+    at.z += vz * dt;
+    if (vault <= 0) hop = 0;
   } else {
     const air = hop > 0 || vy > 0;
     if (air) {
@@ -243,17 +250,16 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
         vx += (wx * speed - vx) * blend;
         vz += (wz * speed - vz) * blend;
       }
-      const at = { x, z };
-      walkAlong(at, vx, vz, h, bounds);
-      ({ x, z } = at);
+      walkAlong(at, vx * h, vz * h, bounds);
     }
   }
+  if (vault <= 0 && bounds.others) giveWay(at, bounds.others(), bounds);
 
   const sprinting = sprintHeld && !prone && dive <= 0;
   const leanWanted = ((pressed(input.buttons, BUTTON.leanRight) ? 1 : 0) - (pressed(input.buttons, BUTTON.leanLeft) ? 1 : 0)) * (sprinting ? 0 : 1);
   lean += (leanWanted - lean) * (1 - Math.exp(-MOVE.lean * dt));
 
-  return fill(out, { x, z, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop, vy, slide: Math.max(0, slide), lean, held: input.buttons, dive: Math.max(0, dive), vault: Math.max(0, vault), recover: Math.max(0, recover) });
+  return fill(out, { ...at, vx, vz, yaw: input.yaw, pitch: input.pitch, stance, hop, vy, slide: Math.max(0, slide), lean, held: input.buttons, dive: Math.max(0, dive), vault: Math.max(0, vault), recover: Math.max(0, recover) });
 }
 
 /**

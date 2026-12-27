@@ -1,5 +1,5 @@
 // Intent: the game plays from its separate files and still opens and plays through the build's local address; each later test names its own.
-// Run: node --test tests/game-moves-and-replays.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
+// Run: node --test tests/game-moves-and-replays.test.mjs, after `npm ci` in backend/. Needs Playwright's Chromium.
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { BODY } from '../backend/server/combat.ts';
@@ -622,6 +622,58 @@ test('a sprinting prone dives, a jump over the log vaults, and walking prone sti
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: "tagged players still walk off": someone tagged halfway over the log ends beside it and walks to the side line,
+// and a point or match that ends under a vault leaves nobody standing in the log.
+test('a vault cut short by a tag or the end of a point leaves nobody inside the cover', async () => {
+  await open();
+  await until(ready);
+  await value('OTB.hold(true)');
+  await click('#play');
+  await play(6);
+  const seen = await value(`(() => {
+    const bot = game.chars[1], y = game.you, by = game.chars[4], tick = brain.tick, out = {};
+    // Bots choose nothing here, so only the tag or the end of the point moves them.
+    brain.tick = (c, dt) => { if (game.phase !== 'live') tick.call(brain, c, dt); };
+    game.clock = 1e6;
+    const inLog = (c) => pushOut({ x: c.x, z: c.z }, 0.3, 0);
+    const over = (c) => {
+      game.phase = 'live';
+      game.t = 1e6;
+      game.chars.forEach((o, i) => Object.assign(o, { x: -18, z: 13 + i * 0.7, y: 0, vx: 0, vz: 0, out: false, dive: 0, vault: 0, recover: 0, path: null }));
+      Object.assign(me, { x: -14, z: 16, vx: 0, vz: 0, yaw: Math.PI });
+      stance.reset();
+      Object.assign(c === y ? me : c, { x: 7.34, z: -5.2 });
+      const { dist } = vaultAhead(7.34, -5.2, 0, 1);
+      if (c === y) { me.vz = 2; stance.jump(); for (let i = 0; i < 10; i++) OTB.step(1 / 60, false); }  // early, so that braking at the end of a match stops you on top
+      else Object.assign(c, { z: -5.2 + dist / 2, vault: VAULT / 2, vz: dist / VAULT });
+      return inLog(c);
+    };
+    const run = (seconds) => { for (let i = 0; i < seconds * 60; i++) OTB.step(1 / 60, false); };
+    for (const [name, c] of [['bot', bot], ['you', y]]) {
+      const before = over(c);
+      game.hitChar(c, { by, from: { x: 0, z: 0 } });
+      const after = inLog(c);
+      run(20);
+      out[name + ' tagged'] = { before, after, side: Math.abs(c.z) > FZ + 0.9 };
+    }
+    for (const [name, c, phase] of [['bot at the end of a point', bot, 'won'], ['you at the end of the match', y, 'over']]) {
+      const before = over(c);
+      game.phase = phase;
+      do OTB.step(1 / 60, false); while (stance.vault > 0);  // read at the landing: Rapier may ease a body out of the log later
+      out[name] = { before, after: inLog(c) };
+    }
+    brain.tick = tick;
+    return out;
+  })()`);
+  assert.deepEqual(seen, {
+    'bot tagged': { before: true, after: false, side: true },
+    'you tagged': { before: true, after: false, side: true },
+    'bot at the end of a point': { before: true, after: false },
+    'you at the end of the match': { before: true, after: false },
+  });
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: bots use dive and vault at low rates and still finish points.
 test('bots sometimes dive and sometimes vault, without doing either constantly', async () => {
   // Three fixed random sequences, so one unlucky run of rare rolls cannot decide the result and a failure repeats.
@@ -657,4 +709,48 @@ test('bots sometimes dive and sometimes vault, without doing either constantly',
   assert.ok(totals.dives >= 1, `bot dives ${totals.dives}`);
   assert.ok(totals.vaults >= 1, `bot vaults ${totals.vaults}`);
   assert.ok(totals.points >= 3, `points finished ${totals.points}`);
+});
+
+// Intent: the ask that players move with one physics engine on the page and the server, whose places must be identical.
+// Runs in the page and in Node: two players who keep into each other and into low cover, on every field and in the hub.
+const wander = (net) => {
+  let seed = 7;
+  const roll = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor((seed / 4294967296) * n); };
+  const { emptyMove, step } = net, places = {};
+  const run = (name, bounds, kind, spots, cover) => {
+    const states = spots.map(([x, z]) => ({ ...emptyMove(), x, z }));
+    const inputs = spots.map(() => ({ seq: 0, forward: 0, right: 0, yaw: 0, pitch: 0, buttons: 0 }));
+    const seen = (places[name] = []);
+    let dives = 0, vaults = 0;
+    for (let i = 0; i < 2400; i++) {
+      states.forEach((state, k) => {
+        const input = inputs[k], other = states[1 - k];
+        if (i % 40 === 0) {
+          const to = [other, ...cover][roll(1 + cover.length)];
+          Object.assign(input, { forward: 127 - 60 * roll(3), right: 60 * roll(3) - 60, yaw: roll(4) ? Math.atan2(state.x - to.x, state.z - to.z) + roll(100) / 200 : roll(628) / 100 });
+        }
+        // sprint, crouch, prone, kneel, jump and both leans, each pressed on its own turn
+        if (i % 12 === 0) input.buttons = roll(2) | (roll(3) ? 0 : 1 << (1 + roll(6)));
+        const was = state.dive > 0, over = state.vault > 0;
+        states[k] = step(state, input, 1 / 60, { ...bounds, others: () => [other] }, emptyMove(), kind);
+        dives += !was && states[k].dive > 0; vaults += !over && states[k].vault > 0;
+      });
+      if (i % 20 === 0) seen.push(states.flatMap((s) => [s.x, s.z, s.vx, s.vz, s.hop]));
+    }
+    if (kind === 'match') seen.push([dives, vaults]);
+  };
+  for (const map of net.MAPS) run(map.id, net.matchBounds(map), 'match', [[-3, map.fz - 1], [3, map.fz - 1]], net.placements(map).filter((p) => ['byobu', 'log', 'planter'].includes(p.type)));
+  run('hub', net.HUB_BOUNDS, 'hub', [[0, 0], [3, 3]], []);
+  return places;
+};
+test('the page and the server put players who walk, dive and vault the same way in the same places', async () => {
+  await open();
+  await until(ready);
+  await import('../backend/tools/rapier.ts');
+  const server = JSON.parse(JSON.stringify(wander(await import('../backend/shared/browser.ts'))));
+  const drawn = JSON.parse(await value(`JSON.stringify((${wander})(NetShared))`));
+  assert.equal(Object.keys(drawn).length, 5, 'four fields and the hub');
+  for (const name of Object.keys(server)) assert.deepEqual(drawn[name], server[name], name);
+  const moves = Object.values(server).slice(0, 4).map((seen) => seen.at(-1));
+  assert.ok(moves.some(([dives]) => dives > 3) && moves.some(([, vaults]) => vaults > 1), `dives and vaults by field: ${moves.join(' ')}`);
 });

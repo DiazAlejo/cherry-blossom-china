@@ -1,6 +1,5 @@
 // Who a dart tags. Free of Cloudflare imports, like the rest of the match's rules; time is the room's step number.
 import { HISTORY_SECONDS, REWIND_MS } from '../shared/config.ts';
-import { coverOf } from '../shared/cover.ts';
 import {
   BLASTERS,
   DART,
@@ -16,6 +15,7 @@ import {
 } from '../shared/darts.ts';
 import type { MapData } from '../shared/maps.ts';
 import type { MoveState } from '../shared/movement.ts';
+import { groundOf, type Ground } from '../shared/physics.ts';
 import { newSecret, shotRng } from '../shared/rng.ts';
 import type { History } from './history.ts';
 
@@ -45,7 +45,7 @@ export const BODY = [
 ];
 
 const SUBSTEPS = 4;
-/** How finely a flight is tested, so that nothing thinner than a screen is skipped. */
+/** How finely a flight is tested against bodies, whose thinnest part is 20 cm through. */
 const SAMPLE = 0.025;
 const DART_SECONDS = 3;
 /** Where the netting stands, past which a dart is gone. */
@@ -66,12 +66,12 @@ interface Shooter {
   shots: number;
 }
 
-/** Whether `meets` holds anywhere from just past `from` to `to`, looked at finely enough that no cover slips between. */
-function along(from: Vec, to: Vec, meets: (p: Vec) => boolean): boolean {
+/** Whether `meets` holds anywhere from just past `from` to `to`, looked at finely enough that no body slips between. */
+function along(from: Vec, to: Vec, meets: (p: Vec, t: number) => boolean): boolean {
   const samples = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / SAMPLE);
   for (let s = 1; s <= samples; s++) {
     const t = s / samples;
-    if (meets({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t })) return true;
+    if (meets({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t }, t)) return true;
   }
   return false;
 }
@@ -114,7 +114,7 @@ export function rewindSteps(now: number, viewTick: number, tickHz: number): numb
  * Whether cover now stands between the muzzle and where the target has since got to. The dart's own path, bent to
  * end on the same part of the present body, keeps its arc, so a target that has not moved is never refused.
  */
-function coveredSince(path: Vec[], seen: MoveState, present: MoveState, inCover: ReturnType<typeof coverOf>): boolean {
+function coveredSince(path: Vec[], seen: MoveState, present: MoveState, ground: Ground): boolean {
   const end = path.at(-1)!;
   const struck = partAt(seen, end)!;
   const [seenX, seenZ] = leanedBy(seen, struck), [presentX, presentZ] = leanedBy(present, struck);
@@ -128,7 +128,7 @@ function coveredSince(path: Vec[], seen: MoveState, present: MoveState, inCover:
     const t = travelled / total;
     return { x: p.x + dx * t, y: p.y + dy * t, z: p.z + dz * t };
   });
-  return bent.some((p, i) => i > 0 && along(bent[i - 1], p, (q) => inCover(q.x, q.y, q.z)));
+  return bent.some((p, i) => i > 0 && ground.meets(bent[i - 1], p) <= 1);
 }
 
 interface Dart {
@@ -148,14 +148,14 @@ export class Combat {
   private tickHz: number;
   private secret: Uint32Array;
 
-  private inCover: ReturnType<typeof coverOf>;
+  private ground: Ground;
   private field: ReturnType<typeof fieldOf>;
 
   /** `secret` is given only by tests, which need the same darts on every run. */
   constructor(tickHz: number, map: MapData, secret = newSecret()) {
     this.tickHz = tickHz;
     this.secret = secret;
-    this.inCover = coverOf(map);
+    this.ground = groundOf(map);
     this.field = fieldOf(map);
   }
 
@@ -187,7 +187,7 @@ export class Combat {
     let side = state.lean * LEAN.side;
     for (let k = 0; k <= 6; k++, side *= 0.7) {
       const eye = { x: state.x + Math.cos(state.yaw) * side, y: y - Math.abs(state.lean) * LEAN.drop, z: state.z - Math.sin(state.yaw) * side };
-      if (!along(body, eye, (p) => this.inCover(p.x, p.y, p.z))) return eye;
+      if (this.ground.meets(body, eye) > 1) return eye;
     }
     return body;
   }
@@ -294,11 +294,12 @@ export class Combat {
       const from = { ...dart.position };
       stepDart(dart.position, dart.velocity, dart.hook, h);
       const to = dart.position;
-      const stopped = along(from, to, (p) => {
-        if (p.y < 0 || Math.abs(p.x) > this.field.x || Math.abs(p.z) > this.field.z || this.inCover(p.x, p.y, p.z)) return true;
+      const cover = this.ground.meets(from, to);
+      const stopped = along(from, to, (p, t) => {
+        if (p.y < 0 || Math.abs(p.x) > this.field.x || Math.abs(p.z) > this.field.z || t >= cover) return true;
         const found = enemies.find((enemy) => inBody(enemy.seen, p));
         if (!found) return false;
-        if (!coveredSince([...dart.path, p], found.seen, found.target.state, this.inCover)) hits.push({ by: dart.by, slot: found.target.slot, ...p });
+        if (!coveredSince([...dart.path, p], found.seen, found.target.state, this.ground)) hits.push({ by: dart.by, slot: found.target.slot, ...p });
         return true;
       });
       if (stopped) return false;

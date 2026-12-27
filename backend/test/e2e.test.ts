@@ -149,6 +149,31 @@ describe('rooms', () => {
     await assertStops('match', room);
   });
 
+  // Intent: an audit finding, that players online walked through each other.
+  test('two teammates who run at each other stop at each other, as each sees it and as the others do', async () => {
+    const bots = await Promise.all((await accounts(6)).map((p, i) => startBot(server.url, 'match', p, i, false)));
+    await until(() => bots.every((b) => b.client.predictor?.state), 3000, 'every player to be placed');
+    const mates = bots.filter((b) => b.client.team === 0).sort((a, b) => a.client.predictor!.state!.z - b.client.predictor!.state!.z);
+    // Of three along the side of the field, two next to each other have no bell between them.
+    const zs = mates.map((b) => b.client.predictor!.state!.z);
+    const [one, two] = (zs[0] < 0 && zs[1] < 0 ? mates : mates.slice(1)).map((b) => b.client);
+    const watcher = bots.find((b) => b.client.team === 1)!.client;
+    const apart = () => { const a = watcher.remote(one.slot)!, b = watcher.remote(two.slot)!; return Math.hypot(a.x - b.x, a.z - b.z); };
+    const start = apart();
+    let closest = start;
+    for (let i = 0; i < 180; i++) {
+      one.tick({ forward: 127, right: 0, yaw: Math.PI, pitch: 0, buttons: 1 });
+      two.tick({ forward: 127, right: 0, yaw: 0, pitch: 0, buttons: 1 });
+      await wait(16);
+      closest = Math.min(closest, apart());
+    }
+    assert.ok(start > 1.4 && apart() < 0.8, `from ${start} to ${apart()} m apart`);
+    assert.ok(closest > 0.5, `came within ${closest} m`);
+    const [a, b] = [one, two].map((c) => c.predictor!.state!);
+    assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 0.5);
+    for (const c of [one, two]) assert.ok(c.predictor!.largestCorrection < 0.25, `corrected by ${c.predictor!.largestCorrection} m`);
+  });
+
   test('fifteen players move together in one hub at 15 Hz, a 16th goes elsewhere, and it stops when they leave', async () => {
     const bots = await play('hub', 15);
     const seen = summarize(bots);

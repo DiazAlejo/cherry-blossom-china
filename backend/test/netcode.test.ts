@@ -9,7 +9,8 @@ import { decodeClient, encodeServer } from '../shared/protocol.ts';
 import { faultyTransport } from '../shared/transport.ts';
 import type { Transport } from '../shared/transport.ts';
 import { MAPS } from '../shared/maps.ts';
-import { matchBounds } from '../shared/solids.ts';
+import '../tools/rapier.ts';
+import { matchBounds } from '../shared/movement.ts';
 
 const rest = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, vy: 0, slide: 0, lean: 0, held: 0, dive: 0, vault: 0, recover: 0 };
 const forward = { forward: 127, right: 0, yaw: 0, pitch: 0, buttons: 0 };

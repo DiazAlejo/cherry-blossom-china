@@ -34,7 +34,7 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
  cutscene(team){const c=climberOf(this.chars,team)??(this.you.team===team&&!this.you.out?this.you:this.chars.find(c=>c.team===team&&!c.out));
   if(c.climb==null){const f=ladderFoot(team);Object.assign(c,{x:f.x,z:f.z});this.climb(c)}
   c.climb=0;this.phase='scene';this.t=5;this.cleared=null;this.filmed=true;this.filmDir=TEAM[team].dir;this.you.ghost(false);tip('');big(`${TEAM[team].name.split(' ')[1]} ring it in`,'Time to ring ran out');clearTimeout(big.t);big.t=setTimeout(()=>big(''),1400);audio?.horn(.7)},
- hitChar(c,d){if(net||c.out||this.phase!=='live')return;if(c===this.you)replay.tagged(d);if(c.climb!=null)this.drop(c);c.out=true;c.dive=c.vault=c.recover=0;c.mode='off';c.offT=0;const by=d.by,dist=hypot(d.from.x-c.x,d.from.z-c.z);
+ hitChar(c,d){if(net||c.out||this.phase!=='live')return;if(c===this.you)replay.tagged(d);if(c.climb!=null)this.drop(c);c.out=true;if(c.vault>0)pushOut(c,.32,0);c.dive=c.vault=c.recover=0;c.mode='off';c.offT=0;const by=d.by,dist=hypot(d.from.x-c.x,d.from.z-c.z);
   feed(`${by.name} tagged ${c.name} from ${dist.toFixed(0)} m`,by.team);if(by===this.you){hitMark();audio?.ui(1320,.09,.28);audio?.ui(1760,.14,.22);this.tags=(this.tags||0)+1}
   if(c===this.you){big('You are out',`${by.name} got you from ${dist.toFixed(0)} m`);$('#out').style.opacity=1;this.downT=1.7;gun.lower=1;gun.q=0}hud()},
  go(){this.phase='live';big('Go','');audio?.horn(.7);clearTimeout(big.t);big.t=setTimeout(()=>big(''),700)},
@@ -62,8 +62,7 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
  bellTip(){const y=this.you;if(this.phase!=='live'||net)return'';if(y.climb!=null)return`Keep holding ${bindLabel('climb')}. Step ${min(3,floor(y.climb/STEP)+1)} of 3`;
   const left=this.cleared?Math.ceil(this.cleared.t):0;if(canClimb(this.chars,y))return left?`Hold ${bindLabel('climb')} to climb  ${left} s`:`Hold ${bindLabel('climb')} to climb to the bell`;
   if(left)return this.cleared.team===y.team?`Ring the Herons bell  ${left} s`:`Your side is out  ${left} s`;return climberOf(this.chars,1-y.team)?'A Heron is climbing your bell':''}};
-function separate(L,you){for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.out||b.out||a.climb!=null||b.climb!=null)continue;const dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz);if(d<.6&&d>.001){const k=(.6-d)/d*.5;if(a!==you){a.x-=dx*k;a.z-=dz*k}if(b!==you){b.x+=dx*k;b.z+=dz*k}}}}
-const stepTo={x:0,z:0};
-function step2(c,dt,rad=.32){const p=stepTo;p.x=c.x+c.vx*dt;p.z=c.z+c.vz*dt;pushOut(p,rad,0);c.x=clamp(p.x,-NX+.4,NX-.4);c.z=clamp(p.z,-NZ+.4,NZ-.4)}
+function separate(L,you){for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.out||b.out||a.climb!=null||b.climb!=null)continue;const dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz);if(d<.6&&d>.001){const k=(.6-d)/d*.5;if(a!==you)NetShared.walkAlong(a,-dx*k,-dz*k,ARENA);if(b!==you)NetShared.walkAlong(b,dx*k,dz*k,ARENA)}}}
+function step2(c,dt){NetShared.walkAlong(c,c.vx*dt,c.vz*dt,ARENA)}
 function walkOff(c,dt){c.offT+=dt;c.outT=damp(c.outT,c.offT<9?1:0,5,dt);c.ready=damp(c.ready,0,5,dt);c.crouch=damp(c.crouch,0,5,dt);c.kneel=damp(c.kneel,0,6,dt);c.slide=damp(c.slide,0,8,dt);c.air=damp(c.air,0,8,dt);c.prone=damp(c.prone,0,4,dt);c.lean=damp(c.lean,0,6,dt);const tz=(c.z>=0?1:-1)*(FZ+1.25),tx=-TEAM[c.team].dir*(9+c.i*1.5);if(!c.path){const e={x:clamp(c.x-TEAM[c.team].dir*2,-FX+1,FX-1),z:Math.sign(tz)*(FZ-.4)};c.path=[...findPath(c,e),{x:e.x,z:tz},{x:tx,z:tz}]}
   if(c.offT<.7){c.vx*=.9;c.vz*=.9;return}const g=c.path[0];if(!g){c.vx=c.vz=0;c.yaw+=angDiff(c.yaw,tz>0?0:PI)*min(1,dt*3);c.outT=damp(c.outT,0,5,dt);return}const dx=g.x-c.x,dz=g.z-c.z,d=hypot(dx,dz);if(d<.3){c.path.shift();return}c.vx=damp(c.vx,dx/d*2,6,dt);c.vz=damp(c.vz,dz/d*2,6,dt);c.yaw+=angDiff(c.yaw,atan2(-dx,-dz))*min(1,dt*6);step2(c,dt)}

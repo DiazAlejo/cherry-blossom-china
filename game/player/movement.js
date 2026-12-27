@@ -2,11 +2,10 @@
 /* ================= the player on the field ================= */
 const JUMP=3.1;  // take-off speed in metres a second: half a metre up and .63 s in the air under true gravity, unlike the darts
 const DIVE=2.5,DIVETIME=.45,DIVEHOP=.32,VAULT=.5,VAULTMAX=1.1,RECOVER=.35,VAULTCLEAR=.15;  // starting values, tuned by play; the server copies them
-function hitsSolid(x,z,s,rad){const px=x-s.x,pz=z-s.z;return s.r!==undefined?hypot(px,pz)<s.r+rad:hypot(max(abs(px*s.c-pz*s.s)-s.hx,0),max(abs(px*s.s+pz*s.c)-s.hz,0))<rad}
-function vaultAhead(x,z,dx,dz){const length=hypot(dx,dz);if(length<.1)return null;dx/=length;dz/=length;let low=null,lowAt=1e9,lowH=0;
-  for(const b of bunkers)for(const s of b.solids){for(let t=0;t<=2.2;t+=.05){if(!hitsSolid(x+dx*t,z+dz*t,s,.32))continue;if(t<lowAt){lowAt=t;low=s;lowH=b.kind.h}break}}
-  if(!low||lowH<.4||lowH>VAULTMAX)return null;let lastHit=0,crossed=false;for(let t=.05;t<=3.4;t+=.05){let any=false;for(const b of bunkers)for(const q of b.solids){if(!hitsSolid(x+dx*t,z+dz*t,q,.32))continue;if(b.kind.h>VAULTMAX)return null;any=true}if(any){crossed=true;lastHit=t}else if(crossed)break}
-  const dist=lastHit+.5;if(!crossed||dist<.55||dist>4.2)return null;for(const b of bunkers)for(const q of b.solids)if(hitsSolid(x+dx*dist,z+dz*dist,q,.32))return null;return{dist}}
+// the netted field and its cover as the shared physics walks them, for you, the bots and the walk off
+const ARENA=NetShared.matchBounds(MAP);
+// A vault crosses cover without colliding, and the shared walk can hold a body that starts inside a collider: every end of a vault, early or not, needs pushOut.
+const vaultAhead=(x,z,dx,dz)=>NetShared.vaultAhead(ARENA.ground,ARENA,x,z,dx,dz);
 // the one test for a press that dives, a run that sprints and what the server is told
 function sprintWanted(){return held('sprint')&&wishDir()[2]>.3&&!gun.rel&&!held('aim')}
 // which way a dive or vault goes: the keys, else the run already under way, else where you look
@@ -24,7 +23,7 @@ function player(dt){const y=game.you,diving=stance.dive>0,vaulting=stance.vault>
   if(y.climb!=null){me.vx=me.vz=me.bobA=0;stance.lean=0;stance.h=1.6;gun.sprint=false;y.y=0;y.ready=0;y.pose(dt);gun.tick(dt,false);return}const can=game.phase==='live'||game.phase==='won',[wx,wz,f,r]=wishDir();const sprint=sprintWanted()&&stance.st!=='prone'&&stance.dive<=0&&stance.vault<=0;const asked=hypot(wx,wz)>.1,low=stance.st==='crouch'||stance.st==='kneel';if(!net&&sprint&&low&&stance.slide<=0&&asked)stance.set('stand');
   const busy=diving||vaulting;const sp=stance.st==='stand'?(sprint?6.1:gun.ads>.5?2.2:3.9):low?2.1:1.05;gun.sprint=sprint&&hypot(me.vx,me.vz)>4&&gun.q<=0;  // a press while sprinting raises the blaster and fires
   if(!can){me.vx=damp(me.vx,0,12,dt);me.vz=damp(me.vz,0,12,dt)}else if(busy){}else if(stance.slide>0){stance.slide-=dt;const k=exp(-1.9*dt);me.vx*=k;me.vz*=k}else{const k=stance.air?PACE*.08:PACE;me.vx=damp(me.vx,wx*sp,k,dt);me.vz=damp(me.vz,wz*sp,k,dt)}  // in the air you keep the run you jumped with
-  const ox=me.x,oz=me.z;if(net)online.move(dt,f,r,sprint,can);else if(vaulting){me.x=clamp(me.x+me.vx*dt,-NX+.5,NX-.5);me.z=clamp(me.z+me.vz*dt,-NZ+.5,NZ-.5);if(stance.vault<=0){const p={x:me.x,z:me.z};pushOut(p,.32,0);me.x=p.x;me.z=p.z}}else{me.y=moveBody(me,dt,.32);me.x=clamp(me.x,-NX+.5,NX-.5);me.z=clamp(me.z,-NZ+.5,NZ-.5)}const v=hypot(me.x-ox,me.z-oz)/max(dt,1e-3);me.bobA=damp(me.bobA,stance.slide>0||stance.air?0:min(v/4,1.3),8,dt);
+  const ox=me.x,oz=me.z;if(net)online.move(dt,f,r,sprint,can);else if(vaulting){me.x+=me.vx*dt;me.z+=me.vz*dt;if(stance.vault<=0)pushOut(me,.32,0)}else NetShared.walkAlong(me,me.vx*dt,me.vz*dt,ARENA);const v=hypot(me.x-ox,me.z-oz)/max(dt,1e-3);me.bobA=damp(me.bobA,stance.slide>0||stance.air?0:min(v/4,1.3),8,dt);
   stance.h=damp(stance.h,stance.vault>0?1.04:stance.st==='stand'?1.6:stance.st==='crouch'?(stance.slide>0?.8:1.04):stance.st==='kneel'?(asked?1.04:1.14):.42,10,dt);if(!net)stance.lean=damp(stance.lean,(held('leanRight')-held('leanLeft'))*(sprint?0:1),10,dt);
   Object.assign(y,{x:me.x,z:me.z,y:me.y+stance.hop,vx:me.vx,vz:me.vz,yaw:me.yaw,pitch:me.pitch,lean:stance.lean,dive:stance.dive,vault:stance.vault,recover:stance.recover,crouch:stance.dive>0||stance.recover>0?1:damp(y.crouch,stance.st==='stand'&&y.prone<.4&&stance.vault<=0?0:1,10,dt),kneel:damp(y.kneel,stance.st==='kneel'&&!asked?1:0,9,dt),slide:damp(y.slide,stance.slide>0?1:0,14,dt),air:damp(y.air,stance.vault>0||stance.dive>0?0:stance.air?1:0,stance.air?12:18,dt),prone:stance.dive>0||stance.recover>0?1:damp(y.prone,stance.st==='prone'&&y.crouch>.5?1:0,9,dt),ready:stance.vault>0||stance.dive>0||stance.recover>0?0:1-gun.run});y.pose(dt);
   me.bob=2*(y.gait.ph+y.gait.behind);if(stepped(y)&&v>.7&&stance.slide<=0&&!stance.air)audio?.foot('grass',stance.st==='stand'?min(1.2,v/4):.35);  // the view rises and falls with the boots, and each one that comes down is heard

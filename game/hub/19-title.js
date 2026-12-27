@@ -1,7 +1,7 @@
 // Hub section 19: title. A plain script hub.html loads in order; its names go on the shared hub object.
 (async function () {
 'use strict';
-const { $, abs, max, min, mix, Q4, round, sqrt, V3, MAP, decks, solids, camera, canvas, scene, U, app, bunkers, me, vmCam, vmScene, SPOTS, SWITCHES, TARGETS, HAZE, SUN, clock0, DETAIL, hubGroup, parts, timed, took, PIECES, RUNNERS, runTargets, setMoving, stampShadows, floorAt, keys, lookOut, pushOut, step, enterArena, zoneAt, green, inArea, pull, putAway, shoot, vmSun, advise, FLAGS, hint, lock, locked, onButton, orbit, show, TAGS, VIEWER, VIEWS } = hub;
+const { $, abs, max, min, mix, Q4, round, sqrt, V3, MAP, decks, solids, camera, canvas, scene, U, app, bunkers, me, vmCam, vmScene, SPOTS, SWITCHES, TARGETS, HAZE, SUN, clock0, DETAIL, hubGroup, parts, timed, took, PIECES, RUNNERS, runTargets, setMoving, stampShadows, floorAt, keys, lookOut, step, enterArena, zoneAt, green, inArea, pull, putAway, shoot, vmSun, advise, FLAGS, hint, lock, locked, onButton, orbit, show, TAGS, VIEWER, VIEWS } = hub;
 /* ============================================================================
    19. TITLE
    The game's title screen, over the hub. Esc brings it back, and entering again
@@ -75,5 +75,5 @@ function frame(now) {
 if (VIEWER) { $('views').hidden = $('fps').hidden = false; show('hub'); } else { fit(); show('walk'); menu.show('title'); menu.film(0); }
 { const t = performance.now(); await hub.renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); } timed('firstFrame', () => { hub.renderer.render(scene, camera); stampShadows(); }); $('veil').classList.add('gone'); requestAnimationFrame(frame);
 hub.renderer.compileAsync(vmScene, vmCam).catch(() => {}); // behind the open page, so the blaster does not hold it up
-if (FLAGS.includes('debug')) window.HUB = { others: hub.others, THREE, U, renderer: hub.renderer, scene, camera, orbit, hub: hubGroup, parts, me, keys, solids, decks, show, step, pushOut, floorAt, zoneAt, TARGETS, SPOTS, MAP, RUNNERS, SWITCHES, PIECES, darts, gun, app, bunkers, WALLS, dartI, solve, BL, pull, putAway, shoot, inArea, fireDart, get held() { return hub.held; }, setMoving, runTargets, lookOut, took, get moving() { return hub.moving; }, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
+if (FLAGS.includes('debug')) window.HUB = { others: hub.others, THREE, U, renderer: hub.renderer, scene, camera, orbit, hub: hubGroup, parts, me, keys, solids, decks, show, step, floorAt, zoneAt, TARGETS, SPOTS, MAP, RUNNERS, SWITCHES, PIECES, darts, gun, app, bunkers, WALLS, dartI, solve, BL, pull, putAway, shoot, inArea, fireDart, get held() { return hub.held; }, setMoving, runTargets, lookOut, took, get moving() { return hub.moving; }, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
 })();

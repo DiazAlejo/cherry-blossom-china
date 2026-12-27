@@ -28,7 +28,11 @@ A dropped match player has 20 seconds to ask the queue again and return to the s
 
 The browser sends intentions (direction, look, stance, jump and lean) numbered in order, never positions. The hub's walls and floors are data in `shared/hub-shape.ts`, read from the hub page by `tools/bake-hub-shape.mjs`; a browser test compares the two. The page walks by the same rules (`shared/hub.ts`) alone and online. In the hub the snapshot's hop is the height of the floor underfoot.
 
-The room applies inputs with `shared/movement.ts`, and only as fast as real time passes. A match message carries two inputs, which the room applies one a step unless more are waiting. The browser runs the same function at once, then replays unanswered input on top of each correction. Others are drawn in the past, between two snapshots: about 67 ms in a match and 133 ms in the hub. A correction under a metre is eased in.
+Rapier moves the body (`shared/physics.ts`). Its colliders are built from the cover shapes in `shared/cover.ts` and the hub's shape, and its character controller slides a standing capsule along them; `shared/movement.ts` owns speeds, jumps, slides, dives and vaults. A vault asks how tall the piece ahead is, so nothing over 1.1 m is vaulted. In a match two standing players stay 0.6 m apart: the one who moves gives way, and the browser tests against the places in the newest snapshot. One who is out walks through everybody. Players in the hub do not block each other.
+
+The page, the Worker and Node each load Rapier their own way (`vite.config.js`, `server/rapier.ts`, `tools/rapier.ts`) from the same version and hand it to `shared/physics.ts`. A place is rounded to the 32 bits a snapshot carries at every step, so both sides go on from the same number; tests compare the two.
+
+The room applies inputs with `shared/movement.ts`, and only as fast as real time passes. A match message carries two inputs, which the room applies one a step unless more are waiting. The browser runs the same function at once. Where the server's place is the one it predicted there is nothing to do; otherwise it goes back to the server's and replays unanswered input. Others are drawn in the past, between two snapshots: about 67 ms in a match and 133 ms in the hub. A correction under a metre is eased in.
 
 The game page imports this netcode directly: `game/` reads it through `shared/browser.ts`, which Vite bundles into the page. The page and the server run the same code, so there is no generated copy to keep in step.
 
@@ -45,11 +49,11 @@ The browser asks for a dart: which blaster, which way, whether sights are up, an
 - A shot from a blaster that is not in hand fires nothing and starts the change to it, so the room catches up with a player whose change it missed.
 - A match room keeps one second of where each player was at every step (`server/history.ts`). Targets are judged that many steps back for the dart's whole flight, at most 150 ms (9 steps).
 - A view older than the history, after a long freeze, or one from the future is judged on the newest positions.
-- A hit on a past position is refused when cover now stands in the way: the dart's path, bent to end on the same part of the target where they are now, must still be clear. The cover is in `shared/cover.ts`.
+- A hit on a past position is refused when cover now stands in the way: the dart's path, bent to end on the same part of the target where they are now, must still be clear. The cover is in `shared/cover.ts`, and whether a line meets it is a Rapier ray.
 
 Not decided here yet: wind, hits on walkers in the hub, and a separate body for sliding players. A match walks with the game's pace, jump, slide, kneel, lean, cover, dive and vault. Dive and vault refuse shots, and hit bodies follow hop, the vault pose and a lean, which moves the head and trunk aside while the feet stay. The hub has a plain walk, without jumping, sliding or vaulting.
 
-The messages are at protocol version 9. The welcome names the room's field, and a player is announced with name and vest, again after changing vest. A match room announces orange for a blue or yellow vest, whose helmet above cover would look like a side's plastic. Snapshots carry hop, vertical speed, slide, lean, the buttons last applied, and the dive, vault and recovery timers. The game's online mode (`game/online.js`) walks in a match on them; it does not yet send shots or show the server's hits.
+The messages are at protocol version 10. The welcome names the room's field, and a player is announced with name and vest, again after changing vest. A match room announces orange for a blue or yellow vest, whose helmet above cover would look like a side's plastic. Snapshots carry hop, vertical speed, slide, lean, the buttons last applied, and the dive, vault and recovery timers. The game's online mode (`game/online.js`) walks in a match on them; it does not yet send shots or show the server's hits.
 
 Cloudflare bills incoming messages at 20 to a request; the cost is in [DEPLOYMENT.md](../docs/DEPLOYMENT.md#cost-and-limits). Local runs hold 60 Hz. The tick rate and ping on Cloudflare are not measured yet.
 

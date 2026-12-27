@@ -46,7 +46,7 @@
 | GAME-10 | Raw mouse on by default, with a fallback lock if the browser refuses it, and rebindable keys, mouse buttons and the wheel in the park and the offline match | Built |
 | GAME-11 | Run-and-gun hip fire that follows the dot and clears your own cover, an optional scope, and faster darts | Built offline; the server uses the same speeds and spread |
 | GAME-12 | A tagged player sees the last four seconds again from behind the shooter, can skip it and can turn it off | Built offline |
-| GAME-13 | Dive from a sprint into prone and vault cover up to about 1.1 m, with no shots during either; bots use both | Built offline and in online movement; only the tournament field has cover that low |
+| GAME-13 | Dive from a sprint into prone and vault cover up to 1.1 m, with no shots during either; bots use both | Built offline and in online movement; only the tournament field has cover that low |
 | GAME-14 | If both sides ring their bell at the same moment, nobody scores and the point is replayed | Planned |
 | GAME-15 | A player who leaves a match for good is replaced by a bot at the next point; leaving costs no penalty | Planned |
 | GAME-16 | Every soldier moves as one body: planted boots, hips turned into the move, and natural starts, stops, turns, jumps and landings, with no snap from one pose to the next ([spec](specs/look-and-performance.md#movement)) | Built for matches, replays, online soldiers and hub soldiers |
@@ -56,7 +56,7 @@
 | ID | Requirement | Status |
 |---|---|---|
 | NET-01 | The server decides movement, shots, hits, objectives, time and score | Partly: movement, shots, hits |
-| NET-02 | Predict your own movement; show others slightly in the past | Built |
+| NET-02 | Predict your own movement; show others slightly in the past | Built: one physics engine puts page and server in identical places, and standing players block each other |
 | NET-03 | A dropped player can return within 20 seconds, still out if they were out | Built (server) |
 | NET-04 | Matchmaking and match rooms in US East; delay, tick rate and ping measured on Cloudflare | Partly: placement hint in place; nothing measured on Cloudflare yet |
 | DATA-01 | Keep accounts, owned and equipped items, matches, players, scores and completion | Partly: accounts, matches and players |

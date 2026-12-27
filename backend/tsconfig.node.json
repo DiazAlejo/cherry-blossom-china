@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "lib": ["es2022", "dom", "dom.iterable"], "types": ["node"] },
+  "compilerOptions": { "lib": ["es2022", "esnext.disposable", "dom", "dom.iterable"], "types": ["node"] },
   "include": ["shared", "tools", "test", "scripts"]
 }

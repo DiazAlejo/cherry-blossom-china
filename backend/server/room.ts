@@ -41,7 +41,7 @@ export abstract class Room extends DurableObject<Env> {
   protected abstract spawn(team: number, slot: number): MoveState;
   /** The vest this room shows for the one a player picked, both by index in VESTS. */
   protected shownVest(picked: number): number { return picked; }
-  protected abstract bounds(): Bounds;
+  protected abstract bounds(playerId: string): Bounds;
   /** The match's field, as `welcome` names it. */
   protected mapIndex(): number { return 0; }
   protected abstract connected(member: Member): void;
@@ -137,7 +137,7 @@ export abstract class Room extends DurableObject<Env> {
       const slot = this.freeSlot();
       member = {
         playerId: ticket.playerId, name: ticket.name, team: ticket.team, slot, vest: FIRST_VEST,
-        authority: new Authority(this.spawn(ticket.team, slot), rates.inputHz, this.bounds(), rates.inputHz / rates.sendHz, this.kind),
+        authority: new Authority(this.spawn(ticket.team, slot), rates.inputHz, this.bounds(ticket.playerId), rates.inputHz / rates.sendHz, this.kind),
         history: new History(rates.tickHz * HISTORY_SECONDS),
         out: null, socket: null, allowance: 0, allowanceAt: 0,
       };

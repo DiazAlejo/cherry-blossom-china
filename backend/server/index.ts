@@ -1,3 +1,4 @@
+import './rapier.ts';
 import { can, featuresOf, type Feature } from '../shared/access.ts';
 import type { Env } from './env.ts';
 import { hubStub, lobbyStub, matchStub } from './rooms.ts';

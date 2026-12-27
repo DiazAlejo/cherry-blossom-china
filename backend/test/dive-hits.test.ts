@@ -6,6 +6,7 @@ import { Combat, inBody } from '../server/combat.ts';
 import { History } from '../server/history.ts';
 import { MAPS } from '../shared/maps.ts';
 import { emptyMove } from '../shared/movement.ts';
+import '../tools/rapier.ts';
 import { STEADY } from './steady-darts.ts';
 
 const shot = { blaster: 0, yaw: 0, pitch: 0, viewTick: 1, ads: 1 };
