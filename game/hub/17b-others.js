@@ -4,8 +4,9 @@
 const { camera, canvasTex, COND, cv, green, hypot, max, me, MOVE, scene } = hub;
 /* ============================================================================
    17b. OTHERS
-   Your own soldier, and the other players of an online hub. The room comes from the address,
-   hub.html#room=<ws address with a ticket>, and without one you walk alone.
+   Your own soldier, and the other players of an online hub. game/ui/account.js
+   joins one after sign-in; hub.html#room=<ws address with a ticket> takes that
+   place instead. Without either you walk alone.
    The server decides where everyone is; your own step is predicted.
    ========================================================================== */
 camera.layers.enable(1); // the soldiers' light copies are drawn there
