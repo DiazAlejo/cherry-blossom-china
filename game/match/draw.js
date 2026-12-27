@@ -21,7 +21,7 @@ game.camera=function(dt){const y=this.you;if(this.filmed){replay.stop();return t
   if(!y.out){if(this.wasOut)this.wasOut=false;this.view.fresh=true;tip(this.bellTip())}
   gun.draw(dt)};
 // first person on the ladder: the eyes of the posed body, so the view climbs with it. From the last step it looks up at the bell, over the bamboo
-game.climbView=function(dt){const y=this.you,m=climbBeat(y.climb);_v3.copy(y.eye);_v3.x-=TEAM[y.team].dir*.06;
+game.climbView=function(dt){const y=this.you,m=climbBeat(y.climb);_v3.copy(y.eye);_v3.x-=TEAM[y.team].dir*(.06+.1*m.reach*(1-m.cheer));  // further back at the rope, or the raised arm is cut by the near side of the view
   this.eye=(this.eye??cam.position.clone()).lerp(_v3,1-exp(-14*dt));cam.position.copy(this.eye);
   if(m.k===2&&m.cheer<1)me.pitch=damp(me.pitch,.52,4,dt);cam.rotation.set(me.pitch,me.yaw,-m.wobble*.8);setFov(settings.fov);tip(this.bellTip());gun.draw(dt)};
 // the cut scene: from beside the ladder, drawing closer

@@ -2,10 +2,10 @@
 /* ================= the bell's swing: a bell, its clapper and the rope under it, moved by Rapier ================= */
 // Metres, in the space of the climber who rings it, from the beam the bell hangs on: x to their right, y up, -z ahead.
 // The bell turns about the beam. The clapper hangs inside it and the rope hangs from the clapper, so a pull reaches the bell only as a strike.
-const BEAM=new V3(0,3.34,-.62),MOUTH={r:.26,y:-.41,sides:12},CLAPPER={len:.41,r:.115},ROPE={n:10,len:.049,r:.016,top:-.49},GRIPPED=5;  // GRIPPED: the link the hand closes round, counted from the top
-const LINK=i=>ROPE.top-ROPE.len*(i+.5),PULL=new V3(.1,-.05,.22);  // how far the hand draws the rope at the height of a pull
+const BEAM=new V3(0,3.34,-.62),MOUTH={r:.26,y:-.41,sides:12},CLAPPER={len:.41,r:.115},ROPE={n:10,len:.049,r:.016,top:-.49},GRIPPED=8;  // GRIPPED: the link the hand closes round, counted from the top
+const LINK=i=>ROPE.top-ROPE.len*(i+.5),PULL=new V3(.1,-.02,.26);  // how far the hand draws the rope at the height of a pull
 // Kilograms. A hand's spring in newtons a metre and newton seconds a metre: firm, but it gives when the bell drags on the rope
-const WEIGHT={bell:2.2,clapper:1.6,link:.03,knob:.12},HAND={k:900,c:28};
+const WEIGHT={bell:2.2,clapper:1.6,link:.03,knob:.05},HAND={k:900,c:28};
 const HEARD={speed:.35,gap:.12},KNOB=new V3(2.4,1.1,2.4);  // a strike softer than speed, or sooner after the last than gap seconds, is not heard. The knob at the rope's end is a link drawn stout
 const TICK=1/240;  // seconds: the longest step. The links are light and short, and a longer one lets the rope stretch
 function newSwing(){const R=Rapier,world=new R.World({x:0,y:-9.81,z:0}),events=new R.EventQueue(true),O={x:0,y:0,z:0},AXIS={x:1,y:0,z:0};
@@ -19,7 +19,8 @@ function newSwing(){const R=Rapier,world=new R.World({x:0,y:-9.81,z:0}),events=n
     world.createCollider(R.ColliderDesc.cuboid(half,.09,.02).setTranslation(sin(a)*(MOUTH.r+.02),MOUTH.y,cos(a)*(MOUTH.r+.02)).setRotation({x:0,y:sin(a/2),z:0,w:cos(a/2)}).setMass(WEIGHT.bell/MOUTH.sides).setRestitution(.45).setFriction(.2).setCollisionGroups(BELL),bell)}
   const clapper=body(0,.5);ball(beam,clapper,0,0);
   world.createCollider(R.ColliderDesc.ball(CLAPPER.r).setTranslation(0,-CLAPPER.len,0).setMass(WEIGHT.clapper).setRestitution(.45).setFriction(.2).setCollisionGroups(TONGUE).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),clapper);
-  const links=[];for(let i=0;i<ROPE.n;i++){const b=body(LINK(i),1.2);world.createCollider(R.ColliderDesc.capsule(ROPE.len/2-ROPE.r,ROPE.r).setMass(i<ROPE.n-1?WEIGHT.link:WEIGHT.knob).setCollisionGroups(NONE),b);
+  // the knob below the hand is damped more, or each jerk of the hand would throw it up over the hand
+  const links=[];for(let i=0;i<ROPE.n;i++){const b=body(LINK(i),i<GRIPPED?1.2:12);world.createCollider(R.ColliderDesc.capsule(ROPE.len/2-ROPE.r,ROPE.r).setMass(i<ROPE.n-1?WEIGHT.link:WEIGHT.knob).setCollisionGroups(NONE),b);
     i?ball(links[i-1],b,-ROPE.len/2,ROPE.len/2):ball(clapper,b,ROPE.top,ROPE.len/2);links.push(b)}
   const hand=world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0,LINK(GRIPPED),0));
   const moving=[bell,clapper,...links],poses=moving.map(b=>({b,p:new V3(),q:new Q4()}));let held=null;
