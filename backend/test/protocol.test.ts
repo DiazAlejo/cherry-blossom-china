@@ -54,6 +54,14 @@ test('a shot arrives as sent, and one naming no blaster or view step is refused'
   assert.throws(() => decodeClient(encodeClient({ type: 'swap', blaster: 3 })), /blaster/);
 });
 
+// Intent: "Preset quick chat and emotes in the hub that other players see, sent through the server": a number, never text.
+test('a preset line or emote arrives as sent, and a number outside the list is refused', () => {
+  assert.deepEqual(decodeClient(encodeClient({ type: 'signal', signal: 14 })), { type: 'signal', signal: 14 });
+  assert.deepEqual(decodeServer(encodeServer({ type: 'signalled', slot: 3, signal: 14 })), { type: 'signalled', slot: 3, signal: 14 });
+  assert.throws(() => decodeClient(encodeClient({ type: 'signal', signal: 15 })), /signal/);
+  assert.throws(() => decodeClient(Uint8Array.from([...encodeClient({ type: 'signal', signal: 0 }), 65])), /length/);
+});
+
 // Intent: the hub direction that "the player's vest always shows", to the others too.
 test('a vest arrives as sent, one that does not exist is refused, and a player is announced with name and vest', () => {
   assert.deepEqual(decodeClient(encodeClient({ type: 'wear', vest: 7 })), { type: 'wear', vest: 7 });

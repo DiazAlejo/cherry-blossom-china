@@ -14,6 +14,8 @@ About 10-15 players. A new arrival joins the fullest hub with room. Players see 
 
 **Your own soldier:** the camera follows behind the right shoulder of your green soldier, in your vest. It moves in when a wall is behind you and never goes through one.
 
+**Quick chat and emotes:** T opens a list of nine lines and B one of six emotes: wave, salute, point, cheer, dance and bow. A number key picks one and closes the list, and you can keep walking meanwhile. A line shows in a bubble over your soldier for 4.5 seconds, and an emote is played by the soldier itself. The server relays both to the hub and drops repeats faster than about one a second per player. Both keys can be changed in Settings. Walking alone, only you see them. There are none in matches.
+
 ## Shooting range
 
 The blaster comes out inside the shooting area and goes away on leaving it. While it is out the view is first person, as in the matches it practises for. Targets react to hits. Range play counts toward nothing.

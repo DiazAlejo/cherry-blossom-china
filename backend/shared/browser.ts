@@ -5,5 +5,5 @@ export { MAPS, mapOf, placements, ticketMap } from './maps.ts';
 export { emptyMove, giveWay, matchBounds, runDown, step, walkAlong } from './movement.ts';
 export { useRapier, vaultAhead } from './physics.ts';
 export { floorAt, HUB_BOUNDS, HUB_MOVE, hubGround } from './hub.ts';
-export { HUB_CAPACITY, KNEE_DOWN, matchVest, NO_TEAM, VESTS } from './config.ts';
+export { CHAT_LINES, EMOTES, HUB_CAPACITY, KNEE_DOWN, matchVest, NO_TEAM, SIGNAL_GAP_MS, SIGNALS, VESTS } from './config.ts';
 export { launch } from './darts.ts';

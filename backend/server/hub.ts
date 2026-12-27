@@ -1,4 +1,4 @@
-import { HUB_CAPACITY, type RoomKind } from '../shared/config.ts';
+import { HUB_CAPACITY, SIGNAL_EARLY_MS, SIGNAL_GAP_MS, type RoomKind } from '../shared/config.ts';
 import { HUB_BOUNDS, hubSpawn } from '../shared/hub.ts';
 import { emptyMove, type MoveState } from '../shared/movement.ts';
 import { PHASE } from '../shared/protocol.ts';
@@ -13,6 +13,7 @@ export class HubRoom extends Room {
   protected readonly kind: RoomKind = 'hub';
   private lobby: ReturnType<typeof lobbyStub> | null = null;
   private reports = 0;
+  private signalledAt = new WeakMap<Member, number>();
 
   protected async admit(ticket: Ticket): Promise<boolean> {
     if (!this.members.has(ticket.playerId) && this.members.size >= HUB_CAPACITY) return false;
@@ -32,6 +33,14 @@ export class HubRoom extends Room {
   protected disconnected(member: Member): void {
     this.forget(member);
     this.report();
+  }
+
+  /** One that comes too soon after the last is dropped without a word, so nobody can fill the others' view. */
+  protected override signal(member: Member, signal: number): void {
+    const now = Date.now();
+    if (now - (this.signalledAt.get(member) ?? -Infinity) < SIGNAL_GAP_MS - SIGNAL_EARLY_MS) return;
+    this.signalledAt.set(member, now);
+    this.broadcast({ type: 'signalled', slot: member.slot, signal });
   }
 
   protected phase() { return { phase: PHASE.open, remainingMs: 0 }; }

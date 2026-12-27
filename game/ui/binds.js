@@ -5,12 +5,12 @@ const BIND_DEFAULTS={
   sprint:['ShiftLeft','ShiftRight'],jump:['Space'],crouch:['KeyC'],kneel:['KeyX'],prone:['KeyZ'],
   leanLeft:['KeyQ'],leanRight:['KeyE'],reload:['KeyR'],climb:['KeyF'],
   gun1:['Digit1'],gun2:['Digit2'],gun3:['Digit3'],fire:['Mouse0','Enter'],aim:['Mouse2'],
-  mute:['KeyM'],settings:['KeyO']};
+  talk:['KeyT'],emote:['KeyB'],mute:['KeyM'],settings:['KeyO']};
 const BIND_LABEL={
   forward:'Move forward',back:'Move back',left:'Move left',right:'Move right',sprint:'Sprint or hurry',
   jump:'Jump or get up',crouch:'Crouch or slide',kneel:'Kneel',prone:'Crawl',leanLeft:'Lean left',leanRight:'Lean right',
   reload:'Swap magazine',climb:'Climb to their bell',gun1:'First blaster',gun2:'Second blaster',gun3:'Third blaster',
-  fire:'Fire',aim:'Aim down sights',mute:'Mute',settings:'Settings'};
+  fire:'Fire',aim:'Aim down sights',talk:'Quick chat in the hub',emote:'Emotes in the hub',mute:'Mute',settings:'Settings'};
 const BIND_ORDER=Object.keys(BIND_DEFAULTS);
 const binds={};
 const copyBinds=src=>{for(const k of BIND_ORDER)binds[k]=(src[k]??BIND_DEFAULTS[k]).slice()};

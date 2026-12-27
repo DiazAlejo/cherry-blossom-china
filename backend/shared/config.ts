@@ -27,6 +27,14 @@ export const FIRST_VEST = VESTS.indexOf('orange');
 const SIDE_VESTS = ['yellow', 'blue'];
 /** The vest a match shows for the one a player picked, by name. The hub shows every vest as picked. */
 export const matchVest = (vest: string): string => SIDE_VESTS.includes(vest) ? VESTS[FIRST_VEST] : vest;
+/** All a hub player can say, and every emote. A message carries the number of one: the lines first, then the emotes. */
+export const CHAT_LINES = ['Hello!', 'Who wants a match?', 'Follow me!', 'Yes', 'No', 'Nice vest!', 'Good game!', 'Thanks!', 'See you!'] as const;
+export const EMOTES = ['Wave', 'Salute', 'Point', 'Cheer', 'Dance', 'Bow'] as const;
+export const SIGNALS: readonly string[] = [...CHAT_LINES, ...EMOTES];
+/** The least time between two of them from one player. */
+export const SIGNAL_GAP_MS = 1_000;
+/** One that comes up to this much early still counts, because the network can bring two closer together than they were sent. */
+export const SIGNAL_EARLY_MS = 200;
 export const TEAM_SIZE = 3;
 export const TEAMS = 2;
 export const NO_TEAM = 255;
