@@ -87,7 +87,7 @@ const api={on:false,time:0,at:0,
     players(t,a,b,f);moveBells(game.chars,true);dartsAt(min(t,tag.t),a,b);mark(t);applied=true;
     const s=tag.by,you=game.you,l=hypot(you.x-s.x,you.z-s.z)||1;if(first)view.fresh=true;
     const cut=watch(view,s,(you.x-s.x)/l,(you.z-s.z)/l,held[0],held[1],s.y+held[2]-s.prone*.5,8,dt);cam.position.copy(view.at);
-    keepIn(view,s,torso(you,want).sub(view.at));gaze.lerp(want,cut?1:1-exp(-8*dt));cam.lookAt(want.copy(view.at).add(gaze));setFov(50);return true},  // narrower than in play, so you at the far end are not a speck
+    keepIn(view,s,torso(you,want).sub(view.at));keepIn(view,s,gaze.lerp(want,cut?1:1-exp(-8*dt)));cam.lookAt(want.copy(view.at).add(gaze));setFov(50);return true},  // narrower than in play, so you at the far end are not a speck
   // after the picture: everything goes back to how the match has it
   restore(){if(!applied)return;applied=false;pathI.visible=false;
     for(let j=0;j<game.chars.length;j++){const c=game.chars[j],s=own[j];for(const k of FIELDS)c[k]=s[k];c.climb=s.climb;c.gait=s.gait;c.fade=s.fade;if(c===game.you)gun.rel=s.rel;else c.rel=s.rel;c.pose(0)}
