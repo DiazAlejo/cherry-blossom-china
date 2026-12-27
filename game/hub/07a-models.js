@@ -18,7 +18,7 @@ const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(56, 1, 0.
 const patched = (m, key, patch) => { if (patch) m.onBeforeCompile = patch; m.customProgramCacheKey = () => `game ${key}`; return m; };
 Object.assign(globalThis, {
   scene, cam: camera, canvas, renderer: hub.renderer, cv, ctex: canvasTex, COND, $: (q) => document.querySelector(q), $$: (q) => [...document.querySelectorAll(q)], me, app, stance, bunkers, vmScene, vmCam, trees: [], netFrame: [], NX: 0, NZ: 0, NH: 0, WY: -1, mood: { wind: new V3() }, held: (a) => a === 'aim' ? !!(app.mouse & 4) : a === 'fire' && !!(app.mouse & 1),
-  U: { uTime: { value: 0 }, uCam: { value: camera.position } }, groundY: (x, z) => hub.floorAt(x, z, 99), TEAM: [{ hex: ORANGE }], game: { on: false, phase: 'live', chars: [], you: { team: 0, out: false, wear() {} } },
+  U: { uTime: { value: 0 }, uCam: { value: camera.position } }, groundY: (x, z) => hub.floorAt(x, z, 99), TEAM: [{ hex: ORANGE }], game: { vestFor: (vest) => vest, on: false, phase: 'live', chars: [], you: { team: 0, out: false, wear() {} } },
   M: patched, Std: (o, key, patch) => patched(new THREE.MeshStandardMaterial(o), key, patch), Bas: (o, key, patch) => patched(new THREE.MeshBasicMaterial(o), key, patch),
 });
 Object.assign(hub, { MODELS, me, vmScene, app, stance, bunkers, vmCam });

@@ -10,7 +10,7 @@
 | HUB-02 | Players see each other move, join and leave; hubs share no live state | Partly: shown in the game with name and vest; needs a local server until sign-in exists |
 | HUB-03 | The game spawns you in the hub, in third person | Partly: starts in the hub under the title screen, in first person |
 | HUB-04 | Preset quick chat and emotes; no free text or voice | Planned |
-| HUB-05 | View, equip and keep your soldier and vest; looks change no stats | Partly: vest choice kept in the browser |
+| HUB-05 | View, equip and keep your soldier and vest; looks change no stats | Partly: vest choice kept in the browser; blue and yellow are worn in the hub only |
 | HUB-06 | Store layout: items, prices, ownership; buying adds to your inventory | Partly: shelves and price signs |
 | HUB-07 | A retried purchase never charges twice | Planned |
 | HUB-08 | Coins are earned by playing and can be bought with real money | Planned |

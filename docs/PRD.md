@@ -86,7 +86,7 @@ Still open. The first two are parked with the store; the third waits on measurem
 |---|---|---|
 | Match length | First to 4 points, each point up to 3 minutes | [match](specs/match.md) |
 | Sign-in provider | Google | [hub](specs/hub.md#accounts), [server](../backend/ARCHITECTURE.md) |
-| Soldier colour | The plastic shows the team in a match; soldiers are green only in the hub; the vest is always the player's | [look and performance](specs/look-and-performance.md#look) |
+| Soldier colour | The plastic shows the team in a match; soldiers are green only in the hub; the vest is always the player's, except that blue and yellow vests stay out of matches | [look and performance](specs/look-and-performance.md#look) |
 | A player who leaves for good | A bot takes the place at the next point; no penalty | [match](specs/match.md#winning-a-point) |
 | Two bells rung at once | Nobody scores; the point is replayed | [match](specs/match.md#winning-a-point) |
 | Guests and private games | Guests may use everything except the store, private games included; joining from a link waits for the invite link | [hub](specs/hub.md#accounts) |
