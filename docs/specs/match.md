@@ -89,6 +89,6 @@ Offline bots move between cover, lean, shoot with a real dart path and duck from
 
 ## Online
 
-The server decides positions, hits and results ([design](../../backend/ARCHITECTURE.md)). The game's online mode only walks today.
+The server decides positions, hits and results ([design](../../backend/ARCHITECTURE.md)). Online you walk, shoot, reload and change blaster. Your own dart is drawn the moment you fire, with a spread of its own, and passes through players: only the server's answer puts someone out, shows the tag and plays its sound. Other players' shots are heard from where they stand. When their positions are late, they are drawn moving on for at most 0.1 seconds, never through cover, and then stand still. **Planned:** rounds, the bell and the score online.
 
 When nothing new about the other players has arrived for half a second, they stand still and a small sign under the score says the connection stalled. It goes when they move again.

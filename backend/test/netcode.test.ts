@@ -38,17 +38,53 @@ test('a correction replays only the input the server has not seen', () => {
   assert.equal(player.lastCorrection, 0);
 });
 
-test('another player is drawn between snapshots and held at the newest one', () => {
+test('another player in the hub is drawn between snapshots and held at the newest one', () => {
   const others = new Interpolator();
-  others.push(1, { time: 1, x: 2, z: 4, yaw: 3, pitch: 0, stance: 0, hop: 0, slide: 0, lean: 0, dive: 0, vault: 0, recover: 0 });
-  others.push(1, { time: 2, x: 2.5, z: 4.25, yaw: -3, pitch: 0.5, stance: 1, hop: 0.4, slide: 0.2, lean: 0.5, dive: 0.2, vault: 0, recover: 0 });
+  others.push(1, { time: 1, x: 2, z: 4, yaw: 3, pitch: 0, stance: 0, hop: 0, slide: 0, lean: 0, dive: 0, vault: 0, recover: 0, vx: 0.5, vz: 0.25 });
+  others.push(1, { time: 2, x: 2.5, z: 4.25, yaw: -3, pitch: 0.5, stance: 1, hop: 0.4, slide: 0.2, lean: 0.5, dive: 0.2, vault: 0, recover: 0, vx: 0.5, vz: 0.25 });
   const half = others.sample(1, 1.5)!;
   assert.deepEqual([half.x, half.z, half.pitch, half.hop, half.lean], [2.25, 4.125, 0.25, 0.2, 0.25]);
   assert.ok(Math.abs(Math.abs(half.yaw) - Math.PI) < 1e-9, 'turns the short way round');
   assert.equal(others.sample(1, 9)!.x, 2.5);
   // Further than anyone runs between two snapshots: placed there, not slid across the field.
-  others.push(1, { time: 3, x: -21.7, z: 0, yaw: -3, pitch: 0, stance: 0, hop: 0, slide: 0, lean: 0, dive: 0, vault: 0, recover: 0 });
+  others.push(1, { time: 3, x: -21.7, z: 0, yaw: -3, pitch: 0, stance: 0, hop: 0, slide: 0, lean: 0, dive: 0, vault: 0, recover: 0, vx: 0, vz: 0 });
   assert.equal(others.sample(1, 2.5)!.x, -21.7);
+});
+
+// Intent: the ask for extrapolation, which the approved plan holds to 100 ms and never through cover.
+test('in a match a player whose next snapshot is late moves on for a tenth of a second, then holds, and is eased back', () => {
+  const others = new Interpolator(matchBounds(MAPS[0]));
+  // Along the open ground at z 12, sprinting.
+  others.push(1, { ...rest, time: 1, x: 0, z: 12, vx: 6, vz: 0 });
+  const x = (time: number) => others.sample(1, time)!.x;
+  assert.equal(x(1), 0);
+  assert.ok(Math.abs(x(1.05) - 0.3) < 0.01, `${x(1.05)}`);
+  assert.ok(Math.abs(x(1.1) - 0.6) < 0.01);
+  assert.ok(Math.abs(x(1.4) - 0.6) < 0.01, 'held after a tenth of a second');
+  // They had stopped at once.
+  others.push(1, { ...rest, time: 1.5, x: 0, z: 12 });
+  assert.ok(Math.abs(x(1.4) - 0.6) < 0.01, 'no jump when the next one comes');
+  assert.ok(x(1.45) > 0.2 && x(1.45) < 0.4);
+  assert.ok(Math.abs(x(1.9)) < 0.01);
+});
+
+test('a player drawn moving on stops at cover', () => {
+  // Toward the tansu chest at (14.6, 0), which is 0.6 m deep along x.
+  const others = new Interpolator(matchBounds(MAPS[0]));
+  others.push(1, { ...rest, time: 1, x: 13.7, z: 0, vx: 6, vz: 0 });
+  const { x } = others.sample(1, 1.1)!;
+  assert.ok(x > 13.7 && x < 14.1, `drawn at ${x}`);
+});
+
+test('a shot is sent after the inputs before it, naming no later step than others are drawn at', () => {
+  const { client, server, at, sent } = connected();
+  server({ type: 'snapshot', tick: 60, ackSeq: 0, players: [{ slot: 0, ...rest }] });
+  client.tick(forward);
+  at(1000);
+  client.fire(0, 0, 0);
+  assert.deepEqual(sent.map((m) => m.type), ['input', 'shot']);
+  const shot = sent[1] as Extract<(typeof sent)[number], { type: 'shot' }>;
+  assert.ok(Math.abs(shot.viewTick - 66) < 0.05, `step ${shot.viewTick}`);
 });
 
 test('a match sends two inputs in each message, and the hub one', () => {

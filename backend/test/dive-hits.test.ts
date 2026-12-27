@@ -21,15 +21,15 @@ test('a dive, a vault and the recovery refuse a shot', () => {
 
 test('hit bodies follow dive hop and the vault pose', () => {
   const stand = emptyMove();
-  assert.equal(inBody(stand, { x: 0, y: 1.6, z: 0 }), true);
+  assert.equal(inBody(stand, { x: 0, y: 1.6, z: -0.1 }), true);
   const diving = { ...emptyMove(), stance: 2, hop: 0.28, dive: 0.2 };
-  assert.equal(inBody(diving, { x: 0, y: 1.6, z: 0 }), false);
+  assert.equal(inBody(diving, { x: 0, y: 1.6, z: -0.1 }), false);
   assert.equal(inBody(diving, { x: 0, y: 0.7, z: 0 }), true);
   const vaulting = { ...emptyMove(), stance: 0, hop: 0.9, vault: 0.25 };
-  assert.equal(inBody(vaulting, { x: 0, y: 1.95, z: 0 }), true);
+  assert.equal(inBody(vaulting, { x: 0, y: 1.95, z: -0.25 }), true);
   // Only a standing body lifted by the same hop reaches this high.
-  assert.equal(inBody({ ...emptyMove(), hop: 0.9 }, { x: 0, y: 2.5, z: 0 }), true);
-  assert.equal(inBody(vaulting, { x: 0, y: 2.5, z: 0 }), false);
+  assert.equal(inBody({ ...emptyMove(), hop: 0.9 }, { x: 0, y: 2.5, z: -0.1 }), true);
+  assert.equal(inBody(vaulting, { x: 0, y: 2.5, z: -0.1 }), false);
 });
 
 test('a target seen in the air who has since landed behind cover is not tagged', () => {

@@ -78,6 +78,10 @@ function stickPlayer(d,c,s){const k=min(.35,_o.distanceTo(d.from));_at.copy(_o).
   hitI=-1;near[0]=k+1;scanBody(c,_o.addScaledVector(_f,-k),_f,false);const close=hitI<0;if(close){near[0]=9;scanBody(c,_a,_f,true)} // the capsules are a little fatter than the body, so a graze sticks to the closest face
   face(close);d.who=c;stick(d,4,hitK<BONES?c.bones[hitK]:c.gun);if(hitK<BONES)d.m.premultiply(INV[hitK])}
 
+// online, the room says who was tagged and where. The dart drawn for it, in the air or already past them, goes to that place on the body
+function stickTagged(c,by,at){let d=null,best=1.2;for(let i=0;i<dTop;i++){const q=darts[i];if(!q.st||q.st===4||q.by!==by||q.t>1.5)continue;const l=segSeg(q.from,q.p,at,at);if(l<best){best=l;d=q}}audio?.thup('body',at);if(!d)return;
+  _o.copy(at);_f.copy(d.v).normalize();let s=c.hit[0];for(const h of c.hit)if(segSeg(at,at,h[0],h[1])<segSeg(at,at,s[0],s[1]))s=h;d.p.copy(at);stickPlayer(d,c,s)}
+
 /* what a dart can hit. Who hits what is decided on the simple shapes only; the meshes above just place the dart */
 const TURF=[NX+.24,NZ+.24],groundAt=(x,z)=>abs(x)<TURF[0]&&abs(z)<TURF[1]?max(.016,groundY(x,z)):groundY(x,z);
 const WALLS=[],REACH=45,nearB=bunkers.map(()=>null);let nB=0,hitM=null;
@@ -100,7 +104,7 @@ function flyDart(d,h){d.t+=h;_pp.copy(d.p);dartForces(d,h);d.p.addScaledVector(d
     if(x>0&&ex>0){const t=clamp(1-x/ex);if(t<T&&_pp.y+_sg.y*t<NH){T=t;K=3;nx=-Math.sign(p.x)}}if(z>0&&ez>0){const t=clamp(1-z/ez);if(t<T&&_pp.y+_sg.y*t<NH){T=t;K=3;nx=0}}
     if((x>-.15||z>-.15)&&p.y<NH+.3){hitI=-1;near[0]=len*min(T,1);aim(0,WORLD,_pp,_f);for(let i=0;i<netFrame.length;i++)scan(netFrame[i],0);if(hitI>=0){T=near[0]/len;K=4}}}
   else if(abs(p.x)>NX+.3||abs(p.z)>NZ+.3){const t=outside(d,len);if(t<T&&t<9){T=t;K=5}}
-  if(game.on)for(let i=0;i<game.chars.length;i++){const c=game.chars[i];if(c.out||c.team===d.team||abs(c.x-p.x)>1.6||abs(c.z-p.z)>1.6)continue;for(let j=0;j<c.hit.length;j++){const s=c.hit[j],R=s[2]+DART.r;if(segSeg(_pp,p,s[0],s[1])>=R)continue;let lo=0,hi=1;for(let e=0;e<8;e++){const t=(lo+hi)/2;_at.copy(_pp).addScaledVector(_sg,t);segSeg(_pp,_at,s[0],s[1])<R?hi=t:lo=t}if(hi<T){T=hi;K=6;X=c;Y=s}}
+  if(game.on)for(let i=0;i<game.chars.length;i++){const c=game.chars[i];if(c.out||c.team===d.team||abs(c.x-p.x)>1.6||abs(c.z-p.z)>1.6)continue;if(!gun.line)for(let j=0;j<c.hit.length;j++){const s=c.hit[j],R=s[2]+DART.r;if(segSeg(_pp,p,s[0],s[1])>=R)continue;let lo=0,hi=1;for(let e=0;e<8;e++){const t=(lo+hi)/2;_at.copy(_pp).addScaledVector(_sg,t);segSeg(_pp,_at,s[0],s[1])<R?hi=t:lo=t}if(hi<T){T=hi;K=6;X=c;Y=s}}
       if(!K&&c===game.you&&!d.wz&&hypot(p.x-c.x,p.z-c.z)<1.3){d.wz=true;audio?.whiz(p)}}
   if(!K){if(p.y<WY||abs(p.x)>NX+REACH||abs(p.z)>NZ+REACH)dropDart(d);return}
   _o.copy(_pp).addScaledVector(_sg,T);p.copy(_o);if(K===1)return stickBunker(d,X,Y);if(K===6){audio?.thup('body',p);stickPlayer(d,X,Y);return game.hitChar(X,d)}

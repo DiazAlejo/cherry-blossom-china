@@ -6,3 +6,4 @@ export { emptyMove, giveWay, matchBounds, runDown, step, walkAlong } from './mov
 export { useRapier, vaultAhead } from './physics.ts';
 export { floorAt, HUB_BOUNDS, HUB_MOVE, hubGround } from './hub.ts';
 export { HUB_CAPACITY, matchVest, NO_TEAM, VESTS } from './config.ts';
+export { launch } from './darts.ts';

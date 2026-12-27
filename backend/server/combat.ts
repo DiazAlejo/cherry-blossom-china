@@ -2,6 +2,7 @@
 import { HISTORY_SECONDS, REWIND_MS } from '../shared/config.ts';
 import {
   BLASTERS,
+  BOLT_WAIT,
   DART,
   LOAD,
   newAmmo,
@@ -25,23 +26,32 @@ export interface Shot { blaster: number; yaw: number; pitch: number; viewTick: n
 
 export interface Hit extends Vec { by: number; slot: number }
 
-/** Eye height standing, crouched and prone, as in the game; a dart leaves from there. */
-export const EYE = [1.6, 1.04, 0.42];
+/** Eye height standing, crouched, prone, kneeling and sliding, as in the game; a dart leaves from there. */
+export const EYE = [1.6, 1.04, 0.42, 1.14, 0.8];
 
 /** How far a full lean carries the eye aside and down, as the game page's camera. */
 export const LEAN = { side: 0.46, drop: 0.07 };
 
-/** Kneel uses the crouched body until the hits part gives it its own. A vault uses the crouched body. */
-export const bodyOf = (state: { stance: number; vault?: number }) => (state.vault && state.vault > 0 ? 1 : state.stance === 3 ? 1 : state.stance);
+/** Faster than this, metres a second, a kneeling player is up off the knee and drawn crouched. */
+const KNEE_DOWN = 0.5;
+
+/** Which entry of EYE and BODY a player is in. A vault uses the crouched one. */
+export function bodyOf({ stance, vault, slide, vx, vz }: Pick<MoveState, 'stance' | 'vault' | 'slide' | 'vx' | 'vz'>): number {
+  if (vault > 0) return 1;
+  if (slide > 0) return 4;
+  return stance === 3 && Math.hypot(vx, vz) > KNEE_DOWN ? 1 : stance;
+}
 
 /**
- * Each body as head, trunk and legs, for standing, crouched and prone. A part is a capsule between two points
+ * Each body as head, trunk and legs, measured from the drawn soldier, in the order of EYE. A part is a capsule between two points
  * [forward, height, aside], where `aside` is how far a full lean carries that point: the feet stay where they are.
  */
 export const BODY = [
-  [{ a: [0, 1.55, 0.325], b: [0, 1.65, 0.345], r: 0.112 }, { a: [0, 0.95, 0.2], b: [0, 1.35, 0.285], r: 0.17 }, { a: [0, 0.12, 0], b: [0, 0.9, 0.19], r: 0.12 }],
-  [{ a: [0.05, 1.02, 0.315], b: [0.05, 1.1, 0.335], r: 0.112 }, { a: [0, 0.55, 0.2], b: [0, 0.85, 0.255], r: 0.17 }, { a: [0, 0.17, 0], b: [0, 0.45, 0.18], r: 0.17 }],
+  [{ a: [0.1, 1.5, 0.325], b: [0.13, 1.59, 0.345], r: 0.112 }, { a: [0, 0.95, 0.2], b: [0, 1.35, 0.285], r: 0.17 }, { a: [0, 0.12, 0], b: [0, 0.9, 0.19], r: 0.12 }],
+  [{ a: [0.25, 1.04, 0.315], b: [0.28, 1.13, 0.335], r: 0.112 }, { a: [0.05, 0.55, 0.2], b: [0.13, 0.87, 0.26], r: 0.17 }, { a: [0, 0.17, 0], b: [0, 0.45, 0.18], r: 0.17 }],
   [{ a: [0.1, 0.4, 0.255], b: [0.15, 0.44, 0.275], r: 0.112 }, { a: [-0.1, 0.2, 0.21], b: [-0.5, 0.2, 0.17], r: 0.17 }, { a: [-0.6, 0.13, 0.15], b: [-1.45, 0.11, 0], r: 0.1 }],
+  [{ a: [0.07, 1.1, 0.325], b: [0.1, 1.19, 0.345], r: 0.112 }, { a: [-0.04, 0.55, 0.2], b: [0.01, 0.93, 0.27], r: 0.17 }, { a: [-0.25, 0.17, 0], b: [0.3, 0.4, 0.07], r: 0.17 }],
+  [{ a: [-0.03, 0.89, 0.33], b: [0, 0.98, 0.345], r: 0.112 }, { a: [-0.04, 0.36, 0.2], b: [-0.08, 0.76, 0.28], r: 0.17 }, { a: [0, 0.3, 0.19], b: [0.65, 0.17, 0], r: 0.14 }],
 ];
 
 const SUBSTEPS = 4;
@@ -50,7 +60,8 @@ const SAMPLE = 0.025;
 const DART_SECONDS = 3;
 /** Where the netting stands, past which a dart is gone. */
 export const fieldOf = (map: MapData) => ({ x: Math.round((map.fx + 2.2) * 100) / 100, z: Math.round((map.fz + 2.2) * 100) / 100 });
-// Held-up messages arrive together, so a dart may follow the last one a little early.
+// Held-up messages arrive together, so whatever the page does once a bolt, a change or a reload is over may arrive a
+// little early. The bolt's clock runs from when it was due, so coming early never makes the next dart sooner.
 const EARLY_SECONDS = 0.1;
 
 interface Shooter {
@@ -162,6 +173,7 @@ export class Combat {
   /** Starts a magazine change like the game page's reload key. */
   reload(slot: number, now: number): boolean {
     const shooter = this.shooter(slot);
+    this.finishReload(shooter, now);
     const { mag, chamber, spare } = shooter.ammo[shooter.held];
     if (shooter.rel > 0 || this.swapping(shooter, now) || spare <= 0 || mag + (chamber ? 1 : 0) >= LOAD) return false;
     shooter.rel = 1e-4;
@@ -171,6 +183,7 @@ export class Combat {
   /** Starts a change of blaster like the game page's `gun.swap`. Each blaster keeps the darts it had. */
   swap(slot: number, blaster: number, now: number): boolean {
     const shooter = this.shooter(slot);
+    this.finishReload(shooter, now);
     if (blaster === shooter.next || shooter.rel > 0 || this.swapping(shooter, now)) return false;
     shooter.next = blaster;
     shooter.swapEndsAt = Math.max(shooter.swapEndsAt, now) + SWAP * this.tickHz;
@@ -203,8 +216,10 @@ export class Combat {
       return false;
     }
     const ammo = gun.ammo[shot.blaster];
+    this.finishReload(gun, now);
     if (gun.rel > 0 || this.swapping(gun, now)) return false;
     if (now < gun.boltEndsAt - EARLY_SECONDS * this.tickHz) return false;
+    this.closeBolt(ammo);
     if (!ammo.chamber) return false;
     if (shooter.state.dive > 0 || shooter.state.vault > 0 || shooter.state.recover > 0) return false;
 
@@ -217,7 +232,7 @@ export class Combat {
     const hook: DartHook = { ...hookRoll, t: 0, live: true };
 
     ammo.chamber = false;
-    gun.boltEndsAt = Math.max(gun.boltEndsAt, now) + (back + fwd) * this.tickHz;
+    gun.boltEndsAt = Math.max(gun.boltEndsAt, now) + (BOLT_WAIT + back + fwd) * this.tickHz;
     gun.shots++;
 
     const position = this.eyeOf(shooter.state);
@@ -249,6 +264,25 @@ export class Combat {
     return now < shooter.swapEndsAt - EARLY_SECONDS * this.tickHz;
   }
 
+  /** Ends a reload with no more than the allowance for held-up messages to go. */
+  private finishReload(shooter: Shooter, now: number): void {
+    const left = (1 - shooter.rel) * BLASTERS[shooter.held].reload;
+    if (shooter.rel > 0 && left <= EARLY_SECONDS) this.endReload(shooter, now + left * this.tickHz);
+  }
+
+  /** `due` is the step when the reload is over, from which an empty chamber's bolt runs. */
+  private endReload(shooter: Shooter, due: number): void {
+    const { back, fwd } = BLASTERS[shooter.held];
+    shooter.rel = 0;
+    shooter.boltEndsAt = Math.max(shooter.boltEndsAt, due) + (shooter.ammo[shooter.held].chamber ? 0 : (back + fwd) * this.tickHz);
+  }
+
+  private closeBolt(ammo: Ammo): void {
+    if (ammo.chamber || ammo.mag <= 0) return;
+    ammo.mag--;
+    ammo.chamber = true;
+  }
+
   private advanceBlasters(tick: number): void {
     for (const shooter of this.shooters.values()) {
       const halfway = shooter.swapEndsAt - (SWAP / 2) * this.tickHz;
@@ -261,7 +295,7 @@ export class Combat {
       }
 
       const ammo = shooter.ammo[shooter.held];
-      const { back, fwd, reload } = BLASTERS[shooter.held];
+      const { reload } = BLASTERS[shooter.held];
       if (shooter.rel > 0) {
         const was = shooter.rel;
         shooter.rel = Math.min(1, shooter.rel + 1 / this.tickHz / reload);
@@ -271,16 +305,10 @@ export class Combat {
           ammo.mag = LOAD - (ammo.chamber ? 1 : 0);
           ammo.spare--;
         }
-        if (shooter.rel >= 1) {
-          shooter.rel = 0;
-          if (!ammo.chamber) shooter.boltEndsAt = Math.max(shooter.boltEndsAt, tick) + (back + fwd) * this.tickHz;
-        }
+        if (shooter.rel >= 1) this.endReload(shooter, tick);
       }
 
-      if (!ammo.chamber && shooter.rel <= 0 && tick >= shooter.boltEndsAt && ammo.mag > 0) {
-        ammo.mag--;
-        ammo.chamber = true;
-      }
+      if (shooter.rel <= 0 && tick >= shooter.boltEndsAt) this.closeBolt(ammo);
     }
   }
 
