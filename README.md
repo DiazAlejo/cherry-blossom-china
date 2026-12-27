@@ -22,7 +22,7 @@ With the server running, the game first asks you to sign in with Google or conti
 | `game/hub/` | The hub's scripts, one per section, loaded in order by `hub.html` |
 | `backend/` | The server: `server/` (the Worker and its rooms), `shared/` (rules the game also uses), `migrations/` (database changes), `tools/` and `test/` |
 | `tests/` | Browser and online tests for the game and the hub |
-| `tools/` | Model baking, hub shape baking, the size budget check and the Chromium launcher |
+| `tools/` | Model baking, hub shape baking, the frame measuring command, the size budget check and the Chromium launchers |
 | `ci/` | The size budget limits |
 | `docs/` | What the game is for, what it must do and how it is built and launched |
 | `.github/workflows/` | The GitHub checks run on pushes and pull requests |
@@ -47,4 +47,5 @@ With the server running, the game first asks you to sign in with Google or conti
 - Game: `npm install` in the root and `npm ci` in `backend/`, then `node --test tests/game-menus-and-body.test.mjs tests/game-moves-and-replays.test.mjs tests/gait.test.mjs tests/pose-changes.test.mjs tests/first-person-feel.test.mjs tests/levels.test.mjs tests/hub.test.mjs tests/bell.test.mjs` needs Node 24 and Playwright's Chromium (`npx playwright install chromium`).
 - Online play: `npm ci` in `backend/`, then `node --test tests/sign-in.test.mjs tests/online.test.mjs tests/hub-online.test.mjs` from the root.
 - Server: `npm run check` in `backend/`.
+- Speed: `node tools/measure-frames.mjs` replays the same seeded match on each field and graphics level, and the same walk through a hub of 15 soldiers. It prints the times between drawn frames, late frames, draw calls, triangles, processor time and memory after 30 points. `--field dallas --level low --no-hub --no-memory` runs one part. Run it before and after a change made for speed, on the same computer with other programs closed; an equal `replay` number means both runs drew the same match.
 - GitHub runs the server tests and the size budget on every pull request, the two `game-` suites, the gait and pose suites and the first-person suite when the change is risky, and the sign-in suite when the server or sign-in changes. A merge to `main` runs whichever of these has not passed on the same files; merges close together share a run. The hub, online, bell and level suites run nightly.

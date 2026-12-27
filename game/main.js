@@ -14,7 +14,7 @@ function frame(t){requestAnimationFrame(frame);if(hold||gl.isContextLost())retur
   // a change of sharpness or level resizes the canvas, which clears it, so it comes before this frame is drawn
   quality.settle(!!app.screen||app.mode==='game'&&game.phase!=='live');
   if(raw>1)fpsN=fpsT=late=0;  // back from another tab
-  else{fpsN++;fpsT+=raw;if(raw>max(every/hz,1/target)*1.23)late++;if(fpsT>.5){$('#fps').textContent=Math.round(fpsN/fpsT)+' FPS';quality.tune(fpsN,late);fpsN=fpsT=late=0}}
+  else{fpsN++;fpsT+=raw;if(raw>max(every/hz,1/target)*1.23)late++;if(fpsT>.5){showRate(Math.round(fpsN/fpsT),late,2);quality.tune(fpsN,late);fpsN=fpsT=late=0}}
   let dt=min(raw,.25);for(;dt>.05;dt-=.05)step(.05,false);step(max(dt,.0005));  // long frames move the match in short steps, so it keeps real time and darts do not jump
   unfinished.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0))}
 function step(dt,draw=true){U.uTime.value+=dt;tickWind(dt);const inGame=app.mode==='game'&&!app.screen;let o;
