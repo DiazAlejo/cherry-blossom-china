@@ -8,6 +8,13 @@ for(const[k,b]of[['L',3],['R',6]]){const g=bodyPart(i=>i===b).clone().applyMatri
 // Your shoulders in metres from the eye, where the body has them with its chest turned side-on by HOLD.blade
 const SHOULDER={R:new V3(.177,-.204,.18),L:new V3(-.177,-.204,.016)},_shoulder=new V3(),upperArm=new THREE.Object3D(),foreArm=new THREE.Object3D(),_h=new V3(),_hq=new Q4();
 const spentMag={g:null,v:new V3(),t:9};for(const P of vmG){P.spent=P.mag.clone();P.spent.visible=false;vmScene.add(P.spent)}
+// The carry in a sprint: across the chest with the muzzle up and to the left, so the front hand and its forearm stay in view
+const CARRY=new V3(.04,-.13,-.42),CARRY_TURN=new Q4().setFromEuler(new Euler(.35,.6,.1,'YXZ')),_tilt=new Euler(0,0,0,'YXZ'),_carry=new V3(),_carryQ=new Q4();
+// The blaster's weight. A change in how fast you move leaves it behind for a moment, and it comes back on a critically damped spring, which cannot ring.
+// The spring is solved exactly over short steps, so 30, 60 and 120 pictures a second give the same path. HEFT is m/s of push for each m/s of change
+const FEEL_STEP=1/120,SETTLE=12,HEFT=.137,HEFT_UP=.25;
+const weight={x:0,y:0,z:0,vx:0,vy:0,vz:0,mx:0,my:0,mz:0};  // where it is off its place and how fast, seen from the eye, and your own speed last picture
+function easeWeight(k,v,push,h){const w=weight,e=exp(-SETTLE*h),b=w[v]+push+SETTLE*w[k];w[v]=(w[v]+push-SETTLE*b*h)*e;w[k]=(w[k]+b*h)*e}
 const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,lower:0,stow:0,swapT:0,next:0,state:[],ly:0,lp:0,trig:0,q:0,sway:0,rack:0,off:0,old:0,
  // sights are zeroed at one range, so the barrel points a little above the line of sight
  lift:b=>Math.tan(b.lift??=solve(b.zero,0,b.v)[0]),
@@ -41,16 +48,20 @@ const gun={id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,low
  drop(P,n){const g=P.spent;if(spentMag.g)spentMag.g.visible=false;P.mag.getWorldPosition(g.position);P.mag.getWorldQuaternion(g.quaternion);const f=g.children[P.mag.children.indexOf(P.foam)];f.count=n;f.instanceColor.copy(P.foam.instanceColor).needsUpdate=true;spentMag.g=g;spentMag.v.set(-.25,-.7,.05);spentMag.t=0},
  draw(dt){const you=game.you,vis=!you.out&&!game.filmed&&you.climb==null,P=vmG[this.id],b=BL[this.id],s=this.s;vmG.forEach((g,i)=>g.g.visible=vis&&i===this.id);for(const h of[hands.R,hands.L])h.g.visible=h.arm.visible=h.upper.visible=vis;if(!vis){if(spentMag.g)spentMag.g.visible=false;return}
   armPaint.c.value=you.paint.c.value;armPaint.m.value=you.paint.m.value;vmCam.aspect=cam.aspect;vmCam.fov=mix(58,44,this.ads);vmCam.updateProjectionMatrix();
-  const dy=angDiff(this.ly,me.yaw),dp=me.pitch-this.lp;this.ly=me.yaw;this.lp=me.pitch;this.sx=damp(this.sx+clamp(dy,-.1,.1)*.5,0,9,dt);this.sy=damp(this.sy+clamp(dp,-.1,.1)*.5,0,9,dt);this.kickZ=damp(this.kickZ,0,15,dt);this.kickP=damp(this.kickP,0,11,dt);this.trig=damp(this.trig,held('fire')?.8:0,24,dt);
-  this.sway=damp(this.sway,clamp((me.vx*cos(me.yaw)-me.vz*sin(me.yaw))/4,-1,1),7,dt);
+  const dy=angDiff(this.ly,me.yaw),dp=me.pitch-this.lp;this.ly=me.yaw;this.lp=me.pitch;
+  const cy=cos(me.yaw),sy=sin(me.yaw),ax=me.vx-weight.mx,az=me.vz-weight.mz,n=max(1,Math.ceil(dt/FEEL_STEP-1e-6)),h=dt/n,side=-HEFT*(ax*cy-az*sy)/n,fore=-HEFT*(ax*sy+az*cy)/n,up=-HEFT_UP*(stance.vy-weight.my)/n,aside=clamp((me.vx*cy-me.vz*sy)/4,-1,1);weight.mx=me.vx;weight.mz=me.vz;weight.my=stance.vy;
+  for(let i=0;i<n;i++){this.sx=damp(this.sx+clamp(dy/n,-6*h,6*h)*.5,0,9,h);this.sy=damp(this.sy+clamp(dp/n,-6*h,6*h)*.5,0,9,h);this.sway=damp(this.sway,aside,7,h);easeWeight('x','vx',side,h);easeWeight('y','vy',up,h);easeWeight('z','vz',fore,h)}
+  this.kickZ=damp(this.kickZ,0,15,dt);this.kickP=damp(this.kickP,0,11,dt);this.trig=damp(this.trig,held('fire')?.8:0,24,dt);
   this.stow=damp(this.stow,stance.vault>0||stance.dive>0?1:0,14,dt);
-  const a=this.ads,r=this.run,R0=this.rel,rt=R0?ss(0,.17,R0)*(1-ss(.78,1,R0)):0,rk=min(1,this.rack*1.2),sw=this.swapT>0?sin(PI*clamp(this.swapT/.5)):0,bb=me.bob*PI,bA=me.bobA*(1-a*.85),br=sin(U.uTime.value*1.7)*.0016*(1-a*.6),L=stance.lean,hip=1-a*.8;
-  // going up the blaster lags behind, coming down it sinks into the arms, and a sidestep rolls it a little
-  const heft=clamp(stance.vy*.008,-.03,.03)*hip+.035*stance.land*hip;
+  const a=this.ads,r=ss(0,1,this.run),R0=this.rel,rt=R0?ss(0,.17,R0)*(1-ss(.78,1,R0)):0,rk=min(1,this.rack*1.2),sw=this.swapT>0?sin(PI*clamp(this.swapT/.5)):0,hip=1-a,bb=me.bob*PI,bA=me.bobA*hip,step=sin(bb)**2,br=sin(U.uTime.value*1.7)*.0016*hip,L=stance.lean;  // `hip` stills all of it in the scope
   // the change tugs the blaster down as the magazine leaves and knocks it up as the full one seats
   const near=(t,w)=>R0?exp(-(((R0-t)/w)**2)):0,tug=near(.215,.035),knock=near(MAG.home+.012,.028);
-  P.g.position.set(mix(.115,0,a)+this.sx*.32+cos(bb)*.009*bA-r*.03-rt*.03-this.sway*.006*hip,mix(-.135,-SIGHT,a)+br+this.sy*-.28-abs(sin(bb))*.009*bA-r*.05-sw*.28+rt*.06-tug*.012+knock*.014-heft-.06*this.lower-.16*this.stow,mix(-.42,-.36,a)+this.kickZ*.028+r*.03-rt*.02);
-  P.g.rotation.set(this.kickP*.045*(1-a*.5)-r*.42-this.sy*.6+rt*.22-tug*.05+knock*.06-sw*.6+rk*.06-this.stow*.7,this.sx*.9+r*.62+rt*.12,-r*.28-rt*.75-rk*.22-L*.05+this.sx*.6-this.sway*.045*hip,'YXZ');
+  P.g.position.set(mix(.115,0,a)+cos(bb)*.009*bA-rt*.03-this.sway*.006*hip,mix(-.135,-SIGHT,a)+br-step*.009*bA+rt*.06-tug*.012+knock*.014,mix(-.42,-.36,a)+this.kickZ*.028-rt*.02);
+  P.g.rotation.set(this.kickP*.045*(1-a*.5)+rt*.22-tug*.05+knock*.06+rk*.06,rt*.12,-rt*.75-rk*.22-L*.05-this.sway*.045*hip,'YXZ');
+  if(r>0){P.g.position.lerp(_carry.set(CARRY.x+cos(bb)*.012*bA,CARRY.y+br-step*.01*bA,CARRY.z),r);P.g.quaternion.slerp(_carryQ.copy(CARRY_TURN).multiply(_hq.setFromEuler(_tilt.set(0,cos(bb)*.02*bA,0))),r)}
+  // what moves it from wherever it is held: a turn of the view, its own weight, and going down out of the way
+  P.g.position.x+=(this.sx*.32+weight.x)*hip;P.g.position.y+=(this.sy*-.28+weight.y)*hip-sw*.28-.06*this.lower-.16*this.stow;P.g.position.z+=weight.z*hip;
+  P.g.quaternion.multiply(_hq.setFromEuler(_tilt.set((weight.y*1.2-this.sy*.6)*hip-sw*.6-this.stow*.7,this.sx*.9*hip,(this.sx*.6-weight.x*1.5)*hip)));
   const c=this.cy-.1;let pull=0;if(!this.primed&&!R0&&c>0)pull=c<b.back?ss(0,b.back,c):1-ss(b.back,b.back+b.fwd,c);
   P.bolt.position.z=pull*ARMS.travel.bolt;P.charge.position.z=this.rack===1?pull*ARMS.travel.charge:0;P.trigger.position.z=this.trig*.004;
   // the chambered dart shows in the ejection port, and the column climbs as the bolt comes home

@@ -47,7 +47,7 @@ test('the darts, blasters, sight lift and eye heights are the game page’s', ()
     assert.ok(Math.abs(velocity.y / -velocity.z - Math.tan(solve(blaster.zero, 0, blaster.v)[0])) < 1e-9, `lift of blaster ${i}`);
   });
 
-  const [, stand, crouch, prone] = /stance\.st==='stand'\?([\d.]+):.*?\?\.8:([\d.]+)\).*?:(\.\d+),10,dt\)/.exec(page)!;
+  const [, stand, crouch, prone] = /stance\.st==='stand'\?([\d.]+):.*?\?\.8:([\d.]+)\).*?:(\.\d+),dt\)/.exec(page)!;
   assert.deepEqual(EYE, [stand, crouch, prone].map(Number));
 });
 

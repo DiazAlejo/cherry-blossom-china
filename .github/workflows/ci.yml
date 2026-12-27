@@ -172,8 +172,8 @@ jobs:
         working-directory: backend
         run: npm ci
 
-      - name: Game browser tests, moves, strides, pose changes and replays
-        run: node --test tests/game-moves-and-replays.test.mjs tests/gait.test.mjs tests/pose-changes.test.mjs
+      - name: Game browser tests, moves, strides, pose changes, the first-person view and replays
+        run: node --test tests/game-moves-and-replays.test.mjs tests/gait.test.mjs tests/pose-changes.test.mjs tests/first-person-feel.test.mjs
         env:
           CI: true
 
