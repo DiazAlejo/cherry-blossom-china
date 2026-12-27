@@ -8,9 +8,11 @@ on:
     - cron: '17 7 * * *'
   workflow_dispatch:
 
+# A newer push to a pull request replaces its run. On main the run under way finishes and GitHub keeps only the newest
+# waiting one, so merges close together share it. The event is in the name so a merge cannot cancel the nightly run.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -18,8 +20,10 @@ permissions:
 jobs:
   # Pull requests run the server and the size budget, the full game suites when movement, darts, match rules, the server or
   # sign-in change, and the menu suite when game/ui changes. The slow hub, online, bell and level suites run nightly only.
-  # Decides what the other jobs run. A push to main whose file tree equals the head of a pull request run that passed
-  # skips them all. On a pull request, the real-server tests in backend/test/e2e.test.ts run only when backend/ changed.
+  # Decides what the other jobs run. A push to main skips a job only when that same job passed, not merely the run around
+  # it, in a green run of the same files, documents aside. Comparing with what passed, not with the previous push, keeps
+  # a change under test when its own run was replaced by a later merge's.
+  # On a pull request, the real-server tests in backend/test/e2e.test.ts run only when backend/ changed.
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -27,7 +31,7 @@ jobs:
       contents: read
       actions: read
     outputs:
-      skip: ${{ steps.plan.outputs.skip }}
+      passed: ${{ steps.plan.outputs.passed }}
       e2e: ${{ steps.plan.outputs.e2e }}
       full: ${{ steps.plan.outputs.full }}
       menus: ${{ steps.plan.outputs.menus }}
@@ -43,18 +47,25 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          skip=false
+          passed=,
           e2e=true
           full=false
           menus=false
+          # The top-level files and folders of a commit with their content hashes, without the documents.
+          files() { gh api "repos/$GITHUB_REPOSITORY/git/trees/$1" --jq '.tree[] | select(.path | test("^docs$|[.]md$") | not) | .path + " " + .sha'; }
           if [ "$EVENT" = push ]; then
-            tree=$(git rev-parse 'HEAD^{tree}')
-            for sha in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=pull_request&status=success&per_page=30" --jq '.workflow_runs[].head_sha'); do
-              if [ "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$sha" --jq .tree.sha)" = "$tree" ]; then
-                skip=true
-                break
-              fi
-            done
+            here=$(files "$GITHUB_SHA") || here=
+            while read -r run sha; do
+              there=$(files "$sha") || continue
+              [ "$there" = "$here" ] || continue
+              jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "success") | .name') || continue
+              for job in server game-menus game-moves; do
+                if grep -qx "$job" <<< "$jobs" && [[ "$passed" != *",$job,"* ]]; then
+                  echo "$job passed on these files in run $run"
+                  passed="$passed$job,"
+                fi
+              done
+            done < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?status=success&per_page=30" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')
           elif git diff --quiet "$BASE" HEAD -- backend; then
             e2e=false
           fi
@@ -64,14 +75,14 @@ jobs:
             if echo "$changed" | grep -Eq '^(backend/|game/(player|blaster|match)/|game/hub/(16-walk|17-shooting|17b-others)\.js$|game/(online|net-shared)\.js$)'; then full=true; fi
             if echo "$changed" | grep -Eq '^game/ui/'; then menus=true; fi
           fi
-          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
           echo "full=$full" >> "$GITHUB_OUTPUT"
           echo "menus=$menus" >> "$GITHUB_OUTPUT"
 
   server:
     needs: plan
-    if: needs.plan.outputs.skip != 'true'
+    if: ${{ !contains(needs.plan.outputs.passed, ',server,') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -113,7 +124,7 @@ jobs:
 
   game-menus:
     needs: plan
-    if: needs.plan.outputs.skip != 'true' && (github.event_name != 'pull_request' || needs.plan.outputs.full == 'true' || needs.plan.outputs.menus == 'true')
+    if: ${{ !contains(needs.plan.outputs.passed, ',game-menus,') && (github.event_name != 'pull_request' || needs.plan.outputs.full == 'true' || needs.plan.outputs.menus == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -133,7 +144,7 @@ jobs:
 
   game-moves:
     needs: plan
-    if: needs.plan.outputs.skip != 'true' && (github.event_name != 'pull_request' || needs.plan.outputs.full == 'true')
+    if: ${{ !contains(needs.plan.outputs.passed, ',game-moves,') && (github.event_name != 'pull_request' || needs.plan.outputs.full == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
