@@ -115,10 +115,11 @@ export async function openPage(file, { viewport, draws = true } = {}) {
           await context.close();
         } finally { await unshare(); await release(); }
       },
+      // Up to 600 polls, each with its own round trip to the page, as before: a busy computer can take longer than a fixed
+      // timeout would allow for the same wait.
       async until(expression) {
-        await page.waitForFunction(`!!(${expression})`, null, { timeout: 60000, polling: 100 }).catch((e) => {
-          assert.fail(`never true: ${expression}\n${errors.join('\n')}\n${e.message}`);
-        });
+        for (let i = 0; i < 600; i++) { if (await value(expression).catch(() => false)) return; await new Promise((r) => setTimeout(r, 100)); }
+        assert.fail(`never true: ${expression}\n${errors.join('\n')}`);
       },
       // drawLoad: false loads without drawing (see setup), on this load and on reloads the page makes itself.
       // beforeLoad: source run in the page before its scripts, on this load and on reloads the page makes itself.
