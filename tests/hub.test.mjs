@@ -290,7 +290,7 @@ test('takes a player from the hub\'s address, through a spot by the field into a
   const hub = `location.pathname.endsWith('/hub.html') && ${gone}`;
   await game.open();
   await game.until(hub);
-  await game.value(`document.querySelector('#vest [data-v=sakura]').click()`);
+  await game.value(`document.querySelector('#vest [data-v=blue]').click()`);
   await game.value(`document.querySelector('#skill [data-v="2"]').click()`);
   await game.value(`document.querySelector('#field [data-v=shipment]').click()`);
   await game.value(`document.querySelector('#enter').click()`);
@@ -300,12 +300,12 @@ test('takes a player from the hub\'s address, through a spot by the field into a
   await game.until(`HUB.app.screen === 'spot'`);
   await game.value(`document.querySelector('#ready').click()`);
   await game.until(`location.pathname.endsWith('/index.html') && app.ready && app.screen === null`);
-  assert.deepEqual(await game.value(`[game.on, app.active, app.mode, MAP.id, settings.skill, settings.vest]`), [true, true, 'game', 'shipment', 2, 'sakura']);
+  assert.deepEqual(await game.value(`[game.on, app.active, app.mode, MAP.id, settings.skill, settings.vest]`), [true, true, 'game', 'shipment', 2, 'blue']);
   assert.equal(await game.value(`document.querySelector('#menu').checkVisibility()`), false);
   await game.value('menu.pause()');
   await game.value(`document.querySelector('#pause .quit').click()`);
   await game.until(hub);
   assert.equal(await game.value(`document.querySelector('#title').checkVisibility()`), true);
-  assert.equal(await game.value(`document.querySelector('#vest [aria-pressed=true]').dataset.v`), 'sakura');
+  assert.equal(await game.value(`document.querySelector('#vest [aria-pressed=true]').dataset.v`), 'blue');
   assert.deepEqual(game.errors, []);
 });

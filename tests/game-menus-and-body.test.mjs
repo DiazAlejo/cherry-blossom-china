@@ -97,6 +97,24 @@ test('passes over the field row when the address names a room', async () => {
   assert.equal(await value('document.activeElement.closest(".choice").id'), 'skill');
 });
 
+// Intent: the helmet shows above cover and takes the vest's colour, so blue and yellow vests "cannot be worn in matches".
+test('dresses a player who picked blue or yellow in orange for a match, and keeps the pick for the hub', async () => {
+  const helmet = (who) => value(`${who}.paint.c.value[FIG.slots.findIndex((s) => s.name === 'vestMain')].toArray().slice(0, 3)`);
+  await fresh();
+  const orange = await value('FIG.vests.orange.colors[0]');
+  for (const vest of ['blue', 'yellow']) {
+    await value(`localStorage.setItem('park-settings', JSON.stringify({ vest: '${vest}' }))`);
+    await open();
+    await until(ready);
+    assert.deepEqual(await value(`[...document.querySelectorAll('#vest button')].map((b) => b.dataset.v)`), ['orange', 'teal', 'arctic', 'sakura', 'midnight', 'volt']);
+    assert.equal(await value(`document.querySelector('#vest [aria-pressed=true]').dataset.v`), 'orange');
+    await click('#play');
+    for (const who of ['game.you', 'menu.hero']) (await helmet(who)).forEach((c, i) => assert.ok(Math.abs(c - orange[i]) < 1e-4, `${who} picked ${vest}`));
+    assert.equal(await value(`JSON.parse(localStorage.getItem('park-settings')).vest`), vest);
+  }
+  await fresh();
+});
+
 // Intent: the game still opens in a browser that keeps nothing, as its settings already allow.
 test('reaches the set-up screen when the browser refuses storage', async (t) => {
   await send('Page.enable');

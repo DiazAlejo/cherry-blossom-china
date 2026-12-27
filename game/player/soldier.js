@@ -26,7 +26,7 @@ class Char{constructor(team,i){const[name,num,vest,way]=ROSTER[team][i];Object.a
     // the light copies always cast the shadow; up close the full ones take their place on screen
     this.full=add(bodyGeo,mat,false);this.far=add(bodyFar,mat,true);this.fullGun=add(nearGun,gunMats[way],false);this.gun=add(farGun,gunMats[way],true);this.magazine=add(handMag,gunMats[way],true);scene.add(this.root);
     this.J=BIND.map(J);this.grip=J();this.eye=J();this.muz=J();const A=this.J;this.hd=J();this.hd2=J();this.hit=[[this.hd,this.hd2,.112],[A[0],A[1],.165],[A[1],A[2],.17],[A[3],A[4],.055],[A[4],A[5],.048],[A[6],A[7],.055],[A[7],A[8],.048],[A[9],A[10],.085],[A[10],A[11],.064],[A[12],A[13],.085],[A[13],A[14],.064],[this.grip,this.muz,.025]]}
-  wear(vest){const v=FIG.vests[vest]??FIG.vests.orange;FIG.vestSlots.forEach((s,i)=>dab(this.paint,s,v.colors[i],FIG.slots[s]));this.ink.setRGB(...v.ink)}
+  wear(vest){const v=FIG.vests[game.vestFor(vest)]??FIG.vests.orange;FIG.vestSlots.forEach((s,i)=>dab(this.paint,s,v.colors[i],FIG.slots[s]));this.ink.setRGB(...v.ink)}
   detail(){if(this.own)this.own.visible=!!this.hid&&this.root.visible;const n=this.near&&!this.hid;this.full.visible=this.fullGun.visible=n;this.far.layers.set(n||this.hid?2:1);this.gun.layers.set(n||this.hid?2:1);this.magazine.layers.set(this.hid?2:1)}  // layer 2 is drawn into the shadow map only: the first-person player still casts a shadow
   // In first person you see your own body, without the head the camera sits in. Off the ladder your arms are the view's, so they come off too.
   // The mesh is detached and outside root, so it can be set back from the bones.

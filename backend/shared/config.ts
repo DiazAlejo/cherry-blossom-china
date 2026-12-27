@@ -20,6 +20,10 @@ export const HUB_CAPACITY = 15;
 export const VESTS = ['blue', 'orange', 'teal', 'yellow', 'arctic', 'sakura', 'midnight', 'volt'] as const;
 /** What a player wears until their page says otherwise. */
 export const FIRST_VEST = VESTS.indexOf('orange');
+/** Kept out of matches: the helmet takes the vest's colour, and above cover these two look like a side's plastic. */
+const SIDE_VESTS = ['yellow', 'blue'];
+/** The vest a match shows for the one a player picked, by name. The hub shows every vest as picked. */
+export const matchVest = (vest: string): string => SIDE_VESTS.includes(vest) ? VESTS[FIRST_VEST] : vest;
 export const TEAM_SIZE = 3;
 export const TEAMS = 2;
 export const NO_TEAM = 255;

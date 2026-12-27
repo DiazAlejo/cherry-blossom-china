@@ -4,4 +4,4 @@ export { webSocketTransport, faultyTransport } from './transport.ts';
 export { MAPS, mapOf, placements, ticketMap } from './maps.ts';
 export { emptyMove, runDown, step } from './movement.ts';
 export { clearSolids, floorAt, HUB_BOUNDS, HUB_MOVE } from './hub.ts';
-export { HUB_CAPACITY, NO_TEAM, VESTS } from './config.ts';
+export { HUB_CAPACITY, matchVest, NO_TEAM, VESTS } from './config.ts';

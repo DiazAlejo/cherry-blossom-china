@@ -48,7 +48,7 @@ Five colours for the world and menus, and three for soldier plastic. Each hex va
 | Soldier plastic in a match | Herons | `#1f4f96` |
 | Soldier plastic in the hub | In the hub | `#466030` |
 
-In a match the plastic shows the team: yellow for Foxes, blue for Herons. In the hub, soldiers are green. The vest is always the player's own colour and is not part of the palette.
+In a match the plastic shows the team: yellow for Foxes, blue for Herons. In the hub, soldiers are green. The vest is always the player's own colour and is not part of the palette. The helmet takes the vest's colour, so blue and yellow vests are not worn in matches: above cover they would look like the other side.
 
 ### Always
 

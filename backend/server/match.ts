@@ -1,4 +1,4 @@
-import { JOIN_DEADLINE_MS, LOBBY_RETRY_MS, RATES, RECONNECT_MS, TEAM_SIZE, TEAMS, type RoomKind } from '../shared/config.ts';
+import { JOIN_DEADLINE_MS, LOBBY_RETRY_MS, RATES, RECONNECT_MS, TEAM_SIZE, TEAMS, VESTS, matchVest, type RoomKind } from '../shared/config.ts';
 import { MAPS, mapOf } from '../shared/maps.ts';
 import { PHASE, type ClientMessage } from '../shared/protocol.ts';
 import { matchBounds } from '../shared/solids.ts';
@@ -56,6 +56,7 @@ export class MatchRoom extends Room {
 
   protected spawn(team: number, slot: number) { return matchSpawn(team, slot, this.map); }
   protected bounds() { return matchBounds(this.map); }
+  protected override shownVest(picked: number) { return VESTS.findIndex((v) => v === matchVest(VESTS[picked])); }
   protected override mapIndex() { return MAPS.indexOf(this.map); }
 
   private build(id: string): void {

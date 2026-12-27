@@ -49,7 +49,7 @@ The browser asks for a dart: which blaster, which way, whether sights are up, an
 
 Not decided here yet: wind, hits on walkers in the hub, and a separate body for sliding players. A match walks with the game's pace, jump, slide, kneel, lean, cover, dive and vault. Dive and vault refuse shots, and hit bodies follow hop, the vault pose and a lean, which moves the head and trunk aside while the feet stay. The hub has a plain walk, without jumping, sliding or vaulting.
 
-The messages are at protocol version 9. The welcome names the room's field, and a player is announced with name and vest, again after changing vest. Snapshots carry hop, vertical speed, slide, lean, the buttons last applied, and the dive, vault and recovery timers. The game's online mode (`game/online.js`) walks in a match on them; it does not yet send shots or show the server's hits.
+The messages are at protocol version 9. The welcome names the room's field, and a player is announced with name and vest, again after changing vest. A match room announces orange for a blue or yellow vest, whose helmet above cover would look like a side's plastic. Snapshots carry hop, vertical speed, slide, lean, the buttons last applied, and the dive, vault and recovery timers. The game's online mode (`game/online.js`) walks in a match on them; it does not yet send shots or show the server's hits.
 
 Cloudflare bills incoming messages at 20 to a request; the cost is in [DEPLOYMENT.md](../docs/DEPLOYMENT.md#cost-and-limits). Local runs hold 60 Hz. The tick rate and ping on Cloudflare are not measured yet.
 

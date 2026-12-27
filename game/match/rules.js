@@ -2,7 +2,7 @@
 /* ================= match rules ================= */
 // Players on each side: three, or what a private game in the address asks for, such as #match&size=2v1. An online room always takes three.
 const SIZES=(!/[#&]room=/.test(location.hash)&&/[#&]size=([1-3])v([1-3])(?![^&])/.exec(location.hash)||[0,SIDE,SIDE]).slice(1).map(Number);
-const game={on:false,chars:[],you:null,phase:'idle',t:0,clock:180,score:[0,0],feedN:0,
+const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',t:0,clock:180,score:[0,0],feedN:0,
  make(){for(let t=0;t<2;t++)for(let i=0;i<SIZES[t];i++)this.chars.push(new Char(t,i));this.you=this.chars[0];this.you.wear(settings.vest)},
  show(v){if(!v)net?.close();if(v&&!this.chars.length)this.make();if(v){this.saved={x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch};if(!this.on)this.newPoint(true)}else Object.assign(me,this.saved,{vx:0,vz:0})},
  // Every start is a new match: the only way back into a running one is to resume it

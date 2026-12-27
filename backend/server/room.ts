@@ -39,6 +39,8 @@ export abstract class Room extends DurableObject<Env> {
   /** Whether this ticket may take a place now. */
   protected abstract admit(ticket: Ticket): Promise<boolean>;
   protected abstract spawn(team: number, slot: number): MoveState;
+  /** The vest this room shows for the one a player picked, both by index in VESTS. */
+  protected shownVest(picked: number): number { return picked; }
   protected abstract bounds(): Bounds;
   /** The match's field, as `welcome` names it. */
   protected mapIndex(): number { return 0; }
@@ -204,7 +206,8 @@ export abstract class Room extends DurableObject<Env> {
     else for (const input of message.inputs) member.authority.push(input);
   }
 
-  private wear(member: Member, vest: number): void {
+  private wear(member: Member, picked: number): void {
+    const vest = this.shownVest(picked);
     if (member.vest === vest) return;
     member.vest = vest;
     this.broadcast({ type: 'joined', slot: member.slot, team: member.team, vest, name: member.name });
