@@ -7,8 +7,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { launch } from '../tools/chromium.mjs';
-import { NO_DRAWING, siteAddress } from './page.mjs';
+import { openPage, siteAddress } from './page.mjs';
 import { call, joinMatch, signIn, socketUrl } from '../backend/tools/client.ts';
 import { startBot } from '../backend/tools/sim.ts';
 import { startServer } from '../backend/test/server.ts';
@@ -22,41 +21,20 @@ let server, named = 0;
 const windows = [];
 
 async function openWindow(name) {
-  const errors = [];
-  let onFrame = null;
-  const browser = await launch((m) => {
-    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
-    if (m.method === 'Page.screencastFrame') onFrame?.(m.params);
-  });
-  const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
-  const send = (method, params) => browser.send(method, params, sessionId);
-  await send('Runtime.enable');
-  await send('Page.enable'); // scripts added for a new document run only with this on
-  if (!RECORD) await send('Page.addScriptToEvaluateOnNewDocument', { source: NO_DRAWING }); // a recording needs the picture
-  await send('Emulation.setDeviceMetricsOverride', { width: 960, height: 600, deviceScaleFactor: 1, mobile: false });
-  const value = async (expression) => {
-    const answer = await send('Runtime.evaluate', { expression, returnByValue: true });
-    assert.ok(!answer.exceptionDetails, `${expression}: ${answer.exceptionDetails?.exception?.description}`);
-    return answer.result.value;
-  };
-  const until = async (expression) => {
-    for (let i = 0; i < 600; i++) { if (await value(expression).catch(() => false)) return; await wait(100); }
-    assert.fail(`${name} never true: ${expression}\n${errors.join('\n')}`);
-  };
+  // A recording needs the picture; the walk checks no picture, so its pages stay undrawn, as the game still runs in real time.
+  const tab = await openPage('index.html', { viewport: { width: 960, height: 600 }, draws: !RECORD });
+  // Frames of the page as it is drawn, saved as JPEG files with their times.
   const film = async (folder) => {
     mkdirSync(folder, { recursive: true });
     const frames = [];
-    onFrame = ({ data, metadata, sessionId: frame }) => {
+    await tab.page.screencast.start({ quality: 80, onFrame: ({ data, timestamp }) => {
       const file = `${String(frames.length).padStart(5, '0')}.jpg`;
-      writeFileSync(join(folder, file), Buffer.from(data, 'base64'));
-      frames.push({ file, at: metadata.timestamp });
-      send('Page.screencastFrameAck', { sessionId: frame }).catch(() => {});
-    };
-    await send('Page.startScreencast', { format: 'jpeg', quality: 80 });
-    return async () => { await send('Page.stopScreencast'); onFrame = null; writeFileSync(join(folder, 'frames.json'), JSON.stringify(frames)); };
+      writeFileSync(join(folder, file), data);
+      frames.push({ file, at: timestamp });
+    } });
+    return async () => { await tab.page.screencast.stop(); writeFileSync(join(folder, 'frames.json'), JSON.stringify(frames)); };
   };
-  return { name, errors, send, value, until, film, close: () => browser.close() };
+  return { name, errors: tab.errors, value: tab.value, until: tab.until, go: tab.go, film, close: tab.close };
 }
 
 before(async () => {
@@ -85,8 +63,8 @@ async function match(hash, botsWalk = true) {
   const places = await Promise.all(players.slice(0, 2).map((p) => joinMatch(server.url, p)));
   // The room is in the address the window opens with, so the page builds that room's field.
   await Promise.all(windows.map(async (w, i) => {
-    await w.send('Page.navigate', { url: 'about:blank' });
-    await w.send('Page.navigate', { url: `${PAGE}#${hash}&room=${socketUrl(server.url, places[i].ticket)}` });
+    await w.go('about:blank');
+    await w.go(`${PAGE}#${hash}&room=${socketUrl(server.url, places[i].ticket)}`);
     await w.until(`!!window.OTB && !document.querySelector('#play').disabled`);
     await w.value(`document.querySelector('#play').click()`);
   }));
@@ -388,7 +366,7 @@ test('dive and vault work online at 80 ms delay with no visible jump', async (t)
   let bots;
   for (let turn = 0; turn < 4; turn++) {
     bots?.forEach((bot) => bot.stop());
-    ({ bots } = await match('debug&lag=80', false)); // a teammate walking into the diver would push them
+    ({ bots } = await match('debug&lag=80'));
     if (await windows[0].value('MAP.id') === 'tournament') break;
   }
   t.after(() => {
@@ -458,11 +436,6 @@ test('dive and vault work online at 80 ms delay with no visible jump', async (t)
     const stuck = await left.value('({ x: OTB.net.predictor.state.x, z: OTB.net.predictor.state.z })');
     assert.fail(`walk to ${tx}, ${tz} stuck at ${stuck.x}, ${stuck.z}`);
   };
-  // Straight along the sideline runs into the side of the bell's ladder.
-  if (await left.value('OTB.net.predictor.state.z > 0')) {
-    await walkTo(side * 15.85, 2.5, 0.2);
-    await walkTo(side * 15.85, -2.5, 0.2);
-  }
   await walkTo(side * 16.8, -8.2, 0.7);
   await walkTo(side * 7.34, -8.2, 0.7);
   const start = await walkTo(side * 7.34, -5.2, 0.45);

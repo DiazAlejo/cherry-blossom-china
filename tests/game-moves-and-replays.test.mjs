@@ -3,7 +3,7 @@
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { BODY } from '../backend/server/combat.ts';
-import { openGame, page,  key, WATCHING, bindForwardToI, click, down, fresh, match, open, play, press, ready, screen, send, shown, still, tagged, text, until, up, value } from './game-helpers.mjs';
+import { openGame, page,  key, WATCHING, bindForwardToI, click, down, fresh, match, open, play, press, ready, screen, shown, still, tagged, text, until, up, value } from './game-helpers.mjs';
 
 before(openGame);
 beforeEach(() => { page.errors.length = 0; });
@@ -101,7 +101,7 @@ test('names the chosen key on the Controls tab and the bell tip', async () => {
 
 // Intent: "the settings footer buttons no longer overlap the key hints at 1280x720". The key strip used to cover half of them.
 test('keeps Back and Restore defaults clear of the key hints at 1280 x 720', async () => {
-  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await page.viewport({ width: 1280, height: 720 });
   await fresh();
   for (const tab of ['sound', 'mouse', 'picture', 'controls']) {
     await value(`OTB.menu.settings('${tab}')`);
@@ -110,7 +110,7 @@ test('keeps Back and Restore defaults clear of the key hints at 1280 x 720', asy
     const strip = await value(`document.querySelector('#keys').getBoundingClientRect().top`);
     assert.ok(low <= strip, `${tab}: the buttons end at ${low}, the key hints start at ${strip}`);
   }
-  await send('Emulation.clearDeviceMetricsOverride');
+  await page.resetViewport();
   assert.deepEqual(page.errors, []);
 });
 
@@ -156,8 +156,9 @@ test('binds an action to the wheel and a side button', async () => {
   await value(`document.querySelector('[data-bind=jump][data-slot="0"]').click()`);
   // A real side-button press, with the pointer still on the listening button, in a tab that already has history.
   const jumpBtn = await value(`(() => { const r = document.querySelector('[data-bind=jump][data-slot="0"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: jumpBtn.x, y: jumpBtn.y, button: 'back', buttons: 8, clickCount: 1 });
-  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: jumpBtn.x, y: jumpBtn.y, button: 'back', buttons: 0, clickCount: 1 });
+  await page.mouse.move(jumpBtn.x, jumpBtn.y);
+  await page.mouse.down({ button: 'back' });
+  await page.mouse.up({ button: 'back' });
   assert.equal(await value('binds.jump[0]'), 'Mouse3');
   assert.equal(await value(`document.querySelector('[data-bind=jump][data-slot="0"]').textContent`), 'Side button');
   assert.match(await value('location.href'), /index\.html/);
@@ -174,8 +175,9 @@ test('binds an action to the wheel and a side button', async () => {
   await play(1);
   const href = await value('location.href');
   const view = await value(`(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: view.x, y: view.y, button: 'back', buttons: 8, clickCount: 1 });
-  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: view.x, y: view.y, button: 'back', buttons: 0, clickCount: 1 });
+  await page.mouse.move(view.x, view.y);
+  await page.mouse.down({ button: 'back' });
+  await page.mouse.up({ button: 'back' });
   await play(0.2);
   assert.equal(await value('location.href'), href, 'side button stays in the match');
   assert.equal(await value('stance.air'), true, 'side button jumps');
