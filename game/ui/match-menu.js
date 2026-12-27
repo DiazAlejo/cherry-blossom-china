@@ -21,13 +21,14 @@ Object.assign(menu,{
  // where the browser refuses storage. An online place cannot be taken up again from here: its ticket is spent.
  lost(){const m=history.state?.match??(!net&&!watchRound.asked&&app.ready&&app.mode==='game'?{score:game.score,tags:game.tags,used:online.used}:null),room=!!net;
   net?.close();if(m)history.replaceState({match:m},'');
-  $('#lostmatch').textContent=m?`Your match comes back at ${standing(m.score)}.${max(...m.score)<ROUND.points?' The point starts over.':''}`:room?'You have left the online match.':'';
+  $('#lostmatch').textContent=m?`Your match comes back at ${standing(m.score)}.${max(...m.score)<NetShared.ROUND.points?' The point starts over.':''}`:room?'You have left the online match.':'';
   $('#loadagain').textContent=room?'Back to the hub':'Load the game again';$('#loadagain').onclick=()=>room?this.quit():location.reload();$('#lost .quit').hidden=room;
   this.show('lost');if(document.pointerLockElement)document.exitPointerLock()},
- comeBack({score,tags,used}){online.used=used;this.mode('game');game.start(score,tags);if(max(...score)>=ROUND.points)return this.result();app.active=true;this.pause();$('#lostnote').hidden=false},
+ comeBack({score,tags,used}){online.used=used;this.mode('game');game.start(score,tags);if(max(...score)>=NetShared.ROUND.points)return this.result();app.active=true;this.pause();$('#lostnote').hidden=false},
  quit(){history.replaceState(null,'');location.href='hub.html'},
  result(){const[a,b]=game.score;$('#verdict').textContent=a>b?'Victory':'Defeat';$('#result .final .a').textContent=a;$('#result .final .b').textContent=b;this.show('result');if(document.pointerLockElement)document.exitPointerLock()}});
-$('#result .kicker').textContent=`Off the Break · First to ${['one','two','three','four','five','six','seven'][ROUND.points-1]??ROUND.points}`;
+const pointsToWin=NetShared.ROUND.points;
+$('#result .kicker').textContent=`Off the Break · First to ${['one','two','three','four','five','six','seven'][pointsToWin-1]??pointsToWin}`;
 $('#play').onclick=$('#again').onclick=()=>menu.play();$('#resume').onclick=()=>menu.resume();$('#pausebtn').onclick=()=>menu.pause();
 for(const b of $$('#menu .quit'))b.onclick=()=>menu.quit();
 // The world is built once, around the field, so another field loads the page again; what was chosen here comes back with it.

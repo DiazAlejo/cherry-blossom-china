@@ -236,6 +236,7 @@ test('says an online match is left when the graphics stop, and leads to the hub'
 });
 
 // Intent: the approved flow: a start is always a new match, resume is the only way back into one, and "After a match players return to the same hub".
+// The match is first to four points; the result names that goal.
 test('resumes a paused match, starts a new one from the result screen, and leaves for the hub', async () => {
   await fresh();
   await value('OTB.hold(true)');
@@ -255,6 +256,7 @@ test('resumes a paused match, starts a new one from the result screen, and leave
   await play(27);
   assert.equal(await screen(), 'result');
   assert.equal(await text('#verdict'), 'Victory');
+  assert.equal(await text('#result .kicker'), 'Off the Break · First to four');
   assert.deepEqual(await value("[...document.querySelectorAll('#result .final b')].map((b) => b.textContent)"), ['4', '2']);
   // A key still held from firing must not skip the result.
   await value("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', repeat: true, bubbles: true, cancelable: true }))");
