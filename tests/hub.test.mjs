@@ -1,15 +1,15 @@
-// Intent: the hub behaves the same now that it takes its houses, lanterns and blaster from the game's files, and still opens straight from disk.
+// Intent: the hub behaves the same now that it takes its houses, lanterns and blaster from the game's files, and still opens and plays through the build's local address.
 // Run: node --test tests/hub.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { READ_SHAPE } from '../tools/bake-hub-shape.mjs';
-import { copyWithout, openPage } from './page.mjs';
+import { openPage } from './page.mjs';
 
 let page;
 before(async () => {
   page = await openPage('hub.html');
   const { open } = page;
-  page.open = (root, hash = '#debug&views') => open(root, hash); // the models without the title, unless a test asks for the title
+  page.open = (hash = '#debug&views') => open(hash); // the models without the title, unless a test asks for the title
 });
 beforeEach(() => { page.errors.length = 0; });
 after(() => page.close());
@@ -182,19 +182,6 @@ test('draws every model whole', async () => {
   assert.deepEqual(page.errors, []);
 });
 
-test('says what to do when a game file is missing', async (t) => {
-  await page.open(copyWithout(t, 'hub.html', 'game/world/lanterns.js'));
-  await page.until(`document.querySelector('#veil')?.textContent.startsWith('The buildings')`);
-  assert.equal(await page.value(`document.querySelector('#veil').textContent`), 'The buildings did not load. Keep the game folder beside hub.html and reload.');
-});
-
-// Intent: a missing hub file says what to do too, as a missing game file does.
-test('says what to do when a hub file is missing', async (t) => {
-  await page.open(copyWithout(t, 'hub.html', 'game/hub/09-store.js'));
-  await page.until(`document.querySelector('#veil')?.textContent.startsWith('The hub')`);
-  assert.equal(await page.value(`document.querySelector('#veil').textContent`), 'The hub did not load. Keep the game folder beside hub.html and reload.');
-});
-
 const gone = `document.querySelector('#veil')?.classList.contains('gone')`;
 const screen = () => page.value('HUB.app.screen');
 const click = (selector) => page.value(`document.querySelector('${selector}').click()`);
@@ -207,7 +194,7 @@ const walkWith = async (code, seconds) => {
   return went;
 };
 const openTitle = async () => {
-  await page.open(undefined, '#debug');
+  await page.open('#debug');
   await page.until(`!!window.HUB && ${gone}`);
   await page.value('window.requestAnimationFrame = () => 0');
 };
@@ -267,7 +254,7 @@ test('stays in the hub at the gate and the wall beside it, and leaves on walking
   await stand(0, -16);
   await key('keydown', 'KeyW');
   await page.value('for (let i = 0; i < 120; i++) HUB.step(1 / 60)');
-  await matchOpens('#match');
+  await matchOpens('#match&debug');
   assert.deepEqual(page.errors, []);
 });
 
@@ -294,18 +281,18 @@ test('each of the six spots opens the private game menu, which starts a match of
   await click('#rivals [data-n="3"]');
   assert.equal(await page.value(`document.querySelector('#spotname').textContent`), '2 v 3');
   await click('#ready');
-  await matchOpens('#match&size=2v3');
+  await matchOpens('#match&size=2v3&debug');
   await page.until(`app.ready && app.screen === null`);
   assert.deepEqual(await page.value('[0, 1].map((t) => game.chars.filter((c) => c.team === t).length)'), [2, 3]);
   assert.deepEqual(page.errors, []);
 });
 
 // Intent: "there shouldn't be a play match in the home screen, you have to walk to it in the hub", with no wait before a match against bots, and "keeps vest and settings".
-test('takes a player from the game\'s address to the hub, through the arena entrance into a running match with their picks, and back', async (t) => {
-  const game = await openPage('index.html');
+test('takes a player from the hub\'s address, through the arena entrance into a running match with their picks, and back', async (t) => {
+  const game = await openPage('hub.html');
   t.after(() => game.close());
   const hub = `location.pathname.endsWith('/hub.html') && ${gone}`;
-  await game.open(undefined, '');
+  await game.open();
   await game.until(hub);
   await game.value(`document.querySelector('#vest [data-v=sakura]').click()`);
   await game.value(`document.querySelector('#skill [data-v="2"]').click()`);

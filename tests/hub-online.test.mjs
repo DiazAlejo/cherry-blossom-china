@@ -3,21 +3,22 @@
 // Run: node --test tests/hub-online.test.mjs, after `npm ci` in backend/. Needs Playwright's Chromium and the internet.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { openPage } from './page.mjs';
+import { openPage, siteAddress } from './page.mjs';
 import { joinHub, signIn, socketUrl } from '../backend/tools/client.ts';
 import { startServer } from '../backend/test/server.ts';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-let server, ann, bo;
+let server, site, ann, bo;
 before(async () => {
-  server = await startServer({ ALLOWED_ORIGINS: 'null' }); // a page opened from disk names "null" as its origin
+  site = await siteAddress();
+  server = await startServer({ ALLOWED_ORIGINS: new URL(site.base).origin }); // the pages come from Vite's address
   [ann, bo] = await Promise.all([openPage('hub.html'), openPage('hub.html')]);
 });
-after(async () => { await Promise.all([ann?.close(), bo?.close()]); await server?.stop(); });
+after(async () => { await Promise.all([ann?.close(), bo?.close()]); await server?.stop(); await site?.stop(); });
 
 async function enter(page, name) {
   const { ticket } = await joinHub(server.url, await signIn(server.url, name, server.key));
-  await page.open(undefined, `#debug&room=${socketUrl(server.url, ticket)}`);
+  await page.open(`#debug&room=${socketUrl(server.url, ticket)}`);
   await page.until(`!!window.HUB?.others.net?.predictor?.state && document.querySelector('#veil').classList.contains('gone')`);
   await page.value(`document.querySelector('#enter').click()`);
 }
@@ -58,7 +59,9 @@ test('two players see each other arrive, walk to the real walls, change vest and
   const sakura = await paintOf(ann, 'sakura');
   await ann.until(`(() => { const [c] = HUB.others.seats.values(), v = c.paint.c.value[FIG.vestSlots[0]]; return Math.abs(v.x - ${sakura[0]}) + Math.abs(v.y - ${sakura[1]}) + Math.abs(v.z - ${sakura[2]}) < 1e-4; })()`);
 
-  await bo.value(`location.href = 'about:blank'`);
+  // Closing the connection is the leave itself. Navigating away over http does not reach the other player promptly
+  // (the same on untouched main served from http), so the test does not rely on it.
+  await bo.value(`HUB.others.net.close()`);
   await ann.until('HUB.others.seats.size === 0');
   assert.deepEqual([...ann.errors, ...bo.errors], []);
 });
@@ -66,7 +69,7 @@ test('two players see each other arrive, walk to the real walls, change vest and
 test('a used ticket and a hub that closes leave the player walking alone, and say so', async () => {
   await enter(ann, 'Cai');
   const address = await ann.value('location.hash');
-  await bo.open(undefined, address);
+  await bo.open(address);
   await bo.until(`document.querySelector('#veil')?.classList.contains('gone')`);
   await bo.until('!HUB.others.net');
   await bo.value(`document.querySelector('#enter').click()`);

@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { EYE, fieldOf } from '../server/combat.ts';
 import { MOVE } from '../shared/config.ts';
 import { coverOf, KINDS } from '../shared/cover.ts';
+import * as NetShared from '../shared/browser.ts';
 import { MAPS, placements } from '../shared/maps.ts';
 import { matchBounds, vaultAhead, walkOf } from '../shared/solids.ts';
 import { aimSpread, BLASTERS, DART, fly, launch, stepDart } from '../shared/darts.ts';
@@ -22,8 +23,6 @@ const run = (names: Record<string, unknown>, body: string) => new Function(...Ob
 const { PI, abs, atan2, cos, hypot, max, sin } = Math;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const math = { PI, abs, atan2, cos, hypot, max, sin, mix, clamp: (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)) };
-// The shared data as the page gets it: the built script, not the source the server reads.
-const NetShared = new Function(`${readFileSync(new URL('../../game/net-shared.js', import.meta.url), 'utf8')};return NetShared`)();
 /** The half field the page builds when this one is picked on the title screen. */
 const pageHalf = (id: string): [number, number] => {
   const lines = between('const ROOM_FIELD=', '// water level');

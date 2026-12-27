@@ -4,7 +4,7 @@ A browser game of 3 against 3 with foam-dart blasters, played by toy soldiers in
 
 ## Play
 
-Open `index.html` in a desktop browser with an internet connection (Three.js loads from a CDN). It starts in the hub, with the title screen over it: enter the hub to walk to the shooting range, the store and the arena's open entrance straight ahead, which starts a match against bots. The six glowing spots beside it start private games with bots, from 1v1 to 3v3. `hub.html` is the hub, `index.html#match` the match and `index.html#match&size=2v1` one of another size; `hub.html#views` shows the hub's models from fixed viewpoints.
+Run `npm install` once in this folder, then `npm start`. It serves the game at http://127.0.0.1:5173/ and opens it in your browser. Three.js and the models come from the build, so the game needs no internet to load; online play needs the server in [backend/](backend/README.md). The game starts in the hub, with the title screen over it: enter the hub to walk to the shooting range, the store and the arena's open entrance straight ahead, which starts a match against bots. The six glowing spots beside it start private games with bots, from 1v1 to 3v3. `hub.html` is the hub, `index.html#match` the match and `index.html#match&size=2v1` one of another size; `hub.html#views` shows the hub's models from fixed viewpoints. `npm run build` writes the pages to `dist/`, and `npm run preview` serves that build.
 
 The hub's code is in `game/hub/`: one plain script per section, loaded in the order `hub.html` lists them. Each file puts the names other files use on one shared object, `hub`, so they stay out of the game's global scope.
 
@@ -44,7 +44,7 @@ With the server running, `hub.html` also shows the other players of an online hu
 
 ## Check
 
-- Game: `node --test tests/game-menus-and-body.test.mjs tests/game-moves-and-replays.test.mjs tests/levels.test.mjs tests/hub.test.mjs tests/bell.test.mjs` needs Node 24 and Playwright's Chromium (`npx playwright install chromium`).
+- Game: `npm install` in the root, then `node --test tests/game-menus-and-body.test.mjs tests/game-moves-and-replays.test.mjs tests/levels.test.mjs tests/hub.test.mjs tests/bell.test.mjs` needs Node 24 and Playwright's Chromium (`npx playwright install chromium`).
 - Online play: `npm ci` in `backend/`, then `node --test tests/online.test.mjs tests/hub-online.test.mjs` from the root.
 - Server: `npm run check` in `backend/`.
 - GitHub runs the server tests and the size budget on every pull request, and the two `game-` suites when the change is risky. A merge to `main` runs whichever of these has not passed on the same files; merges close together share a run. The hub, online, bell and level suites run nightly.

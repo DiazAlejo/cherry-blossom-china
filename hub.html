@@ -43,12 +43,6 @@
   #veil.gone { opacity: 0; pointer-events: none; }
   @media (max-width: 760px) { :root { --pad: 10px; } #views { left: var(--pad); transform: none; right: var(--pad); } #fps { top: 62px; } #place { bottom: 70px; left: 14px; font-size: 21px; } }
 </style>
-<script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
-} }
-</script>
 </head>
 <body>
 <canvas id="stage" tabindex="0" aria-label="3D view of the hub"></canvas>
@@ -104,30 +98,45 @@
   function bootFailed(m) { document.getElementById('veil').textContent = m || 'Three.js could not be loaded. This page needs an internet connection the first time it opens.'; }
 </script>
 <script src="models.js"></script>
-<script type="module" onerror="bootFailed()">
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-
-// The game and the hub are plain scripts that share one global scope and expect THREE there, so this page still opens straight from disk.
-// The hub's own names live on the shared object `hub`, so they never clash with the game's. Each file in game/hub/ is one section of the hub and
-// says what it needs from the files before it. The files load in the order below, with the game files the hub needs in between.
-globalThis.THREE = THREE;
-hub.OrbitControls = OrbitControls;
-async function loadGame(what, ...names) {
-  try { await Promise.all(names.map((name) => new Promise((ok, no) => { document.head.append(Object.assign(document.createElement('script'), { src: `game/${name}.js`, async: false, onload: ok, onerror: no })); }))); await globalThis.loading; }
-  catch { bootFailed(`The ${what} did not load. Keep the game folder beside hub.html and reload.`); throw new Error('a game file is missing'); }
-}
-// Hub files load one at a time: a missing one stops the chain here, as a missing game file does, instead of letting the files after it run.
-async function loadHub(...names) { for (const name of names) await loadGame('hub', name); }
-await loadGame('walk', 'net-shared');
-await loadGame('buildings', 'core', 'world/build', 'world/architecture', 'world/lanterns');
-await loadHub('hub/00-start', 'hub/01-map', 'hub/02-shapes', 'hub/03-renderer', 'hub/04-materials', 'hub/05-shared-parts', 'hub/06-temple');
-// The blaster's own files read the globals that 07a sets, so they load between the two halves of section 7.
-await loadHub('hub/07a-models');
-await loadGame('blaster', 'ui/settings', 'ui/binds', 'world/levels', 'audio', 'blaster/darts', 'model-data'); await loadGame('blaster', 'blaster/blasters');
-await loadGame('blaster', 'blaster/assembly', 'player/hands', 'player/arms', 'player/soldier', 'blaster/gun');
-await loadGame('menu', 'ui/settings-screen', 'ui/menu');
-await loadHub('hub/07b-models', 'hub/08-range', 'hub/09-store', 'hub/10-grounds', 'hub/11-trees', 'hub/12-city-ring', 'hub/13-sky-light', 'hub/14-build', 'hub/15-targets-in-motion', 'hub/16-walk', 'hub/17-shooting', 'hub/17b-others', 'hub/18-views', 'hub/19-title');
-</script>
+<script src="game/core.js"></script>
+<script src="game/world/build.js"></script>
+<script src="game/world/architecture.js"></script>
+<script src="game/world/lanterns.js"></script>
+<script src="game/hub/00-start.js"></script>
+<script src="game/hub/01-map.js"></script>
+<script src="game/hub/02-shapes.js"></script>
+<script src="game/hub/03-renderer.js"></script>
+<script src="game/hub/04-materials.js"></script>
+<script src="game/hub/05-shared-parts.js"></script>
+<script src="game/hub/06-temple.js"></script>
+<script src="game/hub/07a-models.js"></script>
+<script src="game/ui/settings.js"></script>
+<script src="game/ui/binds.js"></script>
+<script src="game/world/levels.js"></script>
+<script src="game/audio.js"></script>
+<script src="game/blaster/darts.js"></script>
+<script src="game/model-data.js"></script>
+<script src="game/blaster/blasters.js"></script>
+<script src="game/blaster/assembly.js"></script>
+<script src="game/player/hands.js"></script>
+<script src="game/player/arms.js"></script>
+<script src="game/player/soldier.js"></script>
+<script src="game/blaster/gun.js"></script>
+<script src="game/ui/settings-screen.js"></script>
+<script src="game/ui/menu.js"></script>
+<script src="game/hub/07b-models.js"></script>
+<script src="game/hub/08-range.js"></script>
+<script src="game/hub/09-store.js"></script>
+<script src="game/hub/10-grounds.js"></script>
+<script src="game/hub/11-trees.js"></script>
+<script src="game/hub/12-city-ring.js"></script>
+<script src="game/hub/13-sky-light.js"></script>
+<script src="game/hub/14-build.js"></script>
+<script src="game/hub/15-targets-in-motion.js"></script>
+<script src="game/hub/16-walk.js"></script>
+<script src="game/hub/17-shooting.js"></script>
+<script src="game/hub/17b-others.js"></script>
+<script src="game/hub/18-views.js"></script>
+<script src="game/hub/19-title.js"></script>
 </body>
 </html>

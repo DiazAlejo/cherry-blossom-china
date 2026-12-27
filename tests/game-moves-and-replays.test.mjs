@@ -1,4 +1,4 @@
-// Intent: the game plays from its separate files and still opens straight from disk; each later test names its own.
+// Intent: the game plays from its separate files and still opens and plays through the build's local address; each later test names its own.
 // Run: node --test tests/game-moves-and-replays.test.mjs. Needs Playwright's Chromium and the internet, for Three.js.
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,7 +1,7 @@
 // Turns the two showcase models, character.html and blaster.html, into models.js, the light copies the match in index.html draws.
 // Run it again after changing either page:  node tools/bake-models.mjs   (Node 22 or newer, Playwright's Chromium, internet for three.js)
 // The Chromium comes from Playwright's own cache (npx playwright install chromium). CHROME names another Chrome or Chromium program.
-import { createServer } from 'node:http';
+import { createServer } from 'vite';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
@@ -222,18 +222,24 @@ const BLASTER = () => {
 };
 
 /* ---------- runs here ---------- */
-const server = createServer((q, r) => {
-  const path = new URL(q.url, 'http://x').pathname, page = PAGES[path];
-  if (!page) { r.statusCode = 404; r.end(); return; }
-  const html = readFileSync(join(ROOT, path), 'utf8'), [mark, line] = page;
-  if (html.split(mark).length !== 2) throw new Error(`${path} no longer holds "${mark}" exactly once`);
-  r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(html.replace(mark, () => line + mark));
-});
-await new Promise((k) => server.listen(0, '127.0.0.1', k));
+// Vite serves the two pages as the game does, with the one line added to each page's module before it runs.
+const inject = {
+  name: 'bake-models-inject',
+  transformIndexHtml: { order: 'pre', handler(html, { path }) {
+    const page = PAGES[path];
+    if (!page) return html;
+    const [mark, line] = page;
+    if (html.split(mark).length !== 2) throw new Error(`${path} no longer holds "${mark}" exactly once`);
+    return html.replace(mark, () => line + mark);
+  } },
+};
+const server = await createServer({ root: ROOT, logLevel: 'error', clearScreen: false, plugins: [inject], server: { host: '127.0.0.1', port: 0 } });
+await server.listen();
+const base = server.resolvedUrls.local[0];
 const { send, close } = await launch();
 try {
   const bake = async (path, ready, fn) => {
-    const { targetId } = await send('Target.createTarget', { url: `http://127.0.0.1:${server.address().port}${path}` }), { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+    const { targetId } = await send('Target.createTarget', { url: new URL(path.slice(1), base).href }), { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     const run = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId); if (r.exceptionDetails) throw new Error(`${path}: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`); return r.result.value; };
     await run(`new Promise((ok,no)=>{const t=Date.now(),f=()=>(${ready})?ok():Date.now()-t>120000?no(new Error('the page never finished loading')):setTimeout(f,200);f()})`);
     await run(`window.ERR=${JSON.stringify(ERR)};window.WAYS=${JSON.stringify(WAYS)};window.packMarks=${PACK_MARKS}`); await run(`(${IN_PAGE})()`);
@@ -260,4 +266,4 @@ try {
   const data = deflateRawSync(Buffer.concat(parts), { level: 9 }).toString('base64');
   writeFileSync(join(ROOT, 'models.js'), `// Made by tools/bake-models.mjs from character.html and blaster.html. Do not edit: change those pages and run the tool again.\nglobalThis.MODELS=${JSON.stringify({ pieces, figure, blaster })};\nglobalThis.MODELS.data='${data}';\n`);
   console.log('models.js', Math.round(readFileSync(join(ROOT, 'models.js')).length / 1024), 'KB');
-} finally { server.close(); await close(); }
+} finally { await server.close(); await close(); }

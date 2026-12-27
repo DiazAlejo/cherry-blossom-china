@@ -4,7 +4,7 @@ import { openPage } from './page.mjs';
 export let page;
 export async function openGame() { page = await openPage('index.html'); }
 
-const value = (expression) => page.value(expression), until = (expression) => page.until(expression), open = (root, hash, how = { drawLoad: false }) => page.open(root, hash, how), send = (method, params) => page.send(method, params);
+const value = (expression) => page.value(expression), until = (expression) => page.until(expression), open = (hash, how = { drawLoad: false }) => page.open(hash, how), send = (method, params) => page.send(method, params);
 
 // Hold stops the RAF draw loop once the title is ready, so software CI does not paint while tests wait.
 const ready = `!!window.OTB && !document.querySelector('#play').disabled && (OTB.hold(true), true)`;
@@ -31,7 +31,7 @@ const focused = () => value('document.activeElement.textContent.trim()');
 
 const fresh = async (how) => {
   await value('localStorage.clear()').catch(() => {});
-  await open(undefined, undefined, how);
+  await open(undefined, how);
   await until(ready);
 };
 

@@ -7,13 +7,13 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launch } from '../tools/chromium.mjs';
+import { siteAddress } from './page.mjs';
 import { call, joinMatch, signIn, socketUrl } from '../backend/tools/client.ts';
 import { startBot } from '../backend/tools/sim.ts';
 import { startServer } from '../backend/test/server.ts';
 
-const PAGE = pathToFileURL(fileURLToPath(new URL('../index.html', import.meta.url))).href;
+let PAGE, site;
 const RECORD = process.env.RECORD;
 const SPRINT = 6.1; // metres a second, the fastest anyone moves here
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -58,13 +58,15 @@ async function openWindow(name) {
 }
 
 before(async () => {
-  // A page opened from disk names "null" as its origin.
-  server = await startServer({ ALLOWED_ORIGINS: 'null' });
+  site = await siteAddress();
+  PAGE = new URL('index.html', site.base).href;
+  server = await startServer({ ALLOWED_ORIGINS: new URL(site.base).origin });
   windows.push(await openWindow('left'), await openWindow('right'));
 });
 after(async () => {
   await Promise.all(windows.map((w) => w.close()));
   await server.stop();
+  await site.stop();
   if (RECORD) writeFileSync(join(RECORD, 'numbers.json'), JSON.stringify(results, null, 2));
 });
 
