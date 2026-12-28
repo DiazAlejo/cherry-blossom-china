@@ -19,8 +19,8 @@ permissions:
 
 jobs:
   # Pull requests run the server and the size budget, the full game suites when movement, darts, match rules, the server,
-  # sign-in or the browser test harness change, the menu suite when game/ui or game/audio.js changes, and the sign-in suite when
-  # the server, the sign-in pages or that harness change. The slow hub, online, bell and level suites run nightly only.
+  # sign-in or the browser test harness change, and the menu suite when game/ui or game/audio.js changes. The sign-in job
+  # checks sign-in and hub graphics recovery. The slow hub, online, bell and level suites run nightly only.
   # Decides what the other jobs run. A push to main skips a job only when that same job passed, not merely the run around
   # it, in a green run of the same files, documents aside. Comparing with what passed, not with the previous push, keeps
   # a change under test when its own run was replaced by a later merge's.
@@ -77,7 +77,7 @@ jobs:
             changed=$(git diff --name-only "$BASE" HEAD)
             if echo "$changed" | grep -Eq '^(backend/|game/(player|blaster|match)/|game/hub/(16-walk|17-shooting|17b-others)\.js$|game/(online|net-shared)\.js$|game/ui/account\.js$|tests/(page|game-helpers|game-menus-and-body\.test|game-moves-and-replays\.test)\.mjs$|tools/(browser|bake-models|check-budget)\.mjs$)'; then full=true; fi
             if echo "$changed" | grep -Eq '^game/(ui/|audio\.js$)'; then menus=true; fi
-            if echo "$changed" | grep -Eq '^(backend/|game/ui/(account|menu)\.js$|game/hub/(17b-others|19-title)\.js$|game/net-shared\.js$|hub\.html$|vite\.config\.js$|tests/(sign-in\.test|page)\.mjs$|tools/browser\.mjs$)'; then signin=true; fi
+            if echo "$changed" | grep -Eq '^(backend/|game/ui/(account|menu)\.js$|game/hub/(03-renderer|17b-others|19-title)\.js$|game/net-shared\.js$|hub\.html$|vite\.config\.js$|tests/(hub-recovery\.test|sign-in\.test|page)\.mjs$|tools/browser\.mjs$)'; then signin=true; fi
           fi
           echo "passed=$passed" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
@@ -233,6 +233,12 @@ jobs:
 
       - name: Install Playwright Chromium
         run: npx playwright install chromium --with-deps
+
+      - name: Hub graphics recovery browser test
+        run: node --test tests/hub-recovery.test.mjs
+        env:
+          CI: true
+          TRACE_DIR: test-results/traces
 
       - name: Sign-in browser tests
         run: node --test tests/sign-in.test.mjs

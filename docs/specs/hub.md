@@ -12,6 +12,8 @@ About 10-15 players. A new arrival joins the fullest hub with room. Players see 
 
 **Today:** the game starts in `hub.html`, a third-person walk through the temple, store and range. Walking through the red gate starts nothing; the spots beside the field start matches against bots, with no queue, and every way out of a match leads back to the hub. Signed in or as a guest, you join an online hub: up to 14 other players are there too, green soldiers in their own vests with their names above them, and the server walks everyone between the hub's real walls. The server runs locally only for now; if the connection ends you walk on alone.
 
+**Graphics recovery:** if the browser loses the hub’s graphics context, the hub stops and explains what happened. Reload the hub starts it again from the usual opening screen.
+
 **Your own soldier:** the camera follows behind the right shoulder of your green soldier, in your vest. It moves in when a wall is behind you and never goes through one.
 
 **Quick chat and emotes:** T opens a list of nine lines and B one of six emotes: wave, salute, point, cheer, dance and bow. A number key picks one and closes the list, and you can keep walking meanwhile. A line shows in a bubble over your soldier for 4.5 seconds, and an emote is played by the soldier itself. The server relays both to the hub and drops repeats faster than about one a second per player. Both keys can be changed in Settings. Walking alone, only you see them. There are none in matches.
