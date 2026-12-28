@@ -161,6 +161,21 @@ jobs:
           CI: true
           TRACE_DIR: test-results/traces
 
+      - name: Sample Low match and hub CPU stacks
+        if: ${{ github.event_name == 'pull_request' }}
+        run: node tools/measure-frames.mjs --level low --points --no-memory --no-draw --profile test-results/low-profile --json test-results/low-profile/frames.json
+        env:
+          CI: true
+
+      - name: Keep the Low CPU samples
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: low-cpu-profile
+          path: test-results/low-profile
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Keep the browser traces of a failed run
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4
