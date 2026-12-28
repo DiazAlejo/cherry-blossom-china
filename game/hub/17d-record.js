@@ -28,5 +28,13 @@ function noteRange(gone) {
 }
 addEventListener('mousemove', (e) => { if (round && !app.screen) { mouse[0] += e.movementX; mouse[1] += e.movementY; } });
 addEventListener('keydown', (e) => { if (round && !e.repeat && !app.screen && (actionOf(e.code) || e.code === 'KeyG')) round.inputs.push([round.steps.length, 'key', e.code]); });
-Object.assign(hub, { noteRange });
+function offerRangeSave(reload) {
+  finish();
+  if (!record.unsaved) return;
+  const save = document.createElement('button');
+  save.type = 'button'; save.dataset.recsave = '';
+  save.onclick = () => { record.save(); reload.focus(); };
+  reload.before(save); record.draw(); save.focus();
+}
+Object.assign(hub, { noteRange, offerRangeSave });
 })();

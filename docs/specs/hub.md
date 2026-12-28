@@ -12,7 +12,7 @@ About 10-15 players. A new arrival joins the fullest hub with room. Players see 
 
 **Today:** the game starts in `hub.html`, a third-person walk through the temple, store and range. Walking through the red gate starts nothing; the spots beside the field start matches against bots, with no queue, and every way out of a match leads back to the hub. Signed in or as a guest, you join an online hub: up to 14 other players are there too, green soldiers in their own vests with their names above them, and the server walks everyone between the hub's real walls. The server runs locally only for now; if the connection ends you walk on alone.
 
-**Graphics recovery:** if the browser loses the hub’s graphics context, the hub stops and explains what happened. Reload the hub starts it again from the usual opening screen.
+**Graphics recovery:** if the browser loses the hub’s graphics context, the hub stops and explains what happened. It closes any firing-range round under way and lets the tester save unsaved rounds as a file before reloading. Reload the hub starts it again from the usual opening screen.
 
 **Your own soldier:** the camera follows behind the right shoulder of your green soldier, in your vest. It moves in when a wall is behind you and never goes through one.
 

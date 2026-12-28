@@ -62,7 +62,7 @@ const record={rounds:[],opened:null,unsaved:0,
   mark(){$('#recmark').hidden=!this.writing()||!!app.screen},
   draw(){const n=this.rounds.length,s=n===1?'round':'rounds';this.mark();
     $('#recsave').disabled=$('#recforget').disabled=!n;$('#recsave').textContent=n?`Save ${n} ${s} as a file`:'Save as a file';
-    for(const b of $$('#menu [data-recsave]')){b.hidden=!this.unsaved;b.textContent=this.unsaved===1?'Save the recorded round':`Save ${this.unsaved} recorded rounds`}
+    for(const b of $$('[data-recsave]')){b.hidden=!this.unsaved;b.textContent=this.unsaved===1?'Save the recorded round':`Save ${this.unsaved} recorded rounds`}
     const rows=(file,from)=>file.rounds.map((r,i)=>{const row=document.createElement('div'),name=document.createElement('span'),b=document.createElement('button');row.className='set recround';name.textContent=from+roundName(r);row.append(name);
       if(r.where==='match'){row.dataset.row='';b.type='button';b.textContent='Watch';b.onclick=()=>this.watch(file,i);row.append(b)}return row});
     $('#reclist').replaceChildren(...rows({numbers:numbersNow(),rounds:this.rounds},''),...(this.opened?rows(this.opened,'From the file: '):[]))}};

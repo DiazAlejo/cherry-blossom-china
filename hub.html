@@ -45,8 +45,8 @@
   #hit { position: fixed; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px; opacity: 0; pointer-events: none; }
   #ammo { position: fixed; right: var(--pad); bottom: calc(var(--pad) + env(safe-area-inset-bottom)); padding: 9px 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
   #veil.lost { place-content: center; justify-items: center; gap: 16px; transition: none; }
-  #veil-reload { min-height: 44px; padding: 0 18px; border-radius: 5px; background: var(--accent); color: #1d0d05; font-weight: 700; }
-  #veil-reload:hover { background: #ff8a52; }
+  #veil.lost button { min-height: 44px; padding: 0 18px; border-radius: 5px; background: var(--accent); color: #1d0d05; font-weight: 700; }
+  #veil.lost button:hover { background: #ff8a52; }
   @media (max-width: 760px) { :root { --pad: 10px; } #views { left: var(--pad); transform: none; right: var(--pad); } #fps { top: 62px; } #place { bottom: 70px; left: 14px; font-size: 21px; } }
 </style>
 <link rel="stylesheet" href="game/ui/loading.css">
@@ -148,6 +148,7 @@
     // The hub's global menu and movement shortcuts must not consume the button's keys.
     addEventListener('keydown', (e) => e.stopImmediatePropagation(), true);
     button.focus();
+    hub.offerRangeSave?.(button);
   }
 </script>
 <script src="game/loading.js"></script>
