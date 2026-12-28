@@ -5,7 +5,7 @@ import { createContext, runInContext } from 'node:vm';
 import * as THREE from 'three';
 import { HUB_MOVE } from '../backend/shared/hub.ts';
 
-function loadHub() {
+async function loadHub() {
   const scene = new THREE.Scene(), sun = new THREE.DirectionalLight();
   const drill = { setAttribute() {} }, renderer = {
     shadowMap: {}, initRenderTarget() {}, copyTextureToTexture() {}, setRenderTarget() {},
@@ -21,24 +21,28 @@ function loadHub() {
     CELL: new Proxy({ lane: Array(6).fill(tile), metres: Array(4).fill(tile) }, { get: (cells, name) => cells[name] ?? tile }),
     bakeLight() {},
   };
-  const context = createContext({ hub, THREE, performance, NetShared: { HUB_MOVE }, document: { getElementById: (id) => id === 'drill' ? drill : { animate() {} } } });
-  const load = (name) => runInContext(readFileSync(new URL(`../game/hub/${name}.js`, import.meta.url), 'utf8'), context, { filename: name });
-  for (const name of ['00-start', '01-map', '02-shapes', '05-shared-parts']) load(name);
+  const context = createContext({ hub, THREE, performance, loadingStep() {}, NetShared: { HUB_MOVE }, document: { getElementById: (id) => id === 'drill' ? drill : { animate() {} } } });
+  const load = (name) => {
+    const script = readFileSync(new URL(`../game/hub/${name}.js`, import.meta.url), 'utf8');
+    return runInContext(`(async () => {\n${script}\n})()`, context, { filename: name });
+  };
+  for (const name of ['00-start', '01-map', '02-shapes', '05-shared-parts']) await load(name);
   // Supply atlas coordinates and a display blaster without loading the page or its GPU assets.
   hub.panel = (w, h) => hub.box(w, h, 0.01);
   hub.WAYS = [{ whole: hub.box(0.2, 0.05, 0.1) }];
-  for (const name of ['06-temple', '08-range']) load(name);
+  for (const name of ['06-temple', '08-range']) await load(name);
   for (const name of ['buildInside', 'buildShell', 'buildGrounds']) hub[name] = () => new hub.Kit(name);
   for (const name of ['buildLanterns', 'plantTrees', 'buildCity']) hub[name] = () => new THREE.Group();
   scene.position.set(1, 2, 3);
   scene.updateMatrixWorld();
-  load('14-build');
-  load('15-targets-in-motion');
+  await load('14-build');
+  await load('15-targets-in-motion');
   return hub;
 }
 
-test('fixed hub meshes keep their draw inputs without per-frame transform math, while range targets and their shadows move', (t) => {
-  const { scene, parts, RUNNERS, PIECES, TARGETS, renderer, sun, U, setMoving, runTargets, hitPiece, stampShadows } = loadHub();
+// Intent: a full hub should spend no frame time recomputing fixed transforms while targets and their shadows still move.
+test('fixed hub meshes keep their draw inputs without per-frame transform math, while range targets and their shadows move', async (t) => {
+  const { scene, parts, RUNNERS, PIECES, TARGETS, renderer, sun, U, setMoving, runTargets, hitPiece, stampShadows } = await loadHub();
   const staticNodes = [], meshes = [];
   for (const part of [parts.temple, parts.range, parts.practice]) part.traverse((o) => {
     staticNodes.push(o);
