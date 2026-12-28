@@ -67,6 +67,8 @@ The table is the default. The Controls tab edits one saved table; each action ca
 | F (held) | Climb to the other side's bell |
 | Esc, M, O | Pause, mute, settings |
 
+Through the scope the mouse turns at a share of its speed from the hip, in matches and on the hub range alike: the scope's view divided by the Field of view setting less 4 degrees, times 0.9 and Speed while aiming.
+
 A dive throws you about 2.5 m into prone and takes a short recovery. A vault carries you over cover up to 1.1 m tall in about half a second with the blaster down; taller cover makes the press a plain jump. No dart leaves during either or during the recovery. These distances are starting values to tune by play. `backend/shared/config.ts` owns the numbers of every move.
 
 Standing players block each other. Online the one who moves stops or slides past, and the one who stands is not pushed; offline the bots make way for you. A tagged player walks off through everybody.

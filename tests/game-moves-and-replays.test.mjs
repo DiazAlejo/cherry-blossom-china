@@ -3,6 +3,7 @@
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { BODY } from '../backend/server/combat.ts';
+import { openPage } from './page.mjs';
 import { openGame, page,  key, WATCHING, bindForwardToI, click, down, fresh, match, open, play, press, ready, screen, shown, still, tagged, text, until, up, value } from './game-helpers.mjs';
 
 before(openGame);
@@ -784,4 +785,38 @@ test('the page and the server put players who walk, dive and vault the same way 
   for (const name of Object.keys(server)) assert.deepEqual(drawn[name], server[name], name);
   const moves = Object.values(server).slice(0, 4).map((seen) => seen.at(-1));
   assert.ok(moves.some(([dives]) => dives > 3) && moves.some(([, vaults]) => vaults > 1), `dives and vaults by field: ${moves.join(' ')}`);
+});
+
+// Intent: scoped mouse speed follows the Field of view setting by one formula in a match and on the hub range, and is unchanged at the default, 74.
+test('turns the same share of the hip speed through the scope in a match and on the hub range', async (t) => {
+  const settingsTried = [60, 74, 100];
+  await match();
+  const inMatch = await value(`(() => {
+    app.drag = true;
+    const turn = (buttons) => { app.mouse = buttons; for (let i = 0; i < 60; i++) OTB.step(1 / 60, false); const from = me.yaw; dispatchEvent(new MouseEvent('mousemove', { movementX: 100 })); return from - me.yaw; };
+    const shares = ${JSON.stringify(settingsTried)}.map((fov) => { settings.fov = fov; return turn(4) / turn(0); });
+    app.drag = false; app.mouse = 0; return shares;
+  })()`);
+  const hub = await openPage('hub.html', { draws: false });
+  t.after(() => hub.close());
+  await hub.open('#debug&views');
+  await hub.until('!!window.HUB');
+  await hub.value(`HUB.show('walk'); Object.assign(HUB.me, { x: 29, z: 14.7 }); HUB.pull(); document.querySelector('#stage').dispatchEvent(new PointerEvent('pointerdown'))`);
+  const onRange = [];
+  for (const fov of settingsTried) {
+    const turns = [];
+    for (const [buttons, view] of [[4, 52], [0, fov - 4]]) {
+      await hub.value(`settings.fov = ${fov}; HUB.app.mouse = ${buttons}`);
+      await hub.until(`Math.abs(HUB.gun.ads - ${buttons ? 1 : 0}) < 0.001 && Math.abs(HUB.camera.fov - ${view}) < 0.05`);
+      turns.push(await hub.value(`(() => { const from = HUB.me.yaw; dispatchEvent(new PointerEvent('pointermove', { movementX: 100 })); return from - HUB.me.yaw; })()`));
+    }
+    onRange.push(turns[0] / turns[1]);
+  }
+  // the Lantern's scope is 52 degrees wide
+  for (const [i, fov] of settingsTried.entries()) {
+    const want = 52 / (fov - 4) * 0.9, said = `at ${fov}: match ${inMatch[i]}, range ${onRange[i]}, expected ${want}`;
+    assert.ok(Math.abs(inMatch[i] - want) < 0.002 && Math.abs(onRange[i] - want) < 0.002, said);
+    t.diagnostic(said);
+  }
+  assert.deepEqual([...page.errors, ...hub.errors], []);
 });
