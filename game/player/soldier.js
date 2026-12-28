@@ -3,6 +3,7 @@
 const BN=18,BIND=(b=>[b.pelvis,[0,1.28,0],[0,b.neck[1],0],b.upperArmL,b.foreArmL,b.handL,b.upperArmR,b.foreArmR,b.handR,b.thighL,b.shinL,b.footL,b.thighR,b.shinR,b.footR,b.waist,b.shinL,b.shinR])(FIG.bind); // 0 hips, 1 chest, 2 head, arms, legs, then the waist and kneecaps, which turn half as far as what they join
 const INV=[...BIND.map(b=>new M4().makeTranslation(-b[0],-b[1],-b[2])),...fingerInverse('L',new V3(...BIND[5])),...fingerInverse('R',new V3(...BIND[8])),...[4,4,7,7,3,6].map(i=>new M4().makeTranslation(-BIND[i][0],-BIND[i][1],-BIND[i][2]))]; // after the 18 body bones come the finger joints, the two rolls of each sleeve, half the hand's and all of it, and the shoulders, which slide with the arm but turn with the chest, left side first
 const bodyGeo=model('body',true),bodyFar=model('bodyFar',true);
+const BODY_MID=1;
 // built on first use: the arm bones are 3 to 8, the finger joints and sleeve rolls follow BN, and the two shoulders come last
 // On the ladder the body is not set back, so the camera is inside the collar: chest triangles above this rest height, in metres, would fill the view
 const COLLAR=1.35;
@@ -35,12 +36,16 @@ class Char{constructor(team,i,palette=TEAM[team]){const[name,num,vest,way]=ROSTE
   // In first person you see your own body, without the head the camera sits in. Off the ladder your arms are the view's, so they come off too.
   // The mesh is detached and outside root, so it can be set back from the bones.
   // The scene does not update matrices by itself, so pose() updates this one
-  ghost(on){if(on&&!this.own){const m=this.own=new THREE.SkinnedMesh(OWN.stand(),this.full.material);m.frustumCulled=false;m.receiveShadow=true;m.bindMode='detached';m.bind(this.skel,new M4());scene.add(m);noMirror(m)}this.hid=on;this.detail()}
+  ghost(on){if(on&&!this.own){const m=this.own=new THREE.SkinnedMesh(OWN.stand(),this.full.material);m.frustumCulled=false;m.receiveShadow=true;m.bindMode='detached';m.bind(this.skel,new M4());
+    // Three.js uses the sphere for sorting even when culling is off. Leave room for the ladder and raised limbs.
+    m.boundingSphere=new THREE.Sphere(new V3(0,BODY_MID,0),2.5);scene.add(m);noMirror(m)}this.hid=on;this.detail()}
   // shown is what the match asks for, and a menu sets the figure aside without forgetting it: an online room changes seats while you are paused
   show(v){this.shown=v;this.root.visible=v&&!this.aside;this.detail()}
   setAside(on){this.aside=on;this.show(this.shown)}
   // your own body stands BACK of the camera, except on the ladder, where its hands must stay on what they hold
-  pose(dt){if(this.climb!=null){restGait(this.gait);poseClimb(this)}else if(this.emote)poseEmote(this,dt);else poseChar(this,dt);fadePose(this,dt);settle(this);if(this.hid){const up=this.climb!=null,k=up?0:BACK;this.own.geometry=up?OWN.climb():OWN.stand();this.own.position.set(sin(this.yaw)*k,0,cos(this.yaw)*k);this.own.updateMatrixWorld()}const d=hypot(this.x-cam.position.x,this.z-cam.position.z)*cam.fov/70,n=d<(this.near?GFX.charNear+1:GFX.charNear);  // metres; a player closer than this is drawn in full detail
+  pose(dt){if(this.climb!=null){restGait(this.gait);poseClimb(this)}else if(this.emote)poseEmote(this,dt);else poseChar(this,dt);fadePose(this,dt);settle(this);if(this.hid){const up=this.climb!=null,k=up?0:BACK;this.own.geometry=up?OWN.climb():OWN.stand();
+    // Detached skinning produces world-space vertices before the mesh's first-person setback is applied.
+    this.own.boundingSphere.center.set(this.x,this.y+BODY_MID,this.z);this.own.position.set(sin(this.yaw)*k,0,cos(this.yaw)*k);this.own.updateMatrixWorld()}const d=hypot(this.x-cam.position.x,this.z-cam.position.z)*cam.fov/70,n=d<(this.near?GFX.charNear+1:GFX.charNear);  // metres; a player closer than this is drawn in full detail
    if(n!==this.near){this.near=n;this.detail()}if(this.hid)this.own.visible=this.root.visible&&(this.climb!=null||this.pitch-cam.fov*PI/360<OWN_SEEN)}}
 const K={pp:J(),cp:J(),hp:J(),a:J(),b:J(),d:J(),e:J(),f:J(),h:J(),x:J(),y:J(),z:J(),t:J(),g:J(),w:J(),pole:J(),swap:J(),free:J(),qP:new Q4(),qS:new Q4(),qG:new Q4(),qT:new Q4(),qH:new Q4(),qC:new Q4(),m:new M4()};
 function aimBone(b,pos,dir,front){K.y.copy(dir).negate();K.z.copy(front).addScaledVector(K.y,-front.dot(K.y)).normalize().negate();K.x.crossVectors(K.y,K.z);K.m.makeBasis(K.x,K.y,K.z);b.position.copy(pos);b.quaternion.setFromRotationMatrix(K.m)}
