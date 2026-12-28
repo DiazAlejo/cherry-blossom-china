@@ -14,12 +14,12 @@ const SLIDE = 8, SNAP = 35, CROSS = 3; // centimetres: a boot on the ground for 
 // a step is [ahead, right, metres a second], or a function of the soldier and of the body that jumps and crouches. `read(pictures)` measures them off the drawn bones.
 const addGaitLab = () => {
   const at = (c, v) => v.applyAxisAngle(UP, c.yaw).add(new V3(c.x, c.y, c.z)), SOLE = [0.085, -0.2]; // the back of the heel and the tip of the toe, before and behind the ankle
-  window.walked = (script, seconds, { far = false, from = 0 } = {}) => {
+  window.walked = (script, seconds, { far = false, from = 0, direct = false } = {}) => {
     const c = game.chars[1], body = { crouch: 0, air: false, vy: 0 }, dt = 1 / 60, pictures = []; let want = [0, 0, 0], next = 0;
-    Object.assign(c, { x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, ready: 1, rel: 0, spd: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, air: 0, lean: 0, dive: 0, vault: 0, recover: 0, outT: 0, out: false, kick: 0, climb: null, gait: newGait() });
+    Object.assign(c, { x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, ready: 1, rel: 0, spd: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, air: 0, lean: 0, dive: 0, vault: 0, recover: 0, outT: 0, out: false, kick: 0, climb: null, gait: newGait(), fade: newFade() });
     for (let i = -60; i < seconds * 60; i++) {
       while (next < script.length && script[next][0] <= i / 60 + 1e-9) { const step = script[next++][1]; if (typeof step === 'function') step(c, body); else want = step; }
-      const [ahead, right, pace] = want, n = Math.hypot(ahead, right) || 1, pull = body.air ? PACE * 0.08 : PACE;
+      const [ahead, right, pace] = want, n = Math.hypot(ahead, right) || 1, pull = direct ? Infinity : body.air ? PACE * 0.08 : PACE;
       c.vx = damp(c.vx, (right * Math.cos(c.yaw) - ahead * Math.sin(c.yaw)) / n * pace, pull, dt); c.vz = damp(c.vz, (-right * Math.sin(c.yaw) - ahead * Math.cos(c.yaw)) / n * pace, pull, dt); c.x += c.vx * dt; c.z += c.vz * dt;
       if (body.air) { c.y += body.vy * dt - AIR.g * dt * dt / 2; body.vy -= AIR.g * dt; if (c.y <= 0) { c.y = 0; body.air = false; } }
       c.air = damp(c.air, body.air ? 1 : 0, body.air ? 12 : 18, dt); c.crouch = damp(c.crouch, body.crouch, 10, dt); c.ready = damp(c.ready, pace > 5 ? 0 : 1, 10, dt);
@@ -73,6 +73,30 @@ test('plants its boots and crosses no calves at every pace, in every direction, 
     assert.ok(slide <= SLIDE, `${name}: a boot slides ${slide} cm a metre`);
     assert.ok(snap <= SNAP, `${name}: a foot moves ${snap} cm in one picture`);
     assert.ok(cross <= CROSS, `${name}: a calf is ${cross} cm inside the other`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+test('keeps both boots low on a slow walk, its stop and the next walk', async () => {
+  await lab();
+  const seen = await value(`(() => {
+    const runs = [];
+    for (const far of [false, true]) for (const pace of [0.3, 0.45, 0.46, 0.55, 0.6, 0.61, 1, 2.6]) {
+      for (const [ahead, right] of [[1, 0], [0, 1], [0, -1], [-1, 0]]) {
+        for (const stop of [79, 103, 127, 151, 175, 200]) {
+          const move = [ahead, right, pace], restart = stop + 60;
+          const pictures = walked([[0, move], [stop / 60, [0, 0, 0]], [restart / 60, move]], (restart + 60) / 60, { far, direct: true });
+          const ankles = pictures.map(({ joint }) => [joint[11].y, joint[14].y]);
+          runs.push({ far, pace, ahead, right, stop, peak: Math.max(...ankles.flat()), still: Math.max(...ankles[restart - 1]), snap: read(pictures).snap });
+        }
+      }
+    }
+    return runs;
+  })()`);
+  for (const run of seen) {
+    assert.ok(run.peak < 0.45, `a walking ankle rose above 45 cm: ${JSON.stringify(run)}`);
+    assert.ok(run.still < 0.18, `a stopped ankle stayed above 18 cm: ${JSON.stringify(run)}`);
+    assert.ok(run.snap <= SNAP, `a walking ankle snapped: ${JSON.stringify(run)}`);
   }
   assert.deepEqual(page.errors, []);
 });
