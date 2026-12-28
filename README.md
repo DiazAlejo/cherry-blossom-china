@@ -44,6 +44,8 @@ With the server running, the game first asks you to sign in with Google or conti
 
 ## Check
 
+- Performance: `node tools/measure-frames.mjs --level low --no-memory` times the usual match and hub replays. Add `--points` to include a point ending and the next point starting. Add `--profile <directory>` to write Chromium CPU profiles that can be opened in DevTools. Use `--no-draw` with profiles on a software-only runner to keep WebGL draw calls out of the measurement. Use a separate run without the profiler on the reference hardware to measure frame pacing.
+
 - Game: `npm install` in the root and `npm ci` in `backend/`, then `node --test tests/game-menus-and-body.test.mjs tests/game-moves-and-replays.test.mjs tests/gait.test.mjs tests/pose-changes.test.mjs tests/first-person-feel.test.mjs tests/levels.test.mjs tests/hub.test.mjs tests/bell.test.mjs tests/record.test.mjs` needs Node 24 and Playwright's Chromium (`npx playwright install chromium`).
 - Online play: in `backend/`, run `npm ci`, then `npm run build:page && npm run package:assets` to prepare the Worker’s static files. Run `node --test tests/sign-in.test.mjs tests/online.test.mjs tests/hub-online.test.mjs` from the root.
 - Server: `npm run check` in `backend/`.
