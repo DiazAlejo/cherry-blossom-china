@@ -5,3 +5,6 @@ try{const o=JSON.parse(localStorage.getItem('park-settings'));for(const k in DEF
   if(!('speed' in o))settings.graphics=DEFAULTS.graphics;
   // the music's volume set the signals too before they had their own, so a save from then keeps them as loud as they were
   if(!('signals' in o))settings.signals=settings.music}catch{}  // or nothing is saved yet, or the browser keeps nothing
+// Look speed through a scope whose view is `fov` degrees wide, as a share of the speed from the hip. The hub and matches both
+// measure against the hub's walking view, 4 degrees inside the setting, so a scope slows the mouse alike in both.
+const scopedLook=fov=>fov/(settings.fov-4)*.9*settings.aim;

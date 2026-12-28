@@ -4,7 +4,7 @@ const vmCam=new THREE.PerspectiveCamera(56,1,.01,6);
 const VIEW={pos:new V3(),shadow:0,slack:0,live:false,reflEvery:0,vm:null,sat:1},fieldView=(reflEvery,vm,sat)=>{const o=VIEW;o.pos.set(0,0,0);o.shadow=31;o.slack=1;o.live=true;o.reflEvery=reflEvery;o.vm=vm;o.sat=sat;return o};
 const setFov=f=>{if(abs(cam.fov-f)>.01){cam.fov=f;cam.updateProjectionMatrix()}};
 game.view=newWatch();
-game.lookScale=()=>gun.ads>.5?cam.fov/70*.9*settings.aim:1;
+game.lookScale=()=>gun.ads>.5?scopedLook(cam.fov):1;
 const matchMake=game.make.bind(game);
 game.make=function(){matchMake();this.chars.forEach(c=>c.show(false))};
 const matchShow=game.show.bind(game);
