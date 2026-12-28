@@ -113,6 +113,24 @@ function joinPlainScripts() {
   };
 }
 
+// Use Vite's final URLs so speculative requests match the same hashed files as navigation.
+function matchPrefetchAssets() {
+  return {
+    name: 'match-prefetch-assets',
+    apply: 'build',
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const hubPage = bundle['hub.html'], matchPage = bundle['index.html'];
+        const assets = html => [...html.matchAll(/<(?:script type="module"|link rel="(?:modulepreload|stylesheet)")[^>]*? (?:src|href)="([^"]+)"/g)].map(m => m[1]);
+        const shared = new Set(assets(String(hubPage.source)));
+        const files = assets(String(matchPage.source)).filter(url => !shared.has(url));
+        if (files.length) hubPage.source = String(hubPage.source).replace('</head>', `<meta name="match-assets" content="${files.join(' ')}">\n</head>`);
+      },
+    },
+  };
+}
+
 // The multiplayer server's calls go through the page's own address, as they do where one server gives out both.
 const GAME_SERVER = process.env.GAME_SERVER ?? 'http://127.0.0.1:8787';
 // The host the browser asked for is passed on, so the server sees its own site calling and still refuses pages of any other.
@@ -120,7 +138,7 @@ const proxy = { '/api': { target: GAME_SERVER }, '/ws': { target: GAME_SERVER, w
 
 export default defineConfig({
   root: ROOT,
-  plugins: [joinPlainScripts()],
+  plugins: [joinPlainScripts(), matchPrefetchAssets()],
   // By name: Google refuses its sign-in button on a page at 127.0.0.1, even when the registration lists that address.
   server: { host: 'localhost', port: 5173, proxy },
   preview: { host: 'localhost', proxy },

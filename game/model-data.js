@@ -3,6 +3,7 @@
 const modelsFailed=m=>{(typeof bootFailed==='function'?bootFailed:fail)(m);throw Error(m)};
 const MODELS=globalThis.MODELS;if(!MODELS)modelsFailed('The players and blasters did not load. Keep models.js in the same folder as index.html and reload.');
 const FIG=MODELS.figure,ARMS=MODELS.blaster;let modelBytes;
+showLoading('Loading soldiers and blasters…');
 globalThis.loading=Promise.all([fetch(modelsFile).then(r=>r.ok?new Response(r.body.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer():Promise.reject(Error('status '+r.status))),MeshoptDecoder.ready]).then(([b])=>{modelBytes=new Uint8Array(b)},()=>modelsFailed('The players and blasters did not load. Check the connection and reload.'));
 // A piece's lists as tools/bake-models.mjs packed them, in its order. q (points, 16 bits a side of the piece's box) and nor hold four numbers a point, the fourth unused; so do more and pull, the three further bones of a point and how hard they pull
 function unpack(name){const p=MODELS.pieces[name],n=p.nv,z=p.sizes;let at=p.at;
