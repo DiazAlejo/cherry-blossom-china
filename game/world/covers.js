@@ -33,6 +33,19 @@ function inShape(p,x,y,z){
     return y1-y<best?[0,1,0]:norm3(...n)}
   const L=p.l;if(y<L[0][0]||y>L.at(-1)[0])return null;let i=1;while(L[i][0]<y)i++;const[y0,r0]=L[i-1],[y1,r1]=L[i],r=mix(r0,r1,(y-y0)/(y1-y0||1)),d=hypot(x,z);
   return d<r?(L.at(-1)[0]-y<r-d?[0,1,0]:norm3(x,(r0-r1)/(y1-y0||1)*d,z)):null}
+// An enclosing footprint for sight tests, not the dart radius: a corner can extend beyond that circle.
+function sightSpan(P,c,s){
+  let x=0,z=0;
+  if(P.span)[x,z]=P.span;
+  else for(const p of P.hit){
+    if(p.b){const[cx,,cz,hx,,hz,a=0]=p.b,ca=abs(cos(a)),sa=abs(sin(a));x=max(x,abs(cx)+hx*ca+hz*sa);z=max(z,abs(cz)+hx*sa+hz*ca)}
+    else if(p.d){x=max(x,p.d[1]);z=max(z,p.d[0])}
+    else if(p.p){const[,,top,...q]=p.p,k=max(1,abs(top));for(let i=0;i<q.length;i+=2){x=max(x,abs(q[i])*k);z=max(z,abs(q[i+1])*k)}}
+    else for(const[,r]of p.l){x=max(x,r);z=max(z,r)}
+  }
+  // Keep rounding at a rotated edge inside the broad phase; inside still decides the hit.
+  c=abs(c);s=abs(s);return[x*c+z*s+1e-6,x*s+z*c+1e-6]
+}
 // one long dragon lies along a tape, tail to head in x. The wave is even, so both teams get the same shape
 const DL=11.5,dragonZ=x=>.45*cos(x*PI/5.75);
 const dragonFat=x=>x<-9.5?mix(.5,1,(x+DL)/(DL-9.5)):1;
