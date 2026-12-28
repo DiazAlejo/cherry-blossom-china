@@ -37,18 +37,19 @@ scene.updateMatrixWorld(true);scene.traverse(o=>o.matrixAutoUpdate=false);scene.
   const free=o=>{const g=o.geometry;if(!g||o.isSkinnedMesh||seen.has(g))return;seen.add(g);if(!g.boundingSphere)g.computeBoundingSphere();const keep=solid.has(g);for(const k in g.attributes)if(!keep||k!=='position')g.attributes[k].onUpload(drop);if(!keep)g.index?.onUpload(drop)};scene.traverse(free);vmScene.traverse(free);still.children=stillPlay;for(const f of stillPlay)free(f);
   const wipe=t=>{const i=t.image;if(i.getContext)i.width=i.height=0;else i.data=null};for(const t of TEX)t.onUpdate=wipe;
   // The copies needed to rebuild the scene are gone, so only a reload draws again. Without a match to bring back, the player starts it
-  canvas.addEventListener('webglcontextlost',()=>{hold=true;menu.lost()});
+  canvas.addEventListener('webglcontextlost',()=>{hold=true;if(!app.ready)loadingScreen.hidden=true;menu.lost()});
   canvas.addEventListener('webglcontextrestored',()=>{if(history.state?.match)location.reload()})}
 fieldCull.build(new Set(MOVERS.flatMap(o=>{const all=[];o.traverse(q=>all.push(q));return all}).concat(skyMesh,water)));
 lightScene();quality.apply();applySettings();
 // the rest waits a moment, so the page can draw before the long compile
+showLoading('Preparing the match view…');
 setTimeout(()=>{
 if(gl.isContextLost())return;  // lost while loading: that screen is up and offers the reload
 // build the players and compile both modes' shaders now, so the first switch does not freeze
 // Every level is drawn once, so a first change of level does not freeze either. The level in use comes last and is drawn
 // as a real countdown from the spawn, so the first match frame has nothing left to upload. The others stay cheap
 {const m=[me.x,me.y,me.z,me.yaw,me.pitch],{on,phase}=game,used=quality.level;for(const name of[...RANK.filter(n=>n!==used),used]){applyLevel(name,0,true);app.mode='game';game.show(true);if(name===used){game.on=true;game.newPoint()}step(.016);renderer.setRenderTarget(post.main);renderer.compile(vmScene,vmCam);game.on=on;game.phase=phase;game.show(false);app.mode='walk';[me.x,me.y,me.z,me.yaw,me.pitch]=m;step(.016)}quality.apply()}
-app.ready=true;menu.ready();
+app.ready=true;menu.ready();finishLoading();loadingScreen.hidden=true;
 if(DEBUG)window.OTB={get net(){return net},online,app,me,cam,game,scene,renderer,U,mood,menu,hero,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,drawDarts,clearDarts,dartI,WALLS,vmG,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,me,BELLS,ladderFoot,climberOf,hands,CLIMB,RING_TIME}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,quality,LEVELS,chipStart,fieldCull,get hz(){return hz},hold(v){hold=v}};
 requestAnimationFrame(t=>{last=t;frame(t)});
 },30);

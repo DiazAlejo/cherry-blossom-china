@@ -85,6 +85,8 @@ Title, pause, result and settings screens work by keyboard and mouse. Settings h
 
 When the computer takes the graphics chip away, a screen says the graphics stopped. An offline match loads again by itself once the chip is back, or from a button, and waits paused at its score with the point to play over; a finished one returns to its result. An online match cannot be rejoined from the page, so the button leads to the hub.
 
+The hub and match report startup stages while they load assets, build the scene and prepare the first view. In production, the hub asks the browser to prefetch match-only scripts and styles after the first draw, at idle priority. The match still loads normally when prefetch is skipped or unavailable.
+
 ## Speed
 
 - The reference computer is an Apple M1 laptop: Low graphics, always, at 60 FPS.

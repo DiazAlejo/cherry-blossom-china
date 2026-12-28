@@ -10,6 +10,7 @@ else if(history.state?.match||location.hash.slice(1).split('&').includes('match'
 <link rel="preload" href="models.bin" as="fetch" crossorigin>
 <link rel="stylesheet" href="game/ui/ui.css">
 <link rel="stylesheet" href="game/ui/menu.css">
+<link rel="stylesheet" href="game/ui/loading.css">
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="First-person view of the match"></canvas>
@@ -20,7 +21,7 @@ else if(history.state?.match||location.hash.slice(1).split('&').includes('match'
   <h1 id="gname">Off the Break</h1>
   <p class="kicker rule">Three against three <span lang="zh">花间战</span></p>
   <div class="items">
-    <button class="item primary" id="play" data-row disabled>Growing the trees…</button>
+    <button class="item primary" id="play" data-row disabled>Play match</button>
     <div class="choice" id="skill" data-row role="group" aria-labelledby="skillname"><span id="skillname">Opponents</span><button data-v="0" aria-pressed="false">Rookie</button><button data-v="1" aria-pressed="true">Club</button><button data-v="2" aria-pressed="false">Pro</button></div>
     <div class="choice" id="field" data-row role="group" aria-labelledby="fieldname"><span id="fieldname">Field</span></div>
     <div class="choice" id="vest" data-row role="group" aria-labelledby="vestname"><span id="vestname">Your vest</span></div>
@@ -75,8 +76,10 @@ else if(history.state?.match||location.hash.slice(1).split('&').includes('match'
   <div id="feed"></div>
   <div id="gun"></div>
 </div>
-<div id="err" hidden></div>
+<div id="veil"><span role="status">Downloading the match…</span></div>
+<div id="err" role="alert" hidden></div>
 <script src="models.js"></script>
+<script src="game/loading.js"></script>
 <script src="game/boot.js"></script>
 <script src="game/core.js"></script>
 <script src="game/teams.js"></script>

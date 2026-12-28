@@ -44,13 +44,12 @@
   #cross.aiming { opacity: 0; }
   #hit { position: fixed; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px; opacity: 0; pointer-events: none; }
   #ammo { position: fixed; right: var(--pad); bottom: calc(var(--pad) + env(safe-area-inset-bottom)); padding: 9px 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  #veil { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; background: #1d1418; padding: 24px; text-align: center; font-size: 16px; transition: opacity .5s; }
-  #veil.gone { opacity: 0; pointer-events: none; }
-  #veil.lost { z-index: 21; transition: none; }
+  #veil.lost { place-content: center; justify-items: center; gap: 16px; transition: none; }
   #veil-reload { min-height: 44px; padding: 0 18px; border-radius: 5px; background: var(--accent); color: #1d0d05; font-weight: 700; }
   #veil-reload:hover { background: #ff8a52; }
   @media (max-width: 760px) { :root { --pad: 10px; } #views { left: var(--pad); transform: none; right: var(--pad); } #fps { top: 62px; } #place { bottom: 70px; left: 14px; font-size: 21px; } }
 </style>
+<link rel="stylesheet" href="game/ui/loading.css">
 </head>
 <body>
 <canvas id="stage" tabindex="0" aria-label="3D view of the hub"></canvas>
@@ -126,21 +125,22 @@
 </section>
 <p id="keys" aria-hidden="true"></p>
 </div>
-<div id="veil" role="status">Building the hub…</div>
+<div id="veil"><span role="status">Downloading the hub…</span></div>
 <script>
   const hub = {}; // the hub's own names, shared by the files in game/hub/ and kept out of the game's global scope
   function bootFailed(m, reload = false) {
     const veil = document.getElementById('veil');
     if (veil.classList.contains('lost')) return;
     veil.classList.remove('gone');
+    veil.removeAttribute('aria-hidden');
     const message = m || 'Three.js could not be loaded. This page needs an internet connection the first time it opens.';
-    if (!reload) { veil.textContent = message; return; }
+    if (!reload) { veil.querySelector('[role=status]').textContent = message; return; }
     const status = document.createElement('p'), button = document.createElement('button');
     status.id = 'veil-message'; status.setAttribute('role', 'status'); status.textContent = message;
     button.id = 'veil-reload'; button.type = 'button'; button.textContent = 'Reload the hub';
     button.setAttribute('aria-describedby', status.id);
     button.onclick = () => location.reload();
-    veil.removeAttribute('role'); veil.replaceChildren(status, button); veil.classList.add('lost');
+    veil.replaceChildren(status, button); veil.classList.add('lost');
     for (const el of document.querySelectorAll('body > :not(#veil, script)')) el.inert = true;
     if (document.pointerLockElement) document.exitPointerLock();
     // The hub's global menu and movement shortcuts must not consume the button's keys.
@@ -148,6 +148,8 @@
     button.focus();
   }
 </script>
+<script src="game/loading.js"></script>
+<script src="game/hub/prefetch-match.js"></script>
 <script src="models.js"></script>
 <script src="game/core.js"></script>
 <script src="game/world/build.js"></script>

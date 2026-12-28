@@ -1,4 +1,5 @@
 // Hub section 14: build. A plain script hub.html loads in order; its names go on the shared hub object.
+await loadingStep('Building the park…');
 (function () {
 'use strict';
 const { M4, round, V3, own, UP, scene, buildTemple, buildPractice, buildRange, buildTargets, MOVERS, buildInside, buildShell, buildGrounds, buildLanterns, plantTrees, buildCity, bakeLight, sun, SUN } = hub;
