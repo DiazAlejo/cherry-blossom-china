@@ -30,5 +30,10 @@ timed('light', () => {
   Object.assign(sun.shadow.camera, { left: -s.x / 2, right: s.x / 2, top: s.y / 2 + 8, bottom: -s.y / 2, near: 1, far: s.z + 40 }); scene.add(sun, sun.target); hub.renderer.shadowMap.needsUpdate = true;
 }
 
+// These branches and their ancestors stay put. Targets and lanterns keep their live transforms.
+for (const name of ['temple', 'range', 'practice', 'storeShell', 'storeInside', 'grounds', 'trees', 'city']) {
+  parts[name].traverse((o) => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; });
+}
+
 Object.assign(hub, { meshesOf, parts, DETAIL, took, timed, hubGroup, clock0 });
 })();
