@@ -100,8 +100,6 @@ jobs:
       E2E: ${{ needs.plan.outputs.e2e }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -162,53 +160,6 @@ jobs:
         env:
           CI: true
           TRACE_DIR: test-results/traces
-
-      - name: Compare Low CPU work one fix at a time
-        if: ${{ github.event_name == 'pull_request' }}
-        env:
-          CI: true
-          BASE: ${{ github.event.pull_request.base.sha }}
-          TOPIC: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          git log --format='%H %s' "$BASE..$TOPIC" > "$RUNNER_TEMP/perf-commits"
-          stage() {
-            local revision
-            revision=$(awk -v title="$1" 'substr($0, 42) == title {print $1}' "$RUNNER_TEMP/perf-commits")
-            test ${#revision} -eq 40
-            printf '%s' "$revision"
-          }
-          bounds=$(stage 'perf(soldier): avoid posed bounds scans when sorting')
-          static=$(stage 'perf(hub): cache static geometry transforms')
-          camera=$(stage 'perf(hub): cull geometry before sampling camera rays')
-          cover=$(stage 'fix(match): preserve the cover predicate mirror')
-          initial=$(git rev-parse "$bounds^")
-          restore=$(git rev-parse HEAD)
-          trap 'git checkout --quiet --detach "$restore"' EXIT
-          output="$GITHUB_WORKSPACE/test-results/low-comparison"
-          capture() {
-            local label="$1" sha="$2"
-            shift 2
-            echo "Capturing $label at $sha"
-            git checkout --quiet --detach "$sha"
-            local dir="$output/$label"
-            node tools/measure-frames.mjs --level low --no-memory --no-draw --profile "$dir" --json "$dir/frames.json" "$@"
-          }
-          capture match-before "$initial" --no-hub --points
-          capture match-bounds "$bounds" --no-hub --points
-          capture match-cover "$cover" --no-hub --points
-          capture hub-before "$bounds" --no-match
-          capture hub-static "$static" --no-match
-          capture hub-camera "$camera" --no-match
-
-      - name: Keep the paired Low CPU samples
-        if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: low-cpu-comparison
-          path: test-results/low-comparison
-          if-no-files-found: error
-          retention-days: 7
 
       - name: Keep the browser traces of a failed run
         if: ${{ failure() }}
