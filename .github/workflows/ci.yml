@@ -81,7 +81,7 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             # Movement, darts, match rules, the server, sign-in and the browser harness run the full game suites; menus run one of them.
             changed=$(git diff --name-only "$BASE" HEAD)
-            if echo "$changed" | grep -Eq '^(backend/|game/(player|blaster|match|record)/|game/hub/(16-walk|17-shooting|17b-others|17d-record)\.js$|game/(online|net-shared)\.js$|game/ui/account\.js$|tests/(page|game-helpers|game-menus-and-body\.test|game-moves-and-replays\.test|gait\.test|record\.test|range-drill\.test)\.mjs$|tools/(browser|bake-models|bake-soldier-shape|check-budget|bot-rounds)\.mjs$|tools/bot-rounds-page\.js$)'; then full=true; fi
+            if echo "$changed" | grep -Eq '^(backend/|game/(player|blaster|match|record)/|game/hub/(16-walk|17-shooting|17b-others|17d-record)\.js$|game/(online|net-shared)\.js$|game/ui/account\.js$|tests/(page|game-helpers|game-menus-and-body\.test|game-moves-and-replays\.test|gait\.test|record\.test|range-drill\.test|perf-[^.]+\.test)\.mjs$|tools/(browser|bake-models|bake-soldier-shape|check-budget|bot-rounds)\.mjs$|tools/bot-rounds-page\.js$)'; then full=true; fi
             if echo "$changed" | grep -Eq '^(game/(ui/|audio\.js$|loading\.js$|hub/prefetch-match\.js$)|tests/loading\.test\.mjs$)'; then menus=true; fi
             if echo "$changed" | grep -Eq '^(backend/|game/ui/(account|menu)\.js$|game/hub/(03-renderer|17b-others|18b-queue|18c-private|19-title)\.js$|game/net-shared\.js$|hub\.html$|vite\.config\.js$|tests/(hub-recovery\.test|sign-in\.test|spot-queue\.test|field-view\.test|page)\.mjs$|tools/browser\.mjs$)'; then signin=true; fi
           fi
@@ -100,6 +100,8 @@ jobs:
       E2E: ${{ needs.plan.outputs.e2e }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -161,18 +163,50 @@ jobs:
           CI: true
           TRACE_DIR: test-results/traces
 
-      - name: Sample Low match and hub CPU stacks
+      - name: Compare Low CPU work one fix at a time
         if: ${{ github.event_name == 'pull_request' }}
-        run: node tools/measure-frames.mjs --level low --points --no-memory --no-draw --profile test-results/low-profile --json test-results/low-profile/frames.json
         env:
           CI: true
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TOPIC: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git log --format='%H %s' "$BASE..$TOPIC" > "$RUNNER_TEMP/perf-commits"
+          stage() {
+            local revision
+            revision=$(awk -v title="$1" 'substr($0, 42) == title {print $1}' "$RUNNER_TEMP/perf-commits")
+            test ${#revision} -eq 40
+            printf '%s' "$revision"
+          }
+          bounds=$(stage 'perf(soldier): avoid posed bounds scans when sorting')
+          static=$(stage 'perf(hub): cache static geometry transforms')
+          camera=$(stage 'perf(hub): cull geometry before sampling camera rays')
+          cover=$(stage 'perf(match): skip redundant cover shape checks')
+          initial=$(git rev-parse "$bounds^")
+          restore=$(git rev-parse HEAD)
+          trap 'git checkout --quiet --detach "$restore"' EXIT
+          output="$GITHUB_WORKSPACE/test-results/low-comparison"
+          capture() {
+            local label="$1" sha="$2"
+            shift 2
+            echo "Capturing $label at $sha"
+            git checkout --quiet --detach "$sha"
+            local dir="$output/$label"
+            node tools/measure-frames.mjs --level low --no-memory --no-draw --profile "$dir" --json "$dir/frames.json" "$@"
+          }
+          capture match-before "$initial" --no-hub --points
+          capture match-bounds "$bounds" --no-hub --points
+          capture match-cover "$cover" --no-hub --points
+          capture hub-before "$bounds" --no-match
+          capture hub-static "$static" --no-match
+          capture hub-camera "$camera" --no-match
 
-      - name: Keep the Low CPU samples
+      - name: Keep the paired Low CPU samples
         if: ${{ github.event_name == 'pull_request' }}
         uses: actions/upload-artifact@v4
         with:
-          name: low-cpu-profile
-          path: test-results/low-profile
+          name: low-cpu-comparison
+          path: test-results/low-comparison
           if-no-files-found: error
           retention-days: 7
 
@@ -241,6 +275,12 @@ jobs:
       - name: Backend dependencies for the test that compares the page's places with the server's
         working-directory: backend
         run: npm ci
+
+      - name: Match and hub frame-work regressions
+        run: node --test --test-concurrency=1 tests/perf-*.test.mjs
+        env:
+          CI: true
+          TRACE_DIR: test-results/traces
 
       - name: Game browser tests, moves, strides, pose changes, the first-person view, replays and recorded rounds
         run: node --test tests/game-moves-and-replays.test.mjs tests/gait.test.mjs tests/pose-changes.test.mjs tests/first-person-feel.test.mjs tests/record.test.mjs tests/range-drill.test.mjs
