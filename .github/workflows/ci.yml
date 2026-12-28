@@ -181,7 +181,7 @@ jobs:
           bounds=$(stage 'perf(soldier): avoid posed bounds scans when sorting')
           static=$(stage 'perf(hub): cache static geometry transforms')
           camera=$(stage 'perf(hub): cull geometry before sampling camera rays')
-          cover=$(stage 'perf(match): skip redundant cover shape checks')
+          cover=$(stage 'fix(match): preserve the cover predicate mirror')
           initial=$(git rev-parse "$bounds^")
           restore=$(git rev-parse HEAD)
           trap 'git checkout --quiet --detach "$restore"' EXIT
