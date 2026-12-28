@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createContext, runInContext } from 'node:vm';
 import * as THREE from 'three';
-import { HUB_MOVE } from '../backend/shared/hub.ts';
+import * as NetShared from '../backend/shared/browser.ts';
 
 async function loadHub() {
   const scene = new THREE.Scene(), sun = new THREE.DirectionalLight();
@@ -21,7 +21,7 @@ async function loadHub() {
     CELL: new Proxy({ lane: Array(6).fill(tile), metres: Array(4).fill(tile) }, { get: (cells, name) => cells[name] ?? tile }),
     bakeLight() {},
   };
-  const context = createContext({ hub, THREE, performance, loadingStep() {}, NetShared: { HUB_MOVE }, document: { getElementById: (id) => id === 'drill' ? drill : { animate() {} } } });
+  const context = createContext({ hub, THREE, performance, loadingStep() {}, NetShared, document: { getElementById: (id) => id === 'drill' ? drill : { animate() {} } } });
   const load = (name) => {
     const script = readFileSync(new URL(`../game/hub/${name}.js`, import.meta.url), 'utf8');
     return runInContext(`(async () => {\n${script}\n})()`, context, { filename: name });
