@@ -8,7 +8,18 @@ const { $, abs, max, min, mix, Q4, round, sqrt, V3, MAP, decks, solids, camera, 
    goes on from where the player stands.
    ========================================================================== */
 menu.at.set(-3.7, 0, 5.6); // on the paving south of the temple, with the temple behind
-Object.assign(quality, { apply() { this.level = settings.graphics === 'auto' ? this.auto : settings.graphics; parts.trees.setQuality(this.level); }, note: ' In the hub, High adds fuller courtyard blossoms, more koi and deeper moving light in the pond.' });
+let paperPools;
+Object.assign(quality, {
+  apply() {
+    this.level = settings.graphics === 'auto' ? this.auto : settings.graphics;
+    parts.trees.setQuality(this.level);
+    const high = this.level === 'high';
+    U.uPaperSun.value = Number(high);
+    if (high && !paperPools) hubGroup.add(paperPools = hub.buildPaperPools());
+    if (paperPools) paperPools.visible = high;
+  },
+  note: ' In the hub, High adds sunlight through the lantern paper, warm light under the lanterns, fuller courtyard blossoms, more koi and deeper moving light in the pond.',
+});
 Object.assign(menu, {
   cover() { keys.clear(); hub.talk.close(); putAway(true); hint(); clearTimeout(hub.placeTimer); $('place').classList.remove('on'); for (const id of ['cross', 'ammo']) $(id).hidden = true; },
   stage(on) { if (on && locked()) document.exitPointerLock(); if (atSpot) { atSpot = on; return; } if (on) { Object.assign(this.hero, { vx: 0, vz: 0, pitch: 0, lean: 0 }).show(true); camera.fov = 40; camera.near = 0.08; camera.updateProjectionMatrix(); } },

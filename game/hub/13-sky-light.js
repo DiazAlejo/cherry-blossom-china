@@ -86,5 +86,27 @@ function bakeLight(jobs) {
   hub.renderer.setRenderTarget(null); hub.renderer.shadowMap.enabled = keep.shadow; hub.renderer.autoClear = keep.auto; hub.renderer.toneMapping = keep.tone; [dep, dep.depthTexture, sunDep, sunDep.depthTexture, mat, solidMat].forEach((x) => x.dispose());
 }
 
-Object.assign(hub, { SUN, bakeLight, sun, HAZE });
+function buildPaperPools() {
+  const anchors = lamps.filter((lamp) => lamp.paper).slice(0, 8);
+  // Depth testing keeps the spill on the receiving floor and behind soldiers without adding shadow casters.
+  const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec2 pool;
+      void main() { pool = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec2 pool;
+      void main() {
+        float fade = max(0.0, 1.0 - dot(pool, pool));
+        gl_FragColor = vec4(0.32, 0.13, 0.035, 0.16 * fade * fade);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-PI / 2), material, anchors.length);
+  pools.name = 'paperLanternPools';
+  anchors.forEach(({ at: { x, y, z } }, i) => {
+    pools.setMatrixAt(i, new M4().makeTranslation(x, hub.floorAt(x, z, y) + 0.008, z));
+  });
+  return pools;
+}
+
+Object.assign(hub, { SUN, bakeLight, buildPaperPools, sun, HAZE });
 })();
