@@ -9,11 +9,12 @@ import { FIELDS, FRAMES, LATE_MS, LEVELS, hubWalk, matchOn, memoryOn, rank } fro
 
 const { values: ask } = parseArgs({ options: {
   field: { type: 'string', multiple: true, default: FIELDS }, level: { type: 'string', multiple: true, default: LEVELS },
-  'no-hub': { type: 'boolean' }, 'no-memory': { type: 'boolean' }, json: { type: 'string' },
+  'no-hub': { type: 'boolean' }, 'no-match': { type: 'boolean' }, 'no-memory': { type: 'boolean' }, json: { type: 'string' },
   profile: { type: 'string' }, 'no-draw': { type: 'boolean' }, points: { type: 'boolean' },
 } });
 for (const [given, known] of [[ask.field, FIELDS], [ask.level, LEVELS]]) for (const one of given) if (!known.includes(one)) throw new Error(`${one} is not one of ${known.join(', ')}`);
 if (ask['no-draw'] && !ask.profile) throw new Error('--no-draw is for CPU profiles, not frame timing');
+if (ask['no-hub'] && ask['no-match']) throw new Error('Choose a match, the hub, or both');
 if (ask.profile) mkdirSync(ask.profile, { recursive: true });
 
 const captureFor = (name) => !ask.profile ? undefined : async (page, run) => {
@@ -44,14 +45,14 @@ const summary = (frames) => {
 };
 
 const load = loadavg()[0], frames = {}, memory = {}, transitions = {};
-const draws = !ask['no-draw'], points = !!ask.points;
-for (const field of ask.field) for (const level of ask.level) {
+const draws = !ask['no-draw'], points = !!ask.points, fields = ask['no-match'] ? [] : ask.field;
+for (const field of fields) for (const level of ask.level) {
   const name = `${field} ${level}`;
   console.error(`Measuring ${name}`);
   const replay = await matchOn(field, level, { draws, points, frames: points ? 900 : FRAMES, capture: captureFor(`${field}-${level}`) });
   frames[name] = summary(replay);
   if (points) {
-    transitions[name] = replay.flatMap((f, i) => f[5] ? [{ phase: f[5], frame: i + 1, 'main ms': round(f[1], 2), 'next gap ms': round(replay[i + 1]?.[0] ?? f[0]) }] : []);
+    transitions[name] = replay.flatMap((f, i) => f[5] ? [{ phase: f[5], frame: i + 1, 'main ms': round(f[1], 2), 'next gap ms': replay[i + 1] ? round(replay[i + 1][0]) : null }] : []);
     if (!transitions[name].some((f) => f.phase === 'count to live')) throw new Error(`${name} did not reach the next live point`);
   }
 }
@@ -59,7 +60,7 @@ if (!ask['no-hub']) {
   console.error('Measuring hub');
   frames.hub = summary(await hubWalk({ draws, capture: captureFor('hub') }));
 }
-if (draws) console.log(`${FRAMES} drawn frames each${points ? ' (900 per match with a point change)' : ''}. Late: more than ${round(LATE_MS)} ms after the frame before.`);
+if (draws) console.log(`${FRAMES} drawn frames each${points && fields.length ? ' (900 per match with a point change)' : ''}. Late: more than ${round(LATE_MS)} ms after the frame before.`);
 else console.log('CPU probe only: WebGL draws bypassed. Frame gaps are not gameplay timing.');
 if (ask.profile) console.log('CPU sampling was active; use a run without --profile for frame pacing.');
 console.log('Main: elapsed main-thread update and draw submission, not GPU time.');
@@ -67,8 +68,8 @@ console.table(frames);
 for (const [name, steps] of Object.entries(transitions)) { console.log(`${name} point change`); console.table(steps); }
 
 // Nothing here is timed, so two fields share the wait.
-if (!ask['no-memory']) {
-  for (let i = 0; i < ask.field.length; i += 2) await Promise.all(ask.field.slice(i, i + 2).map(async (field) => {
+if (fields.length && !ask['no-memory']) {
+  for (let i = 0; i < fields.length; i += 2) await Promise.all(fields.slice(i, i + 2).map(async (field) => {
     const { start, after5, after30 } = await memoryOn(field);
     memory[field] = { 'start MB': round(start.heapMB), 'after 5 points MB': round(after5.heapMB), 'after 30 points MB': round(after30.heapMB), 'geometries 5 to 30': `${after5.geometries} to ${after30.geometries}`, 'textures 5 to 30': `${after5.textures} to ${after30.textures}` };
   }));
