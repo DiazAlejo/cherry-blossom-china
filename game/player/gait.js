@@ -98,7 +98,8 @@ function walkOn(s,c,dt,vx,vz,fine){const cr=c.crouch*(1-c.air),g=s.row,sy=sin(s.
   // `way` is the line walked along, turned from ahead. Going back along it runs the cycle backwards instead of turning the hips round
   if(v>.35){const to=atan2(-right,ahead),from=angDiff(PI,to),walks=s.go;s.back=abs(to)>1.95?true:abs(from)>1.95?false:!walks?start&&s.back:abs(angDiff(s.way,from))<abs(angDiff(s.way,to));const want=s.back?from:to;s.way=walks?damp(s.way,want,11,dt):want}
   s.dir=start?(s.back?-1:1):damp(s.dir,s.back?-1:1,14,dt);
-  s.idle=v<.6&&hypot(vx,vz)<1.5?s.idle+dt:0;const go=s.go?s.idle<.07:v>.45,changed=!start&&(go!==s.go||fine!==s.fine);s.fine=fine;
+  // The stop speed must be below the start speed, or successive replans can keep lifting the same boot.
+  s.idle=v<.35&&hypot(vx,vz)<1.5?s.idle+dt:0;const go=s.go?s.idle<.07:v>.45,changed=!start&&(go!==s.go||fine!==s.fine);s.fine=fine;
   if(go&&!s.go&&!start){const q=sin(s.way)*(s.back?-1:1),p=cos(s.way)*(s.back?-1:1),L=s.feet[0],R=s.feet[1],left=abs(q)>.7?q>0:L.ax*q+L.az*p>=R.ax*q+R.az*p;const was=s.ph;s.ph=floor(s.ph)+(s.back?(left?.98:.48):wrap1(g[AT_SPEED.duty]+(left?.02:.52)));s.behind+=was-s.ph;s.behind-=Math.round(s.behind)}  // the boot further behind leaves first, or to the side the one on that side
   s.go=go;if(!crawls)s.behind=damp(s.behind,0,10,dt);
   if(crawls||c.vault>0){const was=s.ph+s.behind,legs=v/waveLength(c,v)*(crawls?1:VAULT_LEGS)*dt;s.ph+=legs;

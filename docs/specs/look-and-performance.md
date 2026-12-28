@@ -17,6 +17,7 @@
 
 - One gait, in `game/player/gait.js`, moves every soldier: in matches, replays, online play and the hub. It holds no drawing code and reads only where a body is, its speed, facing and stance, with time passed in.
 - A boot that is down stays where it is. In a steady move it slides at most 8 cm for each metre covered.
+- The speed that ends a walk is lower than the speed that starts it. At a slow pace, the soldier keeps taking low steps instead of repeatedly restarting a stride before putting either boot down.
 - In a steady move, and in a start, stop, reversal, tap, turn, jump or crouch, no foot moves more than 35 cm against the body in a 60th of a second, and one calf passes at most 3 cm into the other. Fast random changes of move and turn together can rarely exceed both.
 - Strides follow recorded human strides (Quaternius, Universal Animation Library, CC0). The hips turn toward the move and the spine turns back to the aim. The body leans into starts and stops and sinks on a landing.
 - 30, 60 and 120 pictures a second put the same boots in the same places, within 5 cm.
