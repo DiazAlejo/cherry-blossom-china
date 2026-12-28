@@ -16,6 +16,7 @@
 | HUB-08 | Coins are earned by playing and can be bought with real money | Planned |
 | HUB-09 | The range gives hit feedback; blasters fire only there or in a match | Built in `hub.html` |
 | HUB-10 | Layout: store left, temple in the middle, range right, arena at the top | Partly: the red gate leads to a walkway all around the netted field; the field itself is a stand-in |
+| HUB-11 | Explain when the hub loses its graphics context and offer to reload | Built in `hub.html` |
 
 ## Matchmaking ([spec](specs/hub.md))
 

@@ -11,6 +11,11 @@ const canvas = $('stage');
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
 catch (e) { bootFailed('This browser could not start WebGL 2. Turn on hardware acceleration and reload.'); throw e; }
+// The procedural textures live on the lost context; restoring WebGL alone does not rebuild them.
+canvas.addEventListener('webglcontextlost', () => {
+  hub.graphicsLost = true;
+  bootFailed('The hub’s graphics stopped.', true);
+});
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
 renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, 0.08, 900);

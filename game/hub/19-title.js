@@ -13,7 +13,7 @@ Object.assign(menu, {
   cover() { keys.clear(); hub.talk.close(); putAway(true); hint(); clearTimeout(hub.placeTimer); $('place').classList.remove('on'); for (const id of ['cross', 'ammo']) $(id).hidden = true; },
   stage(on) { if (on && locked()) document.exitPointerLock(); if (atSpot) { atSpot = on; return; } if (on) { Object.assign(this.hero, { vx: 0, vz: 0, pitch: 0, lean: 0 }).show(true); camera.fov = 40; camera.near = 0.08; camera.updateProjectionMatrix(); } },
   enter() { this.hide(); show('walk'); canvas.focus(); lock(); },
-  pause() { if (!app.screen && !hub.leaving) this.show('title'); }, // leaving the page frees the pointer too
+  pause() { if (!app.screen && !hub.leaving && !hub.graphicsLost) this.show('title'); }, // leaving the page or losing graphics frees the pointer too
 });
 menu.hero = hub.others.you;
 if (!VIEWER) {
@@ -51,6 +51,7 @@ Object.assign(hub, { fit }); // before the first call below: show() reads it
 addEventListener('resize', fit);
 let last = performance.now(), frames = 0, late = 0, since = 0, slow = 0, good = 0, fps = 0; const tagAt = new V3(), sunTurn = new Q4();
 function frame(now) {
+  if (hub.graphicsLost) return;
   requestAnimationFrame(frame); const gone = (now - last) / 1000, dt = min(gone, 0.05); last = now;
   if (app.screen) { if (atSpot) lookOut(dt, true); else menu.film(dt); hub.others.rest(dt); }
   else if (hub.view === 'walk') step(dt);
@@ -73,8 +74,11 @@ function frame(now) {
   audio?.ear(); hub.renderer.render(scene, camera);
   if (hub.held) { vmSun.position.copy(SUN.dir).applyQuaternion(sunTurn.copy(camera.quaternion).invert()); hub.renderer.autoClear = false; hub.renderer.clearDepth(); hub.renderer.render(vmScene, vmCam); hub.renderer.autoClear = true; }
 }
-if (VIEWER) { $('views').hidden = $('fps').hidden = false; show('hub'); } else { const first = await account.first(); fit(); show('walk'); menu.show(first); menu.film(0); }
-{ const t = performance.now(); await hub.renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); } timed('firstFrame', () => { hub.renderer.render(scene, camera); stampShadows(); }); $('veil').classList.add('gone'); requestAnimationFrame(frame);
+if (hub.graphicsLost) return;
+if (VIEWER) { $('views').hidden = $('fps').hidden = false; show('hub'); } else { const first = await account.first(); if (hub.graphicsLost) return; fit(); show('walk'); menu.show(first); menu.film(0); }
+{ const t = performance.now(); await hub.renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); }
+if (hub.graphicsLost) return;
+timed('firstFrame', () => { hub.renderer.render(scene, camera); stampShadows(); }); $('veil').classList.add('gone'); requestAnimationFrame(frame);
 hub.renderer.compileAsync(vmScene, vmCam).catch(() => {}); // behind the open page, so the blaster does not hold it up
 if (FLAGS.includes('debug')) window.HUB = { others: hub.others, THREE, U, renderer: hub.renderer, scene, camera, orbit, hub: hubGroup, parts, me, keys, solids, decks, show, step, floorAt, zoneAt, TARGETS, SPOTS, MAP, RUNNERS, SWITCHES, PIECES, darts, gun, app, bunkers, WALLS, dartI, solve, BL, pull, putAway, shoot, inArea, fireDart, get held() { return hub.held; }, setMoving, runTargets, lookOut, took, get moving() { return hub.moving; }, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
 })();
