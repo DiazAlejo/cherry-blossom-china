@@ -70,7 +70,8 @@ function bakeLight(jobs) {
   const casts = (m) => !m.material.transparent && !/ceiling|floor|paving|panelLight|turf/.test(m.name) && !m.isInstancedMesh;
   { const all = stage(jobs.filter((j) => !j.inside).flatMap((j) => j.meshes).filter(casts)); uni.uSunM.value.copy(aim(new V3(0, 0, -6), 54, SUN.dir)); hub.renderer.setRenderTarget(sunDep); hub.renderer.clear(); hub.renderer.render(all, cam); }
   const v = new V3(), n = new V3(), nm = new THREE.Matrix3();
-  for (const { meshes, casters = meshes, center, radius, inside } of jobs) {
+  for (const { meshes: surfaces, receivers = [], casters = surfaces, center, radius, inside } of jobs) {
+    const meshes = [...surfaces, ...receivers];
     let count = 0; const from0 = meshes.map((m) => { const o = count; count += m.geometry.attributes.position.count; return o; }), W = 2048, H = ceil(count / W), P = new Float32Array(W * H * 4), N = new Float32Array(W * H * 4);
     meshes.forEach((m, j) => { const p = m.geometry.attributes.position, q = m.geometry.attributes.normal; nm.getNormalMatrix(m.matrixWorld); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).toArray(P, (from0[j] + i) * 4); n.fromBufferAttribute(q, i).applyMatrix3(nm).normalize().toArray(N, (from0[j] + i) * 4); } });
     const tex = (d) => { const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }, tP = uni.tP.value = tex(P), tN = uni.tN.value = tex(N);

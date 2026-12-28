@@ -2,13 +2,18 @@
 await loadingStep('Building the park…');
 (function () {
 'use strict';
-const { M4, round, V3, own, UP, scene, buildTemple, buildPractice, buildRange, buildTargets, MOVERS, buildInside, buildShell, buildGrounds, buildLanterns, plantTrees, buildCity, bakeLight, sun, SUN } = hub;
+const { M4, round, V3, own, UP, Kit, scene, buildTemple, buildPractice, buildRange, buildTargets, MOVERS, buildInside, buildShell, buildGrounds, buildLanterns, plantTrees, buildCity, bakeLight, sun, SUN } = hub;
 /* ============================================================================
    14. BUILD
    ========================================================================== */
 const hubGroup = new THREE.Group(), parts = {}; hubGroup.name = 'hub'; scene.add(hubGroup);
+const templeTrim = new Kit('templeTrim');
 const clock0 = performance.now(), took = {}; const timed = (name, f) => { const t = performance.now(), r = f(); took[name] = round(performance.now() - t); return r; };
-for (const [name, make] of Object.entries({ temple: () => buildTemple().build(), range: () => buildRange().build(), targets: buildTargets, practice: () => own(41, () => buildPractice().build()), storeShell: () => buildShell().build(), storeInside: () => buildInside().build(), grounds: () => buildGrounds().build(), lanterns: buildLanterns, trees: plantTrees, city: buildCity })) hubGroup.add(parts[name] = timed(name, make));
+for (const [name, make] of Object.entries({ temple: () => buildTemple(templeTrim).build(), range: () => buildRange().build(), targets: buildTargets, practice: () => own(41, () => buildPractice().build()), storeShell: () => buildShell().build(), storeInside: () => buildInside().build(), grounds: () => buildGrounds().build(), lanterns: buildLanterns, trees: plantTrees, city: buildCity })) hubGroup.add(parts[name] = timed(name, make));
+parts.templeTrim = templeTrim.build();
+hubGroup.add(parts.templeTrim);
+// Keep the shared shadow map and baked paving independent of the graphics setting.
+for (const mesh of parts.templeTrim.children) mesh.castShadow = false;
 hubGroup.updateMatrixWorld(true);
 parts.grounds.traverse((o) => { if (/paving|turf/.test(o.name)) o.renderOrder = 1; }); // last, so the floor is not shaded where something stands in front
 // What is a pixel or two each from afar is left out there: [mesh, metres, from where].
@@ -17,7 +22,7 @@ const meshesOf = (...names) => names.flatMap((n) => { const l = []; parts[n].tra
 timed('light', () => {
   const T = meshesOf('temple'), G = meshesOf('range', 'targets', 'practice'), H = G.filter((m) => !MOVERS.some((v) => v.group === m.parent)), // H: without those that move, or each would leave its shade behind
     S = meshesOf('storeShell'), I = meshesOf('storeInside'), Y = meshesOf('grounds');
-  bakeLight([{ meshes: T, center: new V3(0, 9, 0), radius: 17 }, { meshes: G, casters: H, center: new V3(28.9, 2.5, 1.3), radius: 22 }, { meshes: S, center: new V3(-27.4, 2.5, 0), radius: 18 }, { meshes: I, center: new V3(-28, 1.6, 0), radius: 16, inside: true }, { meshes: Y, casters: [...Y, ...T, ...H, ...S], center: new V3(0, 0, -13), radius: 56 }]);
+  bakeLight([{ meshes: T, receivers: meshesOf('templeTrim'), center: new V3(0, 9, 0), radius: 17 }, { meshes: G, casters: H, center: new V3(28.9, 2.5, 1.3), radius: 22 }, { meshes: S, center: new V3(-27.4, 2.5, 0), radius: 18 }, { meshes: I, center: new V3(-28, 1.6, 0), radius: 16, inside: true }, { meshes: Y, casters: [...Y, ...T, ...H, ...S], center: new V3(0, 0, -13), radius: 56 }]);
 });
 { // One still shadow map for the whole hub, fitted to it as the sun sees it.
   const D = SUN.dir, box3 = new THREE.Box3(new V3(-37, 0, -55), new V3(38, 9, 23)), view = new M4().lookAt(D, new V3(), UP), inv = view.clone().invert(), b = new THREE.Box3().copy(box3).applyMatrix4(inv), c = b.getCenter(new V3()).applyMatrix4(view), s = b.getSize(new V3());

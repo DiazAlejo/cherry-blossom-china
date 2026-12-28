@@ -3,6 +3,7 @@
 ## Look
 
 - Golden hour is the only light.
+- The Japanese pagoda keeps its three tiers, four open approaches and central spawn. Each tier defines its bays and repeated bracket stacks, with painted joists under the eaves and hip rafters meeting at the corners. The structural detail is merged by material on every level. High adds small bracket crests and painted joist ends without changing the temple’s shadow on the paving.
 - A Chinese-style park with cherry blossom, in carved stone, glazed tile, lacquer and grained wood. The direction, palette and always and never rules are in the [creative brief](../BRIEF.md).
 - Players are jointed plastic army men in foam-dart vests. In a match the plastic shows the team: yellow Foxes and blue Herons. In the hub, every soldier is green, your own included. The vest is always the player's own colour, and the helmet matches it. Blue and yellow vests cannot be worn in matches, where the helmet above cover would look like the other side's plastic: a player who picked one wears orange there and has their pick back in the hub. The colours are in the [creative brief](../BRIEF.md#palette).
 - The left hand holds the blaster by a vertical grip under the barrel, in a closed fist with the thumb round the far side. The player's own view and every other soldier use the same hold.

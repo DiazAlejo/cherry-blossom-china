@@ -9,25 +9,42 @@ const { abs, cos, floor, max, min, mix, PI, round, sin, BRONZE, CREAM, DEEP, DWO
    can be crossed both ways.
    ========================================================================== */
 const TIERS = [
-  { b: 5.2, bay: [2.3], sets: [-3.75, -2.3, -0.77, 0.77, 2.3, 3.75], h: 4.3, eave: 8.9, r: 0.27 },
-  { b: 3.75, bay: [1.35], sets: [-2.55, -1.35, 0, 1.35, 2.55], h: 1.9, eave: 8.25, rail: 4.95, r: 0.17 },
-  { b: 3.25, bay: [1.15], sets: [-2.2, -1.15, 0, 1.15, 2.2], h: 1.85, eave: 7.65, rail: 4.4, r: 0.16 },
+  { b: 5.2, bay: 2.3, centerBrackets: 2, h: 4.3, eave: 8.9, r: 0.27 },
+  { b: 3.75, bay: 1.35, centerBrackets: 1, h: 1.9, eave: 8.25, rail: 4.95, r: 0.17 },
+  { b: 3.25, bay: 1.15, centerBrackets: 1, h: 1.85, eave: 7.65, rail: 4.4, r: 0.16 },
 ];
 const PODIUM = { half: 7.1, y: 0.5 };
-/* Brackets, rafters and boards that carry a roof. Returns the height of its eave. */
-function eaves(k, { b, sets, eave: E }, y) {
-  const STEP = 0.42, out = 3 * STEP, soffit = y + 1.35, kink = (E - b) * 0.66, lift = 0.55;
+function tierEnvelope(tier, y, next) {
+  const { b, bay: q, centerBrackets, h, eave: E, r } = tier;
+  const posts = [-b, -q, q, b];
+  return {
+    b, q, h, r, top: y + h, E,
+    posts: posts.slice(0, -1),
+    bays: posts.slice(1).map((end, i) => [posts[i] + r, end - r]),
+    brackets: [-(b + q) / 2, -q,
+      ...Array.from({ length: centerBrackets }, (_, i) => mix(-q, q, (i + 1) / (centerBrackets + 1))),
+      q, (b + q) / 2],
+    roofTop: next ? next.rail - 0.45 : 0.5,
+    rise: next ? 2.2 : 4.35,
+  };
+}
+const CREST = prism([[0, 0.13], [0.11, 0.04], [0.075, -0.08], [0, -0.12], [-0.075, -0.08], [-0.11, 0.04]], 0.024);
+function eaves(k, trim, { b, brackets, E, top }) {
+  const y = top + 0.1, STEP = 0.42, out = 3 * STEP, soffit = y + 1.35, kink = (E - b) * 0.66, lift = 0.55;
   const under = (r, x) => { const o = r - b; return soffit + 0.32 * (out - min(o, kink)) - 0.17 * max(0, o - kink) + lift * (abs(x) / E) ** 4 * max(0, o / (E - b)) ** 1.5; };
   const arm = memo((l) => prism([[0, -0.095], [l - 0.2, -0.095], [l - 0.06, -0.05], [l, 0.02], [l, 0.095], [0, 0.095]], 0.15));
   const bow = prism([[-0.5, 0.095], [-0.5, 0.02], [-0.42, -0.06], [-0.28, -0.095], [0.28, -0.095], [0.42, -0.06], [0.5, 0.02], [0.5, 0.095]], 0.14), block = box(0.22, 0.14, 0.22, 0.02), big = box(0.42, 0.22, 0.42, 0.03);
   const stack = (x, far = 1, cross = true) => {
     k.add('paint', big, x, y + 0.2, b * far, RED);
     for (let j = 0; j < 3; j++) { const Y = y + 0.4 + j * 0.27, l = (j + 1) * STEP * far + 0.1; k.add('paint', arm(l), x, Y, b * far, RED, 0, -PI / 2); k.add('paint', block, x, Y + 0.15, (b + (j + 1) * STEP) * far, RED);
-      if (cross) { const z = b + j * STEP; k.add('paint', bow, x, Y, z, RED); for (const s of [-0.41, 0.41]) k.add('paint', block, x + s, Y + 0.15, z, RED); } }
-    const a = [x, y + 1.24, b * far], c = [x, y + 0.72, (b + 1.72) * far]; k.bar('paint', a, c, 0.14, 0.17, RED); k.bar('paint', [x, mix(a[1], c[1], 0.985), mix(a[2], c[2], 0.985)], [x, mix(a[1], c[1], 1.01), mix(a[2], c[2], 1.01)], 0.146, 0.176, CREAM);
+      if (cross) { const z = b + j * STEP; k.add('paint', bow, x, Y, z, j === 1 ? GREEN : RED); for (const s of [-0.41, 0.41]) k.add('paint', block, x + s, Y + 0.15, z, RED); } }
+    k.bar('paint', [x, y + 1.24, b * far], [x, y + 0.72, (b + 1.72) * far], 0.14, 0.17, RED);
   };
-  k.four(() => {
-    for (const x of sets) stack(x);
+  k.four((side) => {
+    trim?.within(0, 0, 0, side * PI / 2, () => {
+      for (const x of brackets) trim.add('paint', CREST, x, y + 0.2, b + 0.22, GOLD);
+    });
+    for (const x of brackets) stack(x);
     k.within(0, 0, 0, PI / 4, () => stack(0, Math.SQRT2, false));
     k.add('plaster', box(2 * b, 1.35, 0.1, 0, 0.6), 0, y + 0.72, b - 0.02, WHITE);
     for (let j = 0; j < 3; j++) k.add('paint', box(2 * (b + j * STEP) + 0.5, 0.15, 0.13, 0, 0.7), 0, y + 0.62 + j * 0.27, b + j * STEP, RED);
@@ -36,8 +53,12 @@ function eaves(k, { b, sets, eave: E }, y) {
     const n = floor((E - 0.35) / PITCH);
     for (let i = -n; i <= n; i++) {
       const x = i * PITCH, r0 = max(b, abs(x)) + 0.04, r1 = b + kink, f0 = max(r1 - 0.3, abs(x) + 0.04), f1 = E - 0.14;
-      if (r1 - r0 > 0.15) { k.bar('paint', [x, under(r0, x) - 0.11, r0], [x, under(r1, x) - 0.11, r1], 0.09, 0.12, RED); k.bar('paint', [x, under(r1, x) - 0.11, r1 - 0.01], [x, under(r1, x) - 0.11, r1 + 0.012], 0.094, 0.124, CREAM); }
-      if (f1 - f0 > 0.15) { k.bar('paint', [x, under(f0, x) - 0.05, f0], [x, under(f1, x) - 0.05, f1], 0.08, 0.09, RED); k.bar('paint', [x, under(f1, x) - 0.05, f1 - 0.01], [x, under(f1, x) - 0.05, f1 + 0.012], 0.084, 0.094, CREAM); }
+      if (r1 - r0 > 0.15) k.bar('paint', [x, under(r0, x) - 0.11, r0], [x, under(r1, x) - 0.11, r1], 0.09, 0.12, DEEP);
+      if (f1 - f0 > 0.15) {
+        const Y = under(f1, x) - 0.05;
+        k.bar('paint', [x, under(f0, x) - 0.05, f0], [x, Y, f1], 0.09, 0.11, i % 2 ? RED : DEEP);
+        trim?.within(0, 0, 0, side * PI / 2, () => trim.add('paint', box(0.094, 0.114, 0.022), x, Y, f1, CREAM));
+      }
     }
     for (let i = 0; i < 18; i++) { const X = (q) => mix(-1, 1, q / 18), line = (r, dy, w, h, c) => k.bar('paint', [X(i) * r, under(r, X(i) * r) + dy, r], [X(i + 1) * r, under(r, X(i + 1) * r) + dy, r], w, h, c);
       line(b + kink, 0, 0.13, 0.1, RED); line(E - 0.1, 0.05, 0.14, 0.11, RED); line(E - 0.03, 0.14, 0.13, 0.075, WHITE); }
@@ -49,7 +70,7 @@ function eaves(k, { b, sets, eave: E }, y) {
   return { y: under(E, 0) + 0.2, lift };
 }
 const BELL = lathe([[0.15, 0], [0.135, 0.06], [0.11, 0.2], [0.08, 0.29], [0.02, 0.33], [0, 0.33]], 12);
-function hipRoof(k, E, inn, y, h, lift) {
+function hipRoof(k, { E, roofTop: inn, rise: h }, { y, lift }) {
   k.four(() => {
     const at = slope(k, { eave: E, top: inn, out: E, inn, y, h, lift }), P = (t, d = 0) => { const r = mix(E, inn, t); return [r, at(r, t)[1] + d, r]; };
     const line = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => P(mix(a, b, i / n))); ridge(k, line(0.2, 1, 7), 0.32, 0.42); ridge(k, line(0.015, 0.2, 3), 0.26, 0.24);
@@ -64,7 +85,7 @@ function rail(k, half, y, h = 0.92) { // rail around a balcony, its bars crossin
     for (let i = 0; i <= n; i++) { const x = mix(-half, half, i / n), end = i === 0 || i === n; k.add('paint', box(end ? 0.14 : 0.1, h, end ? 0.14 : 0.1), x, y + h / 2, half, RED); k.add('gold', box(0.125, 0.07, 0.125), x, y + h * 0.56, half, GOLD); k.add('gold', cyl(0.058, 0.058, 0.13, 8), x, y + h, half, GOLD, 0, 0, PI / 2); if (i < n) k.add('paint', box(0.06, h * 0.4, 0.05), mix(-half, half, (i + 0.5) / n), y + h * 0.32, half, RED); }
   });
 }
-function buildTemple() {
+function buildTemple(trim) {
   const k = new Kit('temple'), H = PODIUM.half;
   // Podium: 0.5 m, steps on all four sides.
   k.add('flag', sheet(shape(), 56, 56, (a, b) => [mix(-H, H, a), 0.5, mix(-H, H, b)], (a, b, p) => [p[0] + 0.4, p[2] + 0.2], [0, 1, 0]), 0, 0, 0, 0xe2dace);
@@ -80,15 +101,16 @@ function buildTemple() {
 
   let y = PODIUM.y;
   TIERS.forEach((T, f) => {
-    const { b, r, h } = T, q = T.bay[0], top = y + h, col = (x, z, R0, H0, base = true) => {
+    const next = TIERS[f + 1], envelope = tierEnvelope(T, y, next);
+    const { b, q, r, h, top, posts, bays } = envelope, col = (x, z, R0, H0, base = true) => {
       k.add('lacquer', cyl(R0 * 0.92, R0, H0, f ? 12 : 20, f ? 1 : 9), x, y + H0 / 2, z, RED);
       if (!f) { if (base) k.add('stone', cyl(R0 * 1.35, R0 * 1.6, 0.13, 20), x, y + 0.065, z, STONE); k.add('gold', cyl(R0 * 1.02, R0 * 1.03, 0.1, 20), x, y + 0.26, z, GOLD); k.add('paint', cyl(R0 * 0.965, R0 * 0.965, 0.09, 20), x, y + H0 - 0.82, z, GOLD); k.add('paint', cyl(R0 * 0.96, R0 * 0.96, 0.3, 20), x, y + H0 - 0.62, z, GREEN); k.add('paint', cyl(R0 * 0.965, R0 * 0.965, 0.09, 20), x, y + H0 - 0.42, z, GOLD); k.post(x, z, R0 + 0.03, 5); }
     };
-    k.four(() => { for (const x of [-b, -q, q]) col(x, b, r, h); k.add('lacquer', box(2 * b + 0.9, 0.32, 0.2, 0.02, 0.6), 0, top - 0.17, b, RED); k.add('lacquer', box(2 * b + 1, 0.12, 0.44, 0.02, 0.6), 0, top + 0.05, b, RED); for (const s of [-1, 1]) k.add('gold', box(0.06, 0.34, 0.22), s * (b + 0.45), top - 0.17, b, GOLD); });
+    k.four(() => { for (const x of posts) col(x, b, r, h); k.add('lacquer', box(2 * b + 0.9, 0.32, 0.2, 0.02, 0.6), 0, top - 0.17, b, RED); k.add('lacquer', box(2 * b + 1, 0.12, 0.44, 0.02, 0.6), 0, top + 0.05, b, RED); for (const s of [-1, 1]) k.add('gold', box(0.06, 0.34, 0.22), s * (b + 0.45), top - 0.17, b, GOLD); });
     if (!f) {
       k.four(() => {
         k.add('lacquer', box(2 * b, 0.22, 0.18, 0.02, 0.6), 0, y + 3.0, b, RED);
-        for (const [x0, x1] of [[-b + r, -q - r], [-q + r, q - r], [q + r, b - r]]) { // lattice above head height only
+        for (const [x0, x1] of bays) { // lattice above head height only
           const w = x1 - x0, n = round(w / 0.14); k.add('paint', box(w, 0.07, 0.1), (x0 + x1) / 2, y + 3.56, b, GREEN); for (let i = 0; i <= n; i++) k.add('paint', box(0.045, 0.88, 0.05), mix(x0, x1, i / n), y + 3.54, b, GREEN);
         }
         for (const x of [-q, q]) k.add('gold', cyl(0.12, 0.12, 0.05, 10), x, y + 3.0, b + r + 0.02, GOLD, PI / 2);
@@ -110,9 +132,11 @@ function buildTemple() {
           const x0 = s * (q + r + 0.06), x1 = s * (b - r - 0.06), w = abs(x1 - x0), n = round(w / 0.11); k.add('paint', box(w, h * 0.44, 0.05), (x0 + x1) / 2, y + h * 0.46, b - 0.01, 0x17382d); for (let i = 0; i <= n; i++) k.add('paint', box(0.05, h * 0.44, 0.05), mix(x0, x1, i / n), y + h * 0.46, b + 0.035, 0x3a8468); for (const Y of [0.23, 0.69]) k.add('lacquer', box(w + 0.1, 0.07, 0.1), (x0 + x1) / 2, y + h * Y, b + 0.02, RED); }
       });
     }
-    const e = eaves(k, T, top + 0.1), N = TIERS[f + 1]; T.edge = e.y;
-    if (N) { hipRoof(k, T.eave, N.rail - 0.45, e.y, 2.2, e.lift); y = e.y + 2.2 + 0.4; }
-    else { hipRoof(k, T.eave, 0.5, e.y, 4.35, e.lift); spire(k, e.y + 4.3); }
+    const edge = eaves(k, trim, envelope);
+    T.edge = edge.y; // The courtyard lantern strings start at the eave height.
+    hipRoof(k, envelope, edge);
+    if (next) y = edge.y + envelope.rise + 0.4;
+    else spire(k, edge.y + 4.3);
   });
   return k;
 }
