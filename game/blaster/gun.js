@@ -36,7 +36,7 @@ const gun={line:null,  // the online room that judges the shots; null offline an
   const far=mz.distanceTo(look),close=_v3.lerpVectors(mz,look,max(0,min(1.5,far-.1))/max(far,1e-6));
   if(through||bunkerHit(mz.x,mz.y,mz.z)||!segClear(mz,look)||!segClear(mz,close,.01))mz.copy(eye);
   const aim=(this.ads>.5?eye.clone().addScaledVector(dir,b.zero):look.clone()).sub(mz).normalize(),sp=this.spread();aim.y+=this.lift(b)*hypot(aim.x,aim.z);aim.x+=gauss()*sp;aim.y+=gauss()*sp;aim.z+=gauss()*sp;aim.normalize();
-  const v=b.v*(1+gauss()*NetShared.SPEED_JITTER);fireDart(mz,aim,v,game.you.team,game.you,b.stab);s.chamber=false;this.cy=0;this.primed=false;this.pk=0;this.line?.fire(this.id,atan2(-dir.x,-dir.z),Math.asin(clamp(dir.y,-1,1)),this.ads);this.trig=1;this.kickZ=1;this.kickP=1;game.you.kick=1;audio?.fire(this.id);return true},
+  const v=b.v*(1+gauss()*NetShared.SPEED_JITTER),dart=fireDart(mz,aim,v,game.you.team,game.you,b.stab);this.onFire?.(dart);s.chamber=false;this.cy=0;this.primed=false;this.pk=0;this.line?.fire(this.id,atan2(-dir.x,-dir.z),Math.asin(clamp(dir.y,-1,1)),this.ads);this.trig=1;this.kickZ=1;this.kickP=1;game.you.kick=1;audio?.fire(this.id);return true},
  tick(dt,can){const b=BL[this.id],s=this.s,P=vmG[this.id];this.cy+=dt;
   // after the shot the bolt runs back against its spring, then home with the next dart. An empty chamber is loaded by hand, with the charging handle, over the same two strokes
   if(!this.primed&&!this.rel){const t=this.cy-NetShared.TRIGGER.rest;if(t>0&&!this.pk){this.pk=1;audio?.prime(this.id,0)}if(t>b.back&&this.pk===1){this.pk=2;audio?.prime(this.id,1)}if(t>b.back+b.fwd){this.primed=true;if(this.rack===1)this.rack=.999;if(s.mag>0){s.mag--;s.chamber=true}}}

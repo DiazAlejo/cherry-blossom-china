@@ -14,7 +14,7 @@
 | HUB-06 | Store layout: items, prices, ownership; buying adds to your inventory | Partly: shelves and price signs |
 | HUB-07 | A retried purchase never charges twice | Planned |
 | HUB-08 | Coins are earned by playing and can be bought with real money | Planned |
-| HUB-09 | The range gives hit feedback; blasters fire only there or in a match | Built in `hub.html` |
+| HUB-09 | The range gives hit feedback and a 30-second timed drill with all three match blasters, whose score is shown and then forgotten; blasters fire only there or in a match | Built in `hub.html`; a completed offline match can suggest a drill distance on this browser |
 | HUB-10 | Layout: store left, temple in the middle, range right, arena at the top | Partly: the red gate leads to a walkway all around the netted field; the field itself is a stand-in |
 | HUB-11 | Explain when the hub loses its graphics context and offer to reload | Built in `hub.html` |
 | HUB-12 | Koi swim within the east maple planter over shallow-water caustics | Built: five koi on Low and Medium; twelve and depth-shaped moving light on High |
