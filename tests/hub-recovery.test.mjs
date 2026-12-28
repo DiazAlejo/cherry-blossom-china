@@ -21,6 +21,7 @@ test('shows why the hub stopped drawing and reloads from the recovery button', a
   const status = page.getByRole('status').filter({ hasText: 'The hub’s graphics stopped.' });
   assert.equal(await status.isVisible(), true);
   assert.equal(await reload.evaluate((button) => document.activeElement === button), true);
+  assert.equal(await page.locator('#veil [data-recsave]').count(), 0);
 
   await Promise.all([
     page.waitForEvent('framenavigated', { predicate: (frame) => frame === page.mainFrame() }),
@@ -31,5 +32,42 @@ test('shows why the hub stopped drawing and reloads from the recovery button', a
   assert.equal(await value(`HUB.renderer.getContext().isContextLost()`), false);
   assert.equal(await enter.isVisible(), true);
   assert.equal(await reload.isVisible(), false);
+  assert.deepEqual(hub.errors, []);
+});
+
+// Intent: preserve the requested explicit file save for firing-range rounds when the review's graphics-loss screen blocks the menus.
+test('graphics recovery saves completed and interrupted range rounds only when asked', async (t) => {
+  const hub = await openPage('hub.html', { draws: false });
+  t.after(() => hub.close());
+  const { page, value, until } = hub;
+  const downloads = [];
+  page.on('download', (download) => downloads.push(download));
+  await hub.open('#debug', { beforeLoad: `localStorage.setItem('park-settings', JSON.stringify({ record: true }))` });
+  await until(`window.HUB && document.querySelector('#veil').classList.contains('gone')`);
+  await page.getByRole('button', { name: 'Enter the hub' }).click();
+  await value(`Object.assign(HUB.me, { x: (HUB.MAP.range.x0 + HUB.MAP.range.x1) / 2, z: 14.7, y: 0.12, yaw: 0, pitch: 0 }); 0`);
+
+  for (const completed of [true, false]) {
+    const before = await value('dSeq');
+    await page.keyboard.press('g');
+    await until('HUB.held && HUB.gun.swapT <= 0 && record.writing()');
+    await page.keyboard.press('Enter');
+    await until(`dSeq > ${before}`);
+    if (completed) {
+      await page.keyboard.press('g');
+      await until('!HUB.held && !record.writing()');
+    }
+  }
+  await value(`HUB.renderer.getContext().getExtension('WEBGL_lose_context').loseContext()`);
+  const save = page.getByRole('button', { name: 'Save 2 recorded rounds' });
+  await save.waitFor();
+  assert.equal(downloads.length, 0);
+  const [download] = await Promise.all([page.waitForEvent('download'), save.press('Enter')]);
+  const chunks = [];
+  for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+  const file = JSON.parse(Buffer.concat(chunks).toString());
+  assert.deepEqual(file.rounds.map(({ where, log }) => [where, log.filter(({ what }) => what === 'dart').length]), [['range', 1], ['range', 1]]);
+  assert.equal(await save.isVisible(), false);
+  assert.equal(await page.getByRole('button', { name: 'Reload the hub' }).evaluate((button) => document.activeElement === button), true);
   assert.deepEqual(hub.errors, []);
 });

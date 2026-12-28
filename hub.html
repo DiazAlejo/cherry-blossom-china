@@ -45,8 +45,8 @@
   #hit { position: fixed; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px; opacity: 0; pointer-events: none; }
   #ammo { position: fixed; right: var(--pad); bottom: calc(var(--pad) + env(safe-area-inset-bottom)); padding: 9px 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
   #veil.lost { place-content: center; justify-items: center; gap: 16px; transition: none; }
-  #veil-reload { min-height: 44px; padding: 0 18px; border-radius: 5px; background: var(--accent); color: #1d0d05; font-weight: 700; }
-  #veil-reload:hover { background: #ff8a52; }
+  #veil.lost button { min-height: 44px; padding: 0 18px; border-radius: 5px; background: var(--accent); color: #1d0d05; font-weight: 700; }
+  #veil.lost button:hover { background: #ff8a52; }
   @media (max-width: 760px) { :root { --pad: 10px; } #views { left: var(--pad); transform: none; right: var(--pad); } #fps { top: 62px; } #place { bottom: 70px; left: 14px; font-size: 21px; } }
 </style>
 <link rel="stylesheet" href="game/ui/loading.css">
@@ -93,6 +93,7 @@
     <div class="choice" id="skill" data-row role="group" aria-labelledby="skillname"><span id="skillname">Opponents</span><button data-v="0">Rookie</button><button data-v="1">Club</button><button data-v="2">Pro</button></div>
     <div class="choice" id="field" data-row role="group" aria-labelledby="fieldname"><span id="fieldname">Field</span></div>
     <div class="choice" id="vest" data-row role="group" aria-labelledby="vestname"><span id="vestname">Your vest</span></div>
+    <button class="item" data-row data-recsave hidden></button>
     <button class="item" data-row data-open="sound">Settings</button>
     <button class="item" data-row data-open="controls">Controls</button>
   </div>
@@ -119,6 +120,7 @@
     <button class="item primary" id="ready" data-row>Ready up</button>
     <div class="choice" id="mates" data-row role="group" aria-labelledby="matesname"><span id="matesname">Bots with you</span><button data-n="0">None</button><button data-n="1">1</button><button data-n="2">2</button></div>
     <div class="choice" id="rivals" data-row role="group" aria-labelledby="rivalsname"><span id="rivalsname">Bots against you</span><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button></div>
+    <button class="item" data-row data-recsave hidden></button>
     <button class="item" id="stepoff" data-row>Step off</button>
   </div>
   <p class="note" id="spotnote"></p>
@@ -146,6 +148,7 @@
     // The hub's global menu and movement shortcuts must not consume the button's keys.
     addEventListener('keydown', (e) => e.stopImmediatePropagation(), true);
     button.focus();
+    hub.offerRangeSave?.(button);
   }
 </script>
 <script src="game/loading.js"></script>
@@ -179,6 +182,7 @@
 <script src="game/player/soldier-fade.js"></script>
 <script src="game/player/emotes.js"></script>
 <script src="game/blaster/gun.js"></script>
+<script src="game/record/log.js"></script>
 <script src="game/ui/settings-screen.js"></script>
 <script src="game/ui/menu.js"></script>
 <script src="game/ui/account.js"></script>
@@ -195,6 +199,7 @@
 <script src="game/hub/17-shooting.js"></script>
 <script src="game/hub/17b-others.js"></script>
 <script src="game/hub/17c-talk.js"></script>
+<script src="game/hub/17d-record.js"></script>
 <script src="game/hub/18-views.js"></script>
 <script src="game/hub/19-title.js"></script>
 </body>

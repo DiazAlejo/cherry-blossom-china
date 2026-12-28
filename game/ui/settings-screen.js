@@ -4,7 +4,7 @@
 $('#keys').insertAdjacentHTML('beforebegin',`<section class="screen" id="settings" aria-labelledby="stitle" hidden>
   <p class="kicker">Off the Break</p>
   <h2 id="stitle">Settings</h2>
-  <div class="tabs" role="tablist" data-row><button role="tab" data-tab="sound">Sound</button><button role="tab" data-tab="mouse">Mouse</button><button role="tab" data-tab="picture">Picture</button><button role="tab" data-tab="controls">Controls</button></div>
+  <div class="tabs" role="tablist" data-row><button role="tab" data-tab="sound">Sound</button><button role="tab" data-tab="mouse">Mouse</button><button role="tab" data-tab="picture">Picture</button><button role="tab" data-tab="controls">Controls</button><button role="tab" data-tab="record">Recording</button></div>
   <div class="tabbody">
   <div role="tabpanel" data-panel="sound">
 <label class="set" data-row data-help="The volume of the whole game. The other five sliders are set within this one."><span>Everything</span><input type="range" data-s="volume" min="0" max="1" step="0.05"><output></output></label>
@@ -33,7 +33,15 @@ $('#keys').insertAdjacentHTML('beforebegin',`<section class="screen" id="setting
     <div id="bindlist"></div>
     <p class="note">Esc pauses or goes back. Choose a row, then press a key, a mouse button, or the wheel.</p>
     <p class="note" id="firenote">The mouse looks, or drag if the pointer stays free. Crouch while sprinting to slide, or crawl while sprinting to dive. Jump into low cover to vault it. Enter fires if the pointer stays free.</p>
-    <p class="note">Three against three, one hit and you are out. Ring the bell at their start station. Clear them all and you have 20 seconds.</p>
+    <p class="note">Three against three, one hit and you are out. Ring the bell at their start station. Clear them all and you have ${NetShared.ROUND.ring} seconds.</p>
+  </div>
+  <div role="tabpanel" data-panel="record" hidden>
+<label class="set tick" data-row data-help="Off unless you turn it on. A match starts recording at its next point, and the firing range when you take out your blaster."><span>Record rounds</span><input type="checkbox" data-s="record"><output></output></label>
+    <p class="note">Kept while this is on: every dart, knockout, climb, point and move with its time and place, where you stand and look, the game keys you press, your mouse movement, and how long each step of the game took. A match also keeps the settings it was played with: your key choices, the opponents' level, field of view, tag replay and how far off players show in full. No name, no sound and no picture.</p>
+    <p class="note">It stays in this page, which holds the last ${KEEP_ROUNDS} rounds. It is never sent anywhere, and it is gone when you leave the page unless you save it as a file.</p>
+<div class="set recfile" data-row><button type="button" id="recsave" disabled></button><button type="button" id="recforget" disabled>Delete these rounds</button><button type="button" id="recopen">Open a recording</button><input type="file" id="recin" accept=".json,application/json" hidden></div>
+    <p class="note" id="recnote" role="status"></p>
+    <div id="reclist"></div>
   </div>
   </div>
   <p class="help" id="help" aria-live="polite"></p>
@@ -54,13 +62,13 @@ function drawBinds(){const box=$('#bindlist');if(!box.childElementCount)box.inne
 // Keep more history than the FPS average so late frames stay visible across brief stalls.
 const lateLately=[];
 function showRate(fps,late,perSecond){lateLately.push(late);while(lateLately.length>5*perSecond)lateLately.shift();$('#fps').textContent=`${fps} FPS, ${lateLately.reduce((a,b)=>a+b)} late`}
-function applySettings(){audio?.mix();$('#fps').hidden=!settings.frameRate;
+function applySettings(){audio?.mix();if(!settings.record)record.ends();record.draw();$('#fps').hidden=!settings.frameRate;
   for(const e of $$('#settings [data-s]')){const k=e.dataset.s,v=settings[k],out=e.nextElementSibling;if(e.type==='checkbox'){e.checked=v;out.textContent=v?'On':'Off'}else{e.value=v;e.style.setProperty('--p',(v-e.min)/(e.max-e.min));out.textContent=SHOW[k]?.(v)??Math.round(v*100)+'%'}}
   for(const b of $$('#graphics button'))b.setAttribute('aria-pressed',b.dataset.v===settings.graphics);$('#graphics [data-v=auto]').textContent='Auto: '+named(quality.auto);
   $('#graphics').dataset.help=(settings.graphics==='auto'?`Auto picked ${named(quality.auto)} for this computer. It lowers sharpness first when frames run late. `:'')+NOTE[quality.level]+' Players and cover are the same on every level.'+(quality.note??'');
   for(const b of $$('#speed button'))b.setAttribute('aria-pressed',b.dataset.v===settings.speed);$('#speed').dataset.help=SPEED[settings.speed]+(quality.note??'');
   if($('#settings').contains(document.activeElement))menu.help(document.activeElement.closest('.set'));for(const b of $$('#skill button'))b.setAttribute('aria-pressed',+b.dataset.v===settings.skill);for(const b of $$('#vest button'))b.setAttribute('aria-pressed',b.dataset.v===game.vestFor(settings.vest));game.you?.wear(settings.vest);menu.hero?.wear(settings.vest);drawBinds();
-  try{localStorage.setItem('park-settings',JSON.stringify(settings))}catch{}}  // a private window may refuse to keep them
+  if(!document.documentElement.classList.contains('watching'))try{localStorage.setItem('park-settings',JSON.stringify(settings))}catch{}}  // a private window may refuse to keep them
 function toggleMute(){settings.mute=!settings.mute;applySettings()}
 function restoreDefaults(){Object.assign(settings,DEFAULTS,{vest:settings.vest,field:settings.field,skill:settings.skill});restoreBinds();quality.choose();applySettings()}
 // the keys that work on every screen and in play; says whether the code was one of them
@@ -73,6 +81,9 @@ $$('#skill button').forEach(b=>b.onclick=()=>{settings.skill=+b.dataset.v;applyS
 $$('#graphics button').forEach(b=>b.onclick=()=>{settings.graphics=b.dataset.v;quality.choose();applySettings()});
 $$('#speed button').forEach(b=>b.onclick=()=>{settings.speed=b.dataset.v;quality.reset();applySettings()});
 $('#defaults').onclick=restoreDefaults;
+$('#recsave').onclick=()=>record.save();$('#recforget').onclick=()=>record.forget();$('#recopen').onclick=()=>$('#recin').click();
+$('#recin').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#recnote').textContent=record.read(await f.text())||`${f.name} is open. It holds ${record.opened.rounds.length} ${record.opened.rounds.length===1?'round':'rounds'}.`;e.target.value=''};
+for(const b of $$('#menu [data-recsave]'))b.onclick=()=>record.save();
 let skipBindClick=false;  // a left-button bind on the listening button must not start listening again on the click that follows
 let skipBindMenu=false;  // a right-button bind ends listening before contextmenu arrives, so the flag, not menu.listen, cancels the browser menu
 addEventListener('click',e=>{if(!skipBindClick)return;skipBindClick=false;if(e.target.closest?.('[data-bind]')){e.preventDefault();e.stopPropagation()}},true);

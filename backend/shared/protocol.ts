@@ -1,5 +1,4 @@
-import { MAX_INPUTS_PER_MESSAGE, SIGNALS, VESTS } from './config.ts';
-import { BLASTERS } from './darts.ts';
+import { BLASTERS, MAX_INPUTS_PER_MESSAGE, SIGNALS, VESTS } from './config.ts';
 import type { Input, MoveState } from './movement.ts';
 
 /** Bump whenever a layout below or a movement rule changes; both ends refuse any other version. */

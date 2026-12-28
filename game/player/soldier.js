@@ -16,7 +16,7 @@ const BACK=.3;  // metres your own body stands behind the camera, so looking dow
 const OWN_SEEN=-1.15;
 const numberTex=n=>{const[c,x]=cv(256,200);x.fillStyle='#000';x.fillRect(0,0,256,200);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font=`800 190px ${COND}`;x.fillText(n,128,108,236);x.fillStyle='#000';x.translate(128,100);x.rotate(-.16);x.fillRect(-160,10,320,6);return ctex(c,{colorSpace:THREE.NoColorSpace})};
 // name, number, vest and blaster colorway. The plastic is the team's; the vest is the player's own, and yours is picked in the menu
-const SIDE=3,ROSTER=[[['You','07','orange','lantern'],['Ines','14','arctic','sakura'],['Bao','22','sakura','moss']],[['Dov','09','teal','heron'],['Lian','18','volt','arctic'],['Otis','41','midnight','volt']]]; // three a side, never more
+const SIDE=NetShared.TEAM_SIZE,ROSTER=[[['You','07','orange','lantern'],['Ines','14','arctic','sakura'],['Bao','22','sakura','moss']],[['Dov','09','teal','heron'],['Lian','18','volt','arctic'],['Otis','41','midnight','volt']]]; // three a side, never more
 const J=()=>new V3();
 class Char{constructor(team,i){const[name,num,vest,way]=ROSTER[team][i];Object.assign(this,{team,i,name,num,x:0,y:0,z:0,vx:0,vz:0,yaw:0,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,dive:0,vault:0,recover:0,climb:null,emote:null,ph:Math.random()*6,out:false,outT:0,ready:1,rel:0,kick:0,spd:0,near:true});
     this.gait=newGait(this.ph/TAU);this.fade=newFade();

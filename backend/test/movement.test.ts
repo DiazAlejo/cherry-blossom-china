@@ -1,6 +1,6 @@
 // Intent: the approved backend plan asks for server-authoritative movement that browser and server share,
-// moving as the game's own player does (speeds copied from the game's game/player/movement.js), including
-// PACE 22, jump, slide, kneel, lean, cover, dive and vault. The hub's walk is plainer and meets
+// moving as the game's own player does (both read their speeds from shared/config.ts), including
+// jump, slide, kneel, lean, cover, dive and vault. The hub's walk is plainer and meets
 // the hub page's own walls and floors: "the server using the real hub shape".
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

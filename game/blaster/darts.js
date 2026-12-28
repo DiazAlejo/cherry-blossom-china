@@ -1,7 +1,6 @@
 'use strict';
 /* ================= foam darts: drag, drop and curve, and they stay where they stick ================= */
-const AIR={rho:1.225,g:9.81},DART={m:.00102,r:.0064,len:.072,cd:.67,g:.35*9.81}; // darts fall at 35% of true gravity: under all of it a Lantern dart drops 1.1 m on its way to a target 20 m off, now 0.39 m
-DART.k=.5*AIR.rho*DART.cd*PI*DART.r**2/DART.m; // per metre
+const AIR={rho:1.225,g:9.81},DART={...NetShared.DART,len:.072,k:NetShared.DRAG}; // the numbers are backend/shared/config.ts's. Under all of true gravity a Lantern dart drops 1.1 m on its way to a target 20 m off, now 0.39 m
 const FPS=3.28084,DMAX=200,DKEEP=40,DKS=1/240,LEAN=.68; // LEAN is the sine of the flattest angle a stuck dart may make with its surface, 42.8 degrees
 const THIN=.05; // metres between the points tried along a line or a flight. The folding screen's leaves are .06 thick, and a longer step can cross one unseen
 const FOAM=TEAM.map(t=>new Col(t.c).multiplyScalar(t.lift));
@@ -28,7 +27,7 @@ let dHead=0,dTop=0,dSeq=0;
 function dropDart(d){d.st=0;d.live=false;d.o=d.who=d.skip=null;dartI.instanceMatrix.array.fill(0,d.i*16,d.i*16+15);sentM(d.i)}
 function clearDarts(){for(let i=0;i<DMAX;i++)if(darts[i].st)dropDart(darts[i]);dHead=dTop=dartI.count=trailI.count=0}
 function fireDart(p,dir,v0,team,by,stab=1){let d=null,old=darts[0];for(let i=0;i<DMAX&&!d;i++){const q=darts[(dHead+i)%DMAX];if(!q.st)d=q;else if(q.id<old.id)old=q}if(!d)dropDart(d=old);
-  dHead=(d.i+1)%DMAX;dTop=max(dTop,d.i+1);const hook=Math.random()<.2;d.c=(hook?mix(.014,.036,Math.random()):abs(gauss())*.0022)*stab;d.a=Math.random()*TAU;d.sp=(hook?.8:3)*(Math.random()<.5?-1:1);d.wob=Math.random()*9;
+  dHead=(d.i+1)%DMAX;dTop=max(dTop,d.i+1);Object.assign(d,NetShared.rollDart(stab,chance));d.wob=chance()*9;
   d.v.copy(dir).multiplyScalar(v0);d.p.copy(p);if(p.y<NH){d.p.x=clamp(p.x,.07-NX,NX-.07);d.p.z=clamp(p.z,.07-NZ,NZ-.07)}d.from.copy(d.p); // a muzzle poked through the net still fires into it
   if(!d.id||d.team!==team){FOAM[team].toArray(dartI.instanceColor.array,d.i*3);sentC(d.i)}d.id=++dSeq;d.st=1;d.live=true;d.team=team;d.by=by;d.v0=v0;d.t=0;d.dk=0;d.wz=false;tiltCup(d,0,0);return d}
 const _l=new V3(),_n=new V3(),_a=new V3();

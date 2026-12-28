@@ -25,7 +25,7 @@ const GRIP={
 const SQUEEZE=shape('R',[18,50,32,4],...HOLDING),ALONG=shape('R',[12,10,7,20],...HOLDING);  // the trigger finger pressing, and laid along the frame when no shot is meant
 const FLAT=[[6,20,12,2],[9,23,14],[13,26,16,-2],[17,28,17,-5]],OPEN=shape('L',...FLAT,[4,12,10,6]),AJAR=shape('L',...FLAT,[17,40,8,27]);  // open, and open with the thumb out to the side, for coming round a bar
 /* A magazine change, as fractions of its length. The left hand leaves the foregrip, strips the magazine and lets it fall, fetches a full one from a pouch, seats it, and goes back or on to the charging handle */
-const MAG={out:.18,drop:.31,fresh:.43,held:.47,home:.68};
+const MAG={...NetShared.RELOAD,drop:.31,fresh:.43,held:.47};
 // The foregrip fills the closed hand, so the hand comes on and off it sideways, fingers open and thumb behind the grip: straight from one hold to the next they would cut through it
 const key=(t,g,d=[0,0,0],r=[0,0,0],F=g.F,stop=false)=>({t,at:g.at.clone().add(new V3(...d)),turn:new Q4().setFromEuler(new Euler(...r)).multiply(g.turn),F,stop}),onto=(t,b)=>key(t,GRIP.fore,[-.055*b,-.004*b,.004+.008*b],undefined,AJAR);  // b: 1 beside the foregrip, 0 against it
 const CHANGE=(()=>{const G=GRIP;

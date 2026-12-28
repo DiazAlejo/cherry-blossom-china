@@ -39,7 +39,7 @@ let boom = BEHIND.back, shoulder = BEHIND.side; // how far behind the soldier th
 function lookOut(dt = 1, atMenu = false) {
   shoulder += ((atMenu ? BEHIND.menu : BEHIND.side) - shoulder) * (1 - exp(-BEHIND.ease * dt));
   const C = cos(me.yaw), S = sin(me.yaw), out = hub.drawn, away = 1 - out; // at the eye it leans as in the game: 46 cm out, 7 cm down, 9 degrees over
-  const lean = me.lean * 0.46 * out, side = shoulder * away + lean, way = side < 0 ? -1 : 1, y = me.eye + BEHIND.up * away - abs(me.lean) * 0.07 * out;
+  const lean = me.lean * NetShared.LEAN.side * out, side = shoulder * away + lean, way = side < 0 ? -1 : 1, y = me.eye + BEHIND.up * away - abs(me.lean) * NetShared.LEAN.drop * out;
   const L = way * clear(me.x, y, me.z, way * C, 0, -way * S, abs(side), 0.12), x = me.x + C * L, z = me.z - S * L;
   const flat = cos(me.pitch), dx = S * flat, dy = -sin(me.pitch), dz = C * flat, feet = me.eye - MOVE.eye;
   let far = BEHIND.back; if (dy > 0) far = min(far, (BEHIND.high - BEHIND.up) / dy); else if (dy < 0) far = min(far, (y - feet - BEHIND.floor) / -dy);

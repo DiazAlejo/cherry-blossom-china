@@ -1,7 +1,7 @@
 'use strict';
 /* ---------- ground shape. x east, z south, metres ---------- */
-// an online match's ticket names its field; otherwise the one picked on the title screen
-const ROOM_FIELD=NetShared.ticketMap(location.hash), MAP=NetShared.mapOf(ROOM_FIELD??settings.field);
+// an online match's ticket names its field, and so does a recorded round being watched; otherwise the one picked on the title screen
+const ROOM_FIELD=NetShared.ticketMap(location.hash)??/#watch&field=(\w+)/.exec(location.hash)?.[1], MAP=NetShared.mapOf(ROOM_FIELD??settings.field);
 const WY=-.8, FX=MAP.fx, FZ=MAP.fz;            // water level; half the match field
 const HILL={x:-62,z:-58}, ISLE={x:116,z:-20}, ISLETS=[[168,64,17],[150,-92,15]];
 const shoreX=z=>60+8*sin(z*.035)+4*sin(z*.09+1)+ss(95,240,-z)*190+ss(115,260,z)*170;

@@ -1,14 +1,11 @@
 // Who a dart tags. Free of Cloudflare imports, like the rest of the match's rules; time is the room's step number.
-import { HISTORY_SECONDS, KNEE_DOWN, REWIND_MS } from '../shared/config.ts';
 import {
-  BLASTERS,
-  BOLT_WAIT,
-  DART,
-  LOAD,
+  BLASTERS, DART, EYES, HISTORY_SECONDS, KNEE_DOWN, LEAN, LOAD, RELOAD, REWIND_MS, SWAP, TRIGGER,
+} from '../shared/config.ts';
+import {
   newAmmo,
   rollDart,
   stepDart,
-  SWAP,
   velocityFromLook,
   type Ammo,
   type DartHook,
@@ -26,11 +23,8 @@ export interface Shot { blaster: number; yaw: number; pitch: number; viewTick: n
 
 export interface Hit extends Vec { by: number; slot: number }
 
-/** Eye height standing, crouched, prone, kneeling and sliding, as in the game; a dart leaves from there. */
-export const EYE = [1.6, 1.04, 0.42, 1.14, 0.8];
-
-/** How far a full lean carries the eye aside and down, as the game page's camera. */
-export const LEAN = { side: 0.46, drop: 0.07 };
+/** Eye height standing, crouched, prone, kneeling and sliding; a dart leaves from there. */
+export const EYE = [EYES.stand, EYES.crouch, EYES.prone, EYES.kneel, EYES.slide];
 
 /** Which entry of EYE and BODY a player is in. A vault uses the crouched one. */
 export function bodyOf({ stance, vault, slide, vx, vz }: Pick<MoveState, 'stance' | 'vault' | 'slide' | 'vx' | 'vz'>): number {
@@ -234,7 +228,7 @@ export class Combat {
     const hook: DartHook = { ...hookRoll, t: 0, live: true };
 
     ammo.chamber = false;
-    gun.boltEndsAt = Math.max(gun.boltEndsAt, now) + (BOLT_WAIT + back + fwd) * this.tickHz;
+    gun.boltEndsAt = Math.max(gun.boltEndsAt, now) + (TRIGGER.rest + back + fwd) * this.tickHz;
     gun.shots++;
 
     const position = this.eyeOf(shooter.state);
@@ -309,8 +303,8 @@ export class Combat {
         const was = shooter.rel;
         shooter.rel = Math.min(1, shooter.rel + 1 / this.tickHz / reload);
         const crossed = (q: number) => was < q && shooter.rel >= q;
-        if (crossed(0.18)) ammo.mag = 0;
-        if (crossed(0.68)) {
+        if (crossed(RELOAD.out)) ammo.mag = 0;
+        if (crossed(RELOAD.home)) {
           ammo.mag = LOAD - (ammo.chamber ? 1 : 0);
           ammo.spare--;
         }

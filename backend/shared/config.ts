@@ -55,5 +55,82 @@ export const QUEUE_STALE_MS = 10_000;
 export const REGION = 'us-east';
 export const LOCATION_HINT = 'enam';
 
-// Metres and seconds copied from the game's player movement, except accel, which is the hub's.
-export const MOVE = { walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, accel: 9, pace: 22, jump: 3.1, slide: 0.75, slideSpeed: 7.4, slideDrag: 1.9, air: 0.08, lean: 10, dive: 2.5, diveTime: 0.45, diveHop: 0.32, vault: 0.5, vaultMax: 1.1, vaultClear: 0.15, recover: 0.35 } as const;
+// ---------- how the game plays ----------
+// Every number a playtest may tune, for the page and the server alike: change it here and nowhere else.
+// Metres, seconds and metres a second, unless a comment says otherwise. A number the server does not read yet says so.
+
+/** Moving. `accel` is the hub's and `pace` a match's: how fast you reach the speed you ask for, per second. The server does not read `aim`: the page asks it for a slower walk. */
+export const MOVE = {
+  walk: 3.9, sprint: 6.1, crouch: 2.1, prone: 1.05, aim: 2.2, accel: 9, pace: 22, air: 0.08, lean: 10,
+  jump: 3.1,
+  /** A slide starts only from a run faster than `slideFrom`. */
+  slide: 0.75, slideFrom: 5, slideSpeed: 7.4, slideDrag: 1.9,
+  dive: 2.5, diveTime: 0.45, diveHop: 0.32, recover: 0.35,
+  /** With no direction held, a vault needs a run faster than `vaultFrom`. */
+  vault: 0.5, vaultFrom: 1.2, vaultMax: 1.1, vaultClear: 0.15,
+} as const;
+/** How high the eyes are in each stance. */
+export const EYES = { stand: 1.6, crouch: 1.04, kneel: 1.14, slide: 0.8, prone: 0.42 } as const;
+/** How far a full lean carries the eye aside and down. */
+export const LEAN = { side: 0.46, drop: 0.07 } as const;
+
+/** A foam dart: mass in kilograms, radius, drag coefficient, and its fall, 35% of true gravity. */
+export const DART = { m: 0.00102, r: 0.0064, cd: 0.67, g: 0.35 * 9.81 };
+/** How a dart curves: a `share` of them hook by `least` to `most` and roll slowly; the rest stray by about `stray` and roll fast. */
+export const HOOK = { share: 0.2, least: 0.014, most: 0.036, roll: 0.8, stray: 0.0022, fastRoll: 3 } as const;
+/** Aim error, in radians. Crouch, kneel and prone scale it; moving and a jump add to it. */
+export const SPREAD = { hip: 0.004, scoped: 0.0025, crouch: 0.85, prone: 0.8, moving: 0.0015, air: 0.01 } as const;
+/** How much a dart's speed varies, as a share of it. */
+export const SPEED_JITTER = 0.025;
+
+/** Darts in a loaded blaster, chamber included. */
+export const LOAD = 25;
+/** v: muzzle speed. back + fwd: the bolt's cycle. zero: the range the sight is set for. stab scales how a dart curves and `spread` the aim error. */
+export const BLASTERS = [
+  { v: 65, back: 0.15, fwd: 0.15, zero: 12, stab: 1, spread: 1, reload: 1.75, mags: 5 },
+  { v: 55, back: 0.1, fwd: 0.09, zero: 9, stab: 1.15, spread: 1, reload: 1.15, mags: 4 },
+  { v: 75, back: 0.26, fwd: 0.24, zero: 18, stab: 0.55, spread: 0.6, reload: 2.05, mags: 4 },
+];
+/** Seconds a change of blaster takes. The one in hand changes halfway. */
+export const SWAP = 0.5;
+/** How far into a reload, from 0 to 1, the old magazine is out and the new one is home. */
+export const RELOAD = { out: 0.18, home: 0.68 } as const;
+/** How long a press waits for the blaster to be ready, and the rest between a shot and its bolt. The server keeps the rest; only the page holds a press. */
+export const TRIGGER = { press: 0.15, rest: 0.1 } as const;
+
+/** A match: `points` win it. The server reads none of this yet: an online countdown is COUNTDOWN_MS. */
+export const ROUND = {
+  points: 4, seconds: 180,
+  /** The countdown runs from `count` to 1. `won` and `over` are the pauses after a point and after the match. */
+  count: 5.99, won: 4.2, over: 1.8,
+  /** The bell: three steps of `step` seconds and a reach make `climb`; within `reach` of the ladder a climb can start. */
+  climb: 4, step: 1.05, reach: 0.85,
+  /** A side that cleared the field has `ring` seconds to ring, or `scene` seconds of film show it done. */
+  ring: 20, scene: 5,
+} as const;
+
+/** The offline bots. A pair [a, b] is a wait of `a` plus up to `b` more, at random, except in `advance`. */
+export const BOTS = {
+  /** Rookie, Club and Pro: aim error in radians, seconds to react, chance to dodge, and boldness. Bots on your side are always `mates`. */
+  levels: [{ err: 0.05, react: 0.75, dodge: 0.12, agg: 0.55 }, { err: 0.03, react: 0.45, dodge: 0.34, agg: 1 }, { err: 0.017, react: 0.25, dodge: 0.62, agg: 1.35 }],
+  mates: 1,
+  /** The speeds of a run, a run while shooting, a drop into prone cover, and a step out of cover and back. */
+  run: 5.3, shootRun: 3.6, toProne: 3.2, sidestep: 2.6, accel: 9,
+  /** Reaction time is the level's times this pair. It looks around every `think`. */
+  react: [0.7, 0.7], think: [0.13, 0.08], firstThink: 0.2,
+  /** It sees `side` radians either way, and all round within `near`. A climber counts as `climber` of the distance away. */
+  see: { side: 1.25, near: 5, climber: 0.25 },
+  /** Shots: how far it leads a target, as a share of the true lead; how its error grows with its own speed; the pause between shots; how squarely it must face the target. */
+  shot: { lead: 0.75, moving: 0.35, tilt: 0.7, jitter: 0.03, pause: [0.62, 0.25], facing: 0.22 },
+  reload: 2,
+  /** A dart due within `miss` metres in `soonest` to `latest` seconds may be dodged for `time`; the level's chance is scaled by `early` past `late` seconds, and by `short` before. */
+  dodge: { miss: 0.75, soonest: 0.16, latest: 1, late: 0.32, early: 1.35, short: 0.6, time: 0.75, sidestep: 0.9 },
+  /** In cover: waits before the first look and later ones, shots a look (1 to 1 + `shots`), how long a look lasts, and how often it looks out on the side its target was. */
+  cover: { firstWait: [0.3, 1.1], wait: [0.5, 1.5], shots: 3.4, settle: 0.18, look: 2.6, sameSide: 0.82 },
+  /** Moving up: seconds between tries, from the first of the pair to the second, sooner by `ahead` for each player up; the chance to go, and how much each player up adds. */
+  advance: { first: [9, 18], again: [7, 15], ahead: 0.8, chance: 0.45, more: 0.3 },
+  /** Running for the bell with the field not clear: only a player up or with less than `clock` seconds left, past `depth` of the field, at `chance`. A cleared field is left to a standing player for `yours` seconds. */
+  bell: { clock: 120, depth: 0.25, chance: 0.5, yours: 6 },
+  /** Chances a second on the run, and seconds before the next one. */
+  dive: { rate: 0.05, rest: 8 }, vault: { rate: 0.25, rest: 6 },
+} as const;

@@ -1,16 +1,17 @@
-// Intent: the project's rule that where the server copies the game page's numbers, a test compares them.
+// Intent: the project's rule that the numbers of play have one owner, backend/shared/config.ts, that the page and the
+// server both read, and that where the page still copies the server's rules, a test compares them.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bodyOf, EYE, fieldOf, LEAN } from '../server/combat.ts';
-import { MOVE } from '../shared/config.ts';
+import { bodyOf, EYE, fieldOf } from '../server/combat.ts';
+import { BLASTERS, DART, MOVE, SWAP } from '../shared/config.ts';
 import { coverOf, KINDS } from '../shared/cover.ts';
 import * as NetShared from '../shared/browser.ts';
 import { MAPS, placements } from '../shared/maps.ts';
 import { emptyMove, matchBounds } from '../shared/movement.ts';
 import { groundOf } from '../shared/physics.ts';
 import '../tools/rapier.ts';
-import { aimSpread, BLASTERS, BOLT_WAIT, DART, fly, launch, stepDart, SWAP } from '../shared/darts.ts';
+import { aimSpread, fly, launch, stepDart } from '../shared/darts.ts';
 
 // The game files that hold the copied numbers and rules.
 const page = ['world/ground', 'world/covers', 'world/field', 'blaster/darts', 'blaster/blasters', 'blaster/gun', 'player/movement', 'match/draw']
@@ -31,58 +32,73 @@ const pageHalf = (id: string): [number, number] => {
   return run({ NetShared, location: { hash: '' }, settings: { field: id } }, `${lines}\nreturn [FX,FZ]`);
 };
 
-test('the darts, blasters, sight lift and eye heights are the game page’s', () => {
-  const AIR = run(math, `return ${between('const AIR=', ',DART={').slice('const AIR='.length)}`);
-  const theirs = run(math, `return ${between('DART={', '; // darts fall').slice('DART='.length)}`);
-  assert.deepEqual(DART, { m: theirs.m, r: theirs.r, cd: theirs.cd, g: theirs.g });
-  const blasters = run(math, `${between('const BL=[', '// Blaster space')}return BL`);
-  assert.deepEqual(
-    BLASTERS,
-    blasters.map(({ v, back, fwd, zero, stab, reload, mags }: Record<string, number>) => ({ v, back, fwd, zero, stab, reload, mags })),
-  );
+/** The settings with every number a quarter larger: what the page shows from these it did not copy. */
+const larger = <T>(value: T): T => (typeof value === 'number' ? value * 1.25
+  : Array.isArray(value) ? value.map(larger)
+    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, larger(inner)])) : value) as T;
+const TUNED = { ...NetShared, MOVE: larger(MOVE), DART: larger(DART), BLASTERS: larger(BLASTERS), SWAP: larger(SWAP) };
+/** The page's darts, as its own line builds them. */
+const pageDart = (shared: Record<string, unknown>) => run({ NetShared: shared }, `${between('const AIR=', ' // the numbers are')}return {...DART,air:AIR.rho}`);
 
-  const solve = run({ ...math, DART: { ...theirs, k: 0.5 * AIR.rho * theirs.cd * PI * theirs.r ** 2 / theirs.m } }, `${between('function solve(r,dy,v0)', '\n')}; return solve`);
+test('the page’s darts, blasters and moves follow the settings file', () => {
+  const dart = pageDart(TUNED);
+  for (const key of ['m', 'r', 'cd', 'g'] as const) assert.equal(dart[key], DART[key] * 1.25, key);
+
+  const blasters = run({ NetShared: TUNED }, `${between('const BL=[', '// Blaster space')}return BL`);
+  assert.equal(blasters.length, BLASTERS.length);
+  BLASTERS.forEach((blaster, i) => {
+    for (const [key, value] of Object.entries(blaster)) assert.equal(blasters[i][key], value * 1.25, `${key} of blaster ${i}`);
+  });
+
+  const moves = run({ NetShared: TUNED }, `${between('const {jump:JUMP', '// the netted field')}return {jump:JUMP,dive:DIVE,diveTime:DIVETIME,diveHop:DIVEHOP,vault:VAULT,vaultMax:VAULTMAX,recover:RECOVER,vaultClear:VAULTCLEAR}`);
+  for (const [key, value] of Object.entries(moves)) assert.equal(value, MOVE[key as keyof typeof MOVE] * 1.25, key);
+
+  // A run into a crouch slides for the settings' time at their speed.
+  const me = { vx: MOVE.sprint * 1.25, vz: 0 };
+  const slid = run({ hypot, me, net: null, audio: null, NetShared: TUNED }, `const stance={st:'stand',dive:0,vault:0,slide:0,${between('crouch(){', ' diveStart(){')}};stance.crouch();return stance.slide`);
+  assert.equal(slid, MOVE.slide * 1.25);
+  assert.ok(Math.abs(me.vx - MOVE.slideSpeed * 1.25) < 1e-9);
+
+  const swapping = run({ audio: null, NetShared: TUNED }, `const gun={id:0,swapT:0,rel:0,${between('swap(i){', ' reload(){')}};gun.swap(1);return gun.swapT`);
+  assert.equal(swapping, SWAP * 1.25);
+});
+
+test('the page lifts its sights and its eyes as the server does', () => {
+  const solve = run({ ...math, DART: pageDart(NetShared) }, `${between('function solve(r,dy,v0)', '\n')}; return solve`);
   BLASTERS.forEach((blaster, i) => {
     const velocity = launch(i, 0, 0);
     assert.ok(Math.abs(velocity.y / -velocity.z - Math.tan(solve(blaster.zero, 0, blaster.v)[0])) < 1e-9, `lift of blaster ${i}`);
   });
 
-  const [, stand, slide, crouch, kneeMoving, kneel, prone] = /stance\.st==='stand'\?([\d.]+):.*?\?(\.\d+):([\d.]+)\).*?\(asked\?([\d.]+):([\d.]+)\):(\.\d+),dt\)/.exec(page)!;
-  assert.deepEqual(EYE, [stand, crouch, prone, kneel, slide].map(Number));
-  assert.equal(EYE[bodyOf({ ...emptyMove(), stance: 3, vx: 2.1 })], Number(kneeMoving));
+  const eye = between('stance.eye(stance.vault', ',dt)').replace('stance.eye(', '');
+  const { EYES } = NetShared;
+  for (const [st, stance, slide, vx] of [['stand', 0, 0, 0], ['crouch', 1, 0, 0], ['crouch', 1, 0.5, 5], ['prone', 2, 0, 0], ['kneel', 3, 0, 0], ['kneel', 3, 0, 2.1]] as const) {
+    const height = run({ EYES, stance: { st, slide, vault: 0 }, asked: vx > 0 }, `return ${eye}`);
+    assert.equal(EYE[bodyOf({ ...emptyMove(), stance, slide, vx })], height, `eyes: ${st}, slide ${slide}, speed ${vx}`);
+  }
 });
 
-// Intent: the technical audit's part "make server shots fair": a change of blaster and a lean are the offline game's.
-test('a change of blaster and the wait before a bolt take as long, and a lean carries the eye as far, as on the game page', () => {
-  const [, seconds] = /swap\(i\)\{.*?this\.swapT=([\d.]+);/.exec(page)!;
-  const [, half] = /this\.swapT<([\d.]+)&&!this\.swapped/.exec(page)!;
-  assert.deepEqual([SWAP, SWAP / 2], [Number(seconds), Number(half)]);
-  // A shot is refused until this long after the last, and the bolt closes then too.
-  const [, wait] = /this\.cy<b\.back\+b\.fwd\+([\d.]+)/.exec(page)!;
-  assert.equal(BOLT_WAIT, Number(wait));
-  const [, side] = /L=stance\.lean\*([\d.]+);/.exec(page)!;
-  const [, drop] = /-abs\(stance\.lean\)\*([\d.]+)/.exec(page)!;
-  assert.deepEqual(LEAN, { side: Number(side), drop: Number(drop) });
-});
-
-test('aim spread on the server is the game page’s', () => {
-  const spread = /spread\(\)\{([^}]+)\}/.exec(page)![1];
+test('aim spread is the spec’s, on the server and the page', () => {
+  const spread = between('spread(){', ' refill(){');
   const read = (ads: number, stance: string, speed: number, id: number, air = false) => run(
-    { mix, hypot: Math.hypot, stance: { st: stance, air }, me: { vx: speed, vz: 0 } },
-    `const gun={ads:${ads},id:${id},spread(){${spread}}}; return gun.spread()`,
+    { NetShared, hypot: Math.hypot, stance: { st: stance, air }, me: { vx: speed, vz: 0 } },
+    `const gun={ads:${ads},id:${id},${spread}}; return gun.spread()`,
   );
-  for (const [ads, stance, speed, id, serverStance, air] of [
-    [0, 'stand', 0, 0, 0, false],
-    [1, 'stand', 0, 0, 0, false],
-    [0, 'stand', 3.9, 0, 0, false],
-    [0, 'crouch', 0, 0, 1, false],
-    [0, 'kneel', 0, 0, 3, false],
-    [0, 'prone', 0, 0, 2, false],
-    [0, 'stand', 0, 0, 0, true],
-    [0, 'stand', 0, 2, 0, false],
-    [0, 'stand', 3.9, 2, 0, false],
+  // 0.004 from the hip and 0.0025 scoped; a crouch or kneel takes 0.85 of it, prone 0.8; moving adds 0.0015, a jump 0.01; Midnight takes 0.6 of the total
+  for (const [expected, ads, stance, speed, id, serverStance, air] of [
+    [0.004, 0, 'stand', 0, 0, 0, false],
+    [0.0025, 1, 'stand', 0, 0, 0, false],
+    [0.0055, 0, 'stand', 3.9, 0, 0, false],
+    [0.0034, 0, 'crouch', 0, 0, 1, false],
+    [0.0034, 0, 'kneel', 0, 0, 3, false],
+    [0.0032, 0, 'prone', 0, 0, 2, false],
+    [0.014, 0, 'stand', 0, 0, 0, true],
+    [0.0024, 0, 'stand', 0, 2, 0, false],
+    [0.0033, 0, 'stand', 3.9, 2, 0, false],
   ] as const) {
-    assert.equal(aimSpread(id, ads, speed, serverStance, air), read(ads, stance, speed, id, air));
+    for (const spread of [aimSpread(id, ads, speed, serverStance, air), read(ads, stance, speed, id, air)]) {
+      assert.ok(Math.abs(spread - expected) < 1e-9, `${stance} at ${speed} m/s with blaster ${id}: ${spread} is not ${expected}`);
+    }
   }
 });
 
@@ -105,29 +121,7 @@ test('the cover is the game page’s', () => {
   }
 });
 
-test('the match walk uses the game page’s pace, jump, slide, air, lean, dive, vault and field clamp', () => {
-  const [, pace] = /const PACE=([\d.]+)/.exec(readFileSync(new URL('../../game/player/state.js', import.meta.url), 'utf8'))!;
-  const [, jump] = /const JUMP=([\d.]+)/.exec(page)!;
-  const [, slide] = /this\.slide=([\d.]+)/.exec(page)!;
-  const [, slideSpeed] = /const k=([\d.]+)\/v/.exec(page)!;
-  const [, slideDrag] = /exp\(-([\d.]+)\*dt\)/.exec(page)!;
-  const [, air] = /stance\.air\?PACE\*([\d.]+)/.exec(page)!;
-  const [, lean] = /held\('leanRight'\)-held\('leanLeft'\).*?,([\d.]+),dt\)/.exec(page)!;
-  assert.equal(MOVE.pace, Number(pace));
-  assert.equal(MOVE.jump, Number(jump));
-  assert.equal(MOVE.slide, Number(slide));
-  assert.equal(MOVE.slideSpeed, Number(slideSpeed));
-  assert.equal(MOVE.slideDrag, Number(slideDrag));
-  assert.equal(MOVE.air, Number(air));
-  assert.equal(MOVE.lean, Number(lean));
-  const [, dive, diveTime, diveHop, vault, vaultMax, recover, vaultClear] = /const DIVE=([\d.]+),DIVETIME=([\d.]+),DIVEHOP=([\d.]+),VAULT=([\d.]+),VAULTMAX=([\d.]+),RECOVER=([\d.]+),VAULTCLEAR=([\d.]+)/.exec(page)!;
-  assert.equal(MOVE.dive, Number(dive));
-  assert.equal(MOVE.diveTime, Number(diveTime));
-  assert.equal(MOVE.diveHop, Number(diveHop));
-  assert.equal(MOVE.vault, Number(vault));
-  assert.equal(MOVE.vaultMax, Number(vaultMax));
-  assert.equal(MOVE.recover, Number(recover));
-  assert.equal(MOVE.vaultClear, Number(vaultClear));
+test('the match walk is kept inside the game page’s field', () => {
   const [, margin] = /NX=FX\+([\d.]+),NZ=FZ\+\1,/.exec(page)!;
   for (const map of MAPS) {
     const bounds = matchBounds(map);
@@ -182,9 +176,8 @@ test('the field’s limits and a dart’s flight are the game page’s', () => {
     assert.deepEqual([field.x, field.z].map((v) => v.toFixed(3)), pageHalf(map.id).map((v) => (v + Number(margin)).toFixed(3)), map.id);
   }
 
-  const theirs = run(math, `return ${between('DART={', '; // darts fall').slice('DART='.length)}`);
-  const k = 0.5 * 1.225 * theirs.cd * PI * theirs.r ** 2 / theirs.m;
-  const dartForces = run({ ...math, min: Math.min, DART: { ...theirs, k }, mood: { wind: { x: 0, z: 0 } } },
+  const theirs = pageDart(NetShared);
+  const dartForces = run({ ...math, min: Math.min, DART: theirs, mood: { wind: { x: 0, z: 0 } } },
     `${between('function dartForces(d,h){', 'function bunkerHit')}return dartForces`);
   const h = 1 / 240;
   const position = { x: 0, y: 1.6, z: 0 }, velocity = { x: 30, y: 2, z: -20 };

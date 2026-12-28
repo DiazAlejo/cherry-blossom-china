@@ -26,7 +26,7 @@ const ZONES = [
 ];
 const SPAWN = { x: 0, z: 1.1, yaw: 0 };
 // The walk itself is shared with the server, in backend/shared/hub.ts.
-const MOVE = { ...NetShared.HUB_MOVE, aim: 2.2, eye: 1.66 };
+const MOVE = { ...NetShared.HUB_MOVE, aim: NetShared.MOVE.aim, eye: 1.66 };
 
 const RED = 0xdf4a1e, DEEP = 0xa82a14, WHITE = 0xf3eee2, CREAM = 0xf0dcae, GREEN = 0x2c6a52, GOLD = 0xdca540, BRONZE = 0x4b4a3f,
   TILE = 0x74849c, STONE = 0xbdb5a8, STONE2 = 0x9d968b, WOOD = 0xa06f45, DWOOD = 0x54331f, INK = 0x24262b,

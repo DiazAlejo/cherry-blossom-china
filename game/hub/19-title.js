@@ -61,6 +61,7 @@ function frame(now) {
   hub.others.draw(dt, hub.view === 'walk' && (!app.screen || atSpot));
   U.uTime.value += dt; globalThis.U.uTime.value += dt;
   for (let left = min(gone, 1); left > 1e-6; left -= 0.05) { const h = min(left, 0.05); runTargets(h); shoot(h); } // short steps, so a slow picture changes no shot
+  hub.noteRange(gone);
   if (hub.stamp) { hub.stamp = false; stampShadows(); } drawDarts();
   if (hub.view === 'walk' && !app.screen) {
     const fov = hub.held ? mix(VIEWS.walk.fov + 4 * gun.run, BL[gun.id].ads, ss(0, 1, gun.ads)) : VIEWS.walk.fov; if (abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }

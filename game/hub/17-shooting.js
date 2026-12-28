@@ -10,7 +10,7 @@ const { abs, clamp, hypot, max, M4, V3, MAP, solids, scene, app, bunkers, me, st
 // Soldiers are green in the hub; a team's color is for matches.
 const green = (p) => FIG.bodySlots.forEach((s, i) => dab(p, s, FIG.teams.green[i], FIG.slots[s]));
 { const p = game.you.paint = newPaint(); FIG.slots.forEach((s, i) => dab(p, i, s.color, s)); green(p); } // for the hands
-const vmSun = new THREE.DirectionalLight(SUN.color, 1.6), HAND = 0.25; vmScene.add(vmSun); vmScene.environment = scene.environment; // HAND: seconds to pull the blaster out, and to put it away
+const vmSun = new THREE.DirectionalLight(SUN.color, 1.6), HAND = NetShared.SWAP / 2; vmScene.add(vmSun); vmScene.environment = scene.environment; // HAND: seconds to pull the blaster out, and to put it away
 let held = false, away = false, heldFor = 0;
 const inArea = () => zoneAt(me.x, me.z)?.id === 'shooting';
 function pull() { // false outside the shooting area
