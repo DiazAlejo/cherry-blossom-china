@@ -21,8 +21,8 @@ function advise(now) { // the line at the foot of the walk
   const news = hub.others.notice(now); if (news) return news;
   if (now - refused < 2600 && !hub.held) return 'Blasters come out only in the shooting area of the firing range.';
   if (drill.active) return 'V to stop the drill · R to reload';
-  if (!touch && drill.onLine()) return hub.held ? `${CONTROLS} · V drill` : 'V for a 30-second range drill · G to practise without a timer';
   if (aimed) return `${locked() && !hub.held ? 'Click or press F' : 'Press F'} to ${hub.moving ? 'stop' : 'start'} the moving targets.`;
+  if (!touch && drill.onLine()) return hub.held ? `${CONTROLS} · V drill` : 'V for a 30-second range drill · G to practise without a timer';
   if (hub.held) return hub.heldFor < 7 && !hub.away ? CONTROLS : ''; if (!touch && inArea()) return 'Press G to pull out your blaster.'; if (spotAt(me.x, me.z) >= 0) return 'Step off this spot and back on to play again.';
   if (me.z < MAP.north && me.z > MAP.field.z1) return hub.queue.available() ? 'Step on a green spot to play with your hub or join the public queue.' : 'Step on a green spot beside the net opening for a match with bots.';
   if (me.z < MAP.north + 7 && me.z >= MAP.north && abs(me.x) < 4.5) return 'The red gate leads to the playing field.';
