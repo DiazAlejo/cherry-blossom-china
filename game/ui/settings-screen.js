@@ -51,6 +51,9 @@ function drawBinds(){const box=$('#bindlist');if(!box.childElementCount)box.inne
   const clash=bindClash(),warn=$('#bindwarn');warn.hidden=!clash.length;warn.textContent=clash.length?`${clash.map(bindName).join(', ')} ${clash.length>1?'are':'is'} used twice.`:'';
   const mute=$('[data-s=mute]').closest('.set');mute.dataset.help=`Silences the game. ${bindLabel('mute')} does the same at any time.`;
   const fire=fireHint(),note=$('#firenote');note.textContent=`The mouse looks, or drag if the pointer stays free. Crouch while sprinting to slide, or crawl while sprinting to dive. Jump into low cover to vault it.${fire?` ${fire} fires if the pointer stays free.`:''}`}
+// Keep more history than the FPS average so late frames stay visible across brief stalls.
+const lateLately=[];
+function showRate(fps,late,perSecond){lateLately.push(late);while(lateLately.length>5*perSecond)lateLately.shift();$('#fps').textContent=`${fps} FPS, ${lateLately.reduce((a,b)=>a+b)} late`}
 function applySettings(){audio?.mix();$('#fps').hidden=!settings.frameRate;
   for(const e of $$('#settings [data-s]')){const k=e.dataset.s,v=settings[k],out=e.nextElementSibling;if(e.type==='checkbox'){e.checked=v;out.textContent=v?'On':'Off'}else{e.value=v;e.style.setProperty('--p',(v-e.min)/(e.max-e.min));out.textContent=SHOW[k]?.(v)??Math.round(v*100)+'%'}}
   for(const b of $$('#graphics button'))b.setAttribute('aria-pressed',b.dataset.v===settings.graphics);$('#graphics [data-v=auto]').textContent='Auto: '+named(quality.auto);

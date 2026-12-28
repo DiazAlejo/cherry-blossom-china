@@ -91,4 +91,6 @@ When the computer takes the graphics chip away, a screen says the graphics stopp
 - The graphics choice is Auto, Low, Medium or High. The three levels differ in cost and detail but show the same players, cover and view distance.
 - Auto starts from the graphics chip's name. Apple M1 and M2, and Safari's unnamed Apple chip, stay on Low. When frames run late it lowers sharpness, then aims for 60 FPS, then drops a level between points. Only an unrecognised or entry-level chip moves up, after two calm minutes.
 - The frame rate limit is Auto, 60 or 120. Auto is 60 on Low and up to 120 on Medium and High where the screen can show it.
+- The frame rate reading shows the frames drawn a second and how many came late over roughly five seconds. A gap above 1.23 times the expected time between draws counts as late.
+- `node tools/measure-frames.mjs` measures speed the same way every time. `ci/budget.json` limits the draw calls and triangles of the hub and of a match on each field, on Low; GitHub checks them on every pull request.
 - Match rooms run at 60 steps a second, the hub at 15.

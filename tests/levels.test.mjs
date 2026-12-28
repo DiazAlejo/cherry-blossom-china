@@ -84,6 +84,20 @@ test('never moves an M1 off Low, and moves an unsure chip up only between points
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: the owner's audit: the average on screen hides late frames, so the readout shows them beside it for five seconds.
+test('shows late frames beside the average', async () => {
+  await computer('ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)', { frameRate: true, speed: '60' });
+  const reading = () => value(`document.querySelector('#fps').textContent`);
+  await ticks(1, 40);
+  await ticks(1, 40);
+  await ticks(31, 1000 / 60);
+  assert.match(await reading(), /^\d+ FPS, 2 late$/);
+  // Five more seconds of even frames.
+  await ticks(320, 1000 / 60, false);
+  assert.equal(await reading(), '60 FPS, 0 late');
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: "play with as much as lag free as possible": the approved plan cuts sharpness first, then aims for 60, then drops a level between points.
 test('answers late frames with sharpness, then 60 frames a second, then a lower level between points', async () => {
   await computer('ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)');

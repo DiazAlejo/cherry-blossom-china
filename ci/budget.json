@@ -1,12 +1,48 @@
 {
   "measured": {
-    "drawCalls": 285,
-    "triangles": 1086663,
-    "modelsDownloadBytes": 745574
+    "modelsDownloadBytes": 745574,
+    "hub": {
+      "drawCalls": 148,
+      "triangles": 1076989
+    },
+    "tournament": {
+      "drawCalls": 277,
+      "triangles": 1009128
+    },
+    "shoothouse": {
+      "drawCalls": 257,
+      "triangles": 1089117
+    },
+    "shipment": {
+      "drawCalls": 253,
+      "triangles": 1065605
+    },
+    "dallas": {
+      "drawCalls": 253,
+      "triangles": 998422
+    }
   },
   "max": {
-    "drawCalls": 300,
-    "triangles": 1141000,
-    "modelsDownloadBytes": 783000
+    "modelsDownloadBytes": 783000,
+    "hub": {
+      "drawCalls": 156,
+      "triangles": 1131000
+    },
+    "tournament": {
+      "drawCalls": 291,
+      "triangles": 1060000
+    },
+    "shoothouse": {
+      "drawCalls": 270,
+      "triangles": 1144000
+    },
+    "shipment": {
+      "drawCalls": 266,
+      "triangles": 1119000
+    },
+    "dallas": {
+      "drawCalls": 266,
+      "triangles": 1049000
+    }
   }
 }

@@ -49,7 +49,7 @@ function pace() { // once a second
 function fit() { const w = innerWidth, h = innerHeight; ratio = min(devicePixelRatio || 1, 2, sqrt(2.2e6 / (w * h))) * share; hub.renderer.setPixelRatio(ratio); hub.renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 Object.assign(hub, { fit }); // before the first call below: show() reads it
 addEventListener('resize', fit);
-let last = performance.now(), frames = 0, since = 0, slow = 0, good = 0, fps = 0; const tagAt = new V3(), sunTurn = new Q4();
+let last = performance.now(), frames = 0, late = 0, since = 0, slow = 0, good = 0, fps = 0; const tagAt = new V3(), sunTurn = new Q4();
 function frame(now) {
   requestAnimationFrame(frame); const gone = (now - last) / 1000, dt = min(gone, 0.05); last = now;
   if (app.screen) { if (atSpot) lookOut(dt, true); else menu.film(dt); hub.others.rest(dt); }
@@ -68,7 +68,8 @@ function frame(now) {
   parts.lanterns.near(camera.position);
   for (const [m, d, p] of DETAIL) m.visible = camera.position.distanceTo(p) < d;
   scene.fog.density = hub.view === 'map' ? 0 : HAZE.density * (hub.view === 'walk' ? 1 : min(1, 77 / camera.position.distanceTo(orbit.target))); // thinner as you zoom out past the Hub view
-  frames++; if (!since) since = now, frames = 0; else if (now - since >= 1000) { fps = round(frames * 1000 / (now - since)); $('fps').textContent = `${fps} FPS`; pace(); frames = 0; since = now; } // before drawing: a new picture size clears the canvas
+  if (gone > 1.23 / 60) late++; // the match's rule at 60 a second
+  frames++; if (!since) since = now, frames = late = 0; else if (now - since >= 1000) { fps = round(frames * 1000 / (now - since)); showRate(fps, late, 1); pace(); frames = late = 0; since = now; } // before drawing: a new picture size clears the canvas
   audio?.ear(); hub.renderer.render(scene, camera);
   if (hub.held) { vmSun.position.copy(SUN.dir).applyQuaternion(sunTurn.copy(camera.quaternion).invert()); hub.renderer.autoClear = false; hub.renderer.clearDepth(); hub.renderer.render(vmScene, vmCam); hub.renderer.autoClear = true; }
 }
