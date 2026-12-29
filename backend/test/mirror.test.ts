@@ -138,13 +138,14 @@ test('wherever the bots’ route map is free, a player has room to stand', () =>
   const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({x,z,hx,hz,c:cos(turn),s:sin(turn)});const cCirc=(x,z,r)=>({x,z,r});const cBoxW=(b,hx,hz,turn=0)=>({x:b.x,z:b.z,hx,hz,c:cos(b.r+turn),s:sin(b.r+turn)});const cCircW=(b,r)=>({x:b.x,z:b.z,r});const BK={${pieces.slice('const BK={'.length)};${/^const mountain=.*$/m.exec(page)![0]}\nreturn BK`);
   const cell = BOT_CELL_METERS;
   for (const map of MAPS) {
+    const columns = Math.ceil(2 * map.fx / cell);
     const bunkers = placements(map).map((place) => ({ solids: kinds[place.type].solid({ ...place, c: cos(place.r), s: sin(place.r) }) }));
     const ground = groundOf(map);
     const { free } = offlineBotPaths(map.fx, map.fz, bunkers, () => { throw new Error("Cell lookup must not walk a route"); });
     const stuck: string[] = [];
     let count = 0;
-    for (let i = 0; i < Math.ceil(2 * map.fx / cell); i++) for (let j = 0; j < Math.ceil(2 * map.fz / cell); j++) {
-      const x = -map.fx + (i + .5) * cell, z = -map.fz + (j + .5) * cell;
+    for (let i = 0; i < columns; i++) for (let j = 0; j < Math.ceil(2 * map.fz / cell); j++) {
+      const x = (i + .5 - columns / 2) * cell, z = -map.fz + (j + .5) * cell;
       if (!free({ x, z })) continue;
       count++;
       if (ground.topAt(x, z)) stuck.push(`${x.toFixed(2)}, ${z.toFixed(2)}`);
