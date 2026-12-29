@@ -5,7 +5,7 @@ const POLL_MS = 2000;
 let active, timer, leaving;
 const note = (text) => { const e = $('queue-note'); if (e.textContent !== text) e.textContent = text; };
 const showing = () => app.screen === 'queue' && !hub.graphicsLost && !hub.leaving;
-HINTS.queue = [['Enter', 'Leave queue'], ['Esc', 'Leave queue']];
+HINTS.queue = [['Esc', 'Back']];
 
 function matched({ ticket }) {
   hub.leaving = true;
