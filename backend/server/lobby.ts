@@ -42,10 +42,9 @@ export class LobbyRoom extends DurableObject<Env> {
     const entry = await this.inOrder(() => this.visitSpot(player, hub, pad, action, positions, sampledAt));
     if (entry.status !== 'start') return entry;
 
-    const { room, map, places, seats, now } = entry;
+    const { room, map, places, seats } = entry;
     try {
       await matchStub(this.env, room).open(room, [], map, places);
-      await this.record(room, seats, now, 'private');
     } catch (error) {
       await this.matchClosed(room);
       throw error;
@@ -129,7 +128,7 @@ export class LobbyRoom extends DurableObject<Env> {
     state.matches[room] = seats;
     await this.save(state);
     this.parties.delete(hub);
-    return { status: 'start', room, map, places, seats, now } as const;
+    return { status: 'start', room, map, places, seats } as const;
   }
 
   private nextMap(state: State): string {
@@ -292,9 +291,9 @@ export class LobbyRoom extends DurableObject<Env> {
   }
 
   /** Saving the same match again changes nothing. */
-  private async record(room: string, seats: Seat[], now: number, mode = 'standard'): Promise<void> {
+  private async record(room: string, seats: Seat[], now: number): Promise<void> {
     await this.env.DB.batch([
-      this.env.DB.prepare('INSERT OR IGNORE INTO matches (id, region, mode, created_at) VALUES (?, ?, ?, ?)').bind(room, REGION, mode, now),
+      this.env.DB.prepare('INSERT OR IGNORE INTO matches (id, region, mode, created_at) VALUES (?, ?, \'standard\', ?)').bind(room, REGION, now),
       ...seats.map((s) => this.env.DB.prepare('INSERT OR IGNORE INTO match_players (match_id, player_id, team) VALUES (?, ?, ?)').bind(room, s.playerId, s.team)),
     ]);
   }

@@ -49,7 +49,14 @@ async function update(action = { kind: 'look' }) {
     if (active || !showing() || leaving) return;
   }
   clearTimeout(timer);
-  const r = await (active = account.ask('POST', API, { hub: home, pad, ...action }));
+  const send = () => account.ask('POST', API, { hub: home, pad, ...action });
+  const r = await (active = (async () => {
+    const first = await send();
+    if (first.ok && first.data.status === 'checking' && action.kind !== 'look' && showing() && !leaving) {
+      return send();
+    }
+    return first;
+  })());
   active = null;
   if (!showing()) return;
   if (r.ok && r.data.status === 'matched') return hub.queue.matched(r.data);
@@ -57,7 +64,9 @@ async function update(action = { kind: 'look' }) {
   if (r.ok && r.data.status === 'waiting') {
     party = r.data;
     render();
-  } else if (!r.ok || r.data.status !== 'checking') {
+  } else if (r.ok && r.data.status === 'checking') {
+    if (action.kind !== 'look') note('Could not confirm your choice. Try again.');
+  } else {
     if (party) { party = null; render(); }
     note(r.ok ? ({
       'off-spot': 'Waiting for your spot. Step off and try another spot if it does not open.',

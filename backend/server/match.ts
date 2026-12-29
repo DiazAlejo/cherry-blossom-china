@@ -267,8 +267,8 @@ export class MatchRoom extends Room {
     const completed = new Set(present.map((m) => m.playerId));
     const players = [...this.totals.values()].map((p) => ({ ...p, finished: completed.has(p.id) }));
     const record = async () => {
-      const { room } = await this.load();
-      const result: MatchResult = { room, field: this.map.id, score: [...this.match.score], startedAt: this.startedAt, finishedAt: Date.now(), players };
+      const { room, privateSlots } = await this.load();
+      const result: MatchResult = { room, mode: privateSlots ? 'private' : 'standard', field: this.map.id, score: [...this.match.score], startedAt: this.startedAt, finishedAt: Date.now(), players };
       // The result and its retry alarm must survive together, even if the last socket closes before D1 responds.
       await this.ctx.storage.transaction(async (tx) => {
         await tx.put('result', result);
