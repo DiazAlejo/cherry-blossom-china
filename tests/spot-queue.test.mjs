@@ -118,6 +118,7 @@ test('two guests ready from opposite pads and play a 2v1 private match in the sa
   await right.keyboard.press('ArrowDown');
   await right.keyboard.press('ArrowUp');
   assert.equal(await selected.evaluate(button => button === document.activeElement), true);
+  await left.page.locator('[data-bots="0"] [aria-pressed=true]').filter({ hasText: /^1$/ }).waitFor();
   await readyButton(left).click();
   await readyButton(right).click();
   for (const game of [left, right]) await game.until('window.OTB?.net?.phase === NetShared.PHASE.countdown && OTB.net.latest.size === 3');
@@ -140,9 +141,9 @@ test('two guests ready from opposite pads and play a 2v1 private match in the sa
   await third.page.getByText('1 of 6 players', { exact: true }).waitFor();
   await third.keyboard.press('Escape');
   await third.until('!HUB.app.screen');
-  await third.value(`dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS' }))`);
+  await third.value(`HUB.me.yaw = Math.PI; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }))`);
   await third.until('HUB.me.z > -24.8');
-  await third.value(`dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyS' }))`);
+  await third.value(`dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }))`);
   await takePad(third, 3.7);
   await third.value('HUB.others.net.close()');
   await third.page.locator('#spot #ready').waitFor();
