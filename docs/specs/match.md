@@ -2,7 +2,7 @@
 
 ## Teams and field
 
-Lantern Foxes against Stone Herons, three each; the plastic colours are in the [creative brief](../BRIEF.md#palette). A [private game](hub.md#private-games) against bots has one to three on each side. A player's start is at their team's end.
+Lantern Foxes against Stone Herons, three each; the plastic colours are in the [creative brief](../BRIEF.md#palette). A [private game](hub.md#the-six-spots) with hub players or bots has one to three on each side. A player's start is at their team's end.
 
 Every field is inside nets and built from the same Japanese cover pieces. `backend/shared/maps.ts` owns the layouts.
 
@@ -91,7 +91,7 @@ Hip fire is the normal way to shoot, and the scope is optional. A hip shot goes 
 
 ## Bots
 
-Offline bots move between cover, lean, shoot with a real dart path and duck from darts, now and then dive or vault, at Rookie, Club or Pro. They neither see nor shoot through cover, however thin, and hold fire while their muzzle reaches into or past it. Online bots use the same decisions at Club level and send normal controls to the server. Match notices and the spectator view mark their names with “(bot)”. Bots never count as accounts or appear in saved player results. Online private games are planned.
+Offline bots move between cover, lean, shoot with a real dart path and duck from darts, now and then dive or vault, at Rookie, Club or Pro. They neither see nor shoot through cover, however thin, and hold fire while their muzzle reaches into or past it. Online bots use the same decisions at Club level and send normal controls to the server. Match notices and the spectator view mark their names with “(bot)”. Bots never count as accounts or appear in saved player results. Private games use only the chosen seats; the public queue cannot replace their bots.
 
 ## Playtests
 

@@ -15,7 +15,7 @@ A hub-first game, in the way Club Penguin is: you spawn in a social hub with oth
 | Area | Today |
 |---|---|
 | Offline match against bots | Built |
-| Hub | Models, layout, store shelves and shooting range built as a walk in third person, with the other players of an online hub, preset quick chat and emotes once you sign in with Google or continue as a guest; the game starts there, under the title screen, the red gate leads to a walkway around the netted playing field, and six green spots beside it start matches against bots from 1v1 to 3v3 |
+| Hub | Models, layout, store shelves and shooting range built as a walk in third person, with the other players of an online hub, preset quick chat and emotes once you sign in with Google or continue as a guest; the game starts there, under the title screen, the red gate leads to a walkway around the netted playing field, and six green spots beside it open private games with players in the same hub or with bots, and offer the online queue |
 | Online server | Google sign-in, guest profiles, hub and match rooms, queue, movement and dart hits, run locally only |
 | Online play from the game | The server decides movement, tags, bell rounds and the first-to-four result. The result is saved to player profiles. |
 | Deployment | None yet; the plan is in [DEPLOYMENT.md](DEPLOYMENT.md) |
@@ -28,7 +28,7 @@ A hub-first game, in the way Club Penguin is: you spawn in a social hub with oth
 - Preset quick chat, emotes, and changing your soldier and vest.
 - Shooting range, and a store that sells for coins.
 - Online matchmaking from the spots beside the field, with bots filling empty places.
-- One private game room per hub, joined from the same six spots.
+- One private game room per hub, joined from the same six spots (built).
 - First-person 3v3 rounds won at the bell, with no respawn inside a round and teammate spectating.
 - Accounts, owned items, equipped look and match results that last.
 - Guests play everything except the store, with a device profile of name, number and saved stats. Signed-in players, through Google sign-in, also get the store. Rules are in [specs/hub.md](specs/hub.md#accounts).

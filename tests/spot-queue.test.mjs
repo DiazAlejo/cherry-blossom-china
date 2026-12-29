@@ -1,10 +1,11 @@
-// Intent: the red door starts nothing; stepping on a field spot joins the online queue.
+// Intent: the red door starts nothing; stepping on a field spot offers the public queue.
 // A player can leave before matching, but a room already assigned opens without another Play press.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openPage } from './page.mjs';
 import { call, signInAsGuest } from '../backend/tools/client.ts';
 import { startServer } from '../backend/test/server.ts';
+import { readTicket } from '../backend/server/tokens.ts';
 
 test('walk through the red gate, leave the spot queue, then join the assigned online room', async (t) => {
   const server = await startServer();
@@ -26,8 +27,9 @@ test('walk through the red gate, leave the spot queue, then join the assigned on
 
   const enterSpot = async () => {
     await key('keydown');
-    await until(`HUB.app.screen === 'queue'`);
+    await until(`HUB.app.screen === 'private'`);
     await key('keyup');
+    await page.locator('#private-public').click();
   };
   await value(`HUB.me.yaw = -Math.atan2(3.7 - HUB.me.x, 25.9 + HUB.me.z)`);
   await enterSpot();
@@ -58,4 +60,75 @@ test('walk through the red gate, leave the spot queue, then join the assigned on
   await until(`window.OTB?.net?.slot >= 0 && OTB.app.mode === 'game' && !OTB.app.screen`);
   assert.equal(await value('OTB.net.phase === NetShared.PHASE.waiting'), true);
   assert.deepEqual(game.errors, []);
+});
+
+// Intent: CHB2-66, the same hub's players ready up from opposite pads and can add bots without opening a public seat.
+test('two guests ready from opposite pads and play a 2v1 private match in the same room', async (t) => {
+  const server = await startServer();
+  process.env.GAME_SERVER = server.url;
+  const games = [];
+  t.after(async () => { try { await Promise.all(games.map(g => g.close())); } finally { await server.stop(); } });
+
+  async function walkToGate() {
+    const game = await openPage('hub.html', { draws: false });
+    games.push(game);
+    const { page, value, until } = game;
+    await game.open();
+    await until(`document.querySelector('#veil').classList.contains('gone')`);
+    await page.locator('#asguest').click();
+    await until('!!HUB.others.net?.predictor?.state');
+    await page.locator('#enter').click();
+    const key = type => value(`dispatchEvent(new KeyboardEvent('${type}', { code: 'KeyW' }))`);
+    await value('HUB.me.yaw = -Math.atan2(-HUB.me.x, HUB.me.z + 20)');
+    await key('keydown');
+    await until('HUB.others.net.predictor.state.z < -19');
+    await key('keyup');
+    return game;
+  }
+
+  async function takePad(game, x) {
+    const { value, until } = game;
+    const key = type => value(`dispatchEvent(new KeyboardEvent('${type}', { code: 'KeyW' }))`);
+    await value(`HUB.me.yaw = -Math.atan2(${x} - HUB.me.x, 25.9 + HUB.me.z)`);
+    await key('keydown');
+    await until('HUB.app.screen === "private"');
+    await key('keyup');
+  }
+
+  const left = await walkToGate(), right = await walkToGate(), third = await walkToGate();
+  await Promise.all([takePad(left, -3.7), takePad(right, 3.7)]);
+  const nameOf = game => game.value('account.me.name');
+  await left.page.getByRole('list', { name: 'Stone Herons players' }).getByText(await nameOf(right), { exact: true }).waitFor();
+  await right.page.getByRole('list', { name: 'Lantern Foxes players' }).getByText(await nameOf(left), { exact: true }).waitFor();
+  const hub = await left.value('account.hubRoom');
+  assert.equal(await right.value('account.hubRoom'), hub);
+  assert.equal(await third.value('account.hubRoom'), hub);
+  const outsider = await signInAsGuest(server.url);
+  const wrongHub = await call(server.url, 'POST', '/api/hub/private', { hub, pad: 0, kind: 'look' }, outsider.token);
+  assert.deepEqual(wrongHub.data, { status: 'off-spot' });
+
+  await left.page.getByRole('button', { name: 'Ready up', exact: true }).click();
+  await right.page.getByText(`${await nameOf(left)} — Ready`, { exact: true }).waitFor();
+  await right.page.locator('[data-bots="0"]').getByRole('button', { name: '1', exact: true }).click();
+  await left.page.getByRole('button', { name: 'Ready up', exact: true }).waitFor();
+  await left.page.getByRole('button', { name: 'Ready up', exact: true }).click();
+  await right.page.getByRole('button', { name: 'Ready up', exact: true }).click();
+  for (const game of [left, right]) await game.until('window.OTB?.net?.phase === NetShared.PHASE.countdown && OTB.net.latest.size === 3');
+  const seat = async game => {
+    const address = /[#&]room=([^&]+)/.exec(new URL(game.page.url()).hash)?.[1];
+    assert.ok(address);
+    const ticket = new URL(address).searchParams.get('ticket');
+    assert.ok(ticket);
+    return readTicket(ticket, server.secret);
+  };
+  const [leftSeat, rightSeat] = await Promise.all([seat(left), seat(right)]);
+  assert.ok(leftSeat && rightSeat);
+  assert.equal(leftSeat.room, rightSeat.room);
+  assert.deepEqual([leftSeat.team, rightSeat.team], [0, 1]);
+  assert.deepEqual(await left.value('[...OTB.net.roster.values()].filter(p => p.bot).map(p => p.team)'), [0]);
+  await takePad(third, 3.7);
+  await third.page.getByText('A private game is already running.', { exact: false }).waitFor();
+  await third.page.locator('#private-public').click();
+  await third.page.getByText('1 of 6 players', { exact: true }).waitFor();
+  assert.deepEqual(games.flatMap(g => g.errors), []);
 });

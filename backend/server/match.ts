@@ -24,6 +24,7 @@ interface Saved {
   present: string[];
   slots: Record<string, number>;
   botFill?: boolean;
+  privateSlots?: number[];
   /** Players with a place who are not connected, and when that place lapses. */
   away: Record<string, number>;
   /** Players whose place lapsed; a ticket issued just before must not let them back. */
@@ -41,6 +42,7 @@ export class MatchRoom extends Room {
   private bots = new Map<number, Member>();
   private botPlay: MatchBots | null = null;
   private seats = new Map<string, number>();
+  private activeSlots = Array.from({ length: SEATS }, (_, slot) => slot);
   private controlAt = new Map<number, number>();
   private totals = new Map<string, { id: string; team: number; tags: number; bells: number }>();
   private startedAt = 0;
@@ -48,15 +50,18 @@ export class MatchRoom extends Room {
   private settling: Promise<void> | null = null;
 
   /** Called once by the lobby. Places are saved so they outlast a restart of this room. */
-  async open(room: string, playerIds: string[], map: string): Promise<void> {
+  async open(room: string, playerIds: string[], map: string, privateSeats?: { playerId: string | null; slot: number }[]): Promise<void> {
     const saved = await this.load(room);
     saved.map = map;
-    saved.botFill = playerIds.length < SEATS;
+    saved.botFill = !privateSeats && playerIds.length < SEATS;
+    saved.privateSlots = privateSeats?.map(p => p.slot);
+    this.activeSlots = saved.privateSlots ?? this.activeSlots;
     this.build(map);
     const deadline = Date.now() + JOIN_DEADLINE_MS;
-    for (const [slot, id] of playerIds.entries()) {
-      saved.slots[id] = slot;
-      if (!saved.present.includes(id)) saved.away[id] = deadline;
+    for (const { slot, playerId } of privateSeats ?? playerIds.map((playerId, slot) => ({ playerId, slot }))) {
+      if (playerId === null) continue;
+      saved.slots[playerId] = slot;
+      if (!saved.present.includes(playerId)) saved.away[playerId] = deadline;
     }
     saved.opened = true;
     await this.save(saved);
@@ -75,6 +80,7 @@ export class MatchRoom extends Room {
     }
     if (saved.slots[id] === undefined || saved.slots[id] % TEAMS !== ticket.team) return false;
     this.seats.set(id, saved.slots[id]);
+    this.activeSlots = saved.privateSlots ?? this.activeSlots;
     // A restarted room has forgotten which field it is on.
     this.build(saved.map);
     delete saved.away[id];
@@ -86,7 +92,7 @@ export class MatchRoom extends Room {
   /** Reserves an unclaimed bot seat without disturbing the point already underway. */
   async reserve(playerId: string): Promise<number | null> {
     const saved = await this.load();
-    if (saved.closed || !this.present().length || !this.bots.size || this.match.score.includes(ROUND.points) || saved.gone.includes(playerId)) return null;
+    if (saved.closed || saved.privateSlots || !this.present().length || !this.bots.size || this.match.score.includes(ROUND.points) || saved.gone.includes(playerId)) return null;
     if (saved.slots[playerId] !== undefined) return saved.slots[playerId] % TEAMS;
     const reserved = new Set(Object.values(saved.slots));
     const slot = [...this.bots.keys()].find(s => !reserved.has(s));
@@ -199,7 +205,7 @@ export class MatchRoom extends Room {
     const humans = [...this.members.values()].filter(m => m.socket);
     for (const m of humans) if (this.bots.has(m.slot)) this.removeBot(m.slot);
     const joined: Member[] = [];
-    for (let slot = 0; slot < SEATS; slot++) {
+    for (const slot of this.activeSlots) {
       if (humans.some(m => m.slot === slot) || this.bots.has(slot)) continue;
       const bot = this.makeMember(`bot:${slot}`, BOT_NAMES[slot], slot % TEAMS, slot);
       bot.bot = true;

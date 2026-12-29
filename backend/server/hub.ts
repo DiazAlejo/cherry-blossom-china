@@ -1,5 +1,5 @@
 import { HUB_CAPACITY, SIGNAL_EARLY_MS, SIGNAL_GAP_MS, type RoomKind } from '../shared/config.ts';
-import { HUB_BOUNDS, hubSpawn } from '../shared/hub.ts';
+import { HUB_BOUNDS, hubSpawn, hubSpotAt } from '../shared/hub.ts';
 import { emptyMove, type MoveState } from '../shared/movement.ts';
 import { PHASE } from '../shared/protocol.ts';
 import { Room, type Member } from './room.ts';
@@ -19,6 +19,13 @@ export class HubRoom extends Room {
     if (!this.members.has(ticket.playerId) && this.members.size >= HUB_CAPACITY) return false;
     await this.ctx.storage.put('room', ticket.room);
     return true;
+  }
+
+  playersOnSpots(): Record<string, number> {
+    return Object.fromEntries(this.present().flatMap(({ playerId, authority }) => {
+      const pad = hubSpotAt(authority.state.x, authority.state.z);
+      return pad < 0 ? [] : [[playerId, pad]];
+    }));
   }
 
   protected bounds() { return HUB_BOUNDS; }

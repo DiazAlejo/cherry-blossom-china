@@ -9,9 +9,9 @@ One Cloudflare Worker serves the API and three kinds of Durable Object rooms. D1
 | Part | Job | Rate |
 |---|---|---|
 | Worker | Sign-in, tickets, routing a connection to its room | |
-| `LobbyRoom`, one per region | Match queue, and which hub a player goes to | |
+| `LobbyRoom`, one per region | Public match queue, private parties, and which hub a player goes to | |
 | `HubRoom` | Up to 15 players in the city | 15 Hz, 10 Hz input |
-| `MatchRoom` | 3 against 3 | 60 Hz, 60 inputs a second in 30 messages |
+| `MatchRoom` | Up to 3 against 3 | 60 Hz, 60 inputs a second in 30 messages |
 
 Matches run in the Durable Object alone. The rules live in `server/match-rules.ts` with no Cloudflare imports, so they can move to a Container later. Messages go over WebSockets behind the small interface in `shared/transport.ts`.
 
@@ -22,7 +22,9 @@ Matches run in the Durable Object alone. The rules live in `server/match-rules.t
 3. Receive a ticket: signed, naming one player, room and team, good for 30 seconds and one use.
 4. Open the WebSocket with the ticket.
 
-A dropped match player has 20 seconds to ask the queue again and return to the same place. At the next point, a bot takes any still-disconnected player’s place. New arrivals can reserve unclaimed bot places; they and returning players whose places are now run by bots receive an active seat only between points.
+A dropped match player has 20 seconds to ask the queue again and return to the same place. At the next point, a bot takes any still-disconnected player’s place. New arrivals can reserve unclaimed public bot places; they and returning players whose places are now run by bots receive an active seat only between points.
+
+Private parties use `POST /api/hub/private` to claim a field spot, update ready state or set bot counts, and `DELETE /api/hub/private` to leave. The lobby checks spots against the live HubRoom, expires abandoned claims and assigns one private match at a time per hub. Private matches reuse normal match tickets and results, with explicit human and bot slots and no public backfill.
 
 ## Accounts
 
@@ -117,7 +119,7 @@ When all six players are out together, nobody scores.
 
 ## Not built yet
 
-The hub's shooting range and store on the server; online tag replays; ranked, parties and private matches; sending the darts left to a page that reconnects.
+The hub's shooting range and store on the server; online tag replays; ranked, cross-hub parties and private invite links; sending the darts left to a page that reconnects.
 
 The hub's models and layout are in `../game/hub/` (loaded by `../hub.html`): the spawn temple, the shooting range and the store, with a ring of trees and a ring of city around them that nobody can enter. The page shows the other players of its room (`../game/hub/17b-others.js`), but not whether they are shooting on the range.
 
