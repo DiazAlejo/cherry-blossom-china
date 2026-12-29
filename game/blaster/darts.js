@@ -128,4 +128,4 @@ function drawDarts(){uDp.value=3/(DART.r*innerHeight);let m=0;
     d.put=false;putDart(i)}
   dartI.count=dTop;trailI.count=m}
 // firing solution without wind or curve: launch pitch and flight time to a point r metres away and dy above the muzzle
-function solve(r,dy,v0){let a=atan2(dy,r),t=0;for(let it=0;it<7;it++){let x=0,y=0,vx=v0*cos(a),vy=v0*sin(a);t=0;const h=.012;while(x<r&&t<2.6){const s=hypot(vx,vy);vx-=DART.k*s*vx*h;vy-=(DART.k*s*vy+DART.g)*h;x+=vx*h;y+=vy*h;t+=h}const e=dy-y;if(abs(e)<.02)break;a=clamp(a+e/max(r,1)*.85,-1.3,.8)}return[a,t]}
+const {solve}=NetShared;

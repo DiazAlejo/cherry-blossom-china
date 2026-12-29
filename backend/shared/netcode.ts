@@ -207,7 +207,7 @@ export class Interpolator {
   }
 }
 
-export interface RosterEntry { team: number; name: string; vest: number }
+export interface RosterEntry { team: number; name: string; vest: number; bot?: true }
 
 /**
  * One connection to one room, good for one ticket: once closed it stays closed. The caller drives `frame` as it
@@ -240,6 +240,7 @@ export class RoomClient {
   onSignal: (message: Extract<ServerMessage, { type: 'signalled' }>) => void = () => {};
   private interpolator = new Interpolator();
   onReady: () => void = () => {};
+  onNextPoint: () => void = () => {};
   onRoster: () => void = () => {};
   onPhase: (phase: number, remainingMs: number, match?: RoundStatus) => void = () => {};
   onSnapshot: (message: Extract<ServerMessage, { type: 'snapshot' }>) => void = () => {};
@@ -387,7 +388,12 @@ export class RoomClient {
     } catch {
       return this.refuse();
     }
-    // One welcome, always first.
+    if (message.type === 'nextPoint') {
+      if (this.kind !== 'match' || this.slot >= 0) return this.refuse();
+      this.onNextPoint();
+      return;
+    }
+    // Welcome comes before any message that names active seats.
     if ((this.slot < 0) !== (message.type === 'welcome')) return this.refuse();
     switch (message.type) {
       case 'welcome':
@@ -402,7 +408,7 @@ export class RoomClient {
         if (!this.closed) this.onRoster();
         break;
       case 'joined':
-        this.roster.set(message.slot, { team: message.team, name: message.name, vest: message.vest });
+        this.roster.set(message.slot, { team: message.team, name: message.name, vest: message.vest, ...(message.bot ? { bot: true } : {}) });
         this.onRoster();
         break;
       case 'left':

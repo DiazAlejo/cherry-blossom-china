@@ -134,3 +134,23 @@ export interface Ammo { mag: number; chamber: boolean; spare: number }
 
 /** Every blaster loaded. */
 export const newAmmo = (): Ammo[] => BLASTERS.map(({ mags }) => ({ mag: LOAD - 1, chamber: true, spare: mags }));
+
+/** Approximate a shot's rise and flight time under the same drag and gravity as the dart. */
+export function solveDartAim(r: number, dy: number, v0: number): [number, number] {
+  let a = Math.atan2(dy, r), t = 0;
+  for (let it = 0; it < 7; it++) {
+    let x = 0, y = 0, vx = v0 * Math.cos(a), vy = v0 * Math.sin(a);
+    t = 0;
+    const h = .012;
+    while (x < r && t < 2.6) {
+      const speed = Math.hypot(vx, vy);
+      vx -= DRAG * speed * vx * h;
+      vy -= (DRAG * speed * vy + DART.g) * h;
+      x += vx * h; y += vy * h; t += h;
+    }
+    const e = dy - y;
+    if (Math.abs(e) < .02) break;
+    a = Math.max(-1.3, Math.min(.8, a + e / Math.max(r, 1) * .85));
+  }
+  return [a, t];
+}

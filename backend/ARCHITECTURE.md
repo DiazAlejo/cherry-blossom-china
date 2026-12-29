@@ -18,11 +18,11 @@ Matches run in the Durable Object alone. The rules live in `server/match-rules.t
 ## Getting into a room
 
 1. Sign in, with Google or as a guest. Guests may do everything except use the store. The rules are in [the hub spec](../docs/specs/hub.md#accounts).
-2. Ask for a hub place, or join the match queue and ask again until six are waiting.
+2. Ask for a hub place, or join the match queue and ask again until six are waiting or the oldest active queue entry has waited 20 seconds.
 3. Receive a ticket: signed, naming one player, room and team, good for 30 seconds and one use.
 4. Open the WebSocket with the ticket.
 
-A dropped match player has 20 seconds to ask the queue again and return to the same place.
+A dropped match player has 20 seconds to ask the queue again and return to the same place. At the next point, a bot takes any still-disconnected player’s place. New arrivals can reserve unclaimed bot places; they and returning players whose places are now run by bots receive an active seat only between points.
 
 ## Accounts
 
@@ -81,6 +81,8 @@ Cloudflare bills incoming messages at 20 to a request; the cost is in [DEPLOYMEN
 
 `server/match-rules.ts` runs on the room's 60 Hz steps. On a new point the room clears its darts, tags, history and pending movement, restores blaster loads, and puts players at their starts. During the seven-second countdown and after a tag, it acknowledges movement input without applying it. Only a standing player within reach of the enemy ladder can climb. A released hold, a stale input stream or a tag cancels a climb. Both ladder positions and the climb's height come from `shared/bell.ts`.
 
+Bot decisions come from `shared/bots.ts`, the same module as offline bots. The room adapter feeds their controls and shot requests through the human input and combat paths. Only human places go in the database.
+
 The room judges both bells after dart impacts on the same step. It also judges the clear-field clock and the three-minute time limit. The fourth point writes the team scores and each participant's team, tags, bells and completion to D1 as one batch. The match room keeps an immutable result and retry alarm in its own storage. A retry writes the same match and player keys. The lobby releases the players when that result is recorded. A returning browser asks for its prior hub; the lobby still checks capacity.
 
 ## Safeguards
@@ -101,7 +103,7 @@ The wish for the match engine is to study [Speedball Legends](https://speedballl
 | Speedball Legends | Here | Where it lands |
 |---|---|---|
 | 3v3 and 5v5 | 3v3, team size is a setting | built |
-| Quick play joins the best match by ping; bots hold empty places | First come, first served; bots planned | matchmaking step |
+| Quick play joins the best match by ping; bots hold empty places | First come, first served; bots fill after 20 seconds | matchmaking step |
 | 7 second countdown, then everyone runs | Countdown of 7 seconds, movement frozen | built |
 | One hit and you are out until the next point | No respawn until the next point | built |
 | Hold a key 4 seconds at the enemy buzzer to win the point | Hold F for 4 seconds to climb to the enemy bell | built |
@@ -115,7 +117,7 @@ When all six players are out together, nobody scores.
 
 ## Not built yet
 
-The hub's shooting range and store on the server; online bots and tag replays; ranked, parties and private matches; sending the darts left to a page that reconnects.
+The hub's shooting range and store on the server; online tag replays; ranked, parties and private matches; sending the darts left to a page that reconnects.
 
 The hub's models and layout are in `../game/hub/` (loaded by `../hub.html`): the spawn temple, the shooting range and the store, with a ring of trees and a ring of city around them that nobody can enter. The page shows the other players of its room (`../game/hub/17b-others.js`), but not whether they are shooting on the range.
 

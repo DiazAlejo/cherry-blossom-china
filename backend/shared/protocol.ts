@@ -2,7 +2,7 @@ import { BLASTERS, MAX_INPUTS_PER_MESSAGE, SIGNALS, VESTS } from './config.ts';
 import type { Input, MoveState } from './movement.ts';
 
 /** Bump whenever a layout below or a movement rule changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 12;
+export const PROTOCOL_VERSION = 13;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5, ring: 6 } as const;
 
@@ -38,10 +38,11 @@ export interface SnapshotPlayer extends MoveState { slot: number; climb?: number
 
 export type ServerMessage =
   /** `map` is the match's field, its index in maps.ts; a hub says 0. */
+  | { type: 'nextPoint' }
   | { type: 'welcome'; slot: number; team: number; map: number; tickHz: number; snapshotHz: number; inputHz: number; sendHz: number }
   | { type: 'snapshot'; tick: number; ackSeq: number; players: SnapshotPlayer[] }
   /** Also sent again when a player who is already here changes vest. */
-  | { type: 'joined'; slot: number; team: number; vest: number; name: string }
+  | { type: 'joined'; slot: number; team: number; vest: number; name: string; bot?: true }
   | { type: 'left'; slot: number }
   | { type: 'phase'; phase: number; remainingMs: number; match?: RoundStatus }
   | { type: 'pong'; time: number }
@@ -51,7 +52,7 @@ export type ServerMessage =
   /** The player in `slot` said a preset line or made an emote; also sent to that player. */
   | { type: 'signalled'; slot: number; signal: number };
 
-const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, wear: 5, swap: 6, signal: 7, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17, signalled: 18 } as const;
+const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, wear: 5, swap: 6, signal: 7, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17, signalled: 18, nextPoint: 19 } as const;
 const HEADER = 2;
 const PLAYER_BYTES = 53;
 const INPUT_BYTES = 7;
@@ -127,6 +128,7 @@ export function encodeClient(message: ClientMessage): Uint8Array {
 
 export function encodeServer(message: ServerMessage): Uint8Array {
   switch (message.type) {
+    case 'nextPoint': return frame(TYPE.nextPoint, 0)[0];
     case 'welcome': {
       const [bytes, view] = frame(TYPE.welcome, 7);
       bytes.set([message.slot, message.team, message.tickHz, message.snapshotHz, message.inputHz, message.sendHz, message.map], view.byteOffset + HEADER);
@@ -162,12 +164,13 @@ export function encodeServer(message: ServerMessage): Uint8Array {
     }
     case 'joined': {
       const name = new TextEncoder().encode(message.name).slice(0, 255);
-      const [bytes, view] = frame(TYPE.joined, 4 + name.length);
+      const [bytes, view] = frame(TYPE.joined, 5 + name.length);
       view.setUint8(2, message.slot);
       view.setUint8(3, message.team);
       view.setUint8(4, message.vest);
       view.setUint8(5, name.length);
-      bytes.set(name, 6);
+      view.setUint8(6, message.bot ? 1 : 0);
+      bytes.set(name, 7);
       return bytes;
     }
     case 'left': {
@@ -297,6 +300,9 @@ export function decodeClient(bytes: Uint8Array): ClientMessage {
 export function decodeServer(bytes: Uint8Array): ServerMessage {
   const [type, view] = open(bytes);
   switch (type) {
+    case TYPE.nextPoint:
+      exact(view, 0);
+      return { type: 'nextPoint' };
     case TYPE.welcome:
       exact(view, 7);
       return {
@@ -323,11 +329,16 @@ export function decodeServer(bytes: Uint8Array): ServerMessage {
       }
       return { type: 'snapshot', tick: view.getUint32(2), ackSeq: view.getUint32(6), players };
     }
-    case TYPE.joined:
+    case TYPE.joined: {
+      const length = view.getUint8(5);
+      exact(view, 5 + length);
+      const bot = view.getUint8(6);
+      if (bot > 1) throw new Error('bad roster flag');
       return {
         type: 'joined', slot: view.getUint8(2), team: view.getUint8(3), vest: view.getUint8(4),
-        name: new TextDecoder().decode(bytes.subarray(6, 6 + view.getUint8(5))),
+        name: new TextDecoder().decode(bytes.subarray(7)), ...(bot ? { bot: true } : {}),
       };
+    }
     case TYPE.left:
       exact(view, 1);
       return { type: 'left', slot: view.getUint8(2) };

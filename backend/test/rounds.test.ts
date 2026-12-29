@@ -62,8 +62,6 @@ test('four enemy bells settle one online result on the players who finished', { 
   await until(() => discardedAt > 0 && observedAt >= discardedAt, 'the countdown inputs to be discarded');
   assert.deepEqual(observer.latest.get(raw.client.slot), before);
   t.diagnostic(`Countdown: sprint, jump and climb inputs left slot ${raw.client.slot} at ${before.x}, ${before.z}`);
-  // Leave one participant without keeping a socket for them: there are still two Foxes on the field.
-  raw.client.close();
 
   const field = MAPS[runner.map];
   const foot = ladderFoot(1, field.fx), start = runner.latest.get(runner.slot)!;
@@ -87,6 +85,8 @@ test('four enemy bells settle one online result on the players who finished', { 
   for (let i = 1; i <= 4; i++) {
     await until(() => runner.phase === PHASE.live && runner.round?.round === i, `point ${i} to go live`);
     assert.deepEqual(runner.round?.score, [0, i - 1]);
+    // Leave during the last point so this result test still exercises the runner against human-controlled seats.
+    if (i === 4) raw.client.close();
     assert.ok(Math.hypot(runner.latest.get(runner.slot)!.x - start.x, runner.latest.get(runner.slot)!.z - start.z) < 0.01, 'each point starts at spawn');
     targets = [[start.x, edge], [foot.x, edge], [foot.x, foot.z]];
     try { await until(() => !targets.length, `the Heron to reach the enemy ladder in point ${i}`, 18_000); }

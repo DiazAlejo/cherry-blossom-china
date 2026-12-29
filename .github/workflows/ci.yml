@@ -24,7 +24,7 @@ jobs:
   # Decides what the other jobs run. A push to main skips a job only when that same job passed, not merely the run around
   # it, in a green run of the same files, documents aside. Comparing with what passed, not with the previous push, keeps
   # a change under test when its own run was replaced by a later merge's.
-  # On a pull request, the real-server tests in backend/test/e2e.test.ts, rounds.test.ts and accounts.test.ts run only when backend/ changed.
+  # On a pull request, the real-server tests in backend/test/e2e.test.ts, online-bots.test.ts, rounds.test.ts and accounts.test.ts run only when backend/ changed.
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -121,7 +121,7 @@ jobs:
           if [ "$E2E" = true ]; then
             npm test
           else
-            node --test $(ls test/*.test.ts | grep -Ev '^test/(e2e|rounds|accounts)\.test\.ts$')
+            node --test $(ls test/*.test.ts | grep -Ev '^test/(e2e|online-bots|rounds|accounts)\.test\.ts$')
           fi
 
       - name: Match draw and models size budget

@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { HUB_CAPACITY, NO_TEAM, QUEUE_STALE_MS, REGION, TEAM_SIZE, TEAMS, TICKET_TTL_MS } from '../shared/config.ts';
+import { HUB_CAPACITY, NO_TEAM, QUEUE_BOT_FILL_MS, QUEUE_STALE_MS, REGION, TEAM_SIZE, TEAMS, TICKET_TTL_MS } from '../shared/config.ts';
 import { MAPS } from '../shared/maps.ts';
 import type { Env } from './env.ts';
 import { matchStub } from './rooms.ts';
@@ -12,7 +12,7 @@ export type QueueAnswer =
 
 interface Seat extends Player { team: number; map: string }
 interface State {
-  queue: (Player & { seenAt: number })[];
+  queue: (Player & { seenAt: number; queuedAt?: number })[];
   matches: Record<string, Seat[]>;
   hubs: Record<string, { members: string[]; reserved: Record<string, number> }>;
   hubsMade: number;
@@ -21,22 +21,52 @@ interface State {
 
 /** One per region: the match queue and which hub a player goes to. */
 export class LobbyRoom extends DurableObject<Env> {
-  async queue(player: Player): Promise<QueueAnswer> {
-    const state = await this.load();
+  private queueWork: Promise<unknown> = Promise.resolve();
+
+  queue(player: Player): Promise<QueueAnswer> { return this.inOrder(() => this.enqueue(player)); }
+  leaveQueue(playerId: string): Promise<QueueAnswer | { status: 'left' }> { return this.inOrder(() => this.dequeue(playerId)); }
+
+  private inOrder<T>(action: () => Promise<T>): Promise<T> {
+    const run = this.queueWork.then(action);
+    this.queueWork = run.catch(() => {});
+    return run;
+  }
+
+  private async enqueue(player: Player): Promise<QueueAnswer> {
+    let state = await this.load();
     const now = Date.now();
     const playing = this.seatOf(state, player.playerId);
     // Asking again while a match is live is how a dropped player gets a fresh ticket back into it.
     if (playing) return this.seatTicket(playing.room, playing.seat);
 
-    state.queue = state.queue.filter((p) => p.playerId === player.playerId || now - p.seenAt < QUEUE_STALE_MS);
+    state.queue = state.queue.filter((p) => now - p.seenAt < QUEUE_STALE_MS);
     const mine = state.queue.find((p) => p.playerId === player.playerId);
-    if (mine) mine.seenAt = now;
-    else state.queue.push({ ...player, seenAt: now });
+    if (mine) { mine.queuedAt ??= now; mine.seenAt = now; }
+    else state.queue.push({ ...player, seenAt: now, queuedAt: now });
 
     const needed = TEAM_SIZE * TEAMS;
     if (state.queue.length < needed) {
+      const first = state.queue[0];
       await this.save(state);
-      return { status: 'queued', waiting: state.queue.length, needed };
+      // Try the oldest waiter first so frequent polls cannot jump the line.
+      if (first.playerId === player.playerId) {
+        for (const [room, seats] of Object.entries(state.matches)) {
+          if (!seats.length || seats.length >= needed) continue;
+          let team: number | null;
+          try { team = await matchStub(this.env, room).reserve(player.playerId); }
+          catch { continue; }
+          if (team === null) continue;
+          const latest = await this.load();
+          if (!latest.matches[room]) continue;
+          const seat = { ...player, team, map: seats[0].map };
+          latest.matches[room].push(seat);
+          latest.queue = latest.queue.filter(p => p.playerId !== player.playerId);
+          await this.save(latest);
+          return this.seatTicket(room, seat);
+        }
+      }
+      if (now - (first.queuedAt ?? now) < QUEUE_BOT_FILL_MS) return { status: 'queued', waiting: state.queue.length, needed };
+      state = await this.load();
     }
     const room = `match-${crypto.randomUUID()}`;
     // Matches take the fields in turn, the tournament one first.
@@ -60,7 +90,7 @@ export class LobbyRoom extends DurableObject<Env> {
     return seat ? this.seatTicket(room, seat) : { status: 'queued', waiting: state.queue.length, needed };
   }
 
-  async leaveQueue(playerId: string): Promise<QueueAnswer | { status: 'left' }> {
+  private async dequeue(playerId: string): Promise<QueueAnswer | { status: 'left' }> {
     const state = await this.load();
     // Another player's request can make the match between our last poll and Cancel.
     const playing = this.seatOf(state, playerId);
