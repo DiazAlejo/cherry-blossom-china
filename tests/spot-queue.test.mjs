@@ -107,12 +107,12 @@ test('two guests ready from opposite pads and play a 2v1 private match in the sa
   const wrongHub = await call(server.url, 'POST', '/api/hub/private', { hub, pad: 0, kind: 'look' }, outsider.token);
   assert.deepEqual(wrongHub.data, { status: 'off-spot' });
 
-  await left.page.getByRole('button', { name: 'Ready up', exact: true }).click();
+  const readyButton = game => game.page.locator('#private-ready').filter({ hasText: /^Ready up$/ });
+  await readyButton(left).click();
   await right.page.getByText(`${await nameOf(left)} — Ready`, { exact: true }).waitFor();
   await right.page.locator('[data-bots="0"]').getByRole('button', { name: '1', exact: true }).click();
-  await left.page.getByRole('button', { name: 'Ready up', exact: true }).waitFor();
-  await left.page.getByRole('button', { name: 'Ready up', exact: true }).click();
-  await right.page.getByRole('button', { name: 'Ready up', exact: true }).click();
+  await readyButton(left).click();
+  await readyButton(right).click();
   for (const game of [left, right]) await game.until('window.OTB?.net?.phase === NetShared.PHASE.countdown && OTB.net.latest.size === 3');
   const seat = async game => {
     const address = /[#&]room=([^&]+)/.exec(new URL(game.page.url()).hash)?.[1];
