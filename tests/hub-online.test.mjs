@@ -1,5 +1,5 @@
 // Intent: "Show other players in the hub, at most 15 per hub, with the server using the real hub shape": two browser
-// windows in one local hub see each other arrive, walk and leave, in the vest each chose, and both stop at the real walls.
+// windows in one local hub see each other arrive and walk in the vest each chose, and both stop at the real walls.
 // Run: node --test tests/hub-online.test.mjs, after `npm ci` in backend/. Needs Playwright's Chromium and the internet.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +12,11 @@ let server, site, ann, bo;
 before(async () => {
   site = await siteAddress();
   server = await startServer({ ALLOWED_ORIGINS: new URL(site.base).origin }); // the pages come from Vite's address
-  [ann, bo] = await Promise.all([1, 2].map(() => openPage('hub.html', { draws: false })));
+  [ann, bo] = await Promise.all([
+    openPage('hub.html', { draws: false }),
+    // Playwright disables the back-forward cache by default, which hides the navigation-leave bug.
+    openPage('hub.html', { draws: false, backForwardCache: true }),
+  ]);
 });
 after(async () => { await Promise.all([ann?.close(), bo?.close()]); await server?.stop(); await site?.stop(); });
 
@@ -29,7 +33,7 @@ const drawn = (page) => page.value(`(() => { const o = HUB.others, [[slot, c]] =
 const paintOf = (page, vest) => page.value(`FIG.vests.${vest}.colors[0]`);
 const near = (a, b, metres, what) => assert.ok(Math.hypot(...a.map((v, i) => v - b[i])) < metres, `${what}: ${a} against ${b}`);
 
-test('two players see each other arrive, walk to the real walls, change vest and leave', async () => {
+test('two players see each other arrive, walk to the real walls and change vest', async () => {
   await enter(ann, 'Ann');
   assert.equal(await ann.value('HUB.others.seats.size'), 0);
   near(await place(ann), [0, 0.5, 1.1], 0.01, 'the first place is where the page starts');
@@ -59,11 +63,18 @@ test('two players see each other arrive, walk to the real walls, change vest and
   const sakura = await paintOf(ann, 'sakura');
   await ann.until(`(() => { const [c] = HUB.others.seats.values(), v = c.paint.c.value[FIG.vestSlots[0]]; return Math.abs(v.x - ${sakura[0]}) + Math.abs(v.y - ${sakura[1]}) + Math.abs(v.z - ${sakura[2]}) < 1e-4; })()`);
 
-  // Closing the connection is the leave itself. Navigating away over http does not reach the other player promptly
-  // (the same on untouched main served from http), so the test does not rely on it.
-  await bo.value(`HUB.others.net.close()`);
-  await ann.until('HUB.others.seats.size === 0');
+  await bo.value('HUB.others.quit()');
   assert.deepEqual([...ann.errors, ...bo.errors], []);
+});
+
+// Intent: HUB-02 and the HTTP navigation-leave report: the remaining player stops seeing the player who navigated away.
+test('navigating away from the HTTP hub removes the departing soldier', async () => {
+  await enter(ann, 'Ann');
+  await enter(bo, 'Bo');
+  await ann.until(`[...HUB.others.seats.values()].some((c) => c.called === 'Bo' && c.root.visible)`);
+  await bo.value(`location.href = 'about:blank'`);
+  await bo.page.waitForURL('about:blank', { waitUntil: 'commit' });
+  await ann.page.waitForFunction(() => HUB.others.seats.size === 0, null, { timeout: 10_000 });
 });
 
 // Intent: "Preset quick chat and emotes in the hub that other players see, sent through the server."

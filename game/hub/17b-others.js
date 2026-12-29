@@ -86,5 +86,7 @@ const others = {
     shades.count = n; shades.instanceMatrix.needsUpdate = n > 0;
   },
 };
+// A page kept for Back can retain its socket after navigation.
+addEventListener('pagehide', () => others.quit());
 Object.assign(hub, { others });
 })();

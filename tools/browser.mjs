@@ -12,4 +12,7 @@ const hostedLinux = software && process.platform === 'linux';
 const args = [...gpu, ...(hostedLinux ? ['--disable-dev-shm-usage'] : [])];
 
 // channel 'chromium' is Playwright's full Chromium in headless mode, the program the browser tests drew with before.
-export const launchChromium = () => chromium.launch({ channel: 'chromium', args });
+export const launchChromium = ({ backForwardCache = false } = {}) => chromium.launch({
+  channel: 'chromium', args,
+  ignoreDefaultArgs: backForwardCache ? ['--disable-back-forward-cache'] : undefined,
+});
