@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
+import * as NetShared from '../backend/shared/browser.ts';
 import { MAPS, placements } from '../backend/shared/maps.ts';
 
 const source = (path) => readFileSync(new URL(`../game/${path}`, import.meta.url), 'utf8');
@@ -17,6 +18,7 @@ const { bunkers, bunker, segClear, THIN } = runInNewContext(`
   ${between(darts, 'const inWay=', 'const segS=')}
   ({ bunkers, bunker, segClear, THIN });
 `, {
+  NetShared,
   Col: class { multiplyScalar() {} },
   THREE: { Object3D: class { position = { set() {} }; rotation = {}; updateMatrixWorld() {} } },
   cBox() {}, cCirc() {},
