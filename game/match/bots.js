@@ -20,6 +20,7 @@ const botWorld={get players(){return game.chars},isHuman:c=>c===game.you,
   get clock(){return game.clock},get cleared(){return game.cleared},get darts(){return darts},
   skill:c=>B.levels[c.team===0?B.mates:settings.skill]};
 const brain={
+  openSide:(bots,opening)=>botChoices.openSide(bots,opening),
   open:c=>botChoices.open(c),go:(c,s)=>botChoices.go(c,s),ring:c=>botChoices.ring(c),
   see:c=>botChoices.see(c,botWorld.players),shoot:(c,e,sk)=>botChoices.shoot(c,e,sk),
   tick(c,dt){

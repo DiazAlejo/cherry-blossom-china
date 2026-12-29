@@ -1,0 +1,26 @@
+name: Opening study
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  openings:
+    strategy:
+      fail-fast: false
+      matrix:
+        field: [tournament, shoothouse, shipment, dallas]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npx playwright install chromium --with-deps
+      - run: node tools/bot-rounds.mjs --openings --field "${{ matrix.field }}" --from 1249 --out study
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: study-${{ matrix.field }}
+          path: study
+          if-no-files-found: ignore

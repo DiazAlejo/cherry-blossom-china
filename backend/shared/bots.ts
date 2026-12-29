@@ -80,6 +80,23 @@ interface BotField {
   reload: (p: BotPlayer) => void;
 }
 
+export const OPENINGS = ['hold', 'bell', 'flank', 'middle'] as const;
+export type OpeningPlan = typeof OPENINGS[number];
+export interface OpeningResult { plan: OpeningPlan; won: boolean }
+export interface Opening { plan: OpeningPlan; flank: -1 | 1 }
+
+// Give a plan credit for winning a public point, not for guessing what the opponent was doing out of sight.
+export function pickOpening(history: readonly OpeningResult[], random: () => number): Opening {
+  const recent = history.slice(-B.opening.memory);
+  const weights = OPENINGS.map(plan => {
+    const tried = recent.filter(point => point.plan === plan);
+    return 1 + B.opening.reward * tried.filter(point => point.won).length / (1 + tried.length);
+  });
+  let draw = random() * weights.reduce((sum, w) => sum + w, 0);
+  const plan = OPENINGS[weights.findIndex(w => (draw -= w) < 0)] ?? OPENINGS.at(-1)!;
+  return { plan, flank: random() < .5 ? -1 : 1 };
+}
+
 /** Decisions see only the current field, the public round state and visible opponents and darts. */
 export function botBrain(field: BotField) {
   const { random, range, findPath, clear, eye, muzzle, head, body, dir } = field;
@@ -128,6 +145,30 @@ export function botBrain(field: BotField) {
       const distance = (s: BotCover) => hypot(s.x + dir(c.team) * a, s.z - z);
       const options = coverFor(c.team);
       if (options.length) go(c, options.reduce((m, s) => distance(s) < distance(m) ? s : m));
+    },
+    openSide(bots: readonly BotPlayer[], opening: Opening) {
+      const ordered = [...bots].sort((a, b) => a.i - b.i), lead = ordered[0];
+      if (!lead) return;
+      const ladder = field.ladder(lead.team);
+      const runner = opening.plan === 'bell' ? ordered.reduce((a, b) => abs(a.z - ladder.z) <= abs(b.z - ladder.z) ? a : b) : null;
+      const used = new Set<BotCover>(), options = field.cover[lead.team];
+      for (const [i, c] of ordered.entries()) {
+        const [x, z] = field.plan[c.i];
+        const flank = opening.plan === 'flank', middle = opening.plan === 'middle';
+        const depth = flank ? B.opening.flankDepth : B.opening.middleDepth;
+        const lane = field.fieldZ * (flank ? opening.flank * B.opening.flankWidth : (i - (ordered.length - 1) / 2) * B.opening.middleWidth);
+        const rank = (s: BotCover) => flank || middle
+          ? hypot(s.depth - depth, (s.z - lane) / (2 * field.fieldZ))
+          : hypot(s.x + dir(c.team) * x, s.z - z);
+        const spots = options.filter(s => !used.has(s));
+        if (spots.length) {
+          const spot = spots.reduce((best, s) => rank(s) < rank(best) ? s : best);
+          used.add(spot);
+          go(c, spot);
+        }
+        if (c === runner) ring(c);
+        if (opening.plan === 'hold') c.adv += B.opening.hold;
+      }
     },
     tick(c: BotPlayer, dt: number, w: BotWorld) {
       const { players } = w, sk = w.skill(c), d = dir(c.team);

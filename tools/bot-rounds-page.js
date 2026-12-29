@@ -27,10 +27,13 @@
 
   // One round, played as the point whose number is its seed, so the seeds take both ends in turn.
   // The same field, seed, tactics, level and order always give the same one, whatever ran before it
-  globalThis.botRound = ({ seed, foxes, herons, level, first }) => {
+  let history = [[], []], score = [0, 0];
+  globalThis.botRound = ({ seed, foxes, herons, level, first, plans, adaptive }) => {
     game.chars = [...people]; roundState.rest(clean); roundState.dice(seed);
     tactics = [foxes, herons]; settings.skill = level; game.you = nobody; U.uTime.value = seed * 3.7; game.round = seed;
     game.newPoint(); roundState.fresh();
+    if (adaptive) { game.openingHistory = history; game.score = [...score]; }
+    if (plans) game.openings = plans.map(plan => ({ plan, flank: chance() < .5 ? -1 : 1 }));
     for (const c of people) c.gait = newGait();
     if (first === 1) game.chars.reverse();  // in every step the players decide, move and fire in this order
     roundLog = new RoundLog();
@@ -42,9 +45,13 @@
       roundLog.darts(landsOn); roundLog.players(people);
       end = roundLog.events.findLast((e) => e.what === 'point');
     }
+    if (adaptive) {
+      history = game.phase === 'over' ? [[], []] : game.openingHistory;
+      score = game.phase === 'over' ? [0, 0] : game.score;
+    }
     const log = roundLog.events; roundLog = null; game.chars = people;
     if (!end) throw new Error(`Seed ${seed} did not end`);
-    return { seed, foxes, herons, level, first, winner: end.side, why: end.why, seconds: round3(live), log };
+    return { plans: game.openings?.map(o => o?.plan), seed, foxes, herons, level, first, winner: end.side, why: end.why, seconds: round3(live), log };
   };
   return Object.keys(TACTICS);
 })()
