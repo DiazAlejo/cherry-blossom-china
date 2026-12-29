@@ -33,7 +33,7 @@ The Google button uses `GOOGLE_CLIENT_ID` in `wrangler.jsonc`, a public value. T
 
 ## Play a match from the game
 
-The game's online mode is off unless its address names a room: `index.html#room=<ws address with a ticket>`. A ticket comes from the match queue, which needs six players, and works once. It names the match's field: open the page with the room already in its address, or the page reloads to build that field and Play must be pressed again. `tests/online.test.mjs` does all of this with two browser windows: `node --test tests/online.test.mjs` from the repository root, after `npm ci` here.
+The hub opens the online match automatically when its queue assigns a room. To open a match room by hand, use `index.html#room=<ws address with a ticket>`. A ticket comes from the match queue, which needs six players, and works once. It names the match's field: open the page with the room already in its address, or the page reloads to build that field and Play must be pressed again. `tests/online.test.mjs` does all of this with two browser windows: `node --test tests/online.test.mjs` from the repository root, after `npm ci` here.
 
 The game's pages come from Vite at `http://localhost:5173` (`npm start` in the repository root), so a local server needs `ALLOWED_ORIGINS=http://localhost:5173` in `.dev.vars`. Never allow `null` on a deployed server: any sandboxed page can claim it.
 

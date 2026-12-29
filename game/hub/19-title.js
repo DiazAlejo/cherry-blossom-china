@@ -29,7 +29,7 @@ function drawSpot() {
 for (const b of document.querySelectorAll('#spot [data-n]')) b.onclick = () => { party[b.parentElement.id] = +b.dataset.n; drawSpot(); };
 $('ready').onclick = () => { menu.hide(); enterArena(sizeOf().join('v')); };
 $('stepoff').onclick = () => menu.enter();
-hub.openSpot = () => { atSpot = true; me.vx = me.vz = 0; $('spotnote').textContent = `${document.querySelector('#skill [aria-pressed=true]').textContent} bots on ${NetShared.mapOf(settings.field).name}. The title screen changes both.`; drawSpot(); menu.show('spot'); };
+hub.openSpot = () => { atSpot = true; me.vx = me.vz = 0; if (hub.queue.available()) return hub.queue.open(); $('spotnote').textContent = `${document.querySelector('#skill [aria-pressed=true]').textContent} bots on ${NetShared.mapOf(settings.field).name}. The title screen changes both.`; drawSpot(); menu.show('spot'); };
 quality.apply(); applySettings(); app.ready = true;
 { const room = /[#&]room=(wss?:[^&]+)/.exec(location.hash)?.[1]; if (room && !VIEWER) hub.others.join(room); } // before the shaders are ready, since a ticket lasts half a minute
 

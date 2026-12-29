@@ -10,7 +10,7 @@ About 10-15 players. A new arrival joins the fullest hub with room. Players see 
 
 **Title screen:** the game opens in the hub with the title over it. It holds the vest, the bots' level and the field for a match against bots, your profile, settings and controls, and one press starts the walk. It has no way to start a match: you walk to a spot beside the field. Esc brings it back. Walking the park is not offered.
 
-**Today:** the game starts in `hub.html`, a third-person walk through the temple, store and range. Walking through the red gate starts nothing; the spots beside the field start matches against bots, with no queue, and every way out of a match leads back to the hub. Signed in or as a guest, you join an online hub: up to 14 other players are there too, green soldiers in their own vests with their names above them, and the server walks everyone between the hub's real walls. The server runs locally only for now; if the connection ends you walk on alone.
+**Today:** the game starts in `hub.html`, a third-person walk through the temple, store and range. Walking through the red gate starts nothing. Spots beside the field join the online queue, or set up a match against bots when walking alone. Signed in or as a guest, you join an online hub: up to 14 other players are there too, green soldiers in their own vests with their names above them, and the server walks everyone between the hub's real walls. The server runs locally only for now; if the connection ends you walk on alone.
 
 **Graphics recovery:** if the browser loses the hub’s graphics context, the hub stops and explains what happened. It closes any firing-range round under way and lets the tester save unsaved rounds as a file before reloading. Reload the hub starts it again from the usual opening screen.
 
@@ -24,15 +24,15 @@ The blaster comes out inside the shooting area and goes away on leaving it. Whil
 
 ## Online matches
 
-**Today:** the server's queue is not joined from the hub.
+**Today:** step on any spot beside the field while in an online hub to join the queue for six. The screen shows how many players are waiting. Leave queue or Esc takes you back to the field if a match has not been made. Once matched, the game connects to your server room. The online result returns you to the same hub if it has room, or to another if it has filled.
 
-**Planned:** stepping on a spot beside the field starts matchmaking. Six places are filled by people first; after 15-30 seconds bots take the rest. You can leave the queue before the match is made. No ratings or parties. The online result returns you to the same hub if it has room, or to another if it has filled.
+**Planned:** after 15–30 seconds, bots fill any empty places. No ratings or parties.
 
 ## The six spots
 
-Matches, online and private, start from six green spots outside the net on the gate's side of the field: three left and three right of the mid-court opening, right beside it. Stepping on one opens a menu to ready up with the players on the spots or add bots, in any size up to 3v3, such as 1v1 or 2v2. Each hub has one private game room. Online spots come first; an invite link to a private game comes later.
+Matches, online and private, start from six green spots outside the net on the gate's side of the field: three left and three right of the mid-court opening, right beside it. For a private game, stepping on a spot will open a menu to ready up with the players on the spots or add bots, in any size up to 3v3, such as 1v1 or 2v2. Each hub will have one private game room. Online spots come first; an invite link to a private game comes later.
 
-**Today:** the spots work offline. Stepping on any of them opens a menu over the view: none to two bots with you, one to three against you, Ready up to start, Step off or Esc to go on walking. The bots' level and the field are the title screen's.
+**Today, offline:** stepping on any spot opens a menu over the view: none to two bots with you, one to three against you, Ready up to start, Step off or Esc to go on walking. The bots' level and the field are the title screen's.
 
 **Planned:** playing with the people on the other spots, and the one private room per hub.
 

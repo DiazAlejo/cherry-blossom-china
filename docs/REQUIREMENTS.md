@@ -22,14 +22,14 @@
 
 | ID | Requirement | Status |
 |---|---|---|
-| MM-01 | Stepping on a spot beside the field starts online matchmaking; walking through the red gate starts nothing | Partly: the gate starts nothing; the spots do not join the server's queue for six yet |
-| MM-02 | Waiting, matched and connecting are shown; you can leave before a match is made; one queue or match at a time | Partly: server only |
+| MM-01 | Stepping on a spot beside the field starts online matchmaking; walking through the red gate starts nothing | Built: the gate opens onto the field; in an online hub the spots join the queue for six |
+| MM-02 | Waiting, matched and connecting are shown; you can leave before a match is made; one queue or match at a time | Built |
 | MM-03 | Bots fill empty places after 15-30 seconds | Planned |
 | MM-04 | Each match has its own room; only its players join; matches do not affect each other | Built (server) |
 | MM-05 | A missing player never leaves the others waiting | Built (server): starts 30 s after with those present |
 | MM-06 | Six green spots, three each side of the net's mid-court opening, open a menu to ready up or add bots, any size such as 1v1 or 2v2 | Partly: they start offline matches with bots, one to three a side; readying up with other players is planned |
 | MM-07 | One private game room per hub | Planned |
-| MM-08 | After a match, see the result and return to the same hub, or another if it is full | Built for online results: the previous hub is preferred if it has room; matchmaking from the spots is separate |
+| MM-08 | After a match, see the result and return to the same hub, or another if it is full | Built for online results: the previous hub is preferred if it has room |
 
 ## Match ([spec](specs/match.md))
 

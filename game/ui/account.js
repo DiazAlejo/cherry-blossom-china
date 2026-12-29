@@ -23,11 +23,12 @@ const account={me:null,token:'',googleId:null,off:/[#&](room=|views)/.test(locat
   if(me.vest&&!picked){settings.vest=me.vest;this.kept.vest=me.vest;applySettings()}else this.saveVest();
   this.keep();this.draw();this.joinHub()},
  async saveVest(){const vest=settings.vest;if(!this.me||vest===this.kept.vest&&vest===this.me.vest)return;const r=await this.ask('PATCH','/api/me',{vest});if(r.ok&&this.me){this.me.vest=this.kept.vest=vest;this.keep()}},
+ roomAddress(ticket){return `${location.origin.replace(/^http/,'ws')}/ws?ticket=${encodeURIComponent(ticket)}`},
  async joinHub(){const{playerId,name}=this.me,same=this.hubPlayer===playerId;if(same&&this.hubName===name&&hub.others.net)return;Object.assign(this,{hubPlayer:playerId,hubName:name});
   let returning;try{if(location.hash==='#return-match'){const home=JSON.parse(sessionStorage.getItem('park-hub'));if(home?.playerId===playerId)returning=home.room}}catch{}
   const r=await this.ask('POST','/api/hub/join',{returning});if(this.me?.playerId!==playerId)return;
   if(r.ok){try{sessionStorage.setItem('park-hub',JSON.stringify({playerId,room:r.data.room}))}catch{}
-   if(location.hash==='#return-match')history.replaceState(null,'',location.pathname+location.search);hub.others.join(`${location.origin.replace(/^http/,'ws')}/ws?ticket=${encodeURIComponent(r.data.ticket)}`,same)}else{hub.others.quit();hub.others.say('Could not join the online hub. You are walking alone.')}},
+   if(location.hash==='#return-match')history.replaceState(null,'',location.pathname+location.search);hub.others.join(this.roomAddress(r.data.ticket),same)}else{hub.others.quit();hub.others.say('Could not join the online hub. You are walking alone.')}},
  say(text){for(const e of $$('#signsay,#profilesay'))e.textContent=text},
  draw(){const{me}=this;if(!me)return;const guest=me.kind==='guest';
   if(!$('#openprofile')){const b=document.createElement('button');Object.assign(b,{id:'openprofile',className:'item',innerHTML:'Profile <small id="whoami"></small>',onclick:()=>this.open()});b.dataset.row='';$('#title [data-open=sound]').before(b)}

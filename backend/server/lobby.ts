@@ -60,10 +60,14 @@ export class LobbyRoom extends DurableObject<Env> {
     return seat ? this.seatTicket(room, seat) : { status: 'queued', waiting: state.queue.length, needed };
   }
 
-  async leaveQueue(playerId: string): Promise<void> {
+  async leaveQueue(playerId: string): Promise<QueueAnswer | { status: 'left' }> {
     const state = await this.load();
+    // Another player's request can make the match between our last poll and Cancel.
+    const playing = this.seatOf(state, playerId);
+    if (playing) return this.seatTicket(playing.room, playing.seat);
     state.queue = state.queue.filter((p) => p.playerId !== playerId);
     await this.save(state);
+    return { status: 'left' };
   }
 
   /** New arrivals go to the fullest hub with space, so hubs feel busy. */
