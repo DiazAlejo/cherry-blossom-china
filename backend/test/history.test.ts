@@ -28,19 +28,22 @@ test('a match room holds every step of the last second and nothing older', async
   const match = new MatchRoom(context.ctx, { LOBBY: lobbyNamespace([]).namespace });
   const listeners: Record<string, (event: { data: ArrayBuffer }) => void> = {};
   let rates: unknown;
-  const player = { room: 'match-history', playerId: 'p1', name: 'p1', team: 0 };
-  assert.equal(await match.admit(player), true);
-  match.join(player, {
-    addEventListener: (name: string, listener: (typeof listeners)[string]) => { listeners[name] = listener; },
-    send: (bytes: Uint8Array) => {
-      const message = decodeServer(bytes);
-      if (message.type === 'welcome') rates = [message.tickHz, message.snapshotHz, message.inputHz, message.sendHz];
-    },
-    close: () => {},
-  });
+  const room = 'match-history';
+  const players = Array.from({ length: 6 }, (_, slot) => ({ room, playerId: `p${slot + 1}`, name: `p${slot + 1}`, team: slot % 2 }));
+  await match.open(room, players.map(p => p.playerId), 'tournament');
+  for (const [i, player] of players.entries()) {
+    assert.equal(await match.admit(player), true);
+    match.join(player, {
+      addEventListener: (name: string, listener: (typeof listeners)[string]) => { if (!i) listeners[name] = listener; },
+      send: (bytes: Uint8Array) => {
+        const message = decodeServer(bytes);
+        if (!i && message.type === 'welcome') rates = [message.tickHz, message.snapshotHz, message.inputHz, message.sendHz];
+      },
+      close: () => {},
+    });
+  }
   assert.deepEqual(rates, [60, 60, 60, 30]);
   await context.settled();
-  await match.open('match-history', ['p1'], 'tournament');
   while (match.status().phase === PHASE.countdown) t.mock.timers.tick(1);
   assert.equal(match.status().phase, PHASE.live);
   const start = match.status().tick;

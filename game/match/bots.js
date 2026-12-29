@@ -1,9 +1,5 @@
 'use strict';
-const {findPath,free:botCellFree}=NetShared.botPaths(FX,FZ,
-  p=>bunkers.some(b=>b.solids.some(s=>{
-    const dx=p.x-s.x,dz=p.z-s.z;
-    return s.r!==undefined?hypot(dx,dz)<s.r+.4:hypot(max(abs(dx*s.c-dz*s.s)-s.hx,0),max(abs(dx*s.s+dz*s.c)-s.hz,0))<.4;
-  })),p=>pushOut(p,.2,0));
+const {findPath,free:botCellFree}=NetShared.offlineBotPaths(FX,FZ,bunkers,p=>pushOut(p,.2,0));
 // half the east-west and north-south reach of what blocks a walker at a piece
 const footprint=b=>{let x=0,z=0;for(const s of b.solids){const c=abs(s.c??1),n=abs(s.s??0);x=max(x,abs(s.x-b.x)+(s.r??c*s.hx+n*s.hz));z=max(z,abs(s.z-b.z)+(s.r??n*s.hx+c*s.hz))}return[x,z]};
 const COVER=[0,1].map(t=>{const d=TEAM[t].dir,depth=x=>(x*d+FX)/(2*FX);return bunkers.filter(b=>b.type!=='bamboo'&&b.type!=='log'&&b.type!=='bell').flatMap(b=>{if(b.type==='dragon')return[-10,-7.5,-3,3,7.5,10].map(x=>({b,x,z:b.z+dragonZ(x)-1,depth:depth(x),st:'prone',up:true}));

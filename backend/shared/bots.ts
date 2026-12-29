@@ -11,8 +11,20 @@ const angle = (a: number, b: number) => { const d = (b - a) % (2 * PI); return d
 const toward = (a: Spot, b: Spot) => atan2(a.x - b.x, a.z - b.z);
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1];
 
+export const BOT_CELL_METERS = .6;
+type Footprint = Spot & ({ r: number } | { hx: number; hz: number; c: number; s: number });
+
+/** Rounded margins leave narrow passages open where the page's walker can actually fit. */
+export function offlineBotPaths(fx: number, fz: number, bunkers: { solids: Footprint[] }[], touches: (p: Spot) => boolean) {
+  return botPaths(fx, fz, p => bunkers.some(b => b.solids.some(s => {
+    const dx = p.x - s.x, dz = p.z - s.z;
+    return 'r' in s && s.r !== undefined ? hypot(dx, dz) < s.r + .4
+      : 'hx' in s && hypot(max(abs(dx * s.c - dz * s.s) - s.hx, 0), max(abs(dx * s.s + dz * s.c) - s.hz, 0)) < .4;
+  })), touches);
+}
+
 export function botPaths(FX: number, FZ: number, blocks: (p: Spot) => boolean, touches: (p: Spot) => boolean) {
-  const NC=.6,NW=Math.ceil(FX*2/NC),NHh=Math.ceil(FZ*2/NC),blocked=new Uint8Array(NW*NHh);
+  const NC=BOT_CELL_METERS,NW=Math.ceil(FX*2/NC),NHh=Math.ceil(FZ*2/NC),blocked=new Uint8Array(NW*NHh);
   for(let j=0;j<NHh;j++)for(let i=0;i<NW;i++){const p={x:-FX+(i+.5)*NC,z:-FZ+(j+.5)*NC};if(blocks(p))blocked[j*NW+i]=1}
   const cellOf=(x:number,z:number)=>[clamp(floor((x+FX)/NC),0,NW-1),clamp(floor((z+FZ)/NC),0,NHh-1)];
   // A point beside a piece sits in a blocked cell, and the nearest free cell can lie across a thin piece, which a walker

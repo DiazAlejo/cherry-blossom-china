@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { bodyOf, EYE, fieldOf } from '../server/combat.ts';
+import { BOT_CELL_METERS, offlineBotPaths } from '../shared/bots.ts';
 import { BLASTERS, DART, MOVE, SWAP } from '../shared/config.ts';
 import { coverOf, KINDS } from '../shared/cover.ts';
 import * as NetShared from '../shared/browser.ts';
@@ -64,10 +65,10 @@ test('the page’s darts, blasters and moves follow the settings file', () => {
 });
 
 test('the page lifts its sights and its eyes as the server does', () => {
-  const solve = run({ ...math, DART: pageDart(NetShared) }, `${between('function solve(r,dy,v0)', '\n')}; return solve`);
+  const lift = run({ NetShared, Math }, `const {solve}=NetShared; const gun={${between('lift:b=>', '\n')}}; return gun.lift;`);
   BLASTERS.forEach((blaster, i) => {
     const velocity = launch(i, 0, 0);
-    assert.ok(Math.abs(velocity.y / -velocity.z - Math.tan(solve(blaster.zero, 0, blaster.v)[0])) < 1e-9, `lift of blaster ${i}`);
+    assert.ok(Math.abs(velocity.y / -velocity.z - lift({ ...blaster })) < 1e-9, `lift of blaster ${i}`);
   });
 
   const eye = between('stance.eye(stance.vault', ',dt)').replace('stance.eye(', '');
@@ -135,20 +136,20 @@ test('wherever the bots’ route map is free, a player has room to stand', () =>
   const shared = between('const DL=', 'const BK={');
   const pieces = between('const BK={', 'const cCircW');
   const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({x,z,hx,hz,c:cos(turn),s:sin(turn)});const cCirc=(x,z,r)=>({x,z,r});const cBoxW=(b,hx,hz,turn=0)=>({x:b.x,z:b.z,hx,hz,c:cos(b.r+turn),s:sin(b.r+turn)});const cCircW=(b,r)=>({x:b.x,z:b.z,r});const BK={${pieces.slice('const BK={'.length)};${/^const mountain=.*$/m.exec(page)![0]}\nreturn BK`);
-  const bots = readFileSync(new URL('../../game/match/bots.js', import.meta.url), 'utf8');
-  const grid = /^const NC=.*\n(?:for.*\n)/m.exec(bots)![0];
+  const cell = BOT_CELL_METERS;
   for (const map of MAPS) {
     const bunkers = placements(map).map((place) => ({ solids: kinds[place.type].solid({ ...place, c: cos(place.r), s: sin(place.r) }) }));
-    const { blocked, NC, NW } = run({ ...math, bunkers, FX: map.fx, FZ: map.fz }, `${grid}return {blocked,NC,NW}`);
-    let free = 0;
+    const ground = groundOf(map);
+    const { free } = offlineBotPaths(map.fx, map.fz, bunkers, () => { throw new Error("Cell lookup must not walk a route"); });
     const stuck: string[] = [];
-    for (const [cell, taken] of blocked.entries()) {
-      if (taken) continue;
-      free++;
-      const x = -map.fx + (cell % NW + 0.5) * NC, z = -map.fz + (Math.floor(cell / NW) + 0.5) * NC;
-      if (groundOf(map).topAt(x, z)) stuck.push(`${x.toFixed(2)}, ${z.toFixed(2)}`);
+    let count = 0;
+    for (let i = 0; i < Math.ceil(2 * map.fx / cell); i++) for (let j = 0; j < Math.ceil(2 * map.fz / cell); j++) {
+      const x = -map.fx + (i + .5) * cell, z = -map.fz + (j + .5) * cell;
+      if (!free({ x, z })) continue;
+      count++;
+      if (ground.topAt(x, z)) stuck.push(`${x.toFixed(2)}, ${z.toFixed(2)}`);
     }
-    assert.ok(free > 1000, `only ${free} cells are free, so this says little`);
+    assert.ok(count > 1000, `${map.id} must have playable routes`);
     assert.deepEqual(stuck, [], map.id);
   }
 });

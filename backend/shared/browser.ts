@@ -12,4 +12,4 @@ export {
 } from './config.ts';
 export { atLadder, climbRise, ladderFoot } from './bell.ts';
 export { PHASE, POINT_REASON } from './protocol.ts';
-export { botBrain, botPaths, botTrick } from './bots.ts';
+export { botBrain, offlineBotPaths, botTrick } from './bots.ts';
