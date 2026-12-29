@@ -1,0 +1,30 @@
+name: Side study
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  paired-order:
+    if: github.head_ref == 'inf/make-both-sides-of-every-field-fair-76f8'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        field: [tournament, shoothouse, shipment, dallas]
+        from: [1, 105, 209, 313]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium --with-deps
+      - run: node tools/bot-rounds.mjs --field ${{ matrix.field }} --rounds 104 --from ${{ matrix.from }} --first both --out side-study
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sides-${{ matrix.field }}-${{ matrix.from }}
+          path: side-study/
+          retention-days: 3
