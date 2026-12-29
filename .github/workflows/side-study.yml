@@ -5,15 +5,14 @@ on:
 permissions:
   contents: read
 jobs:
-  isolate:
+  held-out-balance:
     if: github.head_ref == 'inf/make-both-sides-of-every-field-fair-76f8'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         field: [tournament, shoothouse, shipment, dallas]
-        probe: [centered-grid, opposite-muzzle, neutral-wind]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,36 +21,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install chromium --with-deps
-      - name: Isolate one asymmetry
-        env:
-          PROBE: ${{ matrix.probe }}
-        run: |
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-          probe = os.environ['PROBE']
-          def edit(file, old, new):
-              p = Path(file)
-              text = p.read_text()
-              assert old in text, (file, old)
-              p.write_text(text.replace(old, new))
-          if probe == 'centered-grid':
-              edit('backend/shared/bots.ts', 'blocked=new Uint8Array(NW*NHh);', 'blocked=new Uint8Array(NW*NHh), X0=NW*NC/2;')
-              edit('backend/shared/bots.ts', '-FX+', '-X0+')
-              edit('backend/shared/bots.ts', '(x+FX)', '(x+X0)')
-          elif probe == 'opposite-muzzle':
-              file = 'game/match/bots.js'
-              edit(file, 'const B=NetShared.BOTS;', 'const B=NetShared.BOTS, mirrored=new V3();\nconst muzzle=c=>{const x=cos(c.yaw),z=-sin(c.yaw),side=(c.muz.x-c.J[1].x)*x+(c.muz.z-c.J[1].z)*z;return mirrored.copy(c.muz).add(new V3(-2*side*x,0,-2*side*z))};')
-              edit(file, 'muzzle:c=>c.muz', 'muzzle')
-              edit(file, 'fireDart(c.muz,', 'fireDart(muzzle(c),')
-          elif probe == 'neutral-wind':
-              edit('game/blaster/darts.js', 'const wx=mood.wind.x*.5', 'const wx=0')
-          else:
-              raise ValueError(probe)
-          PY
-      - run: node tools/bot-rounds.mjs --field ${{ matrix.field }} --rounds 104 --out side-study
+      - run: node tools/bot-rounds.mjs --balance --field ${{ matrix.field }} --from 417 --out side-study
+        continue-on-error: true
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
-          name: sides-${{ matrix.field }}-${{ matrix.probe }}
+          name: side-balance-${{ matrix.field }}
           path: side-study/
+          if-no-files-found: error
           retention-days: 3
