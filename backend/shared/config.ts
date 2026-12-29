@@ -51,6 +51,8 @@ export const LOBBY_RETRY_MS = 5_000;
 export const BURST_SECONDS = 5;
 /** A queued player who stops asking for this long is dropped from the queue. */
 export const QUEUE_STALE_MS = 10_000;
+/** The oldest actively queued player waits this long before empty places go to bots. */
+export const QUEUE_BOT_FILL_MS = 20_000;
 
 export const REGION = 'us-east';
 export const LOCATION_HINT = 'enam';
@@ -109,7 +111,7 @@ export const ROUND = {
   ring: 20, scene: 5,
 } as const;
 
-/** The offline bots. A pair [a, b] is a wait of `a` plus up to `b` more, at random, except in `advance`. */
+/** Match bots. A pair [a, b] is a wait of `a` plus up to `b` more, at random, except in `advance`. */
 export const BOTS = {
   /** Rookie, Club and Pro: aim error in radians, seconds to react, chance to dodge, and boldness. Bots on your side are always `mates`. */
   levels: [{ err: 0.05, react: 0.75, dodge: 0.12, agg: 0.55 }, { err: 0.03, react: 0.45, dodge: 0.34, agg: 1 }, { err: 0.017, react: 0.25, dodge: 0.62, agg: 1.35 }],

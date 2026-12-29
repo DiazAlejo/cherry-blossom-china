@@ -69,7 +69,7 @@ The first release is playable when every requirement in [REQUIREMENTS.md](REQUIR
 2. **Hub first:** the game starts in the shared hub, in third person, with the range and the soldier's look.
 3. **Matchmaking:** the spots beside the field, bots, private games.
 4. **Online match rules:** darts, the bell, rounds and spectating on the server. Built. Online tag replays are still planned.
-5. **Full loop:** results last and players can return to their hub. Matchmaking starts from the field spots. Online bot fill is still planned; the store is parked.
+5. **Full loop:** results last and players can return to their hub. Matchmaking starts from the field spots. Online bot fill lets one person start a match; the store is parked.
 6. **Validation:** concurrent matches, disconnects, delay, full hubs, measured on Cloudflare.
 
 ## 7. Open questions

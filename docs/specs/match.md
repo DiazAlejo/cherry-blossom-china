@@ -39,7 +39,7 @@ If both sides finish a climb on the same server step, nobody scores and the poin
 
 ## Leaving a match
 
-**Planned:** a player who leaves for good is replaced by a bot at the next point. Leaving costs no penalty, and a bad connection costs nothing either. A player who drops can return within 20 seconds, still out if the same point is in play and they were tagged ([requirements](../REQUIREMENTS.md)).
+A bot replaces a player who is still disconnected when the next point starts. A player who drops has 20 seconds to reclaim their place: if they return to the same point they are still out if already tagged, and if a bot has taken over they wait until between points. Leaving costs no penalty ([requirements](../REQUIREMENTS.md)).
 
 ## Out players
 
@@ -91,7 +91,7 @@ Hip fire is the normal way to shoot, and the scope is optional. A hip shot goes 
 
 ## Bots
 
-Offline bots move between cover, lean, shoot with a real dart path and duck from darts, now and then dive or vault, at Rookie, Club or Pro. They neither see nor shoot through cover, however thin, and hold fire while their muzzle reaches into or past it. **Planned:** the same bot logic fills online places and private games, sends the same input a player does, knows nothing extra and is marked as a bot.
+Offline bots move between cover, lean, shoot with a real dart path and duck from darts, now and then dive or vault, at Rookie, Club or Pro. They neither see nor shoot through cover, however thin, and hold fire while their muzzle reaches into or past it. Online bots use the same decisions at Club level and send normal controls to the server. Match notices and the spectator view mark their names with “(bot)”. Bots never count as accounts or appear in saved player results. Online private games are planned.
 
 ## Playtests
 

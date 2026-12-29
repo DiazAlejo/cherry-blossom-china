@@ -24,7 +24,7 @@
 |---|---|---|
 | MM-01 | Stepping on a spot beside the field starts online matchmaking; walking through the red gate starts nothing | Built: the gate opens onto the field; in an online hub the spots join the queue for six |
 | MM-02 | Waiting, matched and connecting are shown; you can leave before a match is made; one queue or match at a time | Built |
-| MM-03 | Bots fill empty places after 15-30 seconds | Planned |
+| MM-03 | Bots fill empty places after 15-30 seconds | Built: the oldest active queue entry waits 20 seconds before filling empty places |
 | MM-04 | Each match has its own room; only its players join; matches do not affect each other | Built (server) |
 | MM-05 | A missing player never leaves the others waiting | Built (server): starts 30 s after with those present |
 | MM-06 | Six green spots, three each side of the net's mid-court opening, open a menu to ready up or add bots, any size such as 1v1 or 2v2 | Partly: they start offline matches with bots, one to three a side; readying up with other players is planned |
@@ -49,7 +49,7 @@
 | GAME-12 | A tagged player sees the last four seconds again from behind the shooter, can skip it and can turn it off | Built offline |
 | GAME-13 | Dive from a sprint into prone and vault cover up to 1.1 m, with no shots during either; bots use both | Built offline and in online movement; only the tournament field has cover that low |
 | GAME-14 | If both sides ring their bell at the same moment, nobody scores and the point is replayed | Built online |
-| GAME-15 | A player who leaves a match for good is replaced by a bot at the next point; leaving costs no penalty | Planned |
+| GAME-15 | A player who leaves a match is replaced by a bot at the next point; leaving costs no penalty | Built |
 | GAME-16 | Every soldier moves as one body: planted boots, hips turned into the move, and natural starts, stops, turns, jumps and landings, with no snap from one pose to the next ([spec](specs/look-and-performance.md#movement)) | Built for matches, replays, online soldiers and hub soldiers |
 | GAME-17 | Your own view moves like a person carrying a blaster: a sprint carry with the front hand in view, sway with your steps, a still scope, and one smooth curve between stances ([spec](specs/look-and-performance.md#your-own-view)) | Built for matches; the hub's range has the carry and the shift |
 | GAME-18 | Playtests can be measured: one file owns every tuned number, a tester can record rounds and save them as a file, a recorded match round replays step by step, and bot rounds repeat by seed ([spec](specs/match.md#playtests)) | Built offline; a firing-range round is recorded but has no replay |
@@ -60,7 +60,7 @@
 |---|---|---|
 | NET-01 | The server decides movement, shots, hits, objectives, time and score | Built |
 | NET-02 | Predict your own movement; show others slightly in the past | Built: one physics engine puts page and server in identical places, and standing players block each other. Late players are drawn moving on for at most 0.1 s, never through cover |
-| NET-03 | A dropped player can return within 20 seconds, still out if they were out | Built (server) |
+| NET-03 | A dropped player can return within 20 seconds, still out if they return to the same point and were out | Built; if a bot holds their place, the handoff is between points |
 | NET-04 | Matchmaking and match rooms in US East; delay, tick rate and ping measured on Cloudflare | Partly: placement hint in place; nothing measured on Cloudflare yet |
 | DATA-01 | Keep accounts, owned and equipped items, matches, players, scores and completion | Built for profiles, the equipped vest and online results; ownership beyond the free vests is planned |
 | ACC-01 | Guests get everything except the store; signed-in players get everything ([spec](specs/hub.md#accounts)) | Built, enforced by the server; the store and private games it speaks of are Planned |

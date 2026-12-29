@@ -144,6 +144,7 @@ interface Dart {
   tick: number;
   age: number;
   path: Vec[];
+  dodged: number;
 }
 
 export class Combat {
@@ -171,6 +172,13 @@ export class Combat {
       next.held = next.next = previous.next;
       next.shots = previous.shots;
     }
+  }
+
+  *visibleDarts() {
+    for (const d of this.darts) yield {
+      live: true, team: d.team, p: d.position, v: d.velocity,
+      get dk() { return d.dodged; }, set dk(bits: number) { d.dodged = bits; },
+    };
   }
 
   forget(slot: number): void { this.shooters.delete(slot); }
@@ -246,7 +254,7 @@ export class Combat {
     const position = this.eyeOf(shooter.state);
     this.darts.push({
       by: shooter.slot, team: shooter.team, position, velocity, hook,
-      lag: rewindSteps(arrived, shot.viewTick, this.tickHz), tick: arrived, age: 0, path: [{ ...position }],
+      lag: rewindSteps(arrived, shot.viewTick, this.tickHz), tick: arrived, age: 0, path: [{ ...position }], dodged: 0,
     });
     return true;
   }

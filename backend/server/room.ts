@@ -20,6 +20,8 @@ export interface Member {
   /** The hit that put this player out, or null while they are in. */
   out: Extract<ServerMessage, { type: 'hit' }> | null;
   socket: WebSocket | null;
+  pending?: boolean;
+  bot?: true;
   /** Messages this connection may still send; refills with time. */
   allowance: number;
   allowanceAt: number;
@@ -50,6 +52,7 @@ export abstract class Room extends DurableObject<Env> {
   protected advance(member: Member, dt: number): void { member.authority.advance(dt); }
   protected snapshot(member: Member): SnapshotPlayer { return { slot: member.slot, ...member.authority.state }; }
   protected shouldTick(): boolean { return this.present().length > 0; }
+  protected beforeStep(): void {}
   protected afterStep(): void {}
   /** Only a match has darts; anywhere else a shot is a message that should not have been sent. */
   protected shot(member: Member, _shot: Extract<ClientMessage, { type: 'shot' }>): void {
@@ -102,12 +105,21 @@ export abstract class Room extends DurableObject<Env> {
       running: this.timer !== null,
       tick: this.tickCount,
       phase: this.phase().phase,
-      players: this.present().map((m) => ({ slot: m.slot, team: m.team, x: m.authority.state.x, z: m.authority.state.z })),
+      players: this.participants().map((m) => ({ slot: m.slot, team: m.team, x: m.authority.state.x, z: m.authority.state.z })),
     };
   }
 
   protected present(): Member[] {
-    return [...this.members.values()].filter((m) => m.socket);
+    return [...this.members.values()].filter((m) => m.socket && !m.pending);
+  }
+
+  protected participants(): Member[] { return this.present(); }
+  protected seatSlot(ticket: Ticket): number { return this.members.get(ticket.playerId)?.slot ?? this.freeSlot(); }
+  protected waitForPoint(_member: Member): boolean { return false; }
+
+  protected rosterEntry(member: Member): Extract<ServerMessage, { type: 'joined' }> {
+    const { slot, team, vest, name, bot } = member;
+    return { type: 'joined', slot, team, vest, name, ...(bot ? { bot } : {}) };
   }
 
   protected broadcast(message: ServerMessage): void {
@@ -143,16 +155,12 @@ export abstract class Room extends DurableObject<Env> {
       member.name = ticket.name;
       member.authority.reset();
     } else {
-      const slot = this.freeSlot();
-      member = {
-        playerId: ticket.playerId, name: ticket.name, team: ticket.team, slot, vest: FIRST_VEST,
-        authority: new Authority(this.spawn(ticket.team, slot), rates.inputHz, this.bounds(ticket.playerId), rates.inputHz / rates.sendHz, this.kind),
-        history: new History(rates.tickHz * HISTORY_SECONDS),
-        out: null, socket: null, allowance: 0, allowanceAt: 0,
-      };
+      member = this.makeMember(ticket.playerId, ticket.name, ticket.team, this.seatSlot(ticket));
       this.members.set(ticket.playerId, member);
     }
+    member.pending = true;
     member.socket = socket;
+    member.pending = this.waitForPoint(member);
     member.allowance = rates.sendHz * BURST_SECONDS;
     member.allowanceAt = Date.now();
 
@@ -165,25 +173,40 @@ export abstract class Room extends DurableObject<Env> {
     });
     socket.addEventListener('error', gone);
 
-    this.send(current, encodeServer({ type: 'welcome', slot: current.slot, team: current.team, map: this.mapIndex(), ...rates }));
-    for (const other of this.present()) {
-      this.send(current, encodeServer({ type: 'joined', slot: other.slot, team: other.team, vest: other.vest, name: other.name }));
+    if (current.pending) this.send(current, encodeServer({ type: 'nextPoint' }));
+    else this.activate(current);
+    this.start();
+  }
+
+  protected makeMember(playerId: string, name: string, team: number, slot: number): Member {
+    const { inputHz, sendHz, tickHz } = RATES[this.kind];
+    return {
+      playerId, name, team, slot, vest: FIRST_VEST,
+      authority: new Authority(this.spawn(team, slot), inputHz, this.bounds(playerId), inputHz / sendHz, this.kind),
+      history: new History(tickHz * HISTORY_SECONDS), out: null, socket: null, allowance: 0, allowanceAt: 0,
+    };
+  }
+
+  protected activate(current: Member): void {
+    current.pending = false;
+    this.send(current, encodeServer({ type: 'welcome', slot: current.slot, team: current.team, map: this.mapIndex(), ...RATES[this.kind] }));
+    for (const other of this.participants()) {
+      this.send(current, encodeServer(this.rosterEntry(other)));
       if (other.out) this.send(current, encodeServer(other.out));
       if (other === current) continue;
-      this.send(other, encodeServer({ type: 'joined', slot: current.slot, team: current.team, vest: current.vest, name: current.name }));
+      this.send(other, encodeServer(this.rosterEntry(current)));
       // Their 'left' made the others forget that this player is out.
       if (current.out) this.send(other, encodeServer(current.out));
     }
     this.connected(current);
     this.send(current, encodeServer({ type: 'phase', ...this.phase() }));
-    this.start();
   }
 
   private leave(member: Member, socket: WebSocket): void {
     // A replaced socket closing late must not remove the connection that replaced it.
     if (member.socket !== socket) return;
     member.socket = null;
-    if (!this.present().length) this.stop();
+    if (!this.shouldTick()) this.stop();
     this.disconnected(member);
   }
 
@@ -207,8 +230,13 @@ export abstract class Room extends DurableObject<Env> {
     } catch (error) {
       return this.drop(member, socket, 4002, (error as Error).message);
     }
+    if (member.pending) return;
     if (message.type === 'ping') this.send(member, encodeServer({ type: 'pong', time: message.time }));
-    else if (message.type === 'shot') this.shot(member, message);
+    else this.control(member, message);
+  }
+
+  protected control(member: Member, message: Exclude<ClientMessage, { type: 'ping' }>): void {
+    if (message.type === 'shot') this.shot(member, message);
     else if (message.type === 'reload') this.reload(member);
     else if (message.type === 'swap') this.swap(member, message.blaster);
     else if (message.type === 'wear') this.wear(member, message.vest);
@@ -220,7 +248,7 @@ export abstract class Room extends DurableObject<Env> {
     const vest = this.shownVest(picked);
     if (member.vest === vest) return;
     member.vest = vest;
-    this.broadcast({ type: 'joined', slot: member.slot, team: member.team, vest, name: member.name });
+    this.broadcast(this.rosterEntry(member));
   }
 
   private start(): void {
@@ -245,7 +273,8 @@ export abstract class Room extends DurableObject<Env> {
     const now = Date.now();
     let due = false;
     for (let i = 0; i < maxCatchUp(tickHz) && now >= this.nextAt - 1; i++) {
-      for (const member of this.present()) this.advance(member, 1 / tickHz);
+      this.beforeStep();
+      for (const member of this.participants()) this.advance(member, 1 / tickHz);
       this.tickCount++;
       this.nextAt += stepMs;
       due ||= this.tickCount % Math.round(tickHz / snapshotHz) === 0;
@@ -260,7 +289,7 @@ export abstract class Room extends DurableObject<Env> {
 
   private sendSnapshots(): void {
     const present = this.present();
-    const players: SnapshotPlayer[] = present.map((m) => this.snapshot(m));
+    const players: SnapshotPlayer[] = this.participants().map((m) => this.snapshot(m));
     for (const member of present) {
       this.send(member, encodeServer({ type: 'snapshot', tick: this.tickCount, ackSeq: member.authority.ackSeq, players }));
     }

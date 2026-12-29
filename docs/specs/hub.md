@@ -26,7 +26,7 @@ The blaster comes out inside the shooting area and goes away on leaving it. Whil
 
 **Today:** step on any spot beside the field while in an online hub to join the queue for six. The screen shows how many players are waiting. Leave queue or Esc takes you back to the field if a match has not been made. Once matched, the game connects to your server room. The online result returns you to the same hub if it has room, or to another if it has filled.
 
-**Planned:** after 15–30 seconds, bots fill any empty places. No ratings or parties.
+A full queue starts right away. Otherwise, after the first active player waits 20 seconds, a new match fills empty places with bots. A player matched to an open bot place in an existing match waits until the next point if a point is live. No ratings or parties.
 
 ## The six spots
 
@@ -60,4 +60,4 @@ The server's enforcement is in [`backend/shared/access.ts`](../../backend/shared
 
 ## Server numbers in use
 
-Ticket into a room: 30 seconds, one use. Return after a drop: 20 seconds. A new match waits 30 seconds for missing players. A queued player who stops asking is dropped after 10 seconds. `backend/shared/config.ts` owns these.
+Ticket into a room: 30 seconds, one use. Return after a drop: 20 seconds. A match with six human places waits at most 30 seconds for missing players. A match formed with bots starts its countdown when the first player connects. A queued player who stops asking is dropped after 10 seconds. `backend/shared/config.ts` owns these.

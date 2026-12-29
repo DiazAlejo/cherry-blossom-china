@@ -21,27 +21,46 @@ type Spot = [x: number, z: number];
 const SHOOTER: Spot = [-8.3, -5.75], TARGET: Spot = [0, -5.75], ASIDE: Spot = [0, -4.55];
 const BY_TANSU: Spot = [7, 0], IN_VIEW: Spot = [16, 2.5], BEHIND_TANSU: Spot = [16, 0];
 
-function setUp(t: TestContext, teams = [0, 1], live = true) {
+async function setUp(t: TestContext, teams = [0, 1], live = true) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
-  const room = new MatchRoom(roomContext().ctx, { LOBBY: lobbyNamespace([]).namespace });
+  const context = roomContext();
+  const room = new MatchRoom(context.ctx, { LOBBY: lobbyNamespace([]).namespace });
   room.combat = new Combat(60, MAPS[0], STEADY);
-  const players = teams.map((team, i) => {
+  // Start a real six-seat countdown, then disconnect the spare actors without starting a new point.
+  const roster = Array.from({ length: 6 }, (_, slot) => ({ team: slot % 2, playerId: `reserve-${slot}`, i: -1 }));
+  for (const [i, team] of teams.entries()) {
+    const slot = roster.findIndex(p => p.team === team && p.i === -1);
+    assert.ok(slot >= 0);
+    roster[slot] = { team, playerId: `p${i}`, i };
+  }
+  const name = 'match-combat';
+  await room.open(name, roster.map(p => p.playerId), MAPS[0].id);
+  const seats = [];
+  for (const { team, playerId, i } of roster) {
     const got: ServerMessage[] = [];
     let seq = 0;
     let listeners: Record<string, (event: { data?: ArrayBuffer; code?: number }) => void> = {};
+    const ticket = { room: name, playerId, name: playerId, team };
     const join = () => {
       listeners = {};
-      room.join({ playerId: `p${i}`, name: `p${i}`, team }, {
+      room.join(ticket, {
         addEventListener: (name: string, listener: (typeof listeners)[string]) => { listeners[name] = listener; },
         send: (bytes: Uint8Array) => { got.push(decodeServer(bytes)); },
         close: () => {},
       });
     };
+    assert.equal(await room.admit(ticket), true);
     join();
-    const member = room.members.get(`p${i}`);
-    return {
+    if (i < 0) { seats.push({ leave: () => listeners.close({ code: 1000 }) }); continue; }
+    const member = room.members.get(playerId);
+    const player = {
       got,
-      reconnect: () => { listeners.close({ code: 1001 }); join(); },
+      reconnect: async () => {
+        listeners.close({ code: 1001 });
+        await context.settled();
+        assert.equal(await room.admit(ticket), true);
+        join();
+      },
       slot: member.slot as number,
       stand: ([x, z]: Spot) => { member.authority.state = { ...member.authority.state, x, z }; },
       lean: (lean: number) => { member.authority.state = { ...member.authority.state, lean }; },
@@ -63,11 +82,16 @@ function setUp(t: TestContext, teams = [0, 1], live = true) {
         listeners.message({ data: encodeClient({ type: 'reload' }).slice().buffer as ArrayBuffer });
       },
     };
-  });
+    seats.push({ i, player });
+  }
+  await context.settled();
+  for (const seat of seats) seat.leave?.();
+  const players = seats.flatMap(seat => seat.player ? [[seat.i, seat.player] as const] : [])
+    .sort(([a], [b]) => a - b).map(([, player]) => player);
+  await context.settled();
   const run = (steps: number) => {
     for (const end = room.status().tick + steps; room.status().tick < end; ) t.mock.timers.tick(1);
   };
-  room.startIfReady({ opened: true, away: {}, present: teams.map((_, i) => `p${i}`) });
   const startLive = () => {
     run(room.match.ends - room.status().tick);
     assert.equal(room.status().phase, PHASE.live);
@@ -79,8 +103,8 @@ function setUp(t: TestContext, teams = [0, 1], live = true) {
 }
 
 /** Both sides standing still long enough to fill the history. */
-function duel(t: TestContext, from = SHOOTER, to = TARGET) {
-  const set = setUp(t);
+async function duel(t: TestContext, from = SHOOTER, to = TARGET) {
+  const set = await setUp(t);
   const [shooter, target] = set.players;
   shooter.stand(from);
   target.stand(to);
@@ -88,8 +112,8 @@ function duel(t: TestContext, from = SHOOTER, to = TARGET) {
   return { ...set, shooter, target };
 }
 
-test('a dart tags an enemy in the open, everyone is told, and whoever is out neither shoots nor is hit again', (t) => {
-  const { shooter, target, run, hits, fired, players } = duel(t);
+test('a dart tags an enemy in the open, everyone is told, and whoever is out neither shoots nor is hit again', async (t) => {
+  const { shooter, target, run, hits, fired, players } = await duel(t);
   shooter.shoot(TARGET);
   run(30);
   assert.deepEqual(hits(), [[shooter.slot, target.slot]]);
@@ -101,19 +125,19 @@ test('a dart tags an enemy in the open, everyone is told, and whoever is out nei
   assert.equal(hits().length, 1);
 });
 
-test('a tagged player who drops and returns is still out on everyone’s screen', (t) => {
-  const { shooter, target, run } = duel(t);
+test('a tagged player who drops and returns is still out on everyone’s screen', async (t) => {
+  const { shooter, target, run } = await duel(t);
   shooter.shoot(TARGET);
   run(30);
-  target.reconnect();
+  await target.reconnect();
   const transport = { send: () => {}, close: () => {}, onMessage: (_bytes: Uint8Array) => {}, onClose: () => {} };
   const watcher = new RoomClient(transport, 'match');
   for (const message of shooter.got) transport.onMessage(encodeServer(message));
   assert.deepEqual([...watcher.out], [target.slot]);
 });
 
-test('a teammate is never tagged, and a dart aimed wide tags nobody', (t) => {
-  const { players: [shooter, mate, enemy], run, hits } = setUp(t, [0, 0, 1]);
+test('a teammate is never tagged, and a dart aimed wide tags nobody', async (t) => {
+  const { players: [shooter, mate, enemy], run, hits } = await setUp(t, [0, 0, 1]);
   shooter.stand(SHOOTER);
   mate.stand(TARGET);
   enemy.stand(ASIDE);
@@ -123,9 +147,9 @@ test('a teammate is never tagged, and a dart aimed wide tags nobody', (t) => {
   assert.deepEqual(hits(), []);
 });
 
-test('a target who has stepped aside is judged where the shooter saw them', (t) => {
+test('a target who has stepped aside is judged where the shooter saw them', async (t) => {
   for (const [viewAge, expected] of [[9, 1], [0, 0]]) {
-    const { shooter, target, run, hits } = duel(t);
+    const { shooter, target, run, hits } = await duel(t);
     shooter.shoot(TARGET, viewAge);
     run(9);
     target.stand(ASIDE);
@@ -135,16 +159,16 @@ test('a target who has stepped aside is judged where the shooter saw them', (t) 
   }
 });
 
-test('a view older than 150 ms is rewound no further than 150 ms', (t) => {
-  const { shooter, target, run, hits } = duel(t);
+test('a view older than 150 ms is rewound no further than 150 ms', async (t) => {
+  const { shooter, target, run, hits } = await duel(t);
   shooter.shoot(TARGET, 40);
   target.stand(ASIDE);
   run(40);
   assert.deepEqual(hits(), []);
 });
 
-test('a view older than the history, after a long freeze, is judged on the newest position', (t) => {
-  const { shooter, target, run, hits } = duel(t);
+test('a view older than the history, after a long freeze, is judged on the newest position', async (t) => {
+  const { shooter, target, run, hits } = await duel(t);
   shooter.shoot(TARGET, 61);
   run(9);
   target.stand(ASIDE);
@@ -152,9 +176,9 @@ test('a view older than the history, after a long freeze, is judged on the newes
   assert.deepEqual(hits(), []);
 });
 
-test('a hit is refused when the target has since got behind cover', (t) => {
+test('a hit is refused when the target has since got behind cover', async (t) => {
   for (const [then, expected] of [[BEHIND_TANSU, 0], [IN_VIEW, 1]] as const) {
-    const { shooter, target, run, hits } = duel(t, BY_TANSU, IN_VIEW);
+    const { shooter, target, run, hits } = await duel(t, BY_TANSU, IN_VIEW);
     shooter.shoot(IN_VIEW, 9);
     run(9);
     target.stand(then);
@@ -164,9 +188,9 @@ test('a hit is refused when the target has since got behind cover', (t) => {
   }
 });
 
-test('a hit is refused when the way to the present position only clips a corner of cover', (t) => {
+test('a hit is refused when the way to the present position only clips a corner of cover', async (t) => {
   // At z 0.925 the bent path crosses the chest's corner for less than the gap between two points of the flight.
-  const { shooter, target, run, hits } = duel(t, BY_TANSU, IN_VIEW);
+  const { shooter, target, run, hits } = await duel(t, BY_TANSU, IN_VIEW);
   shooter.shoot(IN_VIEW, 9);
   run(9);
   target.stand([16, 0.925]);
@@ -174,17 +198,17 @@ test('a hit is refused when the way to the present position only clips a corner 
   assert.deepEqual(hits(), []);
 });
 
-test('a target behind cover all along is not tagged', (t) => {
-  const { shooter, run, hits } = duel(t, BY_TANSU, BEHIND_TANSU);
+test('a target behind cover all along is not tagged', async (t) => {
+  const { shooter, run, hits } = await duel(t, BY_TANSU, BEHIND_TANSU);
   shooter.shoot(BEHIND_TANSU);
   run(60);
   assert.deepEqual(hits(), []);
 });
 
 // Intent: the finding that a changed page could shoot a blaster every 0.3 s where the page's own takes 0.4 s.
-test('a blaster gives one dart for each cycle of its bolt, however fast it is asked', (t) => {
+test('a blaster gives one dart for each cycle of its bolt, however fast it is asked', async (t) => {
   for (const [blaster, cycle] of [[0, 0.4], [1, 0.29], [2, 0.6]]) {
-    const { shooter, run, fired } = duel(t);
+    const { shooter, run, fired } = await duel(t);
     shooter.swap(blaster);
     run(40);
     for (let step = 0; step < 180; step++) { shooter.shoot(ASIDE, 0, blaster); run(1); }
@@ -194,16 +218,16 @@ test('a blaster gives one dart for each cycle of its bolt, however fast it is as
   }
 });
 
-test('nothing is fired before the match is live', (t) => {
-  const { players: [shooter], run, fired } = setUp(t, [0, 1], false);
+test('nothing is fired before the match is live', async (t) => {
+  const { players: [shooter], run, fired } = await setUp(t, [0, 1], false);
   run(10);
   shooter.shoot(TARGET);
   run(10);
   assert.equal(fired(), 0);
 });
 
-test('a blaster carries twenty-five darts and refuses shots once they are gone until a reload', (t) => {
-  const { shooter, run, fired } = duel(t);
+test('a blaster carries twenty-five darts and refuses shots once they are gone until a reload', async (t) => {
+  const { shooter, run, fired } = await duel(t);
   let count = 0;
   const cycle = Math.ceil((TRIGGER.rest + BLASTERS[0].back + BLASTERS[0].fwd) * 60) + 1;
   while (count < 25) {
@@ -224,8 +248,8 @@ test('a blaster carries twenty-five darts and refuses shots once they are gone u
 
 // Intent: the technical audit's part "make server shots fair": a change of blaster is asked for in a message of its own,
 // and everyone is told where a leaning player's dart really leaves from.
-test('a player changes blaster before the match is live and shoots with it once it is', (t) => {
-  const { players: [shooter], run, fired, startLive } = setUp(t, [0, 1], false);
+test('a player changes blaster before the match is live and shoots with it once it is', async (t) => {
+  const { players: [shooter], run, fired, startLive } = await setUp(t, [0, 1], false);
   run(10);
   shooter.swap(1);
   run(31);
@@ -234,8 +258,8 @@ test('a player changes blaster before the match is live and shoots with it once 
   assert.equal(fired(), 1);
 });
 
-test('everyone is told that a leaning player’s dart left from the leaning eye', (t) => {
-  const { players: [shooter, other], run } = setUp(t);
+test('everyone is told that a leaning player’s dart left from the leaning eye', async (t) => {
+  const { players: [shooter, other], run } = await setUp(t);
   shooter.stand(SHOOTER);
   run(10);
   shooter.lean(1);
@@ -247,8 +271,8 @@ test('everyone is told that a leaning player’s dart left from the leaning eye'
 });
 
 // Intent: the review's finding that a shot overtook the inputs sent before it, so a walking player's dart left from behind them.
-test('a shot waits for the inputs sent before it, and what is asked after it waits behind the shot', (t) => {
-  const { shooter, run, players } = duel(t);
+test('a shot waits for the inputs sent before it, and what is asked after it waits behind the shot', async (t) => {
+  const { shooter, run, players } = await duel(t);
   for (let i = 0; i < 10; i++) { shooter.input({ forward: 127 }, { forward: 127 }); run(2); }
   const before = shooter.place();
   shooter.input({ forward: 127 }, { forward: 127 });
@@ -261,8 +285,8 @@ test('a shot waits for the inputs sent before it, and what is asked after it wai
   assert.ok(Math.hypot(told[0].x - x, told[0].z - z) < 1e-5, `left ${told[0].x}, ${told[0].z}, the player is at ${x}, ${z}`);
 });
 
-test('a shot asked as a dive’s recovery ends counts once the input that ends it is applied', (t) => {
-  const { shooter, run, fired } = duel(t);
+test('a shot asked as a dive’s recovery ends counts once the input that ends it is applied', async (t) => {
+  const { shooter, run, fired } = await duel(t);
   shooter.recovering(1 / 60);
   shooter.input({}, {});
   shooter.shoot(ASIDE);
@@ -271,9 +295,9 @@ test('a shot asked as a dive’s recovery ends counts once the input that ends i
   assert.equal(fired(), 1);
 });
 
-test('the wait for the shooter’s inputs does not shorten the rewind', (t) => {
+test('the wait for the shooter’s inputs does not shorten the rewind', async (t) => {
   // The dart needs seven steps to the target, who steps aside as the shot arrives; the four inputs take three.
-  const { shooter, target, run, hits } = duel(t, [-7.3, -5.75]);
+  const { shooter, target, run, hits } = await duel(t, [-7.3, -5.75]);
   shooter.input({}, {});
   shooter.input({}, {});
   shooter.shoot(TARGET, 9);
