@@ -77,7 +77,7 @@ jobs:
             changed=$(git diff --name-only "$BASE" HEAD)
             if echo "$changed" | grep -Eq '^(backend/|game/(player|blaster|match|record)/|game/hub/(16-walk|17-shooting|17b-others|17d-record)\.js$|game/(online|net-shared)\.js$|game/ui/account\.js$|tests/(page|game-helpers|game-menus-and-body\.test|game-moves-and-replays\.test|record\.test)\.mjs$|tools/(browser|bake-models|check-budget|bot-rounds)\.mjs$|tools/bot-rounds-page\.js$)'; then full=true; fi
             if echo "$changed" | grep -Eq '^(game/(ui/|audio\.js$|loading\.js$|hub/prefetch-match\.js$)|tests/loading\.test\.mjs$)'; then menus=true; fi
-            if echo "$changed" | grep -Eq '^(backend/|game/ui/(account|menu)\.js$|game/hub/(03-renderer|17b-others|18b-queue|19-title)\.js$|game/net-shared\.js$|hub\.html$|vite\.config\.js$|tests/(hub-recovery\.test|sign-in\.test|spot-queue\.test|page)\.mjs$|tools/browser\.mjs$)'; then signin=true; fi
+            if echo "$changed" | grep -Eq '^(backend/|game/ui/(account|menu)\.js$|game/hub/(03-renderer|17b-others|18b-queue|18c-private|19-title)\.js$|game/net-shared\.js$|hub\.html$|vite\.config\.js$|tests/(hub-recovery\.test|sign-in\.test|spot-queue\.test|page)\.mjs$|tools/browser\.mjs$)'; then signin=true; fi
           fi
           echo "passed=$passed" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"

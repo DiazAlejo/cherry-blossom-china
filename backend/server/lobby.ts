@@ -1,8 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
-import { HUB_CAPACITY, NO_TEAM, QUEUE_BOT_FILL_MS, QUEUE_STALE_MS, REGION, TEAM_SIZE, TEAMS, TICKET_TTL_MS } from '../shared/config.ts';
+import { HUB_CAPACITY, JOIN_DEADLINE_MS, NO_TEAM, QUEUE_BOT_FILL_MS, QUEUE_STALE_MS, REGION, TEAM_SIZE, TEAMS, TICKET_TTL_MS } from '../shared/config.ts';
 import { MAPS } from '../shared/maps.ts';
 import type { Env } from './env.ts';
-import { matchStub } from './rooms.ts';
+import { newParty, pruneParty, resetReady, startingSlots, updateParty, type Party, type PrivateAction } from './private-party.ts';
+import { hubStub, matchStub } from './rooms.ts';
 import { issueTicket } from './tokens.ts';
 
 export interface Player { playerId: string; name: string }
@@ -17,18 +18,129 @@ interface State {
   hubs: Record<string, { members: string[]; reserved: Record<string, number> }>;
   hubsMade: number;
   matchesMade?: number;
+  privateMatches?: Record<string, string>;
+  opening?: Record<string, number>;
 }
 
 /** One per region: the match queue and which hub a player goes to. */
 export class LobbyRoom extends DurableObject<Env> {
-  private queueWork: Promise<unknown> = Promise.resolve();
+  private lobbyWork: Promise<unknown> = Promise.resolve();
+  // A restart may release waiting pads, but cannot revive readiness for a newly formed lineup.
+  private parties = new Map<string, Party>();
 
   queue(player: Player): Promise<QueueAnswer> { return this.inOrder(() => this.enqueue(player)); }
   leaveQueue(playerId: string): Promise<QueueAnswer | { status: 'left' }> { return this.inOrder(() => this.dequeue(playerId)); }
 
+  async privateSpot(player: Player, hub: string, pad: number, action: PrivateAction) {
+    const state = await this.load();
+    const playing = this.seatOf(state, player.playerId);
+    if (playing && state.privateMatches?.[hub] === playing.room) return this.privateTicket(state, playing);
+    // A slow hub cannot hold up other hubs' admissions, queue polls or match cleanup.
+    if (!state.hubs[hub]) return { status: 'off-spot' } as const;
+    const sampledAt = Date.now();
+    const positions = await hubStub(this.env, hub).playersOnSpots();
+    const entry = await this.inOrder(() => this.visitSpot(player, hub, pad, action, positions, sampledAt));
+    if (entry.status !== 'start') return entry;
+
+    const { room, map, places, seats } = entry;
+    try {
+      await matchStub(this.env, room).open(room, [], map, places);
+    } catch (error) {
+      await this.matchClosed(room);
+      throw error;
+    }
+    const opened = await this.inOrder(async () => {
+      const latest = await this.load();
+      if (latest.privateMatches?.[hub] !== room || !latest.opening?.[room]) return false;
+      delete latest.opening[room];
+      await this.save(latest);
+      return true;
+    });
+    return opened ? this.seatTicket(room, seats.find(p => p.playerId === player.playerId)!) : { status: 'off-spot' } as const;
+  }
+
+  leavePrivate(playerId: string, hub: string) {
+    return this.inOrder(async () => {
+      const state = await this.load();
+      const playing = this.seatOf(state, playerId);
+      if (playing && state.privateMatches?.[hub] === playing.room) return this.privateTicket(state, playing);
+      this.dropClaims(playerId);
+      return { status: 'left' } as const;
+    });
+  }
+
+  private privateTicket(state: State, { room, seat }: { room: string; seat: Seat }) {
+    return state.opening?.[room] ? { status: 'opening' } as const : this.seatTicket(room, seat);
+  }
+
+  private dropClaims(playerId: string): void {
+    for (const [hub, party] of this.parties) {
+      const claims = party.claims.filter(p => p.playerId !== playerId);
+      if (claims.length !== party.claims.length) {
+        party.claims = claims;
+        resetReady(party);
+      }
+      pruneParty(party, Date.now());
+      if (!party.claims.length) this.parties.delete(hub);
+    }
+  }
+
+  private async visitSpot(player: Player, hub: string, pad: number, action: PrivateAction, positions: Record<string, number>, sampledAt: number) {
+    const state = await this.load();
+    const playing = this.seatOf(state, player.playerId);
+    const current = state.privateMatches?.[hub];
+    if (playing && current === playing.room) return this.privateTicket(state, playing);
+    const now = Date.now();
+    const party = this.parties.get(hub);
+    if (now - sampledAt >= QUEUE_STALE_MS || (party && sampledAt < party.sampledAt)) return { status: 'checking' } as const;
+    if (!state.hubs[hub] || positions[player.playerId] !== pad) return { status: 'off-spot' } as const;
+    if (current || playing) return { status: 'busy' } as const;
+    if (party) pruneParty(party, now, positions);
+    const waiting = party?.claims.length ? party : newParty();
+    waiting.sampledAt = sampledAt;
+    if (!updateParty(waiting, player, pad, action, now)) return { status: 'taken' } as const;
+    this.parties.set(hub, waiting);
+    const wasQueued = state.queue.some(p => p.playerId === player.playerId);
+    if (wasQueued) state.queue = state.queue.filter(p => p.playerId !== player.playerId);
+    const slots = startingSlots(waiting, now);
+    if (!slots) {
+      if (wasQueued) await this.save(state);
+      return {
+        status: 'waiting',
+        lineup: waiting.lineup,
+        roster: waiting.claims.map(({ pad, name, ready }) => ({ pad, name, ready })),
+        bots: waiting.bots,
+        filling: waiting.readySince !== undefined,
+      } as const;
+    }
+
+    const room = `match-${crypto.randomUUID()}`;
+    const map = this.nextMap(state);
+    const places = slots.flatMap((id, slot) => id !== undefined ? [{ playerId: id, slot }] : []);
+    const seats = places.flatMap(({ playerId, slot }) => {
+      const p = waiting.claims.find(c => c.playerId === playerId);
+      return p ? [{ playerId: p.playerId, name: p.name, team: slot % TEAMS, map }] : [];
+    });
+    state.privateMatches ??= {};
+    state.opening ??= {};
+    state.privateMatches[hub] = room;
+    state.opening[room] = now + JOIN_DEADLINE_MS;
+    state.matches[room] = seats;
+    await this.save(state);
+    this.parties.delete(hub);
+    return { status: 'start', room, map, places, seats } as const;
+  }
+
+  private nextMap(state: State): string {
+    // Matches take the fields in turn, the tournament one first.
+    state.matchesMade ??= 0;
+    return MAPS[state.matchesMade++ % MAPS.length].id;
+  }
+
+  // Hub reports and matchmaking change the same stored record.
   private inOrder<T>(action: () => Promise<T>): Promise<T> {
-    const run = this.queueWork.then(action);
-    this.queueWork = run.catch(() => {});
+    const run = this.lobbyWork.then(action);
+    this.lobbyWork = run.catch(() => {});
     return run;
   }
 
@@ -37,8 +149,11 @@ export class LobbyRoom extends DurableObject<Env> {
     const now = Date.now();
     const playing = this.seatOf(state, player.playerId);
     // Asking again while a match is live is how a dropped player gets a fresh ticket back into it.
-    if (playing) return this.seatTicket(playing.room, playing.seat);
+    if (playing) return state.opening?.[playing.room]
+      ? { status: 'queued', waiting: 0, needed: TEAM_SIZE * TEAMS }
+      : this.seatTicket(playing.room, playing.seat);
 
+    this.dropClaims(player.playerId);
     state.queue = state.queue.filter((p) => now - p.seenAt < QUEUE_STALE_MS);
     const mine = state.queue.find((p) => p.playerId === player.playerId);
     if (mine) { mine.queuedAt ??= now; mine.seenAt = now; }
@@ -50,8 +165,9 @@ export class LobbyRoom extends DurableObject<Env> {
       await this.save(state);
       // Try the oldest waiter first so frequent polls cannot jump the line.
       if (first.playerId === player.playerId) {
+        const privateRooms = new Set(Object.values(state.privateMatches ?? {}));
         for (const [room, seats] of Object.entries(state.matches)) {
-          if (!seats.length || seats.length >= needed) continue;
+          if (privateRooms.has(room) || !seats.length || seats.length >= needed) continue;
           let team: number | null;
           try { team = await matchStub(this.env, room).reserve(player.playerId); }
           catch { continue; }
@@ -69,9 +185,7 @@ export class LobbyRoom extends DurableObject<Env> {
       state = await this.load();
     }
     const room = `match-${crypto.randomUUID()}`;
-    // Matches take the fields in turn, the tournament one first.
-    state.matchesMade ??= 0;
-    const map = MAPS[state.matchesMade++ % MAPS.length].id;
+    const map = this.nextMap(state);
     const seats: Seat[] = state.queue.splice(0, needed).map((p, i) => ({ playerId: p.playerId, name: p.name, team: i % TEAMS, map }));
     state.matches[room] = seats;
     await this.save(state);
@@ -94,14 +208,18 @@ export class LobbyRoom extends DurableObject<Env> {
     const state = await this.load();
     // Another player's request can make the match between our last poll and Cancel.
     const playing = this.seatOf(state, playerId);
-    if (playing) return this.seatTicket(playing.room, playing.seat);
+    if (playing && !state.opening?.[playing.room]) return this.seatTicket(playing.room, playing.seat);
     state.queue = state.queue.filter((p) => p.playerId !== playerId);
     await this.save(state);
     return { status: 'left' };
   }
 
   /** New arrivals go to the fullest hub with space, so hubs feel busy. */
-  async joinHub(player: Player, returning?: string): Promise<{ room: string; ticket: string }> {
+  joinHub(player: Player, returning?: string): Promise<{ room: string; ticket: string }> {
+    return this.inOrder(() => this.assignHub(player, returning));
+  }
+
+  private async assignHub(player: Player, returning?: string): Promise<{ room: string; ticket: string }> {
     const state = await this.load();
     const now = Date.now();
     for (const hub of Object.values(state.hubs)) {
@@ -123,25 +241,40 @@ export class LobbyRoom extends DurableObject<Env> {
     return { room, ticket };
   }
 
-  async hubMembers(room: string, members: string[]): Promise<void> {
+  hubMembers(room: string, members: string[]): Promise<void> {
+    return this.inOrder(() => this.updateHubMembers(room, members));
+  }
+
+  private async updateHubMembers(room: string, members: string[]): Promise<void> {
     const state = await this.load();
     const hub = (state.hubs[room] ??= { members: [], reserved: {} });
     hub.members = members;
     for (const id of members) delete hub.reserved[id];
-    if (!members.length && !Object.keys(hub.reserved).length) delete state.hubs[room];
+    if (!members.length && !Object.keys(hub.reserved).length) {
+      delete state.hubs[room];
+      this.parties.delete(room);
+    }
     await this.save(state);
   }
 
-  async release(room: string, playerId: string): Promise<void> {
-    const state = await this.load();
-    if (state.matches[room]) state.matches[room] = state.matches[room].filter((s) => s.playerId !== playerId);
-    await this.save(state);
+  release(room: string, playerId: string): Promise<void> {
+    return this.inOrder(async () => {
+      const state = await this.load();
+      if (state.matches[room]) state.matches[room] = state.matches[room].filter(s => s.playerId !== playerId);
+      await this.save(state);
+    });
   }
 
-  async matchClosed(room: string): Promise<void> {
-    const state = await this.load();
-    delete state.matches[room];
-    await this.save(state);
+  matchClosed(room: string): Promise<void> {
+    return this.inOrder(async () => {
+      const state = await this.load();
+      delete state.matches[room];
+      if (state.opening) delete state.opening[room];
+      for (const [hub, current] of Object.entries(state.privateMatches ?? {})) {
+        if (current === room) delete state.privateMatches![hub];
+      }
+      await this.save(state);
+    });
   }
 
   private seatOf(state: State, playerId: string) {
@@ -160,13 +293,23 @@ export class LobbyRoom extends DurableObject<Env> {
   /** Saving the same match again changes nothing. */
   private async record(room: string, seats: Seat[], now: number): Promise<void> {
     await this.env.DB.batch([
-      this.env.DB.prepare('INSERT OR IGNORE INTO matches (id, region, mode, created_at) VALUES (?, ?, ?, ?)').bind(room, REGION, 'standard', now),
+      this.env.DB.prepare('INSERT OR IGNORE INTO matches (id, region, mode, created_at) VALUES (?, ?, \'standard\', ?)').bind(room, REGION, now),
       ...seats.map((s) => this.env.DB.prepare('INSERT OR IGNORE INTO match_players (match_id, player_id, team) VALUES (?, ?, ?)').bind(room, s.playerId, s.team)),
     ]);
   }
 
   private async load(): Promise<State> {
-    return (await this.ctx.storage.get<State>('lobby')) ?? { queue: [], matches: {}, hubs: {}, hubsMade: 0 };
+    const state = (await this.ctx.storage.get<State>('lobby')) ?? { queue: [], matches: {}, hubs: {}, hubsMade: 0 };
+    // A restart between reservation and the MatchRoom call must not strand a private room.
+    for (const [hub, room] of Object.entries(state.privateMatches ?? {})) {
+      const deadline = state.opening?.[room];
+      if (deadline !== undefined && deadline <= Date.now()) {
+        delete state.opening![room];
+        delete state.matches[room];
+        delete state.privateMatches![hub];
+      }
+    }
+    return state;
   }
 
   private async save(state: State): Promise<void> {

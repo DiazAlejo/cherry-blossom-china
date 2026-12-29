@@ -10,9 +10,10 @@ HINTS.queue = [['Esc', 'Back']];
 function matched({ ticket }) {
   hub.leaving = true;
   keys.clear();
-  $('queue-title').textContent = 'Match found';
-  $('queue-cancel').disabled = true;
-  note('Connecting to the match…');
+  const screen = document.querySelector(`#${app.screen}`);
+  screen.querySelector('h2').textContent = 'Match found';
+  for (const button of screen.querySelectorAll('button')) button.disabled = true;
+  screen.querySelector('[role=status]').textContent = 'Connecting to the match…';
   location.href = `index.html#match&room=${account.roomAddress(ticket)}${FLAGS.includes('debug') ? '&debug' : ''}`;
 }
 
@@ -48,7 +49,8 @@ $('queue-cancel').onclick = async () => {
 };
 addEventListener('pagehide', () => clearTimeout(timer));
 hub.queue = {
-  available: () => !!(account.me && hub.others.net?.predictor?.state),
+  matched,
+  available: () => !!(account.me && account.hubRoom && hub.others.net?.predictor?.state),
   open() {
     leaving = false;
     note('Joining the queue…');

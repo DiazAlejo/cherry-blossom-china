@@ -10,7 +10,7 @@ About 10-15 players. A new arrival joins the fullest hub with room. Players see 
 
 **Title screen:** the game opens in the hub with the title over it. It holds the vest, the bots' level and the field for a match against bots, your profile, settings and controls, and one press starts the walk. It has no way to start a match: you walk to a spot beside the field. Esc brings it back. Walking the park is not offered.
 
-**Today:** the game starts in `hub.html`, a third-person walk through the temple, store and range. Walking through the red gate starts nothing. Spots beside the field join the online queue, or set up a match against bots when walking alone. Signed in or as a guest, you join an online hub: up to 14 other players are there too, green soldiers in their own vests with their names above them, and the server walks everyone between the hub's real walls. The server runs locally only for now; if the connection ends you walk on alone.
+**Today:** the game starts in `hub.html`, a third-person walk through the temple, store and range. Walking through the red gate starts nothing. Spots beside the field open the private game menu, with a choice to join the public queue when online. Signed in or as a guest, you join an online hub: up to 14 other players are there too, green soldiers in their own vests with their names above them, and the server walks everyone between the hub's real walls. The server runs locally only for now; if the connection ends you walk on alone.
 
 **Graphics recovery:** if the browser loses the hub’s graphics context, the hub stops and explains what happened. It closes any firing-range round under way and lets the tester save unsaved rounds as a file before reloading. Reload the hub starts it again from the usual opening screen.
 
@@ -24,17 +24,17 @@ The blaster comes out inside the shooting area and goes away on leaving it. Whil
 
 ## Online matches
 
-**Today:** step on any spot beside the field while in an online hub to join the queue for six. The screen shows how many players are waiting. Leave queue or Esc takes you back to the field if a match has not been made. Once matched, the game connects to your server room. The online result returns you to the same hub if it has room, or to another if it has filled.
+**Today:** step on any spot beside the field while in an online hub and choose **Join public queue** to look for a match of six. The screen shows how many players are waiting. Leave queue or Esc takes you back to the field if a match has not been made. Once matched, the game connects to your server room. The online result returns you to the same hub if it has room, or to another if it has filled.
 
 A full queue starts right away. Otherwise, after the first active player waits 20 seconds, a new match fills empty places with bots. A player matched to an open bot place in an existing match waits until the next point if a point is live. No ratings or parties.
 
 ## The six spots
 
-Matches, online and private, start from six green spots outside the net on the gate's side of the field: three left and three right of the mid-court opening, right beside it. For a private game, stepping on a spot will open a menu to ready up with the players on the spots or add bots, in any size up to 3v3, such as 1v1 or 2v2. Each hub will have one private game room. Online spots come first; an invite link to a private game comes later.
+Matches start from six green spots outside the net on the gate's side of the field: three left and three right of the mid-court opening. Step on a left spot to play as the Lantern Foxes or a right spot to play as the Stone Herons. The menu shows players on both sides and lets anyone on a spot add bots, up to three players or bots per side. Changes to the players or bot counts clear everyone’s ready state. Step off or press Esc to release your spot.
 
 **Today, offline:** stepping on any spot opens a menu over the view: none to two bots with you, one to three against you, Ready up to start, Step off or Esc to go on walking. The bots' level and the field are the title screen's.
 
-**Planned:** playing with the people on the other spots, and the one private room per hub.
+One private game can run at a time in each hub. Once everyone on a spot is ready and both sides have someone to play, the room starts at the chosen size. If all players are ready but the other side stays empty for 20 seconds, one bot fills it. The public queue cannot fill private seats. Finished matches send players back to their previous hub if it has room. Invite links are not available.
 
 ## Store
 
@@ -52,7 +52,7 @@ Everyone has a profile: a searchable name#1234, the vest they wear and their sta
 |---|---|---|
 | Walk and play bots | Yes | Yes |
 | Hub and matchmaking | Yes | Yes |
-| Private games (Planned) | Yes | Yes |
+| Private games | Yes | Yes |
 | Store (Planned) | No | Yes |
 | Saved on the server | Name, vest and stats | Name, vest and stats; bought items (Planned) |
 
@@ -60,4 +60,4 @@ The server's enforcement is in [`backend/shared/access.ts`](../../backend/shared
 
 ## Server numbers in use
 
-Ticket into a room: 30 seconds, one use. Return after a drop: 20 seconds. A match with six human places waits at most 30 seconds for missing players. A match formed with bots starts its countdown when the first player connects. A queued player who stops asking is dropped after 10 seconds. `backend/shared/config.ts` owns these.
+Ticket into a room: 30 seconds, one use. Return after a drop: 20 seconds. A match with six human places waits at most 30 seconds for missing players. A public match formed with bots starts its countdown when the first player connects. A private match gives its human players up to 30 seconds to connect before a bot takes a missing place. A queued player who stops asking is dropped after 10 seconds. `backend/shared/config.ts` owns these.

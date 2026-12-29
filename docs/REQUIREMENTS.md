@@ -22,13 +22,13 @@
 
 | ID | Requirement | Status |
 |---|---|---|
-| MM-01 | Stepping on a spot beside the field starts online matchmaking; walking through the red gate starts nothing | Built: the gate opens onto the field; in an online hub the spots join the queue for six |
+| MM-01 | Spots beside the field offer online matchmaking; walking through the red gate starts nothing | Built: the gate opens onto the field; in an online hub the spots open a menu with the public queue for six |
 | MM-02 | Waiting, matched and connecting are shown; you can leave before a match is made; one queue or match at a time | Built |
 | MM-03 | Bots fill empty places after 15-30 seconds | Built: the oldest active queue entry waits 20 seconds before filling empty places |
 | MM-04 | Each match has its own room; only its players join; matches do not affect each other | Built (server) |
 | MM-05 | A missing player never leaves the others waiting | Built (server): starts 30 s after with those present |
-| MM-06 | Six green spots, three each side of the net's mid-court opening, open a menu to ready up or add bots, any size such as 1v1 or 2v2 | Partly: they start offline matches with bots, one to three a side; readying up with other players is planned |
-| MM-07 | One private game room per hub | Planned |
+| MM-06 | Six green spots, three each side of the net's mid-court opening, open a menu to ready up or add bots, any size such as 1v1 or 2v2 | Built: players ready up on their chosen sides online, with up to three players or bots per side; offline matches use bots |
+| MM-07 | One private game room per hub | Built: only players on spots in the same hub can claim seats; public matchmaking does not fill them |
 | MM-08 | After a match, see the result and return to the same hub, or another if it is full | Built for online results: the previous hub is preferred if it has room |
 
 ## Match ([spec](specs/match.md))
@@ -63,7 +63,7 @@
 | NET-03 | A dropped player can return within 20 seconds, still out if they return to the same point and were out | Built; if a bot holds their place, the handoff is between points |
 | NET-04 | Matchmaking and match rooms in US East; delay, tick rate and ping measured on Cloudflare | Partly: placement hint in place; nothing measured on Cloudflare yet |
 | DATA-01 | Keep accounts, owned and equipped items, matches, players, scores and completion | Built for profiles, the equipped vest and online results; ownership beyond the free vests is planned |
-| ACC-01 | Guests get everything except the store; signed-in players get everything ([spec](specs/hub.md#accounts)) | Built, enforced by the server; the store and private games it speaks of are Planned |
+| ACC-01 | Guests get everything except the store; signed-in players get everything ([spec](specs/hub.md#accounts)) | Built, enforced by the server; the store is planned |
 | ACC-02 | Sign in with Google; the server keeps the Google subject, never the email | Built; the registration at Google lists local addresses only, so the site's address must be added before it opens |
 | ACC-03 | Guest device profile: a searchable name#1234, saved stats and a one-time link code (10 minutes) to add another device; identified by a key in the browser, never by IP address | Built; profiles show completed online matches and wins |
 

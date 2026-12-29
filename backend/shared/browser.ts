@@ -4,7 +4,7 @@ export { webSocketTransport, faultyTransport } from './transport.ts';
 export { MAPS, mapOf, placements, ticketMap } from './maps.ts';
 export { BUTTON, emptyMove, giveWay, matchBounds, runDown, step, walkAlong } from './movement.ts';
 export { useRapier, vaultAhead } from './physics.ts';
-export { floorAt, HUB_BOUNDS, HUB_MOVE, hubGround } from './hub.ts';
+export { floorAt, HUB_BOUNDS, HUB_MOVE, HUB_SPOTS, hubGround, hubSpotAt } from './hub.ts';
 export { aimSpread, DRAG, launch, rollDart, solveDartAim as solve } from './darts.ts';
 export {
   BLASTERS, BOTS, CHAT_LINES, DART, EMOTES, EYES, HOOK, HUB_CAPACITY, KNEE_DOWN, LEAN, LOAD, matchVest, MOVE, NO_TEAM,

@@ -14,7 +14,7 @@ const MAP = {
   gate: { half: 3.9 }, // the gap in the north wall
   arena: { x0: -25, x1: 25, z0: -53, apron: 3 }, // walled ground round the field, from the north wall up; apron: how far the dark strip reaches from the net
   field: { x0: -20, x1: 20, z0: -48, z1: -27.4, mouth: 2.5 }, // netted on every side; mouth: half the framed opening at mid-court, which a net gate closes
-  spots: { r: 0.85, z: -25.9, xs: [-7.7, -5.7, -3.7, 3.7, 5.7, 7.7] }, // where matches start: outside the near sideline, three right beside each side of the opening
+  spots: NetShared.HUB_SPOTS,
 };
 const LANES = 6, LANE_W = (MAP.range.x1 - MAP.range.x0 - 0.4) / LANES, laneX = (i) => MAP.range.x0 + 0.2 + LANE_W * (i + 0.5);
 // Named areas for the logic that comes later, first match wins.

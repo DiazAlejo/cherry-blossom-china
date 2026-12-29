@@ -1,10 +1,11 @@
 import './rapier.ts';
 import { can, type Feature } from '../shared/access.ts';
-import { VESTS } from '../shared/config.ts';
+import { REGION, TEAM_SIZE, TEAMS, VESTS } from '../shared/config.ts';
 import type { Env } from './env.ts';
 import { findPlayer, forgetDevice, guestOf, isDeviceKey, makeLinkCode, playerOfDevice, playerOfIdentity, profileOf, rename, signInWithGoogle, useLinkCode, wearVest } from './accounts.ts';
 import { googleKeys, googleSubject } from './google.ts';
 import { checkName, readTag } from './names.ts';
+import type { PrivateAction } from './private-party.ts';
 import { hubStub, lobbyStub, matchStub } from './rooms.ts';
 import { issueSession, readSession, readTicket, type Session } from './tokens.ts';
 
@@ -175,6 +176,22 @@ async function answer(request: Request, env: Env): Promise<Response> {
     if (session instanceof Response) return session;
     const { returning } = await body(request);
     return json(await lobbyStub(env).joinHub({ playerId: session.playerId, name: session.name }, typeof returning === 'string' && returning.length < 40 ? returning : undefined));
+  }
+  if (route === 'POST /api/hub/private' || route === 'DELETE /api/hub/private') {
+    const session = await sessionFor(request, env, 'matchmaking');
+    if (session instanceof Response) return session;
+    const { hub, pad, kind, ready, lineup, team, count } = await body(request);
+    if (typeof hub !== 'string' || hub.length >= 40 || !new RegExp(`^hub-${REGION}-[1-9]\\d*$`).test(hub)) return refuse(400, 'Choose a spot in your hub.');
+    const lobby = lobbyStub(env);
+    if (request.method === 'DELETE') return json(await lobby.leavePrivate(session.playerId, hub));
+    if (!Number.isInteger(pad) || (pad as number) < 0 || (pad as number) >= TEAM_SIZE * TEAMS) return refuse(400, 'Choose a field spot.');
+    let action: PrivateAction;
+    if (kind === 'look') action = { kind };
+    else if (kind === 'ready' && typeof ready === 'boolean' && typeof lineup === 'string' && lineup.length === 36) action = { kind, ready, lineup };
+    else if (kind === 'bots' && typeof team === 'number' && Number.isInteger(team) && team >= 0 && team < TEAMS
+      && typeof count === 'number' && Number.isInteger(count) && count >= 0 && count <= TEAM_SIZE) action = { kind, team, count };
+    else return refuse(400, 'Choose a private game action.');
+    return json(await lobby.privateSpot({ playerId: session.playerId, name: session.name }, hub, pad as number, action));
   }
   if (route === 'POST /api/queue' || route === 'DELETE /api/queue') {
     const session = await sessionFor(request, env, 'matchmaking');

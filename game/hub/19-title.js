@@ -19,7 +19,7 @@ menu.hero = hub.others.you;
 if (!VIEWER) {
   $('enter').onclick = () => menu.enter(); fieldRow(NetShared.mapOf(settings.field).id);
 }
-// A spot's menu stays over the view from the spot. Everyone else in a private game is a bot.
+// A spot’s menu stays over the field instead of moving the camera back to the temple.
 let atSpot = false; const party = { mates: 0, rivals: 1 }, sizeOf = () => [party.mates + 1, party.rivals];
 HINTS.spot = [['↑↓', 'Select'], ['← →', 'Change'], ['Enter', 'Confirm'], ['Esc', 'Step off']];
 function drawSpot() {
@@ -29,7 +29,7 @@ function drawSpot() {
 for (const b of document.querySelectorAll('#spot [data-n]')) b.onclick = () => { party[b.parentElement.id] = +b.dataset.n; drawSpot(); };
 $('ready').onclick = () => { menu.hide(); enterArena(sizeOf().join('v')); };
 $('stepoff').onclick = () => menu.enter();
-hub.openSpot = () => { atSpot = true; me.vx = me.vz = 0; if (hub.queue.available()) return hub.queue.open(); $('spotnote').textContent = `${document.querySelector('#skill [aria-pressed=true]').textContent} bots on ${NetShared.mapOf(settings.field).name}. The title screen changes both.`; drawSpot(); menu.show('spot'); };
+hub.openSpot = (pad) => { atSpot = true; me.vx = me.vz = 0; if (hub.queue.available()) return hub.privateGame.open(pad); $('spotnote').textContent = `${document.querySelector('#skill [aria-pressed=true]').textContent} bots on ${NetShared.mapOf(settings.field).name}. The title screen changes both.`; drawSpot(); menu.show('spot'); };
 quality.apply(); applySettings(); app.ready = true;
 { const room = /[#&]room=(wss?:[^&]+)/.exec(location.hash)?.[1]; if (room && !VIEWER) hub.others.join(room); } // before the shaders are ready, since a ticket lasts half a minute
 

@@ -3,6 +3,9 @@ import { DECKS, SOLIDS } from './hub-shape.ts';
 import { MOVE } from './config.ts';
 import { Ground, loaded, turned } from './physics.ts';
 
+export const HUB_SPOTS = { r: 0.85, z: -25.9, xs: [-7.7, -5.7, -3.7, 3.7, 5.7, 7.7] } as const;
+export const hubSpotAt = (x: number, z: number): number => HUB_SPOTS.xs.findIndex(s => Math.hypot(x - s, z - HUB_SPOTS.z) < HUB_SPOTS.r);
+
 /** A post `r`, or a turned box `hx` by `hz`, standing from `y0` to `y1`. */
 export type HubSolid = { x: number; z: number; y0: number; y1: number } & ({ r: number } | { r?: undefined; hx: number; hz: number; c: number; s: number });
 /** A raised floor. */

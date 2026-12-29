@@ -7,7 +7,7 @@ const { $, abs, ceil, clamp, cos, exp, hypot, min, sin, MAP, MOVE, ZONES, decks,
    ========================================================================== */
 me.y = PODIUM.y; me.eye = PODIUM.y + MOVE.eye;
 const ground = NetShared.hubGround(solids, decks), floorAt = (x, z, y) => NetShared.floorAt(x, z, y, ground);
-const spotAt = (x, z) => MAP.spots.xs.findIndex((s) => hypot(x - s, z - MAP.spots.z) < MAP.spots.r); // -1 on none
+const spotAt = NetShared.hubSpotAt;
 let onSpot = -1; // stepping onto a spot opens its menu once; standing on it does not open it again
 let leaving = false;
 function enterArena(size) { // '2v1' is two on your side against one
@@ -26,7 +26,7 @@ function step(dt) {
   }
   gun.sprint = runs && f > 0 && hypot(me.vx, me.vz) > 4 && gun.q <= 0; // a run lowers the blaster, a shot asked for raises it
   me.eye += (me.y + MOVE.eye - me.eye) * (1 - exp(-14 * dt)); me.lean += ((keys.has('run') ? 0 : keys.has('leanR') - keys.has('leanL')) - me.lean) * (1 - exp(-10 * dt));
-  const spot = spotAt(me.x, me.z); if (spot !== onSpot) { onSpot = spot; if (spot >= 0) hub.openSpot(); }
+  const spot = spotAt(me.x, me.z); if (spot !== onSpot) { onSpot = spot; if (spot >= 0) hub.openSpot(spot); }
 }
 const inSolid = (x, y, z, r) => solids.some((o) => { if (y < o.y0 || y > o.y1) return false; const a = x - o.x, b = z - o.z; return o.r ? hypot(a, b) < o.r + r : abs(a * o.c - b * o.s) < o.hx + r && abs(a * o.s + b * o.c) < o.hz + r; });
 // The camera stands behind the soldier's right shoulder, and goes to the eye while the blaster is out: practice is for matches, which are in first person.
