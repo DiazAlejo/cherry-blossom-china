@@ -69,11 +69,11 @@ export const NO_DRAWING = `(${() => {
 }})()`;
 
 // draws: false opens every page in this window without drawing (see NO_DRAWING).
-export async function openPage(file, { viewport, draws = true } = {}) {
+export async function openPage(file, { viewport, draws = true, backForwardCache = false } = {}) {
   const errors = [];
   const base = await serve();
   // A Chromium of its own for each page, as the hand-written driver started one per page.
-  const browser = await launchChromium();
+  const browser = await launchChromium({ backForwardCache });
   const context = await browser.newContext(viewport
     ? { viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: viewport.deviceScaleFactor ?? 1 }
     : { viewport: null });

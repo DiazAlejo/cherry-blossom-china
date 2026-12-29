@@ -7,7 +7,7 @@
 | ID | Requirement | Status |
 |---|---|---|
 | HUB-01 | A hub holds about 10-15 players; arrivals go to the fullest one with room, per region | Partly: the server fills the fullest hub, limit 15; one region, run locally only |
-| HUB-02 | Players see each other move, join and leave; hubs share no live state | Built: signing in or continuing as a guest joins a hub, shown with name and vest; the server runs locally only |
+| HUB-02 | Players see each other move, join and leave; hubs share no live state | Built: signing in or continuing as a guest joins a hub, shown with name and vest; navigating away removes the soldier from the hub; the server runs locally only |
 | HUB-03 | The game spawns you in the hub, in third person | Built: starts in the hub under the title screen; the view goes to first person while the blaster is out on the range |
 | HUB-04 | Preset quick chat and emotes; no free text or voice | Built: nine lines and six emotes, passed on by the hub's server; the server runs locally only |
 | HUB-05 | View, equip and keep your soldier and vest; looks change no stats | Partly: the vest and name are saved to the profile or account and shown to others; blue and yellow are worn in the hub only; nothing else can be chosen yet |
