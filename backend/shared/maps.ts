@@ -1,3 +1,5 @@
+import { ROUND } from './config.ts';
+
 // Every match field, as data. The server reads it here and the game page through browser.ts, so the two cannot differ.
 // x: metres east. z: metres south. r: turn. `once` rows stand on the halfway line; each `half` row is the Herons'
 // side and is mirrored for the Foxes.
@@ -107,7 +109,7 @@ export function placements(map: MapData): Placement[] {
       // Two bamboo walls end to end behind each start.
       ...[-1.04, 1.04].map((z) => at(['bamboo', s * (map.fx - 0.35), z])),
       // The bell to ring, over its ladder, in front of them.
-      at(['bell', s * (map.fx - 1.9), 0, -s * Q]),
+      at(['bell', s * (map.fx - ROUND.bellInset), 0, -s * Q]),
     ]),
   ];
 }

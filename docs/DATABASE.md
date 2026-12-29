@@ -15,7 +15,7 @@ No table holds an IP address. Server logs are a separate matter; see [the safegu
 
 ## Tables today
 
-Nine tables, from [`0001_init.sql`](../backend/migrations/0001_init.sql) and [`0002_accounts.sql`](../backend/migrations/0002_accounts.sql):
+Nine tables, from [`0001_init.sql`](../backend/migrations/0001_init.sql), [`0002_accounts.sql`](../backend/migrations/0002_accounts.sql) and [`0003_results.sql`](../backend/migrations/0003_results.sql):
 
 | Table | Holds |
 |---|---|
@@ -26,17 +26,10 @@ Nine tables, from [`0001_init.sql`](../backend/migrations/0001_init.sql) and [`0
 | `items` | Item id, kind and name: the eight vests |
 | `inventory` | The items a player owns. Empty: every vest is free to all |
 | `loadouts` | The item a player wears in each slot: the vest |
-| `matches` | Id, region, mode and creation time |
-| `match_players` | The players in a match, with their team; indexed by player |
+| `matches` | Id, region, mode, creation time and, once finished, field, both team scores, finish time and end reason |
+| `match_players` | Players and teams, indexed by player; tags, manually rung bells and whether each player finished |
 
-## Planned for launch
-
-The same nine tables, with more columns. Each planned change is owned by the work that builds it.
-
-| Table | Planned change | Owned by |
-|---|---|---|
-| `matches` | Field, score, end time and how the match ended | Results work |
-| `match_players` | Tags, bells and whether the player finished | Results work |
+A seat reservation or a departure before the last point does not count as a finished match. The profile counts completed matches and wins from the saved rows. The match room keeps the final result durably until it has written the full result and released the match from the lobby.
 
 Rules for this data:
 

@@ -5,7 +5,7 @@ import { groundOf, vaultAhead, type Ground, type Spot } from './physics.ts';
 
 export { RADIUS } from './physics.ts';
 
-export const BUTTON = { sprint: 1, crouch: 2, prone: 4, kneel: 8, jump: 16, leanLeft: 32, leanRight: 64 } as const;
+export const BUTTON = { sprint: 1, crouch: 2, prone: 4, kneel: 8, jump: 16, leanLeft: 32, leanRight: 64, climb: 128 } as const;
 
 export interface Input {
   seq: number;

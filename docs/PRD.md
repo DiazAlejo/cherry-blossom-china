@@ -17,7 +17,7 @@ A hub-first game, in the way Club Penguin is: you spawn in a social hub with oth
 | Offline match against bots | Built |
 | Hub | Models, layout, store shelves and shooting range built as a walk in third person, with the other players of an online hub, preset quick chat and emotes once you sign in with Google or continue as a guest; the game starts there, under the title screen, the red gate leads to a walkway around the netted playing field, and six green spots beside it start matches against bots from 1v1 to 3v3 |
 | Online server | Google sign-in, guest profiles, hub and match rooms, queue, movement and dart hits, run locally only |
-| Online play from the game | Two or more windows walk and shoot in one match, and the server decides the tags; no rounds yet |
+| Online play from the game | The server decides movement, tags, bell rounds and the first-to-four result. The result is saved to player profiles. |
 | Deployment | None yet; the plan is in [DEPLOYMENT.md](DEPLOYMENT.md) |
 
 ## 3. Scope
@@ -68,8 +68,8 @@ The first release is playable when every requirement in [REQUIREMENTS.md](REQUIR
 1. **Foundation:** two browsers share a server-run room. Partly done: they walk and shoot in a local match.
 2. **Hub first:** the game starts in the shared hub, in third person, with the range and the soldier's look.
 3. **Matchmaking:** the spots beside the field, bots, private games.
-4. **Online match rules:** darts, the bell, rounds and spectating on the server. Partly done: darts.
-5. **Full loop:** results and items last; players return to their hub; the store sells.
+4. **Online match rules:** darts, the bell, rounds and spectating on the server. Built. Online tag replays are still planned.
+5. **Full loop:** results last and players can return to their hub. Matchmaking from the spots and bots are still planned; the store is parked.
 6. **Validation:** concurrent matches, disconnects, delay, full hubs, measured on Cloudflare.
 
 ## 7. Open questions

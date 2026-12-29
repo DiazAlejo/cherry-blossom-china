@@ -29,26 +29,26 @@
 | MM-05 | A missing player never leaves the others waiting | Built (server): starts 30 s after with those present |
 | MM-06 | Six green spots, three each side of the net's mid-court opening, open a menu to ready up or add bots, any size such as 1v1 or 2v2 | Partly: they start offline matches with bots, one to three a side; readying up with other players is planned |
 | MM-07 | One private game room per hub | Planned |
-| MM-08 | After a match, see the result and return to the same hub, or another if it is full | Partly: the result leads back to the one-player hub |
+| MM-08 | After a match, see the result and return to the same hub, or another if it is full | Built for online results: the previous hub is preferred if it has room; matchmaking from the spots is separate |
 
 ## Match ([spec](specs/match.md))
 
 | ID | Requirement | Status |
 |---|---|---|
-| GAME-01 | First person, 3v3, first to 4 points | Built offline |
-| GAME-02 | One hit puts you out until the next point; no respawn inside it | Built offline; online the server decides each tag and the game shows it, no next point yet |
-| GAME-03 | A point is won by ringing the bell at the other side's start, after a climb | Built offline |
-| GAME-04 | A cleared field gives 20 seconds to ring, then the game rings it | Built offline |
-| GAME-05 | After 3 minutes the side with more players standing wins; level means no point | Built offline |
-| GAME-06 | Reset, spawn, countdown, play, record, next point or end | Built offline; countdown only on the server |
-| GAME-07 | Out players watch a living teammate and can switch; they cannot act | Built offline |
+| GAME-01 | First person, 3v3, first to 4 points | Built offline and online |
+| GAME-02 | One hit puts you out until the next point; no respawn inside it | Built offline and online |
+| GAME-03 | A point is won by ringing the bell at the other side's start, after a climb | Built offline and online |
+| GAME-04 | A cleared field gives 20 seconds to ring, then the game rings it | Built offline and online |
+| GAME-05 | After 3 minutes the side with more players standing wins; level means no point | Built offline and online |
+| GAME-06 | Reset, spawn, countdown, play, record, next point or end | Built offline and online; playtest recording remains offline |
+| GAME-07 | Out players watch a living teammate and can switch; they cannot act | Built offline and online |
 | GAME-08 | Offline matches against bots at three skill levels | Built |
 | GAME-09 | Four fields in the same Japanese cover (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the hub's title screen; online rooms take them in turn |
 | GAME-10 | Raw mouse on by default, with a fallback lock if the browser refuses it, and rebindable keys, mouse buttons and the wheel in the park and the offline match | Built |
 | GAME-11 | Run-and-gun hip fire that follows the dot and clears your own cover, an optional scope, and faster darts | Built offline and online; the server uses the same speeds and spread |
 | GAME-12 | A tagged player sees the last four seconds again from behind the shooter, can skip it and can turn it off | Built offline |
 | GAME-13 | Dive from a sprint into prone and vault cover up to 1.1 m, with no shots during either; bots use both | Built offline and in online movement; only the tournament field has cover that low |
-| GAME-14 | If both sides ring their bell at the same moment, nobody scores and the point is replayed | Planned |
+| GAME-14 | If both sides ring their bell at the same moment, nobody scores and the point is replayed | Built online |
 | GAME-15 | A player who leaves a match for good is replaced by a bot at the next point; leaving costs no penalty | Planned |
 | GAME-16 | Every soldier moves as one body: planted boots, hips turned into the move, and natural starts, stops, turns, jumps and landings, with no snap from one pose to the next ([spec](specs/look-and-performance.md#movement)) | Built for matches, replays, online soldiers and hub soldiers |
 | GAME-17 | Your own view moves like a person carrying a blaster: a sprint carry with the front hand in view, sway with your steps, a still scope, and one smooth curve between stances ([spec](specs/look-and-performance.md#your-own-view)) | Built for matches; the hub's range has the carry and the shift |
@@ -58,14 +58,14 @@
 
 | ID | Requirement | Status |
 |---|---|---|
-| NET-01 | The server decides movement, shots, hits, objectives, time and score | Partly: movement, shots and hits, sent and shown by the game |
+| NET-01 | The server decides movement, shots, hits, objectives, time and score | Built |
 | NET-02 | Predict your own movement; show others slightly in the past | Built: one physics engine puts page and server in identical places, and standing players block each other. Late players are drawn moving on for at most 0.1 s, never through cover |
 | NET-03 | A dropped player can return within 20 seconds, still out if they were out | Built (server) |
 | NET-04 | Matchmaking and match rooms in US East; delay, tick rate and ping measured on Cloudflare | Partly: placement hint in place; nothing measured on Cloudflare yet |
-| DATA-01 | Keep accounts, owned and equipped items, matches, players, scores and completion | Partly: accounts, guest profiles, the equipped vest, matches and players |
+| DATA-01 | Keep accounts, owned and equipped items, matches, players, scores and completion | Built for profiles, the equipped vest and online results; ownership beyond the free vests is planned |
 | ACC-01 | Guests get everything except the store; signed-in players get everything ([spec](specs/hub.md#accounts)) | Built, enforced by the server; the store and private games it speaks of are Planned |
 | ACC-02 | Sign in with Google; the server keeps the Google subject, never the email | Built; the registration at Google lists local addresses only, so the site's address must be added before it opens |
-| ACC-03 | Guest device profile: a searchable name#1234, saved stats and a one-time link code (10 minutes) to add another device; identified by a key in the browser, never by IP address | Built; the stats are the online matches played until results are saved |
+| ACC-03 | Guest device profile: a searchable name#1234, saved stats and a one-time link code (10 minutes) to add another device; identified by a key in the browser, never by IP address | Built; profiles show completed online matches and wins |
 
 ## Filed ideas, not yet approved to build here
 

@@ -12,15 +12,16 @@ export function roomContext() {
   const stored = new Map<string, unknown>();
   let alarm: number | null = null;
   const pending: Promise<unknown>[] = [];
+  const storage = {
+    get: async (key: string) => structuredClone(stored.get(key)),
+    put: async (key: string, value: unknown) => void stored.set(key, structuredClone(value)),
+    getAlarm: async () => alarm,
+    setAlarm: async (at: number) => void (alarm = at),
+    deleteAlarm: async () => void (alarm = null),
+  };
   return {
     ctx: {
-      storage: {
-        get: async (key: string) => structuredClone(stored.get(key)),
-        put: async (key: string, value: unknown) => void stored.set(key, structuredClone(value)),
-        getAlarm: async () => alarm,
-        setAlarm: async (at: number) => void (alarm = at),
-        deleteAlarm: async () => void (alarm = null),
-      },
+      storage: { ...storage, transaction: <T>(action: (tx: typeof storage) => Promise<T>) => action(storage) },
       waitUntil: (promise: Promise<unknown>) => void pending.push(promise),
     },
     alarm: () => alarm,

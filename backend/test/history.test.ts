@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { History } from '../server/history.ts';
-import { decodeServer, encodeClient } from '../shared/protocol.ts';
+import { decodeServer, encodeClient, PHASE } from '../shared/protocol.ts';
 import '../tools/rapier.ts';
 import { lobbyNamespace, roomContext } from './workers-stand-in.ts';
 
@@ -24,10 +24,13 @@ test('a position between two ticks is blended, turning the short way', () => {
 
 test('a match room holds every step of the last second and nothing older', async (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
-  const match = new MatchRoom(roomContext().ctx, { LOBBY: lobbyNamespace([]).namespace });
+  const context = roomContext();
+  const match = new MatchRoom(context.ctx, { LOBBY: lobbyNamespace([]).namespace });
   const listeners: Record<string, (event: { data: ArrayBuffer }) => void> = {};
   let rates: unknown;
-  match.join({ playerId: 'p1', name: 'p1', team: 0 }, {
+  const player = { room: 'match-history', playerId: 'p1', name: 'p1', team: 0 };
+  assert.equal(await match.admit(player), true);
+  match.join(player, {
     addEventListener: (name: string, listener: (typeof listeners)[string]) => { listeners[name] = listener; },
     send: (bytes: Uint8Array) => {
       const message = decodeServer(bytes);
@@ -36,6 +39,11 @@ test('a match room holds every step of the last second and nothing older', async
     close: () => {},
   });
   assert.deepEqual(rates, [60, 60, 60, 30]);
+  await context.settled();
+  await match.open('match-history', ['p1'], 'tournament');
+  while (match.status().phase === PHASE.countdown) t.mock.timers.tick(1);
+  assert.equal(match.status().phase, PHASE.live);
+  const start = match.status().tick;
 
   // Down the end line, where no cover stands in the way from any starting place in this half.
   const walk = { forward: 127, right: 0, yaw: 0, pitch: 0, buttons: 0 };
@@ -49,7 +57,7 @@ test('a match room holds every step of the last second and nothing older', async
   }
 
   const now = match.status().tick;
-  assert.ok(now >= 118 && now <= 121, `${now} steps in two seconds`);
+  assert.ok(now - start >= 118 && now - start <= 121, `${now - start} steps in two seconds`);
   const { history } = match.members.get('p1');
   const zs = Array.from({ length: 61 }, (_, i) => history.at(now - 60 + i).z);
   assert.equal(zs.at(-1), match.status().players[0].z);

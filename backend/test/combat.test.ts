@@ -25,7 +25,6 @@ function setUp(t: TestContext, teams = [0, 1], live = true) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
   const room = new MatchRoom(roomContext().ctx, { LOBBY: lobbyNamespace([]).namespace });
   room.combat = new Combat(60, MAPS[0], STEADY);
-  if (live) room.match.phase = PHASE.live;
   const players = teams.map((team, i) => {
     const got: ServerMessage[] = [];
     let seq = 0;
@@ -68,9 +67,15 @@ function setUp(t: TestContext, teams = [0, 1], live = true) {
   const run = (steps: number) => {
     for (const end = room.status().tick + steps; room.status().tick < end; ) t.mock.timers.tick(1);
   };
+  room.startIfReady({ opened: true, away: {}, present: teams.map((_, i) => `p${i}`) });
+  const startLive = () => {
+    run(room.match.ends - room.status().tick);
+    assert.equal(room.status().phase, PHASE.live);
+  };
+  if (live) startLive();
   const hits = () => players[0].got.filter((m) => m.type === 'hit').map((m) => [m.by, m.slot]);
   const fired = () => players[0].got.filter((m) => m.type === 'fired').length;
-  return { players, run, hits, fired, room };
+  return { players, run, hits, fired, room, startLive };
 }
 
 /** Both sides standing still long enough to fill the history. */
@@ -220,11 +225,11 @@ test('a blaster carries twenty-five darts and refuses shots once they are gone u
 // Intent: the technical audit's part "make server shots fair": a change of blaster is asked for in a message of its own,
 // and everyone is told where a leaning player's dart really leaves from.
 test('a player changes blaster before the match is live and shoots with it once it is', (t) => {
-  const { players: [shooter], run, fired, room } = setUp(t, [0, 1], false);
+  const { players: [shooter], run, fired, startLive } = setUp(t, [0, 1], false);
   run(10);
   shooter.swap(1);
   run(31);
-  room.match.phase = PHASE.live;
+  startLive();
   shooter.shoot(TARGET, 0, 1);
   assert.equal(fired(), 1);
 });

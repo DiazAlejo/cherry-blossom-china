@@ -1,6 +1,7 @@
 // The match fields' cover: hit shapes mirrored from the game page's `BK`; test/mirror.test.ts compares the two,
 // so change both together. Where the pieces stand is in maps.ts. Metres, x east, y up, z south.
 
+import { ROUND } from './config.ts';
 import { placements, type MapData } from './maps.ts';
 
 /** b box [x,y,z,hx,hy,hz,turn], p flat-sided [y0,y1,top,x,z,...], l turned profile [[y,r],..] about the upright axis, d drum lying along x [r,halfLength,y] */
@@ -22,8 +23,7 @@ export const dragonRun = Array.from({ length: 23 }, (_, i) => {
 
 const box4 = (hx: number, hz: number) => [-hx, -hz, hx, -hz, hx, hz, -hx, hz];
 const FUJI = [-1.045, -0.915, 1.045, -0.915, 0, 0.915], FUJI_S = [-0.84, -0.73, 0.84, -0.73, 0, 0.73];
-// height between the bell ladder's three steps, in metres, as game/world/covers.js has it
-const RUNG = 0.7 / 3;
+const RUNG = ROUND.rung;
 const screenLeaf = [0, 1, 2, 3].map((i) => [(i - 1.5) * 0.512, i & 1 ? -0.6 : 0.6]);
 
 export const KINDS: Record<string, Kind> = {

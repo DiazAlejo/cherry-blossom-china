@@ -2,9 +2,9 @@ import { BLASTERS, MAX_INPUTS_PER_MESSAGE, SIGNALS, VESTS } from './config.ts';
 import type { Input, MoveState } from './movement.ts';
 
 /** Bump whenever a layout below or a movement rule changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 
-export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5 } as const;
+export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5, ring: 6 } as const;
 
 export type ClientMessage =
   /** Oldest first, numbered consecutively: only the first number is sent. */
@@ -21,7 +21,20 @@ export type ClientMessage =
   /** A preset line or an emote in the hub, its index in SIGNALS. */
   | { type: 'signal'; signal: number };
 
-export interface SnapshotPlayer extends MoveState { slot: number }
+export const POINT_REASON = { none: 0, bell: 1, automatic: 2, time: 3, level: 4, allOut: 5, bothBells: 6 } as const;
+export const NO_SLOT = 255;
+
+export interface RoundStatus {
+  round: number;
+  score: [number, number];
+  pointTeam: number;
+  reason: number;
+  ringer: number;
+  clearedTeam: number;
+  clearedMs: number;
+}
+
+export interface SnapshotPlayer extends MoveState { slot: number; climb?: number }
 
 export type ServerMessage =
   /** `map` is the match's field, its index in maps.ts; a hub says 0. */
@@ -30,7 +43,7 @@ export type ServerMessage =
   /** Also sent again when a player who is already here changes vest. */
   | { type: 'joined'; slot: number; team: number; vest: number; name: string }
   | { type: 'left'; slot: number }
-  | { type: 'phase'; phase: number; remainingMs: number }
+  | { type: 'phase'; phase: number; remainingMs: number; match?: RoundStatus }
   | { type: 'pong'; time: number }
   | { type: 'fired'; slot: number; blaster: number; x: number; y: number; z: number; yaw: number; pitch: number }
   /** `slot` was tagged by `by` and is out; also sent to whoever joins later. */
@@ -40,7 +53,7 @@ export type ServerMessage =
 
 const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, wear: 5, swap: 6, signal: 7, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17, signalled: 18 } as const;
 const HEADER = 2;
-const PLAYER_BYTES = 51;
+const PLAYER_BYTES = 53;
 const INPUT_BYTES = 7;
 const ANGLE = 32767 / Math.PI;
 
@@ -142,6 +155,7 @@ export function encodeServer(message: ServerMessage): Uint8Array {
         view.setFloat32(at + 39, p.dive);
         view.setFloat32(at + 43, p.vault);
         view.setFloat32(at + 47, p.recover);
+        view.setUint16(at + 51, p.climb === undefined ? 0 : Math.round(1000 * p.climb) + 1);
         at += PLAYER_BYTES;
       }
       return bytes;
@@ -162,9 +176,15 @@ export function encodeServer(message: ServerMessage): Uint8Array {
       return bytes;
     }
     case 'phase': {
-      const [bytes, view] = frame(TYPE.phase, 5);
+      const m = message.match;
+      const [bytes, view] = frame(TYPE.phase, m ? 17 : 5);
       view.setUint8(2, message.phase);
       view.setUint32(3, message.remainingMs);
+      if (m) {
+        view.setUint16(7, m.round);
+        bytes.set([...m.score, m.pointTeam, m.reason, m.ringer, m.clearedTeam], 9);
+        view.setUint32(15, m.clearedMs);
+      }
       return bytes;
     }
     case 'pong': {
@@ -298,6 +318,7 @@ export function decodeServer(bytes: Uint8Array): ServerMessage {
           slide: view.getFloat32(at + 30), lean: view.getFloat32(at + 34),
           held: view.getUint8(at + 38),
           dive: view.getFloat32(at + 39), vault: view.getFloat32(at + 43), recover: view.getFloat32(at + 47),
+          ...(view.getUint16(at + 51) ? { climb: (view.getUint16(at + 51) - 1) / 1000 } : {}),
         });
       }
       return { type: 'snapshot', tick: view.getUint32(2), ackSeq: view.getUint32(6), players };
@@ -310,9 +331,18 @@ export function decodeServer(bytes: Uint8Array): ServerMessage {
     case TYPE.left:
       exact(view, 1);
       return { type: 'left', slot: view.getUint8(2) };
-    case TYPE.phase:
-      exact(view, 5);
-      return { type: 'phase', phase: view.getUint8(2), remainingMs: view.getUint32(3) };
+    case TYPE.phase: {
+      const match = view.byteLength !== HEADER + 5;
+      exact(view, match ? 17 : 5);
+      return {
+        type: 'phase', phase: view.getUint8(2), remainingMs: view.getUint32(3),
+        ...(match ? { match: {
+          round: view.getUint16(7), score: [view.getUint8(9), view.getUint8(10)],
+          pointTeam: view.getUint8(11), reason: view.getUint8(12), ringer: view.getUint8(13),
+          clearedTeam: view.getUint8(14), clearedMs: view.getUint32(15),
+        } } : {}),
+      };
+    }
     case TYPE.pong:
       exact(view, 4);
       return { type: 'pong', time: view.getUint32(2) };

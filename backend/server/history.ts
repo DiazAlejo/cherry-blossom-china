@@ -10,6 +10,8 @@ export class History {
     this.size = ticks + 1;
   }
 
+  clear(): void { this.entries = []; }
+
   record(tick: number, state: MoveState): void {
     this.entries[tick % this.size] = { tick, state };
   }

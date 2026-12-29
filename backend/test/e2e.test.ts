@@ -1,11 +1,12 @@
 // Intent: the backend's "done when": run locally, 6 players move together in a match room at 60 Hz and 20 in a
 // hub room at 15 Hz, a bad or expired ticket is refused and an empty room stops its loop. Guest limits come from
 // the accounts decision (guests may use everything except the store), reconnecting and restarts from the approved plan. Darts
-// tagging for everyone in a live match come from the ask that match rooms decide dart hits.
+// tagging for everyone in a live match come from the ask that match rooms decide dart hits. The round audit requires
+// that a tagged player stays in place even if sending input.
 import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, test } from 'node:test';
 import { RoomClient } from '../shared/netcode.ts';
-import { encodeClient, PHASE, PROTOCOL_VERSION } from '../shared/protocol.ts';
+import { decodeServer, encodeClient, PHASE, PROTOCOL_VERSION } from '../shared/protocol.ts';
 import { connectWebSocket } from '../shared/transport.ts';
 import { call, deviceKey, joinHub, joinMatch, signIn, signInAsGuest, socketUrl, type Player } from '../tools/client.ts';
 import { startBot as connectBot, summarize, type Bot } from '../tools/sim.ts';
@@ -83,7 +84,8 @@ describe('darts', () => {
   }
 
   test('in a live match a dart at an enemy tags them for all six players', async () => {
-    const soldiers = await Promise.all((await accounts(6)).map(soldier));
+    const players = await accounts(6);
+    const soldiers = await Promise.all(players.map(soldier));
     await until(() => soldiers.every((s) => s.client.predictor?.state), 3000, 'every player to be placed');
     const shooter = soldiers.find((s) => s.client.team === 0)!;
     const target = soldiers.find((s) => s.client.team === 1)!;
@@ -107,10 +109,32 @@ describe('darts', () => {
     }, 12_000, 'all six to hear of the hit');
     assert.deepEqual(soldiers[0].hits, [[shooter.client.slot, target.client.slot]]);
     assert.ok(target.client.out.has(target.client.slot));
-    const heardFired = target.shots.length;
-    target.client.fire(0, 0, 0);
-    await wait(500);
-    assert.equal(target.shots.length, heardFired, 'a tagged player fires nothing');
+    // A fresh ticket restores the tag, even for a client that sends movement and a shot while it is out.
+    const player = soldiers.indexOf(target);
+    const { room, ticket } = await joinMatch(server.url, players[player]);
+    const link = await connect(ticket);
+    const slot = target.client.slot;
+    let ack = 0;
+    let out = false;
+    let fired = false;
+    link.transport.onMessage = (bytes) => {
+      const m = decodeServer(bytes);
+      if (m.type === 'snapshot') ack = m.ackSeq;
+      if (m.type === 'hit' && m.slot === slot) out = true;
+    };
+    shooter.client.onFired = (m) => { if (m.slot === slot) fired = true; };
+    try {
+      const locate = async () => (await status('match', room)).players.find((m) => m.slot === slot)!;
+      await until(() => out, 3000, 'the rejoined client to be told it is still out');
+      const before = await locate();
+      const input = { seq: 1, forward: 127, right: 0, yaw: 0, pitch: 0, buttons: 17 };
+      link.transport.send(encodeClient({ type: 'input', inputs: [input, { ...input, seq: 2 }] }));
+      const viewTick = (await status('match', room)).tick;
+      link.transport.send(encodeClient({ type: 'shot', blaster: 0, yaw: 0, pitch: 0, viewTick }));
+      await until(() => ack === 2, 3000, 'discarded movement inputs to be acknowledged');
+      assert.deepEqual(await locate(), before, 'a tagged player stays in place');
+      assert.equal(fired, false, 'a tagged player fires nothing');
+    } finally { link.transport.close(); }
   });
 });
 
@@ -123,7 +147,14 @@ describe('rooms', () => {
   }
 
   test('six players move together in one match room at 60 Hz, and it stops when they leave', async () => {
-    const bots = await play('match', 6);
+    const players = await accounts(6);
+    const bots = await Promise.all(players.map((p, i) => startBot(server.url, 'match', p, i)));
+    await until(() => bots.every((b) => b.client.phase === PHASE.live), 12_000, 'the countdown to finish');
+    for (const bot of bots) {
+      bot.arrivals.length = bot.ticks.length = bot.inputSends.length = bot.corrections.length = 0;
+      bot.seenAt.clear();
+    }
+    await wait(5000);
     const seen = summarize(bots);
     const room = bots[0].room;
     assert.equal(seen.rooms.length, 1);
@@ -136,7 +167,6 @@ describe('rooms', () => {
     assert.ok(seen.othersMovedInUpdates > 0.8, `others moved in ${seen.othersMovedInUpdates} of updates`);
     assert.ok(seen.correctionMetres.p95 < 0.05, 'prediction agrees with the server');
     assert.deepEqual(bots.map((b) => b.client.team).sort(), [0, 0, 0, 1, 1, 1]);
-    await until(() => bots.every((b) => b.client.phase === 2), 9000, 'the countdown to finish and the match to go live');
     assert.ok((await status('match', room)).running);
 
     const extra = await account();
@@ -154,6 +184,7 @@ describe('rooms', () => {
     const bots = await Promise.all((await accounts(6)).map((p, i) => startBot(server.url, 'match', p, i, false)));
     await until(() => bots.every((b) => b.client.predictor?.state), 3000, 'every player to be placed');
     const mates = bots.filter((b) => b.client.team === 0).sort((a, b) => a.client.predictor!.state!.z - b.client.predictor!.state!.z);
+    await until(() => bots.every((b) => b.client.phase === PHASE.live), 12_000, 'the countdown to finish');
     // Of three along the side of the field, two next to each other have no bell between them.
     const zs = mates.map((b) => b.client.predictor!.state!.z);
     const [one, two] = (zs[0] < 0 && zs[1] < 0 ? mates : mates.slice(1)).map((b) => b.client);

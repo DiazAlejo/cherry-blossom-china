@@ -67,7 +67,7 @@ export class LobbyRoom extends DurableObject<Env> {
   }
 
   /** New arrivals go to the fullest hub with space, so hubs feel busy. */
-  async joinHub(player: Player): Promise<{ room: string; ticket: string }> {
+  async joinHub(player: Player, returning?: string): Promise<{ room: string; ticket: string }> {
     const state = await this.load();
     const now = Date.now();
     for (const hub of Object.values(state.hubs)) {
@@ -77,7 +77,10 @@ export class LobbyRoom extends DurableObject<Env> {
     const hubs = Object.entries(state.hubs);
     const already = hubs.find(([, h]) => h.members.includes(player.playerId) || player.playerId in h.reserved);
     const fullest = hubs.filter(([, h]) => size(h) < HUB_CAPACITY).sort(([, a], [, b]) => size(b) - size(a))[0];
-    const room = already?.[0] ?? fullest?.[0] ?? `hub-${REGION}-${++state.hubsMade}`;
+    const previous = returning && Number(new RegExp(`^hub-${REGION}-([1-9]\\d*)$`).exec(returning)?.[1]);
+    // A match can empty its hub. An already allocated room can be opened again, but never bypass its capacity.
+    const home = returning && previous && previous <= state.hubsMade && (!state.hubs[returning] || size(state.hubs[returning]) < HUB_CAPACITY) ? returning : null;
+    const room = already?.[0] ?? home ?? fullest?.[0] ?? `hub-${REGION}-${++state.hubsMade}`;
     state.hubs[room] ??= { members: [], reserved: {} };
     // The place is held for as long as the ticket lives, so a rush cannot overfill one hub.
     state.hubs[room].reserved[player.playerId] = now + TICKET_TTL_MS;

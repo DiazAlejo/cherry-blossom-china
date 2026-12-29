@@ -98,13 +98,13 @@ export const RELOAD = { out: 0.18, home: 0.68 } as const;
 /** How long a press waits for the blaster to be ready, and the rest between a shot and its bolt. The server keeps the rest; only the page holds a press. */
 export const TRIGGER = { press: 0.15, rest: 0.1 } as const;
 
-/** A match: `points` win it. The server reads none of this yet: an online countdown is COUNTDOWN_MS. */
+/** A match: `points` win it. The online countdown uses COUNTDOWN_MS. */
 export const ROUND = {
   points: 4, seconds: 180,
   /** The countdown runs from `count` to 1. `won` and `over` are the pauses after a point and after the match. */
   count: 5.99, won: 4.2, over: 1.8,
   /** The bell: three steps of `step` seconds and a reach make `climb`; within `reach` of the ladder a climb can start. */
-  climb: 4, step: 1.05, reach: 0.85,
+  climb: 4, step: 1.05, reach: 0.85, rung: 0.7 / 3, bellInset: 1.9,
   /** A side that cleared the field has `ring` seconds to ring, or `scene` seconds of film show it done. */
   ring: 20, scene: 5,
 } as const;

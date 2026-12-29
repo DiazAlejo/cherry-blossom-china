@@ -25,7 +25,7 @@ const between = (from: string, to: string) => {
 const run = (names: Record<string, unknown>, body: string) => new Function(...Object.keys(names), body)(...Object.values(names));
 const { PI, abs, atan2, cos, hypot, max, sin } = Math;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const math = { PI, abs, atan2, cos, hypot, max, sin, mix, clamp: (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)) };
+const math = { NetShared, PI, abs, atan2, cos, hypot, max, sin, mix, clamp: (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)) };
 /** The half field the page builds when this one is picked on the title screen. */
 const pageHalf = (id: string): [number, number] => {
   const lines = between('const ROOM_FIELD=', '// water level');

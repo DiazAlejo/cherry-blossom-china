@@ -23,7 +23,7 @@ const gun={line:null,  // the online room that judges the shots; null offline an
  refill(){this.state=BL.map(b=>({mag:LOAD-1,spare:b.mags,chamber:true}));this.rel=this.swapT=this.q=this.rack=0;this.cy=9;this.lower=this.stow=0;this.primed=true;this.kickZ=this.kickP=0},
  get s(){return this.state[this.id]},
  // a press asks for one dart. It waits a moment, TRIGGER.press, for the blaster to be ready, and holding the button asks for nothing more
- press(){if(app.active&&app.mode==='game'&&!game.you.out&&game.you.climb==null&&(game.phase==='live'||game.phase==='won'))this.q=NetShared.TRIGGER.press},
+ press(){if(app.active&&app.mode==='game'&&!game.you.out&&game.you.climb==null&&(game.phase==='live'||!this.line&&game.phase==='won'))this.q=NetShared.TRIGGER.press},
  swap(i){if(i===this.id||this.swapT>0||this.rel)return;this.next=i;this.q=0;this.swapT=NetShared.SWAP;this.swapped=false;audio?.mag(2);this.line?.swap(i)},
  reload(){const b=BL[this.id],s=this.s;if(this.rel||s.spare<=0||s.mag+s.chamber>=LOAD||this.swapT>0)return;this.rel=1e-4;this.q=0;this.line?.reload()},
  fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+NetShared.TRIGGER.rest||this.rel||this.swapT>0||this.run>.5||stance.dive>0||stance.vault>0||stance.recover>0)return;if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
