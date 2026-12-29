@@ -35,6 +35,10 @@
 - Run npm run check in backend/ before pushing a change to the server or to code it shares with the game.
 - Before any public deploy: turn on logs, limit sign-in requests, allow only known site origins, leave DEV_SIGN_IN_KEY unset and measure on Cloudflare.
 
+## Validation
+- The required, conditional and scheduled test gate is defined by `.github/workflows/ci.yml` and the README's Check section. Use focused local checks for changed behavior or native evidence; do not duplicate full hosted suites locally. Keep the server pre-push check above, and when adding or editing a test, show that it fails against the behavior it is meant to reject, following the project's test rules.
+- For required native Low pacing evidence, use the README Check section's Speed procedure to collect draw-enabled timing samples. Require a fresh quiet reading and matched before-and-after samples; an empty reservation list alone does not establish quiet. If admission fails, report one handoff to the first mate naming the slot owner and exact condition for resuming, while independent work continues. Do not infer permission for an awake assertion or change existing priorities, task holds or merge conditions.
+
 ## Product documents
 - [docs/PRD.md](docs/PRD.md) says what the game is for and what the first release holds. [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) numbers each requirement. [docs/specs/](docs/specs/) gives the rules in detail. [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md) is the server's design.
 - Read the parts your work touches before you start, and build toward them. The game is hub-first.
