@@ -2,12 +2,13 @@ import { QUEUE_BOT_FILL_MS, QUEUE_STALE_MS, TEAM_SIZE, TEAMS } from '../shared/c
 
 interface Player { playerId: string; name: string }
 
-export type PrivateAction = { kind: 'look' } | { kind: 'ready'; ready: boolean } | { kind: 'bots'; team: number; count: number };
+export type PrivateAction = { kind: 'look' } | { kind: 'ready'; ready: boolean; lineup: string } | { kind: 'bots'; team: number; count: number };
 export interface Claim extends Player { pad: number; seen: number; ready: boolean }
-export interface Party { claims: Claim[]; bots: number[]; readySince?: number }
-export const newParty = (): Party => ({ claims: [], bots: Array<number>(TEAMS).fill(0) });
+export interface Party { claims: Claim[]; bots: number[]; lineup: string; sampledAt: number; readySince?: number }
+export const newParty = (): Party => ({ claims: [], bots: Array<number>(TEAMS).fill(0), lineup: crypto.randomUUID(), sampledAt: 0 });
 const teamOf = (pad: number) => Math.floor(pad / TEAM_SIZE);
 export const resetReady = (party: Party) => {
+  party.lineup = crypto.randomUUID();
   for (const claim of party.claims) claim.ready = false;
   delete party.readySince;
 };
@@ -30,7 +31,7 @@ export function updateParty(party: Party, player: Player, pad: number, action: P
   }
   claim.seen = now;
   claim.name = player.name;
-  if (alreadyClaimed && action.kind === 'ready') claim.ready = action.ready;
+  if (alreadyClaimed && action.kind === 'ready' && action.lineup === party.lineup) claim.ready = action.ready;
   if (alreadyClaimed && action.kind === 'bots') {
     const occupied = party.claims.filter(p => teamOf(p.pad) === action.team).length;
     if (action.count <= TEAM_SIZE - occupied && action.count !== party.bots[action.team]) {

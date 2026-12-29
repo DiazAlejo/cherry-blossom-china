@@ -16,6 +16,7 @@ groups.forEach((group, team) => [...group.querySelectorAll('button')].forEach((b
 
 function render() {
   $('private-teams').hidden = !party;
+  $('keys').children[1].hidden = !party;
   ready.hidden = !party;
   const mine = party?.roster.find(p => p.pad === pad);
   ready.disabled = !mine;
@@ -56,18 +57,19 @@ async function update(action = { kind: 'look' }) {
   if (r.ok && r.data.status === 'waiting') {
     party = r.data;
     render();
-  } else {
+  } else if (!r.ok || r.data.status !== 'checking') {
     if (party) { party = null; render(); }
     note(r.ok ? ({
       'off-spot': 'Waiting for your spot. Step off and try another spot if it does not open.',
       taken: 'Someone is on this spot. Step off to choose another.',
       busy: 'A private game is already running. Wait here or join the public queue.',
+      opening: 'Opening the match…',
     })[r.data.status] : 'Could not reach the private game. Trying again…');
   }
   timer = setTimeout(update, POLL_MS);
 }
 
-async function leave(toQueue) {
+async function leave(next) {
   if (!showing() || leaving) return;
   leaving = true;
   clearTimeout(timer);
@@ -77,15 +79,24 @@ async function leave(toQueue) {
   if (!showing()) return;
   leaving = false;
   if (r.ok && r.data.status === 'matched') return hub.queue.matched(r.data);
-  if (toQueue) return hub.queue.open(); // A public queue request also drops any waiting claim.
+  if (r.ok && r.data.status === 'opening') {
+    note('Opening the match…');
+    timer = setTimeout(() => leave(next), POLL_MS);
+    return;
+  }
+  if (next === 'offline' || (next === 'queue' && !hub.queue.available())) return hub.openSpot(pad);
+  if (next === 'queue') return hub.queue.open(); // A public queue request also drops any waiting claim.
   menu.enter(); // Leaving the pad or losing the connection also expires a waiting claim.
 }
 
-ready.onclick = () => void update({ kind: 'ready', ready: !party?.roster.find(p => p.pad === pad)?.ready });
-$('private-public').onclick = () => void leave(true);
-$('private-cancel').onclick = () => void leave(false);
+ready.onclick = () => {
+  if (party) void update({ kind: 'ready', lineup: party.lineup, ready: !party.roster.find(p => p.pad === pad)?.ready });
+};
+$('private-public').onclick = () => void leave('queue');
+$('private-cancel').onclick = () => void leave('walk');
 addEventListener('pagehide', () => clearTimeout(timer));
 hub.privateGame = {
+  disconnected() { void leave('offline'); },
   open(spot) {
     home = account.hubRoom;
     pad = spot;
@@ -93,8 +104,9 @@ hub.privateGame = {
     leaving = false;
     $('private-title').textContent = 'Private game';
     note('Taking your spot…');
-    render();
+    ready.hidden = true;
     menu.show('private');
+    render();
     void update();
   },
 };

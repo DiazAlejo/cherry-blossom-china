@@ -21,7 +21,7 @@ const menu={hero:null,from:'title',since:0,at:new V3(),
  tab(name){if(this.listen){this.listen=null;drawBinds()}for(const b of $$('#settings [data-tab]')){const on=b.dataset.tab===name;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1}for(const p of $$('#settings [data-panel]'))p.hidden=p.dataset.panel!==name;$('#help').textContent='';$('#help').hidden=true},
  help(row){if(this.listen)return;const t=row?.dataset.help??'';$('#help').textContent=t;$('#help').hidden=!t},
  rows(){return[...this.root.querySelectorAll('[data-row]')].filter(r=>!r.closest('[hidden]')&&!this.entry(r)?.disabled)},
- entry(row){return row.matches('button,input')?row:row.querySelector('input,[aria-pressed=true],[aria-selected=true],button')},
+ entry(row){return row.matches('button,input')?row:(row.matches('[data-bots]')&&row.querySelector('[aria-pressed=true]'))||row.querySelector('input,[aria-pressed=true],[aria-selected=true],button')},
  move(step){const L=this.rows(),i=L.findIndex(r=>r.contains(document.activeElement)),r=L[i<0?0:(i+step+L.length)%L.length];if(r)this.entry(r).focus()},
  key(e){const k=e.code,at=document.activeElement;wake();
   if(at?.matches('input[type=text]')&&!['ArrowUp','ArrowDown','Escape'].includes(k))return;  // it is being typed in

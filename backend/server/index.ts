@@ -180,14 +180,14 @@ async function answer(request: Request, env: Env): Promise<Response> {
   if (route === 'POST /api/hub/private' || route === 'DELETE /api/hub/private') {
     const session = await sessionFor(request, env, 'matchmaking');
     if (session instanceof Response) return session;
-    const { hub, pad, kind, ready, team, count } = await body(request);
+    const { hub, pad, kind, ready, lineup, team, count } = await body(request);
     if (typeof hub !== 'string' || hub.length >= 40 || !new RegExp(`^hub-${REGION}-[1-9]\\d*$`).test(hub)) return refuse(400, 'Choose a spot in your hub.');
     const lobby = lobbyStub(env);
     if (request.method === 'DELETE') return json(await lobby.leavePrivate(session.playerId, hub));
     if (!Number.isInteger(pad) || (pad as number) < 0 || (pad as number) >= TEAM_SIZE * TEAMS) return refuse(400, 'Choose a field spot.');
     let action: PrivateAction;
     if (kind === 'look') action = { kind };
-    else if (kind === 'ready' && typeof ready === 'boolean') action = { kind, ready };
+    else if (kind === 'ready' && typeof ready === 'boolean' && typeof lineup === 'string' && lineup.length === 36) action = { kind, ready, lineup };
     else if (kind === 'bots' && typeof team === 'number' && Number.isInteger(team) && team >= 0 && team < TEAMS
       && typeof count === 'number' && Number.isInteger(count) && count >= 0 && count <= TEAM_SIZE) action = { kind, team, count };
     else return refuse(400, 'Choose a private game action.');

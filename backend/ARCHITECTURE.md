@@ -115,7 +115,7 @@ The wish for the match engine is to study [Speedball Legends](https://speedballl
 | Crouch, prone, sprint, slides, dives, leaning out of cover | Crouch, prone, sprint, jump, slide, kneel, lean, dive, vault | built |
 | Practice against bots; sign in with Google or email | Guests play everything but the store; Google sign-in | built |
 
-When all six players are out together, nobody scores.
+When all active players are out together, nobody scores.
 
 ## Not built yet
 

@@ -103,6 +103,8 @@ test('two guests ready from opposite pads and play a 2v1 private match in the sa
   const hub = await left.value('account.hubRoom');
   assert.equal(await right.value('account.hubRoom'), hub);
   assert.equal(await third.value('account.hubRoom'), hub);
+  const offPad = await third.value("account.ask('POST', '/api/hub/private', { hub: account.hubRoom, pad: 0, kind: 'look' })");
+  assert.deepEqual(offPad.data, { status: 'off-spot' });
   const outsider = await signInAsGuest(server.url);
   const wrongHub = await call(server.url, 'POST', '/api/hub/private', { hub, pad: 0, kind: 'look' }, outsider.token);
   assert.deepEqual(wrongHub.data, { status: 'off-spot' });
@@ -111,6 +113,11 @@ test('two guests ready from opposite pads and play a 2v1 private match in the sa
   await readyButton(left).click();
   await right.page.getByText(`${await nameOf(left)} — Ready`, { exact: true }).waitFor();
   await right.page.locator('[data-bots="0"]').getByRole('button', { name: '1', exact: true }).click();
+  const selected = right.page.locator('[data-bots="0"] [aria-pressed=true]');
+  await selected.filter({ hasText: /^1$/ }).waitFor();
+  await right.keyboard.press('ArrowDown');
+  await right.keyboard.press('ArrowUp');
+  assert.equal(await selected.evaluate(button => button === document.activeElement), true);
   await readyButton(left).click();
   await readyButton(right).click();
   for (const game of [left, right]) await game.until('window.OTB?.net?.phase === NetShared.PHASE.countdown && OTB.net.latest.size === 3');
@@ -128,7 +135,17 @@ test('two guests ready from opposite pads and play a 2v1 private match in the sa
   assert.deepEqual(await left.value('[...OTB.net.roster.values()].filter(p => p.bot).map(p => p.team)'), [0]);
   await takePad(third, 3.7);
   await third.page.getByText('A private game is already running.', { exact: false }).waitFor();
+  assert.equal(await third.page.locator('#keys').getByText('Change bots', { exact: false }).isVisible(), false);
   await third.page.locator('#private-public').click();
   await third.page.getByText('1 of 6 players', { exact: true }).waitFor();
+  await third.keyboard.press('Escape');
+  await third.until('!HUB.app.screen');
+  await third.value(`dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS' }))`);
+  await third.until('HUB.me.z > -24.8');
+  await third.value(`dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyS' }))`);
+  await takePad(third, 3.7);
+  await third.value('HUB.others.net.close()');
+  await third.page.locator('#spot #ready').waitFor();
+  assert.match(await third.page.locator('#spotnote').innerText(), /bots on/);
   assert.deepEqual(games.flatMap(g => g.errors), []);
 });

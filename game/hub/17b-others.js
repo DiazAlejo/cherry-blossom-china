@@ -41,7 +41,7 @@ const others = {
     net.onReady = () => { if (net.team !== NetShared.NO_TEAM) return net.close(); old?.close(); inside = true; this.vest = -1; this.say(''); }; // a match's ticket belongs to index.html
     net.onRoster = () => { if (this.net === net) this.seat(); };
     net.onSignal = ({ slot, signal }) => { const c = slot === net.slot ? this.you : this.seats.get(slot); if (this.net === net && c) hub.talk.signalled(c, signal); };
-    net.onClose = () => { old?.close(); if (this.net !== net) return; this.quit(); this.say(inside ? 'The online hub closed. You are walking alone.' : 'Could not join the online hub. You are walking alone.'); };
+    net.onClose = () => { old?.close(); if (this.net !== net) return; this.quit(); this.say(inside ? 'The online hub closed. You are walking alone.' : 'Could not join the online hub. You are walking alone.'); hub.privateGame.disconnected(); };
   },
   say(text) { this.said = text; this.saidAt = 0; },
   notice(now) { if (this.said && now - (this.saidAt ||= now) > NOTICE) this.said = ''; return this.said; }, // timed from when it is first shown, not from behind the title
