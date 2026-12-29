@@ -101,7 +101,7 @@ Every number a playtest may tune has one owner, `backend/shared/config.ts`: move
 
 **Watching.** A recorded match round opens from Settings in a tab of its own and is played again by the game's own rules, forward or back one step at a time. The page first plays it through and says whether its darts and knockouts are the recorded ones; it also names each tuned number that has changed since. A round of the firing range is a log only.
 
-**Bot rounds.** `node tools/bot-rounds.mjs` plays rounds between the game's own bots on any field, with a tactic for each side and either side first in every step. It prints the win share with its 95% range, round length, darts, knockout distance and maps of where darts were fired and players fell. The same seed gives the same round. Bots are not people, so say which a finding comes from.
+**Bot rounds.** `node tools/bot-rounds.mjs` plays rounds between the game's own bots on any field, with a tactic for each side and either side first in every step. It prints the win share with its 95% range, round length, darts, knockout distance and maps of where darts were fired and players fell. The same seed gives the same round. The maps reflect Herons’ events across midfield, keeping north and south fixed. `node tools/bot-rounds.mjs --balance` plays 416 seeds per field with equal Club bots in game order. It reports wins and draws separately and exits unsuccessfully if either side wins outside 45–55% of decided rounds on any field. Bots are not people, so say which a finding comes from.
 
 ## Online
 

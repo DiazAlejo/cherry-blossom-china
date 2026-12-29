@@ -10,6 +10,7 @@ import { KINDS } from '../backend/shared/cover.ts';
 import { openPage } from '../tests/page.mjs';
 
 const LEVELS = ['rookie', 'club', 'pro'], SIDES = ['foxes', 'herons'], CELL = 1.5;  // metres across a square of the maps
+const BALANCE_ROUNDS = 416, MIN_WIN_SHARE = .45, MAX_WIN_SHARE = .55;
 export const TACTICS = ['std', 'hold', 'rush', 'rush1', 'late1', 'push', 'lead', 'nododge'];
 
 const HELP = `node tools/bot-rounds.mjs [options]
@@ -21,19 +22,26 @@ const HELP = `node tools/bot-rounds.mjs [options]
             late1 one does after 15 s; push move up more often; lead stay put once a player ahead; nododge never dodge
   --level   the Herons' skill: ${LEVELS.join(', ')} (club, which the Foxes always have)
   --first   the side that decides, moves and fires first in every step: foxes, herons, or both to play each seed each way (foxes)
-  --out     a folder for the rounds, dart by dart, and two maps of each field`;
+  --out     a folder for the rounds, dart by dart, and two maps of each field
+  --balance  play equal Club bots in game order, on all fields by default (${BALANCE_ROUNDS} seeds per field);
+             exit unsuccessfully if a field has no winner in any round or either side wins outside 45–55% of decided rounds`;
 
 export function options(args) {
-  const o = { field: MAPS[0].id, rounds: '40', from: '1', foxes: 'std', herons: 'std', level: 'club', first: 'foxes', out: '' };
-  for (let i = 0; i < args.length; i += 2) {
+  const balance = args.includes('--balance');
+  const o = { field: balance ? 'all' : MAPS[0].id, rounds: String(balance ? BALANCE_ROUNDS : 40), from: '1', foxes: 'std', herons: 'std', level: 'club', first: 'foxes', out: '' };
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--balance') continue;
     const name = args[i].replace(/^--/, '');
     if (!(name in o) || args[i + 1] === undefined) throw new Error(`Unknown option ${args[i]}\n${HELP}`);
-    o[name] = args[i + 1];
+    o[name] = args[++i];
   }
   const oneOf = (name, list) => { if (!list.includes(o[name])) throw new Error(`--${name} is one of ${list.join(', ')}`); };
   oneOf('field', [...MAPS.map((m) => m.id), 'all']); oneOf('foxes', TACTICS); oneOf('herons', TACTICS); oneOf('level', LEVELS); oneOf('first', [...SIDES, 'both']);
-  const whole = (name, least) => { const n = Number(o[name]); if (!Number.isInteger(n) || n < least) throw new Error(`--${name} is a whole number, ${least} or more`); return n; };
-  return { ...o, rounds: whole('rounds', 1), from: whole('from', 0), level: LEVELS.indexOf(o.level),
+  const whole = (name, least) => { const n = Number(o[name]); if (!Number.isSafeInteger(n) || n < least) throw new Error(`--${name} is a whole number, ${least} or more`); return n; };
+  if (balance && (o.foxes !== 'std' || o.herons !== 'std' || o.level !== 'club' || o.first !== 'foxes')) {
+    throw new Error('--balance uses equal Club bots with their usual tactics and game order');
+  }
+  return { ...o, balance, rounds: whole('rounds', balance ? 401 : 1), from: whole('from', 0), level: LEVELS.indexOf(o.level),
     fields: o.field === 'all' ? MAPS.map((m) => m.id) : [o.field], orders: o.first === 'both' ? [0, 1] : [SIDES.indexOf(o.first)] };
 }
 
@@ -63,8 +71,8 @@ export function range95(won, n) {
 const sorted = (list) => [...list].sort((a, b) => a - b);
 const middle = (list) => { const s = sorted(list), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
 const teamOf = (seat) => seat > 2 ? 1 : 0;
-// Fields are the same from both ends, so the Herons' places are turned half round and everyone attacks to the right
-const turned = (seat, [x, , z]) => teamOf(seat) ? [-x, -z] : [x, z];
+// Placements reflect across midfield; flipping z would put north-lane events on the south lane.
+const reflected = (seat, [x, , z]) => [teamOf(seat) ? -x : x, z];
 
 export function summary(field, played) {
   const all = (what) => played.flatMap((r) => r.log.filter((e) => e.what === what)), darts = all('dart'), outs = all('out');
@@ -76,7 +84,7 @@ export function summary(field, played) {
     foxesShare: decided ? wins[0] / decided : null, foxesRange: decided ? range95(wins[0], decided) : null,
     seconds: { median: middle(seconds), from: at(.1), to: at(.9) }, why,
     dartsEach: darts.length / played.length, outsEach: outs.length / played.length, metres: outs.length ? middle(outs.map((e) => e.apart)) : null,
-    fired: darts.map((e) => turned(e.by, e.from)), fell: outs.map((e) => turned(e.who, e.at)) };
+    fired: darts.map((e) => reflected(e.by, e.from)), fell: outs.map((e) => reflected(e.who, e.at)) };
 }
 
 /* ---------- the maps ---------- */
@@ -127,8 +135,13 @@ async function main() {
   if (process.argv.includes('--help')) { console.log(HELP); return; }
   const o = options(process.argv.slice(2));
   if (o.out) mkdirSync(o.out, { recursive: true });
-  for (const [i, played] of (await Promise.all(o.fields.map((field) => playRounds(field, o)))).entries()) {
-    const field = o.fields[i], s = summary(field, played), name = mapOf(field).name;
+  for (const field of o.fields) {
+    const played = await playRounds(field, o), s = summary(field, played), name = mapOf(field).name;
+    if (o.balance) {
+      const share = s.foxesShare, pass = share !== null && share >= MIN_WIN_SHARE && share <= MAX_WIN_SHARE;
+      console.log(`${name}: ${pass ? 'within' : 'outside'} 45–55% — ${s.foxes} Foxes wins, ${s.herons} Herons wins, ${s.nobody} draws (${s.rounds} seeds)`);
+      if (!pass) process.exitCode = 1;
+    }
     // the two rounds of one seed are not independent, so the two orders are never counted together
     for (const first of o.orders) console.log(told(summary(field, played.filter((r) => r.first === first))));
     if (!o.out) continue;
