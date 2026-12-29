@@ -9,7 +9,7 @@ The first release completes one loop. The design is done when a new player can f
 | Step | What happens | Test |
 |---|---|---|
 | 1. Hub | Arrive among up to 15 players and show off your vest | Find the door, store and range on sight |
-| 2. Field | Walk through the red gate and step on a green spot beside the netted field to start a match | At most 30 seconds on the spot; bots fill any empty places |
+| 2. Field | Walk through the red gate to the field, then step on a green spot to join matchmaking | At most 30 seconds on the spot; bots fill any empty places |
 | 3. Match | Play in first person, 3 against 3 | Teams are readable at 45.7 m across the longest field |
 | 4. Result | See who won | One press returns you to the same hub, where step 1 starts again |
 

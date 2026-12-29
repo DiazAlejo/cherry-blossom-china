@@ -179,10 +179,7 @@ async function answer(request: Request, env: Env): Promise<Response> {
   if (route === 'POST /api/queue' || route === 'DELETE /api/queue') {
     const session = await sessionFor(request, env, 'matchmaking');
     if (session instanceof Response) return session;
-    if (request.method === 'DELETE') {
-      await lobbyStub(env).leaveQueue(session.playerId);
-      return json({ status: 'left' });
-    }
+    if (request.method === 'DELETE') return json(await lobbyStub(env).leaveQueue(session.playerId));
     return json(await lobbyStub(env).queue({ playerId: session.playerId, name: session.name }));
   }
   return refuse(404, 'not found');
