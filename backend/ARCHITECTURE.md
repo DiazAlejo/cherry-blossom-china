@@ -46,7 +46,7 @@ A dropped match player has 20 seconds to ask the queue again and return to the s
 
 The browser sends intentions (direction, look, stance, jump and lean) numbered in order, never positions. The hub's walls and floors are data in `shared/hub-shape.ts`, read from the hub page by `tools/bake-hub-shape.mjs`; a browser test compares the two. The page walks by the same rules (`shared/hub.ts`) alone and online. In the hub the snapshot's hop is the height of the floor underfoot.
 
-Rapier moves the body (`shared/physics.ts`). Its colliders are built from the cover shapes in `shared/cover.ts` and the hub's shape, and its character controller slides a standing capsule along them; `shared/movement.ts` owns speeds, jumps, slides, dives and vaults. A vault asks how tall the piece ahead is, so nothing over 1.1 m is vaulted. In a match two standing players stay 0.6 m apart: the one who moves gives way, and the browser tests against the places in the newest snapshot. One who is out walks through everybody. Players in the hub do not block each other.
+Rapier moves the body (`shared/physics.ts`). Its colliders are built from the cover shapes in `shared/cover.ts` and the hub's shape, and its character controller slides a standing capsule along them; `shared/movement.ts` owns speeds, jumps, slides, dives and vaults. A vault asks how tall the piece ahead is, so nothing over 1.1 m is vaulted. In a match two standing players stay 0.6 m apart: the one who moves gives way, and the browser tests against the places in the newest snapshot. The room does not move a tagged player; the page animates them walking off without collision. Players in the hub do not block each other.
 
 The page, the Worker and Node each load Rapier their own way (`vite.config.js`, `server/rapier.ts`, `tools/rapier.ts`) from the same version and hand it to `shared/physics.ts`. A place is rounded to the 32 bits a snapshot carries at every step, so both sides go on from the same number; tests compare the two.
 
@@ -73,9 +73,15 @@ The browser asks for a dart: which blaster, which way, whether sights are up, an
 
 Not decided here yet: wind, and hits on walkers in the hub. A match walks with the game's pace, jump, slide, kneel, lean, cover, dive and vault. Dive and vault refuse shots, and hit bodies follow the stance, a slide, hop, the vault pose and a lean, which moves the head and trunk aside while the feet stay. A player moving on a knee has the crouched body, as they are drawn. A browser test compares the bodies with the drawn soldier. The hub has a plain walk, without jumping, sliding or vaulting.
 
-The messages are at protocol version 11. In a hub a player sends the number of a preset line or an emote (`SIGNALS` in `shared/config.ts`), never text. The room refuses an unknown number, drops one that comes less than 0.8 seconds after that player's last, and sends the rest to everyone there, the sender included. A match room closes a connection that sends one. The welcome names the room's field, and a player is announced with name and vest, again after changing vest. A match room announces orange for a blue or yellow vest, whose helmet above cover would look like a side's plastic. Snapshots carry hop, vertical speed, slide, lean, the buttons last applied, and the dive, vault and recovery timers. The game's online mode (`game/online.js`) walks and shoots in a match on them. It sends shots, reloads and blaster changes, shows the server's hits, and plays other players' shots from where they left.
+The messages are at protocol version 12. In a hub a player sends the number of a preset line or an emote (`SIGNALS` in `shared/config.ts`), never text. The room refuses an unknown number, drops one that comes less than 0.8 seconds after that player's last, and sends the rest to everyone there, the sender included. A match room closes a connection that sends one. The welcome names the room's field, and a player is announced with name and vest, again after changing vest. A match room announces orange for a blue or yellow vest, whose helmet above cover would look like a side's plastic. Snapshots carry hop, vertical speed, slide, lean, the buttons last applied, the dive, vault and recovery timers, and climb progress when on a ladder. Match phase messages carry the point number, clock, score, ringer and clear-field deadline. The game's online mode (`game/online.js`) uses those messages for the match and sends a held climb button with movement input. It sends shots, reloads and blaster changes, shows the server's hits, and plays other players' shots from where they left.
 
 Cloudflare bills incoming messages at 20 to a request; the cost is in [DEPLOYMENT.md](../docs/DEPLOYMENT.md#cost-and-limits). Local runs hold 60 Hz. The tick rate and ping on Cloudflare are not measured yet.
+
+## Rounds and results
+
+`server/match-rules.ts` runs on the room's 60 Hz steps. On a new point the room clears its darts, tags, history and pending movement, restores blaster loads, and puts players at their starts. During the seven-second countdown and after a tag, it acknowledges movement input without applying it. Only a standing player within reach of the enemy ladder can climb. A released hold, a stale input stream or a tag cancels a climb. Both ladder positions and the climb's height come from `shared/bell.ts`.
+
+The room judges both bells after dart impacts on the same step. It also judges the clear-field clock and the three-minute time limit. The fourth point writes the team scores and each participant's team, tags, bells and completion to D1 as one batch. The match room keeps an immutable result and retry alarm in its own storage. A retry writes the same match and player keys. The lobby releases the players when that result is recorded. A returning browser asks for its prior hub; the lobby still checks capacity.
 
 ## Safeguards
 
@@ -96,12 +102,12 @@ The wish for the match engine is to study [Speedball Legends](https://speedballl
 |---|---|---|
 | 3v3 and 5v5 | 3v3, team size is a setting | built |
 | Quick play joins the best match by ping; bots hold empty places | First come, first served; bots planned | matchmaking step |
-| 7 second countdown, then everyone runs | Countdown of 7 seconds, movement not yet frozen | rounds step |
-| One hit and you are out until the next point | Same as the plan: no respawn in a round | built; nothing brings a player back until rounds exist |
-| Hold a key 4 seconds at the enemy buzzer to win the point | The game page has it against bots: hold F for 4 seconds to climb to the enemy bell. The server does not judge it yet | combat step |
-| Shooting everyone out does not win by itself | Same in the plan | combat step |
-| First to 4 points, up to 5 minutes a point | First to 4, 3 minutes a point | rounds step |
-| Out players watch and can still talk | Watching teammates; no voice | decided |
+| 7 second countdown, then everyone runs | Countdown of 7 seconds, movement frozen | built |
+| One hit and you are out until the next point | No respawn until the next point | built |
+| Hold a key 4 seconds at the enemy buzzer to win the point | Hold F for 4 seconds to climb to the enemy bell | built |
+| Shooting everyone out does not win by itself | 20 seconds to ring the bell, then the game rings it | built |
+| First to 4 points, up to 5 minutes a point | First to 4, 3 minutes a point | built |
+| Out players watch and can still talk | Watching teammates first; no voice | built |
 | Crouch, prone, sprint, slides, dives, leaning out of cover | Crouch, prone, sprint, jump, slide, kneel, lean, dive, vault | built |
 | Practice against bots; sign in with Google or email | Guests play everything but the store; Google sign-in | built |
 
@@ -109,7 +115,7 @@ When all six players are out together, nobody scores.
 
 ## Not built yet
 
-Rounds and objectives; the hub's shooting range and store on the server; results; bots; ranked, parties and private matches; sending the darts left to a page that reconnects.
+The hub's shooting range and store on the server; online bots and tag replays; ranked, parties and private matches; sending the darts left to a page that reconnects.
 
 The hub's models and layout are in `../game/hub/` (loaded by `../hub.html`): the spawn temple, the shooting range and the store, with a ring of trees and a ring of city around them that nobody can enter. The page shows the other players of its room (`../game/hub/17b-others.js`), but not whether they are shooting on the range.
 

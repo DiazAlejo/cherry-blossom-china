@@ -46,7 +46,10 @@ export abstract class Room extends DurableObject<Env> {
   protected mapIndex(): number { return 0; }
   protected abstract connected(member: Member): void;
   protected abstract disconnected(member: Member): void;
-  protected abstract phase(): { phase: number; remainingMs: number };
+  protected abstract phase(): Omit<Extract<ServerMessage, { type: 'phase' }>, 'type'>;
+  protected advance(member: Member, dt: number): void { member.authority.advance(dt); }
+  protected snapshot(member: Member): SnapshotPlayer { return { slot: member.slot, ...member.authority.state }; }
+  protected shouldTick(): boolean { return this.present().length > 0; }
   protected afterStep(): void {}
   /** Only a match has darts; anywhere else a shot is a message that should not have been sent. */
   protected shot(member: Member, _shot: Extract<ClientMessage, { type: 'shot' }>): void {
@@ -221,7 +224,7 @@ export abstract class Room extends DurableObject<Env> {
   }
 
   private start(): void {
-    if (this.timer !== null) return;
+    if (this.timer !== null || !this.shouldTick()) return;
     this.nextAt = Date.now() + 1000 / RATES[this.kind].tickHz;
     this.schedule();
   }
@@ -242,10 +245,8 @@ export abstract class Room extends DurableObject<Env> {
     const now = Date.now();
     let due = false;
     for (let i = 0; i < maxCatchUp(tickHz) && now >= this.nextAt - 1; i++) {
-      for (const member of this.present()) member.authority.advance(1 / tickHz);
+      for (const member of this.present()) this.advance(member, 1 / tickHz);
       this.tickCount++;
-      // Matches only: the hub has nothing to shoot.
-      if (this.kind === 'match') for (const member of this.present()) member.history.record(this.tickCount, member.authority.state);
       this.nextAt += stepMs;
       due ||= this.tickCount % Math.round(tickHz / snapshotHz) === 0;
       this.afterStep();
@@ -253,13 +254,13 @@ export abstract class Room extends DurableObject<Env> {
     // After a long stall the missed time is dropped, not replayed in a burst.
     if (now >= this.nextAt) this.nextAt = now + stepMs;
     if (due) this.sendSnapshots();
-    if (this.present().length) this.schedule();
+    if (this.shouldTick()) this.schedule();
     else this.timer = null;
   }
 
   private sendSnapshots(): void {
     const present = this.present();
-    const players: SnapshotPlayer[] = present.map((m) => ({ slot: m.slot, ...m.authority.state }));
+    const players: SnapshotPlayer[] = present.map((m) => this.snapshot(m));
     for (const member of present) {
       this.send(member, encodeServer({ type: 'snapshot', tick: this.tickCount, ackSeq: member.authority.ackSeq, players }));
     }

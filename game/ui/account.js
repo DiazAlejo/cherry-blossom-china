@@ -24,18 +24,20 @@ const account={me:null,token:'',googleId:null,off:/[#&](room=|views)/.test(locat
   this.keep();this.draw();this.joinHub()},
  async saveVest(){const vest=settings.vest;if(!this.me||vest===this.kept.vest&&vest===this.me.vest)return;const r=await this.ask('PATCH','/api/me',{vest});if(r.ok&&this.me){this.me.vest=this.kept.vest=vest;this.keep()}},
  async joinHub(){const{playerId,name}=this.me,same=this.hubPlayer===playerId;if(same&&this.hubName===name&&hub.others.net)return;Object.assign(this,{hubPlayer:playerId,hubName:name});
-  const r=await this.ask('POST','/api/hub/join',{});if(!this.me)return;
-  if(r.ok)hub.others.join(`${location.origin.replace(/^http/,'ws')}/ws?ticket=${encodeURIComponent(r.data.ticket)}`,same);else{hub.others.quit();hub.others.say('Could not join the online hub. You are walking alone.')}},
+  let returning;try{if(location.hash==='#return-match'){const home=JSON.parse(sessionStorage.getItem('park-hub'));if(home?.playerId===playerId)returning=home.room}}catch{}
+  const r=await this.ask('POST','/api/hub/join',{returning});if(this.me?.playerId!==playerId)return;
+  if(r.ok){try{sessionStorage.setItem('park-hub',JSON.stringify({playerId,room:r.data.room}))}catch{}
+   if(location.hash==='#return-match')history.replaceState(null,'',location.pathname+location.search);hub.others.join(`${location.origin.replace(/^http/,'ws')}/ws?ticket=${encodeURIComponent(r.data.ticket)}`,same)}else{hub.others.quit();hub.others.say('Could not join the online hub. You are walking alone.')}},
  say(text){for(const e of $$('#signsay,#profilesay'))e.textContent=text},
  draw(){const{me}=this;if(!me)return;const guest=me.kind==='guest';
   if(!$('#openprofile')){const b=document.createElement('button');Object.assign(b,{id:'openprofile',className:'item',innerHTML:'Profile <small id="whoami"></small>',onclick:()=>this.open()});b.dataset.row='';$('#title [data-open=sound]').before(b)}
   $('#whoami').textContent=$('#profiletag').textContent=me.tag;
   $('#profilekind').textContent=guest?'Guest profile':'Signed in with Google';
-  $('#profilestats').textContent=`Online matches: ${me.matches}. ${guest?'This profile is kept in this browser. Link a device or sign in with Google so you do not lose it.':'Your name, vest and matches are saved to your account.'}`;
+  $('#profilestats').textContent=`Online matches: ${me.matches}. Wins: ${me.wins}. ${guest?'This profile is kept in this browser. Link a device or sign in with Google so you do not lose it.':'Your name, vest and matches are saved to your account.'}`;
   $('#rename input').value=me.name;$('#linkcode').textContent='';
   for(const e of $$('#profile [data-guest]'))e.hidden=!guest;$('#keepgoogle').hidden=!guest||!this.googleId;$('#signout').hidden=guest},
  async open(){this.say('');this.draw();menu.show('profile');if(this.me.kind==='guest')this.googleButton($('#profilegoogle'));
-  const r=await this.ask('GET','/api/me');if(r.ok&&this.me){this.me.matches=r.data.matches;if(app.screen==='profile'&&!$('#linkcode').textContent&&$('#rename input').value===this.me.name)this.draw()}},
+  const r=await this.ask('GET','/api/me');if(r.ok&&this.me){Object.assign(this.me,{matches:r.data.matches,wins:r.data.wins});if(app.screen==='profile'&&!$('#linkcode').textContent&&$('#rename input').value===this.me.name)this.draw()}},
  // any of the ways in; the screen it was asked from says why one failed
  async signIn(path,given){if(this.busy)return;this.busy=true;this.say('Signing in…');const r=await this.ask('POST',path,{key:this.key(),...given});this.busy=false;
   if(!r.ok)return this.say(r.data.error);const from=app.screen;this.enter(r.data);this.say(from==='profile'?`This device now has the profile ${r.data.tag}.`:'');if(from==='signin')menu.show('title')},

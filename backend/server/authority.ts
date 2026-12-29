@@ -56,7 +56,21 @@ export class Authority {
     while (this.waiting.length && this.waiting[0].seq <= this.ackSeq) this.waiting.shift()!.act();
   }
 
-  advance(dt: number): void {
+  /** Keep the input sequence across a point so late acknowledgements cannot replay the previous spawn. */
+  place(state: MoveState): void {
+    this.state = state;
+    this.discard();
+  }
+
+  private discard(): void {
+    this.ackSeq = this.lastQueued;
+    this.queue = [];
+    this.waiting = [];
+    this.credit = 0;
+  }
+
+  advance(dt: number, mode: 'move' | 'hold' | 'discard' = 'move'): void {
+    if (mode === 'discard') { this.discard(); return; }
     this.credit = Math.min(this.credit + dt, this.maxCredit);
     // One step's worth a tick, or both inputs of a message would move the player in one tick and others
     // would see them stand still on the next. More is spent only when more than a message is waiting.
@@ -64,7 +78,7 @@ export class Authority {
     while (this.queue.length && this.credit + 1e-9 >= this.inputDt && (paced-- > 0 || this.queue.length > this.perMessage)) {
       const input = this.queue.shift()!;
       this.credit -= this.inputDt;
-      this.state = step(this.state, input, this.inputDt, this.bounds, undefined, this.kind);
+      this.state = mode === 'hold' ? { ...this.state, held: input.buttons } : step(this.state, input, this.inputDt, this.bounds, undefined, this.kind);
       this.ackSeq = input.seq;
       this.runWaiting();
     }

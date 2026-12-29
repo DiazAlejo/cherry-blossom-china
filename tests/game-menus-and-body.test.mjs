@@ -235,6 +235,38 @@ test('says an online match is left when the graphics stop, and leads to the hub'
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: the match audit requires the tagged Heron to watch their own side and hear and see their own win.
+test('a tagged Heron watches living teammates first and gets their own victory cue and result', async () => {
+  await fresh();
+  await click('#play');
+  await value(`game.go(); game.you=game.chars[3];
+    for (const c of game.chars) c.ghost(c===game.you);
+    game.putOut(game.you); game.downT=0; game.camera(.016);`);
+  assert.match(await text('#tip'), /^Watching Lian\./);
+  await key('keydown', 'Space');
+  await key('keyup', 'Space');
+  await value('game.camera(.016)');
+  assert.match(await text('#tip'), /^Watching Otis\./);
+  await value('game.putOut(game.chars[4]); game.putOut(game.chars[5]); game.camera(.016)');
+  assert.equal(await value('game.spec.team'), 0, 'the camera finds an opponent after the last teammate goes out');
+  assert.match(await text('#tip'), /next opponent/);
+  const cue = await value(`(() => {
+    const original=audio.chord, called=[];
+    audio.chord=function(win,...rest){called.push(win);return original.call(this,win,...rest)};
+    try { game.score=[0,3]; game.win(1,'Lian rang the bell'); } finally { audio.chord=original }
+    return called;
+  })()`);
+  assert.deepEqual(cue, [true]);
+  await play(2);
+  assert.equal(await screen(), 'result');
+  assert.equal(await text('#verdict'), 'Victory');
+  assert.deepEqual([await text('#result .final .a'), await text('#result .final .b')], ['0', '4']);
+  await value('menu.result(true)');
+  assert.equal(await value(`document.activeElement.textContent.trim()`), 'Back to the hub');
+  assert.equal(await value(`document.querySelector('#again').checkVisibility()`), false);
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: the approved flow: a start is always a new match, resume is the only way back into one, and "After a match players return to the same hub".
 // The match is first to four points; the result names that goal.
 test('resumes a paused match, starts a new one from the result screen, and leaves for the hub', async () => {

@@ -163,6 +163,18 @@ export class Combat {
     this.field = fieldOf(map);
   }
 
+  resetRound(): void {
+    this.darts = [];
+    for (const [slot, previous] of [...this.shooters]) {
+      this.shooters.delete(slot);
+      const next = this.shooter(slot);
+      next.held = next.next = previous.next;
+      next.shots = previous.shots;
+    }
+  }
+
+  forget(slot: number): void { this.shooters.delete(slot); }
+
   /** Starts a magazine change like the game page's reload key. */
   reload(slot: number, now: number): boolean {
     const shooter = this.shooter(slot);

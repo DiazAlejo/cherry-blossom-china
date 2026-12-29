@@ -10,8 +10,9 @@ export interface Profile {
   playerId: string; name: string; tag: string; kind: AccountKind; features: readonly Feature[];
   /** Null until the player has chosen one. */
   vest: string | null;
-  /** Online matches this player had a place in. */
+  /** Saved matches this player finished. */
   matches: number;
+  wins: number;
 }
 
 export const LINK_CODE_MS = 10 * 60_000;
@@ -130,14 +131,17 @@ export async function wearVest(db: D1Database, playerId: string, vest: (typeof V
 const PROFILE = `SELECT p.id, p.name, p.number,
   EXISTS (SELECT 1 FROM identities i WHERE i.player_id = p.id) AS account,
   (SELECT l.item_id FROM loadouts l WHERE l.player_id = p.id AND l.slot = 'vest') AS vest,
-  (SELECT COUNT(*) FROM match_players m WHERE m.player_id = p.id) AS matches
+  (SELECT COUNT(*) FROM match_players m WHERE m.player_id = p.id AND m.finished = 1) AS matches,
+  (SELECT COUNT(*) FROM match_players m JOIN matches g ON g.id = m.match_id
+    WHERE m.player_id = p.id AND m.finished = 1
+      AND m.team = CASE WHEN g.score_foxes > g.score_herons THEN 0 ELSE 1 END) AS wins
   FROM players p`;
-interface Row { id: string; name: string; number: number; account: number; vest: string | null; matches: number }
+interface Row { id: string; name: string; number: number; account: number; vest: string | null; matches: number; wins: number }
 
 function toProfile(row: Row | null): Profile | null {
   if (!row) return null;
   const kind = row.account ? 'account' : 'guest';
-  return { playerId: row.id, name: row.name, tag: tagOf(row.name, row.number), kind, features: featuresOf(kind), vest: row.vest?.replace(/^vest-/, '') ?? null, matches: row.matches };
+  return { playerId: row.id, name: row.name, tag: tagOf(row.name, row.number), kind, features: featuresOf(kind), vest: row.vest?.replace(/^vest-/, '') ?? null, matches: row.matches, wins: row.wins };
 }
 
 export const profileOf = async (db: D1Database, playerId: string) => toProfile(await db.prepare(`${PROFILE} WHERE p.id = ?`).bind(playerId).first<Row>());

@@ -155,12 +155,13 @@ test('a token Google did not sign for this game signs nobody in', async () => {
   assert.deepEqual([count('players'), count('devices'), count('identities')], before);
 });
 
-test('an online match counts in the profile of each player in it', async () => {
+// Intent: save match results to the guest device profile, not matchmaking reservations.
+test('a reserved seat does not count as a finished match on a guest profile', async () => {
   const six = await Promise.all(Array.from({ length: 6 }, () => guest()));
   assert.deepEqual(six.map((p) => p.matches), [0, 0, 0, 0, 0, 0]);
   await Promise.all(six.map((p) => joinMatch(server.url, p)));
   const after = await Promise.all(six.map((p) => session(p.key)));
-  assert.deepEqual(after.map((p) => p.data.matches), [1, 1, 1, 1, 1, 1]);
+  assert.deepEqual(after.map((p) => p.data.matches), [0, 0, 0, 0, 0, 0]);
 });
 
 test('every vest of the game can be worn', async () => {

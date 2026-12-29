@@ -11,12 +11,12 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
  end(){net?.close();this.on=false;this.newPoint(true);clearTimeout(big.t);$('#feed').textContent=''},
  newPoint(demo){clearDarts();replay.reset();this.phase=demo?'idle':'count';this.t=POINT.count;this.clock=POINT.seconds;this.cleared=null;this.filmed=false;
   for(const c of this.chars){const d=TEAM[c.team].dir;Object.assign(c,{x:-d*(FX-1.15),z:[3.4,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,dive:0,vault:0,recover:0,out:false,outT:0,ready:.2,rel:0,mag:LOAD,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:chance()*NetShared.BOTS.firstThink,adv:rr(...NetShared.BOTS.advance.first),leanT:0,st:'stand',react:0,duck:0,climb:null,vy:0,alarm:false,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}
-  const y=this.you;Object.assign(me,{x:y.x,z:y.z,y:0,vx:0,vz:0,yaw:-PI/2,pitch:0});stance.reset();this.you.ghost(!demo);this.spec=null;this.wasOut=false;tip('');gun.refill();$('#out').style.opacity=0;big('');this.lastN=6;hud()},
+  const y=this.you;Object.assign(me,{x:y.x,z:y.z,y:0,vx:0,vz:0,yaw:y.yaw,pitch:0});stance.reset();this.you.ghost(!demo);this.spec=null;this.wasOut=false;this.downT=0;tip('');gun.refill();$('#out').style.opacity=0;big('');this.lastN=6;hud()},
  key(k){if(this.phase==='scene'||this.you.climb!=null)return;
   if(this.you.out){if(bound('jump',k)||bound('fire',k))this.nextSpec();return}
-  if(bound('jump',k))stance.jump();else if(bound('fire',k))gun.press();else if(bound('reload',k))gun.reload();else if(bound('crouch',k))stance.crouch();else if(bound('kneel',k))stance.set(stance.st==='kneel'?'stand':'kneel');else if(bound('prone',k)){const diving=sprintWanted()&&stance.st!=='prone';if(diving&&!net)stance.diveStart();else stance.set(diving?'prone':stance.st==='prone'?'crouch':'prone')}else if(bound('gun1',k))gun.swap(0);else if(bound('gun2',k))gun.swap(1);else if(bound('gun3',k))gun.swap(2)},
+  if(bound('jump',k))stance.jump();else if(bound('fire',k))gun.press();else if(bound('reload',k)&&(!net||this.phase==='live'))gun.reload();else if(bound('crouch',k))stance.crouch();else if(bound('kneel',k))stance.set(stance.st==='kneel'?'stand':'kneel');else if(bound('prone',k)){const diving=sprintWanted()&&stance.st!=='prone';if(diving&&!net)stance.diveStart();else stance.set(diving?'prone':stance.st==='prone'?'crouch':'prone')}else if(bound('gun1',k))gun.swap(0);else if(bound('gun2',k))gun.swap(1);else if(bound('gun3',k))gun.swap(2)},
  alive(t){let n=0;for(const c of this.chars)if(c.team===t&&!c.out)n++;return n},
- // the server does not judge a climb yet, so online there is none
+ // Online the pose comes from the room, not from the page deciding to start a climb.
  climb(c){if(net||this.phase!=='live'||!canClimb(this.chars,c))return false;const f=ladderFoot(c.team);Object.assign(c,{climb:0,x:f.x,z:f.z,yaw:f.yaw,y:0,vx:0,vz:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,dive:0,vault:0,recover:0,path:null});
   if(c===this.you){stance.reset();Object.assign(me,{x:f.x,z:f.z,vx:0,vz:0,yaw:f.yaw,pitch:-.62});gun.q=0;this.eye=null}feed(`${c===this.you?'You are':c.name+' is'} climbing the ${TEAM[1-c.team].name.split(' ')[1]} bell`,c.team);audio?.ui(660,.18,.2);return true},
  // off the ladder: from the height they reached, they fall
@@ -41,9 +41,12 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
  go(){this.phase='live';big('Go','');audio?.horn(.7);clearTimeout(big.t);big.t=setTimeout(()=>big(''),700)},
  win(t,why){if(this.phase!=='live'&&this.phase!=='scene')return;this.cleared=null;
   for(const c of this.chars)if(c.climb!=null&&c.climb<CLIMB-1e-9)this.drop(c);  // the point is over, so a half-done climb rings nothing
-  this.phase='won';this.t=POINT.won;clearTimeout(big.t);audio?.horn(1.1);if(t===null)big('No point',why);else{this.score[t]++;audio?.chord(t===0);const f=this.score[t]>=POINT.points;big(f?`${TEAM[t].name} take the match`:`Point to the ${TEAM[t].name.split(' ')[1]}`,f?`${this.score[0]} to ${this.score[1]}`:why,this.chars.some(c=>c.climb!=null));if(f)this.t=POINT.over,this.phase='over',tip('')}hud()},
-// a side with nobody left to watch watches the other one, or the picture would stand still until the point ends
- nextSpec(){const up=this.chars.filter(c=>!c.out),mates=up.filter(c=>c.team===this.you.team),L=mates.length||this.spec?mates:up;if(!L.length)return;this.spec=L[(L.indexOf(this.spec)+1)%L.length];this.view.fresh=true},
+  if(t!==null)this.score[t]++;this.pointBanner(t,why,this.chars.some(c=>c.climb!=null));this.t=this.phase==='over'?POINT.over:POINT.won;hud()},
+ pointBanner(t,why,low=false){const final=t!==null&&this.score[t]>=POINT.points;this.phase=final?'over':'won';clearTimeout(big.t);audio?.horn(1.1);
+  if(t===null)big('No point',why);else{audio?.chord(t===this.you.team);big(final?`${TEAM[t].name} take the match`:`Point to the ${TEAM[t].name.split(' ')[1]}`,final?`${this.score[0]} to ${this.score[1]}`:why,low)}if(final)tip('')},
+ // Once a side has nobody left, cycle through the opponents instead of keeping the last teammate in view.
+ nextSpec(){const up=this.chars.filter(c=>!c.out),mates=up.filter(c=>c.team===this.you.team),L=mates.length?mates:up;
+  this.spec=L.length?L[(L.indexOf(this.spec)+1)%L.length]:null;this.view.fresh=true},
  tick(dt){this.t-=dt;if(this.phase==='count'){const n=floor(this.t);if(n!==this.lastN){this.lastN=n;if(n>0){big(String(n),'Off the break in');audio?.ui(520,.1,.25)}}if(this.t<=1){this.go();for(const c of this.chars)if(c!==this.you)brain.open(c)}}
   else if(this.phase==='live'){this.clock-=dt;if(this.clock<=0){this.clock=0;const a=this.alive(0),b=this.alive(1);this.win(a===b?null:a>b?0:1,a===b?'Time: both sides level':'Time: more players left standing')}}
   else if(this.phase==='won'&&this.t<=0)this.newPoint();
@@ -60,9 +63,9 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
    else if((!a||!b)&&!this.cleared){this.cleared={team:a?0:1,t:RING_TIME};big('Field cleared',`${RING_TIME} seconds to ring the bell`);clearTimeout(big.t);big.t=setTimeout(()=>big(''),2200);audio?.horn(.7)}
    else if(this.cleared&&(this.cleared.t-=dt)<=0)this.cutscene(this.cleared.team)}},
  // what the player is told about the bell
- bellTip(){const y=this.you;if(this.phase!=='live'||net)return'';if(y.climb!=null)return`Keep holding ${bindLabel('climb')}. Step ${min(3,floor(y.climb/STEP)+1)} of 3`;
-  const left=this.cleared?Math.ceil(this.cleared.t):0;if(canClimb(this.chars,y))return left?`Hold ${bindLabel('climb')} to climb  ${left} s`:`Hold ${bindLabel('climb')} to climb to the bell`;
-  if(left)return this.cleared.team===y.team?`Ring the Herons bell  ${left} s`:`Your side is out  ${left} s`;return climberOf(this.chars,1-y.team)?'A Heron is climbing your bell':''}};
+ bellTip(){const y=this.you;if(this.phase!=='live')return'';if(y.climb!=null)return`Keep holding ${bindLabel('climb')}. Step ${min(3,floor(y.climb/STEP)+1)} of 3`;
+  const left=this.cleared?Math.ceil(this.cleared.t):0;if((!net||!stance.air)&&canClimb(this.chars,y))return left?`Hold ${bindLabel('climb')} to climb  ${left} s`:`Hold ${bindLabel('climb')} to climb to the bell`;
+  if(left)return this.cleared.team===y.team?`Ring the ${TEAM[1-y.team].name.split(' ')[1]} bell  ${left} s`:`Your side is out  ${left} s`;return climberOf(this.chars,1-y.team)?'An opponent is climbing your bell':''}};
 function separate(L,you){for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.out||b.out||a.climb!=null||b.climb!=null)continue;const dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz);if(d<.6&&d>.001){const k=(.6-d)/d*.5;if(a!==you)NetShared.walkAlong(a,-dx*k,-dz*k,ARENA);if(b!==you)NetShared.walkAlong(b,dx*k,dz*k,ARENA)}}}
 function step2(c,dt){NetShared.walkAlong(c,c.vx*dt,c.vz*dt,ARENA)}
 function walkOff(c,dt){c.offT+=dt;c.outT=damp(c.outT,c.offT<9?1:0,5,dt);c.ready=damp(c.ready,0,5,dt);c.crouch=damp(c.crouch,0,5,dt);c.kneel=damp(c.kneel,0,6,dt);c.slide=damp(c.slide,0,8,dt);c.air=damp(c.air,0,8,dt);c.prone=damp(c.prone,0,4,dt);c.lean=damp(c.lean,0,6,dt);const tz=(c.z>=0?1:-1)*(FZ+1.25),tx=-TEAM[c.team].dir*(9+c.i*1.5);if(!c.path){const e={x:clamp(c.x-TEAM[c.team].dir*2,-FX+1,FX-1),z:Math.sign(tz)*(FZ-.4)};c.path=[...findPath(c,e),{x:e.x,z:tz},{x:tx,z:tz}]}

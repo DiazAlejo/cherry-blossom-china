@@ -26,7 +26,7 @@ The blaster comes out inside the shooting area and goes away on leaving it. Whil
 
 **Today:** the server's queue is not joined from the hub.
 
-**Planned:** stepping on a spot beside the field starts matchmaking. Six places are filled by people first; after 15-30 seconds bots take the rest. You can leave the queue before the match is made. No ratings or parties. After the match you return to the same hub, or another if yours has filled.
+**Planned:** stepping on a spot beside the field starts matchmaking. Six places are filled by people first; after 15-30 seconds bots take the rest. You can leave the queue before the match is made. No ratings or parties. The online result returns you to the same hub if it has room, or to another if it has filled.
 
 ## The six spots
 
@@ -42,7 +42,7 @@ Coins are earned by playing and can also be bought with real money. **Planned:**
 
 ## Accounts
 
-Everyone has a profile: a searchable name#1234, the vest they wear and their stats, which are the online matches they have played until results are saved. A new player gets a made-up name, never the one Google has.
+Everyone has a profile: a searchable name#1234, the vest they wear and their stats, which show completed online matches and wins. A new player gets a made-up name, never the one Google has.
 
 - **Guest:** the profile belongs to the browser, known by a random key it keeps, never by IP address. A link code, good once and for 10 minutes, gives the profile to another browser. Clearing the browser's data loses it, unless another device is linked.
 - **Signed in with Google:** the profile belongs to the Google account and follows it to any browser. The server keeps only the id Google gives the player, not the email or name. A guest who signs in keeps their profile; if that Google account already has one, the browser changes to it and the guest's is not merged.

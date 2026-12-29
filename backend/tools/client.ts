@@ -1,5 +1,5 @@
 // The HTTP side of a player, shared by the simulated players and the end-to-end test.
-export interface Player { token: string; playerId: string; name: string; tag: string; kind: string; features: string[]; vest: string | null; matches: number }
+export interface Player { token: string; playerId: string; name: string; tag: string; kind: string; features: string[]; vest: string | null; matches: number; wins: number }
 
 export async function call<T>(base: string, method: string, path: string, body?: unknown, token?: string, headers?: Record<string, string>): Promise<{ status: number; data: T }> {
   const response = await fetch(base + path, {

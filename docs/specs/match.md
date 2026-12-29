@@ -25,7 +25,7 @@ Offline, the hub's title screen picks the field. Online, each new match room tak
 
 ## Winning a point
 
-Only ringing a bell scores. Built offline; the server does not judge it yet.
+The bell is the only objective; there is no flag. The server decides the bell, clock and score online.
 
 - A bell hangs over a three-step ladder at each start. You ring the other side's.
 - Hold F to climb, about 4 seconds, blaster away. Letting go or being tagged drops you and resets the climb. One climber per ladder.
@@ -35,11 +35,11 @@ Only ringing a bell scores. Built offline; the server does not judge it yet.
 
 After 3 minutes the side with more players standing wins the point; level sides, or everyone out together, score nothing.
 
-**Planned:** if both sides ring their bell at the same moment, nobody scores and the point is replayed.
+If both sides finish a climb on the same server step, nobody scores and the point is replayed. This is built online.
 
 ## Leaving a match
 
-**Planned:** a player who leaves for good is replaced by a bot at the next point. Leaving costs no penalty, and a bad connection costs nothing either. Today a player who drops can return within 20 seconds, still out if they were out ([requirements](../REQUIREMENTS.md)).
+**Planned:** a player who leaves for good is replaced by a bot at the next point. Leaving costs no penalty, and a bad connection costs nothing either. A player who drops can return within 20 seconds, still out if the same point is in play and they were tagged ([requirements](../REQUIREMENTS.md)).
 
 ## Out players
 
@@ -71,7 +71,7 @@ Through the scope the mouse turns at a share of its speed from the hip, in match
 
 A dive throws you about 2.5 m into prone and takes a short recovery. A vault carries you over cover up to 1.1 m tall in about half a second with the blaster down; taller cover makes the press a plain jump. No dart leaves during either or during the recovery. These distances are starting values to tune by play. `backend/shared/config.ts` owns the numbers of every move.
 
-Standing players block each other. Online the one who moves stops or slides past, and the one who stands is not pushed; offline the bots make way for you. A tagged player walks off through everybody.
+Standing players block each other. Online the one who moves stops or slides past, and the one who stands is not pushed; offline the bots make way for you. The page can draw a tagged player walking off; their server position does not move.
 
 ## Blasters
 
@@ -103,6 +103,6 @@ Every number a playtest may tune has one owner, `backend/shared/config.ts`: move
 
 ## Online
 
-The server decides positions, hits and results ([design](../../backend/ARCHITECTURE.md)). Online you walk, shoot, reload and change blaster. Your own dart is drawn the moment you fire, with a spread of its own, and passes through players: only the server's answer puts someone out, shows the tag and plays its sound. Other players' shots are heard from where they stand. When their positions are late, they are drawn moving on for at most 0.1 seconds, never through cover, and then stand still. **Planned:** rounds, the bell and the score online.
+The server decides positions, hits and results ([design](../../backend/ARCHITECTURE.md)). Online you walk, shoot, reload and change blaster. Your own dart is drawn the moment you fire, with a spread of its own, and passes through players: only the server's answer puts someone out, shows the tag and plays its sound. Other players' shots are heard from where they stand. When their positions are late, they are drawn moving on for at most 0.1 seconds, never through cover, and then stand still. The server freezes movement during the countdown and after a tag. Players respawn with loaded blasters at the next countdown. Both sides see the same point and match scores; the result and win cue are relative to your side. The result offers a return to your prior hub if it has room. Completed scores are saved to the participating profiles.
 
 When nothing new about the other players has arrived for half a second, they stand still and a small sign under the score says the connection stalled. It goes when they move again.

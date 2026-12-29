@@ -172,7 +172,9 @@ async function answer(request: Request, env: Env): Promise<Response> {
   }
   if (route === 'POST /api/hub/join') {
     const session = await sessionFor(request, env, 'hub');
-    return session instanceof Response ? session : json(await lobbyStub(env).joinHub({ playerId: session.playerId, name: session.name }));
+    if (session instanceof Response) return session;
+    const { returning } = await body(request);
+    return json(await lobbyStub(env).joinHub({ playerId: session.playerId, name: session.name }, typeof returning === 'string' && returning.length < 40 ? returning : undefined));
   }
   if (route === 'POST /api/queue' || route === 'DELETE /api/queue') {
     const session = await sessionFor(request, env, 'matchmaking');
