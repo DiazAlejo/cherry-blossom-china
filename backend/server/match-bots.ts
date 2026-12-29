@@ -64,6 +64,8 @@ export class MatchBots {
       clear: (a, b) => ground.meets(a, b) > 1, blocked: p => blocked(p.x, p.y, p.z),
       head: p => bodyPart(p, 0), body: p => bodyPart(p, 1), eye, muzzle: eye,
       ladder: team => ladderFoot(team, map.fx), atLadder: p => atLadder(p, map.fx),
+      dartInSight: (p, dart) => ground.meets(eye(p), dart.p) > 1,
+      heardClimber: p => ladderFoot(p.team, map.fx), restrictToLastLook: true,
       shot: (p, yaw, pitch) => this.actions.set(this.observers.get(p)!, { type: 'shot', blaster: 0, yaw: (yaw + 3 * PI) % (2 * PI) - PI, pitch, viewTick: 0 }),
       reload: p => this.actions.set(this.observers.get(p)!, { type: 'reload' }),
     }).brain;

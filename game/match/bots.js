@@ -11,7 +11,7 @@ const {brain:botChoices}=NetShared.botBrain({
   random:()=>chance(),range:(a,b)=>rr(a,b),
   clear:segClear,blocked:p=>bunkerHit(p.x,p.y,p.z),
   head:c=>c.hd,body:c=>c.J[1],eye:c=>c.eye,muzzle:c=>c.muz,
-  ladder:team=>ladderFoot(team),atLadder,
+  ladder:team=>ladderFoot(team),atLadder,climb:c=>game.climb(c),
   shot(c,yaw,pitch,v0){fireDart(c.muz,_a.set(-sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch)),v0,c.team,c);c.kick=1;hearShot(0,c.muz)},
   reload:c=>audio?.mag(0,c.grip,.6),
 });
@@ -22,10 +22,9 @@ const brain={
   open:c=>botChoices.open(c),go:(c,s)=>botChoices.go(c,s),ring:c=>botChoices.ring(c),
   see:c=>botChoices.see(c,botWorld.players),shoot:(c,e,sk)=>botChoices.shoot(c,e,sk),
   tick(c,dt){
-    if(game.phase!=='live'){if(c.vault>0){c.vault=0;pushOut(c,.32,0)}c.vx=damp(c.vx,0,8,dt);c.vz=damp(c.vz,0,8,dt);step2(c,dt);c.ready=damp(c.ready,game.phase==='count'?.25:.1,4,dt);if(game.phase==='count')c.crouch=damp(c.crouch,.35,4,dt);return}
+    if(game.phase!=='live'){botChoices.elapse(c,dt);if(c.vault>0){c.vault=0;pushOut(c,.32,0)}c.vx=damp(c.vx,0,8,dt);c.vz=damp(c.vz,0,8,dt);step2(c,dt);c.ready=damp(c.ready,game.phase==='count'?.25:.1,4,dt);if(game.phase==='count')c.crouch=damp(c.crouch,.35,4,dt);return}
     let {mx,mz,sp,wy,wp,cr,pr,ln,rd,climb}=botChoices.tick(c,dt,botWorld);
-    if(climb&&game.climb(c))return;
-    const s=c.spot;
+    if(climb)return;
   c.recover=NetShared.runDown(c.recover??0,dt);
   const trick=NetShared.botTrick(c,dt,sp,chance,()=>{
     const direct=vaultAhead(c.x,c.z,mx,mz);if(direct)return{x:mx,z:mz,dist:direct.dist};

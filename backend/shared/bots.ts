@@ -8,7 +8,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const damp = (a: number, b: number, k: number, dt: number) => mix(a, b, 1 - Math.exp(-k * dt));
 const dir = (team: number) => team === 0 ? 1 : -1;
 const angle = (a: number, b: number) => { const d = (b - a) % (2 * PI); return d > PI ? d - 2 * PI : d < -PI ? d + 2 * PI : d; };
-const toward = (a: Spot, b: Spot) => atan2(a.x - b.x, a.z - b.z);
+const toward = (a: Spot, b: Spot) => atan2(-(b.x - a.x), -(b.z - a.z));
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1];
 
 export const BOT_CELL_METERS = .6;
@@ -68,6 +68,10 @@ interface BotField {
   eye: (p: BotPlayer) => Point; muzzle: (p: BotPlayer) => Point;
   head: (p: BotTarget) => Point; body: (p: BotTarget) => Point;
   ladder: (team: number) => Spot; atLadder: (p: BotPlayer) => boolean;
+  climb?: (p: BotPlayer) => boolean;
+  dartInSight?: (p: BotPlayer, dart: BotDart) => boolean;
+  heardClimber?: (p: BotTarget) => Spot;
+  restrictToLastLook?: boolean;
   shot: (p: BotPlayer, yaw: number, pitch: number, speed: number) => void;
   reload: (p: BotPlayer) => void;
 }
@@ -111,8 +115,9 @@ export function botBrain(field: BotField) {
     field.shot(c, y, p, v);
     c.mag--; c.pump = upTo(B.shot.pause); c.wantYaw = yaw; c.wantPitch = pitch;
   };
+  const elapse = (c: BotPlayer, dt: number) => { c.pump -= dt; c.tm += dt; c.duck -= dt; };
   return { brain: {
-    go, ring, see, shoot,
+    go, ring, see, shoot, elapse,
     open(c: BotPlayer) {
       const [a, z] = field.plan[c.i];
       const distance = (s: BotCover) => hypot(s.x + dir(c.team) * a, s.z - z);
@@ -121,7 +126,7 @@ export function botBrain(field: BotField) {
     },
     tick(c: BotPlayer, dt: number, w: BotWorld) {
       const { players } = w, sk = w.skill(c), d = dir(c.team);
-      c.pump -= dt; c.tm += dt; c.duck -= dt;
+      elapse(c, dt);
       let mx = 0, mz = 0, sp = 0, wy = c.wantYaw ?? -d * PI / 2, wp = c.wantPitch ?? 0, cr = 0, pr = 0, ln = 0, rd = 1;
       if ((c.think -= dt) < 0) {
         c.think = upTo(B.think);
@@ -138,7 +143,7 @@ export function botBrain(field: BotField) {
           const rx = c.x - q.p.x, rz = c.z - q.p.z, vv = q.v.x ** 2 + q.v.z ** 2;
           const t = (rx * q.v.x + rz * q.v.z) / vv;
           if (t < B.dodge.soonest || t > B.dodge.latest || hypot(rx - q.v.x * t, rz - q.v.z * t) >= B.dodge.miss) continue;
-          if (!clear(eye(c), q.p)) continue;
+          if (field.dartInSight && !field.dartInSight(c, q)) continue;
           q.dk |= bit;
           if (random() < sk.dodge * (t > B.dodge.late ? B.dodge.early : B.dodge.short)) { c.duck = B.dodge.time; c.dside = random() < .5 ? -1 : 1; }
         }
@@ -148,27 +153,29 @@ export function botBrain(field: BotField) {
       const s = c.spot;
       const shootNow = () => {
         const e = c.seen;
-        if (!e || e.out || c.react >= 0 || c.pump >= 0 || c.mag <= 0 || c.rel || abs(angle(c.yaw, toward(c, e))) >= B.shot.facing) return;
+        if (!e || (field.restrictToLastLook && e.out) || c.react >= 0 || c.pump >= 0 || c.mag <= 0 || c.rel || abs(angle(c.yaw, toward(c, e))) >= B.shot.facing) return;
         const from = muzzle(c);
         // A muzzle poking through a thin piece cannot fire from its far side.
         if (!field.blocked(from) && clear(eye(c), from) && (clear(from, body(e)) || clear(from, head(e)))) { shoot(c, e, sk); c.shots++; }
       };
-      if (c.last) { wy = toward(c, c.last); if (c.seen) wp = c.aimP; }
+      const aim = !field.restrictToLastLook && c.seen || c.last;
+      if (aim) { wy = toward(c, aim); if (c.seen) wp = c.aimP; }
       const thief = climber(players, 1 - c.team), ourClimber = climber(players, c.team);
       if (!thief) {
         if (c.alarm) { c.alarm = false; if (c.mode !== 'ring') go(c, c.spot); }
       } else if (!c.seen) {
-        const ladder = field.ladder(1 - c.team);
-        c.last = { x: ladder.x, z: ladder.z };
-        if (!c.alarm && c.mode !== 'ring') { c.alarm = true; c.mode = 'go'; c.path = findPath(c, { x: ladder.x + d * 7, z: range(-2, 2) }); }
+        const heard = field.heardClimber?.(thief) ?? thief;
+        c.last = { x: heard.x, z: heard.z };
+        if (!c.alarm && c.mode !== 'ring') { c.alarm = true; c.mode = 'go'; c.path = findPath(c, { x: heard.x + d * 7, z: range(-2, 2) }); }
       }
       const humanCanRing = players.some(p => p.team === c.team && !p.out && w.isHuman(p));
       const won = w.cleared?.team === c.team && !ourClimber && (!humanCanRing || w.cleared.t < ROUND.ring - B.bell.yours);
       if (won && c.mode !== 'ring' && !ringing(w, c)) ring(c);
       if (c.mode === 'ring') {
         if (ourClimber && ourClimber !== c) go(c, c.spot);
-        else if (field.atLadder(c)) return { mx, mz, sp, wy, wp, cr, pr, ln, rd, climb: true };
-        else if (!c.path?.length) c.path = findPath(c, field.ladder(c.team));
+        else if (field.atLadder(c)) {
+          if (field.climb?.(c) ?? true) return { mx, mz, sp, wy, wp, cr, pr, ln, rd, climb: true };
+        } else if (!c.path?.length) c.path = findPath(c, field.ladder(c.team));
       }
       // A dodge can leave cover between a walker and the next waypoint.
       if ((c.stall = (c.stall ?? 0) + dt) > 1) {
