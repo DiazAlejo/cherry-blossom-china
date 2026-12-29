@@ -44,7 +44,7 @@
 | GAME-07 | Out players watch a living teammate and can switch; they cannot act | Built offline and online |
 | GAME-08 | Offline matches against bots at three skill levels | Built |
 | GAME-09 | Four fields in the same Japanese cover (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the hub's title screen; online rooms take them in turn |
-| GAME-10 | Raw mouse on by default, with a fallback lock if the browser refuses it, and rebindable keys, mouse buttons and the wheel in the park and the offline match | Built |
+| GAME-10 | Raw mouse on by default, with a fallback lock if the browser refuses it, and rebindable keys, mouse buttons and the wheel in the park and the offline match. Hip look matches between a match and the hub range with the pointer held or dragged | Built |
 | GAME-11 | Run-and-gun hip fire that follows the dot and clears your own cover, an optional scope, and faster darts | Built offline and online; the server uses the same speeds and spread |
 | GAME-12 | A tagged player sees the last four seconds again from behind the shooter, can skip it and can turn it off | Built offline |
 | GAME-13 | Dive from a sprint into prone and vault cover up to 1.1 m, with no shots during either; bots use both | Built offline and in online movement; only the tournament field has cover that low |

@@ -787,6 +787,48 @@ test('the page and the server put players who walk, dive and vault the same way 
   assert.ok(moves.some(([dives]) => dives > 3) && moves.some(([, vaults]) => vaults > 1), `dives and vaults by field: ${moves.join(' ')}`);
 });
 
+async function openRange(t) {
+  const hub = await openPage('hub.html', { draws: false });
+  t.after(() => hub.close());
+  await hub.open('#debug&views');
+  await hub.until('!!window.HUB');
+  assert.equal(await hub.value(`HUB.show('walk'); Object.assign(HUB.me, { x: 29, z: 14.7 }); HUB.pull()`), true);
+  return hub;
+}
+
+// Intent: the same mouse movement from the hip turns the view equally far in a match and on the hub range, with the pointer held or dragged.
+test('matches hip yaw and pitch on the range with pointer lock and drag', async (t) => {
+  await match();
+  const hub = await openRange(t);
+  const measure = (inMatch) => {
+    const { app, me } = inMatch ? OTB : HUB;
+    const canvas = document.querySelector(inMatch ? '#view' : '#stage');
+    const MotionEvent = inMatch ? MouseEvent : PointerEvent;
+    if (inMatch) app.locked = false;
+    let locked = false;
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => locked ? canvas : null });
+    const send = (suffix, options) => canvas.dispatchEvent(new MotionEvent(`${inMatch ? 'mouse' : 'pointer'}${suffix}`, { bubbles: true, ...options }));
+    return [false, true].map((capture) => {
+      locked = capture;
+      if (capture) document.dispatchEvent(new Event('pointerlockchange'));
+      else send('down');
+      const turns = [[100, -50], [400, -350]].map(([movementX, movementY]) => {
+        me.yaw = me.pitch = 0;
+        send('move', { movementX, movementY });
+        return [me.yaw, me.pitch].map((angle) => Number(angle.toFixed(6)));
+      });
+      if (!capture) window.dispatchEvent(new MotionEvent(inMatch ? 'mouseup' : 'pointerup'));
+      return turns;
+    });
+  };
+  const inMatch = await value(`(${measure})(true)`);
+  const onRange = await hub.value(`(${measure})(false)`);
+  assert.deepEqual(inMatch, [[[-0.42, 0.21], [-1.26, 1.26]], [[-0.21, 0.105], [-0.63, 0.63]]], 'existing match response, in radians');
+  assert.deepEqual(onRange, inMatch, 'range response for the same movement');
+  t.diagnostic(`range and match yaw/pitch in radians: drag ${JSON.stringify(onRange[0])}; locked ${JSON.stringify(onRange[1])}`);
+  assert.deepEqual([...page.errors, ...hub.errors], []);
+});
+
 // Intent: scoped mouse speed follows the Field of view setting by one formula in a match and on the hub range, and is unchanged at the default, 74.
 test('turns the same share of the hip speed through the scope in a match and on the hub range', async (t) => {
   const settingsTried = [60, 74, 100];
@@ -797,11 +839,8 @@ test('turns the same share of the hip speed through the scope in a match and on 
     const shares = ${JSON.stringify(settingsTried)}.map((fov) => { settings.fov = fov; return turn(4) / turn(0); });
     app.drag = false; app.mouse = 0; return shares;
   })()`);
-  const hub = await openPage('hub.html', { draws: false });
-  t.after(() => hub.close());
-  await hub.open('#debug&views');
-  await hub.until('!!window.HUB');
-  await hub.value(`HUB.show('walk'); Object.assign(HUB.me, { x: 29, z: 14.7 }); HUB.pull(); document.querySelector('#stage').dispatchEvent(new PointerEvent('pointerdown'))`);
+  const hub = await openRange(t);
+  await hub.value(`document.querySelector('#stage').dispatchEvent(new PointerEvent('pointerdown'))`);
   const onRange = [];
   for (const fov of settingsTried) {
     const turns = [];
