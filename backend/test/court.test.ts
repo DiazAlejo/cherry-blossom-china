@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HUB_CAPACITY } from '../shared/config.ts';
-import type { MatchResult } from '../server/results.ts';
 import { roomContext } from './workers-stand-in.ts';
 
 const { LobbyRoom } = await import('../server/' + 'lobby.ts');
@@ -31,7 +30,7 @@ async function firstGame() {
   await visit(fox, 2, ready(waiting.lineup));
   const first = await visit(heron, 4, ready(waiting.lineup));
   assert.equal(first.status, 'matched');
-  const result: MatchResult = {
+  const result = {
     room: first.room, mode: 'private', field: first.map, score: [0, 4],
     startedAt: Date.now() - 90_000, finishedAt: Date.now(), courtSlots: [1, 3, 4],
     players: [{ id: fox.playerId, team: 0, tags: 0, bells: 0, finished: true }, { id: heron.playerId, team: 1, tags: 2, bells: 4, finished: true }],
