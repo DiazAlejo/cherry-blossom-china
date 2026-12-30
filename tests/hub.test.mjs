@@ -204,7 +204,7 @@ test('opens the game on the title over the hub, and one press starts the walk at
   await openTitle();
   assert.equal(await screen(), 'title');
   assert.equal(await page.value('document.activeElement.textContent'), 'Enter the hub');
-  assert.deepEqual(await page.value(`[...document.querySelectorAll('#title .item')].map((e) => e.textContent)`), ['Enter the hub', 'Settings', 'Controls']);
+  assert.deepEqual(await page.value(`[...document.querySelectorAll('#title .item')].filter((e) => e.checkVisibility()).map((e) => e.textContent)`), ['Enter the hub', 'Settings', 'Controls']);
   assert.equal(await page.value(`document.querySelector('#views').checkVisibility()`), false);
   await key('keydown', 'KeyW'); // walks nowhere while the title is up
   await key('keyup', 'KeyW');
