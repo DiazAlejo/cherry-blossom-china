@@ -15,7 +15,10 @@ import { call, joinMatch, signIn, socketUrl } from '../backend/tools/client.ts';
 import { startBot } from '../backend/tools/sim.ts';
 import { startServer } from '../backend/test/server.ts';
 import { MAPS } from '../backend/shared/maps.ts';
-import { groundOf } from '../backend/shared/physics.ts';
+import { botPaths } from '../backend/shared/bots.ts';
+import { MOVE } from '../backend/shared/config.ts';
+import { matchBounds } from '../backend/shared/movement.ts';
+import { groundOf, RADIUS } from '../backend/shared/physics.ts';
 
 let PAGE, site;
 const RECORD = process.env.RECORD;
@@ -79,22 +82,76 @@ after(async () => {
 // Sign-ins are limited by address, so each test player has their own.
 const account = () => signIn(server.url, `walker-${++named}`, server.key, { 'CF-Connecting-IP': `10.1.0.${named}` });
 
-/** Two windows and four simulated players, matched and on the field. */
-async function match(hash, botsWalk = true) {
-  const players = [];
+const usedRooms = new Set();
+let closeMatch;
+
+// Drain concurrent setup before teardown, even if one client fails to connect.
+async function finish(jobs) {
+  const settled = await Promise.allSettled(jobs);
+  for (const job of settled) if (job.status === 'rejected') throw job.reason;
+  return settled.map((job) => job.value);
+}
+
+/** Two windows and four simulated players, in six active seats in a fresh public room (CHB2-253). */
+async function match(t, hash, botsWalk = true) {
+  await closeMatch?.();
+  const players = [], bots = [];
+  let ready = false;
+  const close = closeMatch = async () => {
+    if (closeMatch !== close) return;
+    bots.forEach((bot) => bot.stop());
+    await finish([
+      ...windows.map(async (w) => {
+        try { await w.value('window.OTB?.online.close()'); }
+        finally {
+          const page = await w.send('Page.navigate', { url: 'about:blank' });
+          assert.ok(!page.errorText, `${w.name} could not leave the fixture page`);
+        }
+      }),
+      ...(!ready ? players.map(async (p) => {
+        const { status } = await call(server.url, 'DELETE', '/api/queue', undefined, p.token);
+        assert.equal(status, 200, 'clear unfinished fixture queue entry');
+      }) : []),
+    ]);
+    closeMatch = undefined;
+  };
+  t.after(close);
   for (let i = 0; i < 6; i++) players.push(await account());
-  // Asked for in turn first, so that the two windows are on opposite teams and face each other.
-  for (const p of players.slice(0, 2)) await call(server.url, 'POST', '/api/queue', {}, p.token);
-  const bots = Promise.all(players.slice(2).map((p, i) => startBot(server.url, 'match', p, i, botsWalk)));
-  const places = await Promise.all(players.slice(0, 2).map((p) => joinMatch(server.url, p)));
+  // Queue the windows first so they face each other. A ticket here means backfill, not a new six-seat match.
+  for (const p of players.slice(0, 2)) {
+    const { status, data } = await call(server.url, 'POST', '/api/queue', {}, p.token);
+    assert.equal(status, 200);
+    assert.equal(data.status, 'queued', 'browser fixture must queue for a fresh room');
+  }
+  const places = await finish([
+    ...players.slice(0, 2).map((p) => joinMatch(server.url, p)),
+    ...players.slice(2).map(async (p, i) => {
+      const bot = await startBot(server.url, 'match', p, i, botsWalk);
+      bots.push(bot);
+      return bot;
+    }),
+  ]);
+  const rooms = places.map((place) => place.room), [room] = rooms;
+  assert.deepEqual(rooms, Array(6).fill(room), 'fixture rooms');
+  assert.ok(!usedRooms.has(room), `fixture reused room ${room}`);
+  usedRooms.add(room);
+
   // The room is in the address the window opens with, so the page builds that room's field.
-  await Promise.all(windows.map(async (w, i) => {
-    await w.send('Page.navigate', { url: 'about:blank' });
-    await w.send('Page.navigate', { url: `${PAGE}#${hash}&room=${socketUrl(server.url, places[i].ticket)}` });
+  await finish(windows.map(async (w, i) => {
+    const page = await w.send('Page.navigate', { url: `${PAGE}#${hash}&room=${socketUrl(server.url, places[i].ticket)}` })
+      .catch(() => null);
+    assert.ok(page && !page.errorText, `${w.name} could not open fixture room ${room}`);
     await w.until(`!!window.OTB && !document.querySelector('#play').disabled`);
     await w.value(`document.querySelector('#play').click()`);
+    await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state && OTB.net.latest.size === 6`);
   }));
-  return { players, bots: await bots };
+  const seats = [
+    ...await Promise.all(windows.map((w) => w.value('OTB.net.slot'))),
+    ...bots.map(({ client }) => client.slot),
+  ];
+  assert.deepEqual(seats.toSorted((a, b) => a - b), [0, 1, 2, 3, 4, 5], `active seats in ${room}`);
+  ready = true;
+  return { players };
 }
 
 const key = (w, type, code) => w.value(`dispatchEvent(new KeyboardEvent('${type}', { code: '${code}' }))`);
@@ -140,9 +197,7 @@ const STALL_MS = 250, WALKS = 3;
 async function walk(t, lag) {
   // A walking teammate can bump into a window's player, who is then corrected at any ping: the page knows only where the
   // teammate was. The walk measures the line, so they stand still.
-  const { bots } = await match(`debug&lag=${lag}`, false);
-  t.after(() => bots.forEach((b) => b.stop()));
-  for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
+  await match(t, `debug&lag=${lag}`, false);
   const slots = await Promise.all(windows.map((w) => w.value('OTB.net.slot')));
   const from = await Promise.all(windows.map((w) => w.value('[OTB.me.x, OTB.me.z]')));
   const stops = RECORD && lag === 80 ? await Promise.all(windows.map((w) => w.film(join(RECORD, w.name)))) : [];
@@ -168,7 +223,6 @@ async function walk(t, lag) {
       walkedM: round(Math.hypot(own[i][0] - from[i][0], own[i][1] - from[i][1])),
       otherDrawnOffByM: round(Math.hypot(theirs[0] - own[1 - i][0], theirs[1] - own[1 - i][1])) };
   }));
-  bots.forEach((b) => b.stop());
   return measured;
 }
 
@@ -207,9 +261,7 @@ for (const lag of [0, 80, 120]) {
 test('matches take the fields in turn, and each window builds the one its room plays', async (t) => {
   const built = [];
   for (let i = 0; i < 4; i++) {
-    const { bots } = await match('debug');
-    t.after(() => bots.forEach((b) => b.stop()));
-    for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
+    await match(t, 'debug');
     const fields = await Promise.all(windows.map((w) => w.value('[NetShared.MAPS[OTB.net.map].id, MAP.id, FX, FZ]')));
     assert.deepEqual(fields[0], fields[1]);
     const [named, drawn, fx, fz] = fields[0];
@@ -245,7 +297,6 @@ test('matches take the fields in turn, and each window builds the one its room p
     }
     built.push(named);
     for (const w of windows) assert.deepEqual(w.errors, [], named);
-    bots.forEach((b) => b.stop());
   }
   assert.deepEqual(built.toSorted(), ['dallas', 'shipment', 'shoothouse', 'tournament']);
 });
@@ -274,9 +325,7 @@ function lane(map, shooter, target) {
 
 /** Both windows in a live match, the left player with a clear view of the right one, who faces them. */
 async function duel(t, hash) {
-  const { bots } = await match(hash, false);
-  t.after(() => bots.forEach((b) => b.stop()));
-  for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
+  await match(t, hash, false);
   const map = MAPS[await windows[0].value('OTB.net.map')];
   const at = await Promise.all(windows.map((w) => w.value('({ x: me.x, z: me.z })')));
   const { from, at: to } = lane(map, ...at);
@@ -476,10 +525,8 @@ test('a line with jitter and held-up packets stays connected, says how long it h
 
 // Intent: the audit's approved part "Show a small sign when other players stop updating", which goes away when they move again.
 test('a sign shows while a stalled line freezes the other players, and goes when they move again', async (t) => {
-  const { bots } = await match('debug&hold=2000');
-  t.after(() => bots.forEach((b) => b.stop()));
+  await match(t, 'debug&hold=2000');
   const [w] = windows;
-  await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
   await w.value(`(() => {
     window.signs = []; let on = false, newest = 0;
     const heard = OTB.net.onSnapshot; OTB.net.onSnapshot = (m) => { newest = performance.now(); heard(m); };
@@ -498,12 +545,7 @@ test('a sign shows while a stalled line freezes the other players, and goes when
 });
 
 test('the online page jumps, slides, crouches, kneels, crawls and leans, including on short frames', async (t) => {
-  const { bots } = await match('debug');
-  t.after(() => {
-    bots.forEach((b) => b.stop());
-    return Promise.all(windows.map((w) => w.value('OTB.hold(false)')));
-  });
-  for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
+  await match(t, 'debug');
   const [left, right] = windows;
   const slot = await left.value('OTB.net.slot');
   await Promise.all(windows.map((w) => w.value('OTB.hold(true)')));
@@ -599,18 +641,11 @@ test('the online page jumps, slides, crouches, kneels, crawls and leans, includi
 
 test('dive and vault work online at 80 ms delay with no visible jump', async (t) => {
   // Matches take the fields in turn and the log walk below is the tournament field's, so take matches until it comes up.
-  let bots;
   for (let turn = 0; turn < 4; turn++) {
-    bots?.forEach((bot) => bot.stop());
-    ({ bots } = await match('debug&lag=80', false)); // a teammate walking into the diver would push them
+    await match(t, 'debug&lag=80', false); // a teammate walking into the diver would push them
     if (await windows[0].value('MAP.id') === 'tournament') break;
   }
-  t.after(() => {
-    bots.forEach((b) => b.stop());
-    return Promise.all(windows.map((w) => w.value('OTB.hold(false)')));
-  });
   assert.equal(await windows[0].value('MAP.id'), 'tournament');
-  for (const w of windows) await w.until(`OTB.game.phase === 'live' && !!OTB.net?.predictor?.state`);
   const [left, right] = windows;
   const slot = await left.value('OTB.net.slot');
   await Promise.all(windows.map((w) => w.value('OTB.hold(true)')));
@@ -624,11 +659,31 @@ test('dive and vault work online at 80 ms delay with no visible jump', async (t)
     for (let i = 0; i < Math.round(seconds / dt); i++) await stepBoth(dt);
   };
   await play(0.3);
-  // Spawn faces the tansu. The sideline toward +z is open for a sprint and a dive.
-  await left.value('me.yaw = Math.PI');
+  const map = MAPS[await left.value('OTB.net.map')];
+  const bounds = matchBounds(map);
+  const readSpot = () => left.value('(({ x, z }) => ({ x, z }))(OTB.net.predictor.state)');
+  const others = await left.value(`Array.from(OTB.net.latest.values(), ({ slot, x, z }) => ({ slot, x, z })).filter(p => p.slot !== ${slot})`);
+  const blocked = ({ x, z }) => Math.abs(x) >= bounds.x - RADIUS || Math.abs(z) >= bounds.z - RADIUS ||
+    others.some((p) => Math.hypot(x - p.x, z - p.z) < 2 * RADIUS + 0.2) ||
+    [[0, 0], [0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([dx, dz]) => bounds.ground.topAt(x + dx, z + dz));
+  const spawn = await readSpot(), sprintSeconds = 0.8;
+  const reach = MOVE.sprint * sprintSeconds + MOVE.dive;
+  // Prefer running along the sideline away from the other spawn slots, but check the whole sprint and dive corridor.
+  const alongSide = spawn.z < 0 ? 0 : Math.PI;
+  const headings = [0, 1, -1, 2, -2, 3, -3, 4].map((offset) => alongSide + offset * Math.PI / 4);
+  const samples = Math.ceil(reach / 0.1);
+  const yaw = headings.find((angle) => {
+    for (let i = 1; i <= samples; i++) {
+      const d = reach * i / samples;
+      if (blocked({ x: spawn.x - d * Math.sin(angle), z: spawn.z - d * Math.cos(angle) })) return false;
+    }
+    return true;
+  });
+  assert.notEqual(yaw, undefined, `no clear dive run-up from ${JSON.stringify(spawn)} with seats ${JSON.stringify(others)}`);
+  await left.value(`me.yaw = ${yaw}`);
   await key(left, 'keydown', 'KeyW');
   await key(left, 'keydown', 'ShiftLeft');
-  await play(0.8);
+  await play(sprintSeconds);
   const from = await left.value('[OTB.net.predictor.state.x, OTB.net.predictor.state.z]');
   await key(left, 'keydown', 'KeyZ');
   let peak = 0, remoteSawDive = false;
@@ -657,29 +712,27 @@ test('dive and vault work online at 80 ms delay with no visible jump', async (t)
   await key(left, 'keyup', 'KeyC');
   await play(0.1);
 
-  // A straight walk from the sideline meets the byobu. Go south of the keeps, then in to the log start used offline.
+  // Route to the offline log start on either half using the actual field and the five idle seats as blockers.
   const team = await left.value('OTB.game.you.team');
   const side = team === 0 ? -1 : 1;
-  const walkTo = async (tx, tz, close) => {
-    for (let i = 0; i < 420; i++) {
-      const at = await left.value('({ x: OTB.net.predictor.state.x, z: OTB.net.predictor.state.z })');
-      if (Math.hypot(at.x - tx, at.z - tz) < close) return at;
-      await left.value(`me.yaw = Math.atan2(-(${tx} - ${at.x}), -(${tz} - ${at.z}))`);
-      await key(left, 'keydown', 'KeyW');
-      await key(left, 'keydown', 'ShiftLeft');
+  const { findPath } = botPaths(map.fx, map.fz, blocked, blocked);
+  let start = await readSpot(), stepsLeft = 420;
+  const path = findPath(start, { x: side * 7.34, z: -5.2 });
+  await key(left, 'keydown', 'KeyW');
+  await key(left, 'keydown', 'ShiftLeft');
+  for (const { x, z } of path) {
+    while (Math.hypot(start.x - x, start.z - z) >= 0.15 && stepsLeft > 0) {
+      stepsLeft--;
+      await left.value(`me.yaw = Math.atan2(${start.x - x}, ${start.z - z})`);
       await stepBoth(1 / 60);
+      start = await readSpot();
     }
-    const stuck = await left.value('({ x: OTB.net.predictor.state.x, z: OTB.net.predictor.state.z })');
-    assert.fail(`walk to ${tx}, ${tz} stuck at ${stuck.x}, ${stuck.z}`);
-  };
-  // Straight along the sideline runs into the side of the bell's ladder.
-  if (await left.value('OTB.net.predictor.state.z > 0')) {
-    await walkTo(side * 15.85, 2.5, 0.2);
-    await walkTo(side * 15.85, -2.5, 0.2);
+    if (Math.hypot(start.x - x, start.z - z) >= 0.15) {
+      const authority = await left.value('(({ x, z }) => ({ x, z }))(OTB.net.latest.get(OTB.net.slot))');
+      const nearby = others.filter((p) => Math.hypot(start.x - p.x, start.z - p.z) < 2).map(({ slot, x, z }) => ({ slot, x, z }));
+      assert.fail(`vault approach to ${x}, ${z}: predicted ${JSON.stringify(start)}, server ${JSON.stringify(authority)}, nearby seats ${JSON.stringify(nearby)}`);
+    }
   }
-  await walkTo(side * 16.8, -8.2, 0.7);
-  await walkTo(side * 7.34, -8.2, 0.7);
-  const start = await walkTo(side * 7.34, -5.2, 0.45);
   assert.ok(start.z < -4.9, `vault start z ${start.z}`);
   await key(left, 'keyup', 'ShiftLeft');
   await left.value('me.yaw = Math.PI');
@@ -711,10 +764,8 @@ test('dive and vault work online at 80 ms delay with no visible jump', async (t)
 });
 
 test('a lost connection goes back to offline play and its ticket is not used again', async (t) => {
-  const { players, bots } = await match('debug');
-  t.after(() => bots.forEach((b) => b.stop()));
+  const { players } = await match(t, 'debug');
   const [w] = windows;
-  await w.until('!!OTB.net?.predictor?.state');
   // The same player connecting again, with a new ticket, makes the server close the window's connection.
   const again = await joinMatch(server.url, players[0]);
   const other = new WebSocket(socketUrl(server.url, again.ticket));
