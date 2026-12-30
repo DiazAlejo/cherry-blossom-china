@@ -13,7 +13,7 @@ test('the hub draws a scoped High pond from first frame and releases it on Low',
         const { renderer, camera, scene } = hub;
         const compile = renderer.compileAsync, render = renderer.render, shadow = renderer.shadowMap;
         window.pondDraws = { frames: [], disposed: 0 };
-        let target, pass, started = false;
+        let target, passes = [], started = false;
         renderer.compileAsync = function (stage, eye, ...rest) {
           if (stage === scene && !started) {
             hub.orbit.update = () => {};
@@ -27,13 +27,13 @@ test('the hub draws a scoped High pond from first frame and releases it on Low',
           const rt = this.getRenderTarget(), pending = shadow.needsUpdate;
           if (started && rt && stage !== scene && rt !== hub.sun.shadow.map) {
             if (!target) { target = rt; target.addEventListener('dispose', () => pondDraws.disposed++); }
-            pass = { reused: rt === target, shadows: shadow.enabled, pending, depth: !!rt.depthTexture,
-              size: [rt.width, rt.height] };
+            passes.push({ reused: rt === target, shadows: shadow.enabled, pending, depth: !!rt.depthTexture,
+              size: [rt.width, rt.height] });
           }
           const result = render.call(this, stage, eye);
           if (started && stage === scene) {
-            pondDraws.frames.push({ pass: pass ?? null, screen: rt === null, pending, consumed: !shadow.needsUpdate });
-            pass = null;
+            pondDraws.frames.push({ passes, screen: rt === null, pending, consumed: !shadow.needsUpdate });
+            passes = [];
           }
           return result;
         };
@@ -45,17 +45,17 @@ test('the hub draws a scoped High pond from first frame and releases it on Low',
       const size = HUB.renderer.getDrawingBufferSize(new THREE.Vector2());
       return [...pondDraws.frames.slice(0, 2), [Math.floor(size.x / 2), Math.floor(size.y / 2)]];
     })()`);
-    const pass = { reused: true, shadows: false, depth: true, size: half };
-    assert.deepEqual(first, { pass: { ...pass, pending: true }, screen: true, pending: true, consumed: true });
-    assert.deepEqual(next, { pass: { ...pass, pending: false }, screen: true, pending: false, consumed: true });
+    const passes.push({ reused: true, shadows: false, depth: true, size: half };
+    assert.deepEqual(first, { passes: [{ ...pass, pending: true }], screen: true, pending: true, consumed: true });
+    assert.deepEqual(next, { passes: [{ ...pass, pending: false }], screen: true, pending: false, consumed: true });
     await b.value(`HUB.camera.lookAt(30, 3.4, -15); pondDraws.frames.length = 0;`);
     await b.until('pondDraws.frames.length > 0');
-    assert.equal(await b.value('pondDraws.frames[0].pass'), null);
+    assert.deepEqual(await b.value('pondDraws.frames[0].passes'), []);
     assert.equal(await b.value('pondDraws.disposed'), 0);
     await b.value(`document.querySelector('#graphics [data-v=low]').click();
       HUB.camera.lookAt(12.1, 0.55, -11.1); pondDraws.frames.length = 0;`);
     await b.until('pondDraws.frames.length > 0');
-    assert.equal(await b.value('pondDraws.frames[0].pass'), null);
+    assert.deepEqual(await b.value('pondDraws.frames[0].passes'), []);
     assert.equal(await b.value('pondDraws.disposed'), 1);
     assert.deepEqual(b.errors, []);
   } finally { await b.close(); }
