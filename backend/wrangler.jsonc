@@ -4,7 +4,7 @@
   "main": "server/index.ts",
   "compatibility_date": "2026-12-01",
   "send_metrics": false,
-  "assets": { "directory": "tools/page/public" },
+  "assets": { "directory": "public", "binding": "ASSETS" },
   // Query strings carry room tickets, so they are kept out of the logs.
   "observability": { "enabled": true, "head_sampling_rate": 1, "redact_query_string": true },
   // Sites, besides the Worker's own, whose pages may call it. Comma-separated, such as "https://example.com".

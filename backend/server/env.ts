@@ -19,4 +19,5 @@ export interface Env {
   PROFILE_LIMIT: RateLimit;
   /** Comma-separated origins, besides the Worker's own, whose pages may call it. */
   ALLOWED_ORIGINS?: string;
+  ASSETS: Fetcher;
 }

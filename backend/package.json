@@ -9,6 +9,7 @@
     "setup": "node scripts/setup.ts",
     "dev": "npm run build:page && wrangler d1 migrations apply DB --local && wrangler dev",
     "build:page": "esbuild tools/page/page.ts --bundle --format=esm --outfile=tools/page/public/page.js --log-level=warning",
+    "package:assets": "node scripts/package-assets.ts",
     "sim": "node tools/sim.ts",
     "typecheck": "wrangler types --include-env=false && tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "test": "node --test test/*.test.ts",
