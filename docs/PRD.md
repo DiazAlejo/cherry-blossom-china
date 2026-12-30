@@ -93,4 +93,4 @@ Still open. The first two are parked with the store; the third waits on measurem
 
 ## 8. Later
 
-Ranked queues, parties, outside spectators, more maps, team sizes, modes and regions, and invite links for private games. Keep room for them; do not let them delay the first release.
+Ranked queues, parties, outside spectators, more maps, team sizes, modes and regions, invite links for private games, and [match referees](specs/match.md#referees). Keep room for them; do not let them delay the first release.
