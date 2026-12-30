@@ -68,6 +68,8 @@ function finish(){if(!round)return;if(open){round.steps.pop();roundLog.events=ro
   round.log=roundLog.events;roundLog=null;chance=()=>Math.random();const r=round;round=null;record.mark();if(r.steps.length>1)record.keep(r)}
 const openBots=game.openBots.bind(game);
 game.openBots=()=>{openBots();if(game.openings)roundLog?.add('opening',{sides:game.openings})};
+const finishOpening=game.finishOpening.bind(game);
+game.finishOpening=()=>{finishOpening();if(roundLog)roundLog.add('opening handoff',{bots:game.chars.filter(c=>c!==game.you&&!c.out).map(c=>({seat:seatOf(c),at:place3(c),mode:c.mode}))})};
 const newPoint=game.newPoint.bind(game),newMatch=game.start.bind(game),key=game.key.bind(game),skip=replay.skip.bind(replay);
 game.start=(...from)=>{point=0;newMatch(...from)};
 game.newPoint=demo=>{finish();newPoint(demo);due=!demo&&game.on&&!net};

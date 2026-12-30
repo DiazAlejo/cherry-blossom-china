@@ -52,7 +52,7 @@ export interface BotPlayer extends BotTarget {
   last: Spot | null; think: number; react: number; aimP: number; mag: number; dartsLeft: number; pump: number; rel: number;
   duck: number; dside: number; alarm: boolean; stall?: number; was?: Spot;
   wait: number; sd: number; lim: number; shots: number; cy: number; adv: number;
-  diveWait?: number; vaultWait?: number; openingWait?: number;
+  diveWait?: number; vaultWait?: number;
   dive: number; vault: number; recover: number; wantYaw: number | null; wantPitch: number | null;
 }
 interface BotDart { live: boolean; team: number; p: Point; v: Point; dk: number }
@@ -151,7 +151,7 @@ export function botBrain(field: BotField) {
       if (!lead) return;
       const ladder = field.ladder(lead.team);
       const runner = opening.plan === 'bell' ? ordered.reduce((a, b) => abs(a.z - ladder.z) <= abs(b.z - ladder.z) ? a : b) : null;
-      const used = new Set<BotCover>(), options = field.cover[lead.team];
+      const used = new Set<BotCover>(), options = coverFor(lead.team);
       for (const [i, c] of ordered.entries()) {
         const [x, z] = field.plan[c.i];
         const flank = opening.plan === 'flank', middle = opening.plan === 'middle';
@@ -160,7 +160,7 @@ export function botBrain(field: BotField) {
         const lane = field.fieldZ * (flank ? opening.flank * wingWidth : (i - (ordered.length - 1) / 2) * B.opening.middleWidth);
         const rank = (s: BotCover) => flank || middle
           ? hypot(s.depth - depth, (s.z - lane) / (2 * field.fieldZ))
-          : hypot(s.x + dir(c.team) * x, s.z - z);
+          : opening.plan === 'hold' ? hypot(s.x - c.x, s.z - c.z) : hypot(s.x + dir(c.team) * x, s.z - z);
         const spots = options.filter(s => !used.has(s));
         if (spots.length) {
           const spot = spots.reduce((best, s) => rank(s) < rank(best) ? s : best);
@@ -168,7 +168,16 @@ export function botBrain(field: BotField) {
           go(c, spot);
         }
         if (c === runner) ring(c);
-        if (opening.plan === 'hold') c.openingWait = B.opening.hold;
+      }
+    },
+    finishOpening(bots: readonly BotPlayer[]) {
+      for (const c of [...bots].sort((a, b) => a.i - b.i)) {
+        // A ring, a response to a climb, and cover already reached belong to ordinary play, not the opening route.
+        if (c.out || c.climb != null || c.mode !== 'go' || c.alarm || !c.path?.length) continue;
+        const options = coverFor(c.team).filter(s => !bots.some(p => p !== c && !p.out && p.spot === s));
+        const distance = (s: BotCover) => hypot(s.x - c.x, s.z - c.z);
+        const spot = options.reduce<BotCover | null>((best, s) => !best || distance(s) < distance(best) ? s : best, null);
+        if (spot && spot !== c.spot) go(c, spot);
       }
     },
     tick(c: BotPlayer, dt: number, w: BotWorld) {
@@ -241,11 +250,7 @@ export function botBrain(field: BotField) {
         }
       } else if (s) {
         c.path = null;
-        if (c.mode === 'go') {
-          c.mode = 'hide'; c.tm = 0;
-          c.wait = B.cover.firstWait[0] + random() * B.cover.firstWait[1] / sk.agg + (c.openingWait ?? 0);
-          c.openingWait = 0;
-        }
+        if (c.mode === 'go') { c.mode = 'hide'; c.tm = 0; c.wait = B.cover.firstWait[0] + random() * B.cover.firstWait[1] / sk.agg; }
         cr = s.st === 'stand' ? 0 : 1; pr = s.st === 'prone' ? 1 : 0;
         let hx = s.x, hz = s.z;
         if (c.mag <= 0 && !c.rel) { c.rel = 1; c.mode = 'hide'; c.tm = 0; field.reload(c); }

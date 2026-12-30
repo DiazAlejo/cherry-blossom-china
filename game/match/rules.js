@@ -9,8 +9,8 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
  // Every start is a new match, except the one after the graphics were lost, which takes up its score and round; a paused one is resumed instead
  start(score,tags=0,round=1){this.practice=!score&&!/[#&]room=/.test(location.hash)?PracticeDistance.tally():null;this.on=true;this.score=score??[0,0];this.tags=tags;this.round=round;this.openingHistory=[[],[]];this.newPoint();$('#feed').textContent='';online.join();hud()},
  end(){this.practice=null;net?.close();this.on=false;this.newPoint(true);clearTimeout(big.t);$('#feed').textContent=''},
- newPoint(demo){clearDarts();replay.reset();this.phase=demo?'idle':'count';this.t=POINT.count;this.clock=POINT.seconds;this.cleared=null;this.filmed=false;this.openings=null;
-  for(const c of this.chars){const d=attacking(c.team);Object.assign(c,{x:-d*(FX-1.15),z:[3.4,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,dive:0,vault:0,recover:0,out:false,outT:0,ready:.2,rel:0,mag:LOAD,dartsLeft:POINT.darts,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:chance()*NetShared.BOTS.firstThink,adv:rr(...NetShared.BOTS.advance.first),leanT:0,st:'stand',react:0,duck:0,climb:null,vy:0,alarm:false,openingWait:0,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}
+ newPoint(demo){clearDarts();replay.reset();this.phase=demo?'idle':'count';this.t=POINT.count;this.clock=POINT.seconds;this.cleared=null;this.filmed=false;this.openings=null;this.openingUntil=null;
+  for(const c of this.chars){const d=attacking(c.team);Object.assign(c,{x:-d*(FX-1.15),z:[3.4,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,dive:0,vault:0,recover:0,out:false,outT:0,ready:.2,rel:0,mag:LOAD,dartsLeft:POINT.darts,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:chance()*NetShared.BOTS.firstThink,adv:rr(...NetShared.BOTS.advance.first),leanT:0,st:'stand',react:0,duck:0,climb:null,vy:0,alarm:false,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}
   const y=this.you;Object.assign(me,{x:y.x,z:y.z,y:0,vx:0,vz:0,yaw:y.yaw,pitch:0});stance.reset();this.you.ghost(!demo);this.spec=null;this.wasOut=false;this.downT=0;tip('');gun.refill(POINT.darts);$('#out').style.opacity=0;big('');this.lastN=6;hud()},
  key(k){if(this.phase==='scene'||this.you.climb!=null)return;
   if(this.you.out){if(bound('jump',k)||bound('fire',k))this.nextSpec();return}
@@ -44,11 +44,14 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
  openBots(){const bots=this.chars.filter(c=>c!==this.you);
   // Old recordings have no opening history and keep their original routes and dice.
   if(!this.openingHistory){for(const c of bots)brain.open(c);return}
+  this.openingUntil=this.clock-NetShared.BOTS.opening.routeSeconds;
   this.openings??=this.openingHistory.map((past,side)=>bots.some(c=>c.team===side)?NetShared.pickOpening(past,chance):null);
   for(const [side,opening] of this.openings.entries()){
     const team=bots.filter(c=>c.team===side);if(!team.length)continue;
     if(opening)brain.openSide(team,opening);else for(const c of team)brain.open(c);
   }},
+ finishOpening(){this.openingUntil=null;
+  for(const side of [0,1])brain.finishOpening(this.chars.filter(c=>c!==this.you&&c.team===side))},
  win(t,why){if(this.phase!=='live'&&this.phase!=='scene')return;this.cleared=null;
   for(const c of this.chars)if(c.climb!=null&&c.climb<CLIMB-1e-9)this.drop(c);  // the point is over, so a half-done climb rings nothing
   if(t!==null)this.score[t]++;
@@ -63,7 +66,9 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
  nextSpec(){const up=this.chars.filter(c=>!c.out),mates=up.filter(c=>c.team===this.you.team),L=mates.length?mates:up;
   this.spec=L.length?L[(L.indexOf(this.spec)+1)%L.length]:null;this.view.fresh=true},
  tick(dt){this.t-=dt;if(this.phase==='count'){const n=floor(this.t);if(n!==this.lastN){this.lastN=n;if(n>0){big(String(n),'Off the break in');audio?.ui(520,.1,.25)}}if(this.t<=1){this.go();this.openBots()}}
-  else if(this.phase==='live'){this.clock-=dt;if(this.clock<=0){this.clock=0;const a=this.alive(0),b=this.alive(1);this.win(a===b?null:a>b?0:1,a===b?'Time: both sides level':'Time: more players left standing')}}
+  else if(this.phase==='live'){this.clock-=dt;
+    if(this.openingUntil!=null&&this.clock<=this.openingUntil)this.finishOpening();
+    if(this.clock<=0){this.clock=0;const a=this.alive(0),b=this.alive(1);this.win(a===b?null:a>b?0:1,a===b?'Time: both sides level':'Time: more players left standing')}}
   else if(this.phase==='won'&&this.t<=0){this.round++;this.newPoint()}
   else if(this.phase==='over'&&this.t<=0){this.t=1e9;menu.result();return}
   if(!this.on)return;
