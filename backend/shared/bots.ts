@@ -52,7 +52,7 @@ export interface BotPlayer extends BotTarget {
   last: Spot | null; think: number; react: number; aimP: number; mag: number; dartsLeft: number; pump: number; rel: number;
   duck: number; dside: number; alarm: boolean; stall?: number; was?: Spot;
   wait: number; sd: number; lim: number; shots: number; cy: number; adv: number;
-  diveWait?: number; vaultWait?: number;
+  diveWait?: number; vaultWait?: number; openingWait?: number;
   dive: number; vault: number; recover: number; wantYaw: number | null; wantPitch: number | null;
 }
 interface BotDart { live: boolean; team: number; p: Point; v: Point; dk: number }
@@ -167,7 +167,7 @@ export function botBrain(field: BotField) {
           go(c, spot);
         }
         if (c === runner) ring(c);
-        if (opening.plan === 'hold') c.adv += B.opening.hold;
+        if (opening.plan === 'hold') c.openingWait = B.opening.hold;
       }
     },
     tick(c: BotPlayer, dt: number, w: BotWorld) {
@@ -240,7 +240,11 @@ export function botBrain(field: BotField) {
         }
       } else if (s) {
         c.path = null;
-        if (c.mode === 'go') { c.mode = 'hide'; c.tm = 0; c.wait = B.cover.firstWait[0] + random() * B.cover.firstWait[1] / sk.agg; }
+        if (c.mode === 'go') {
+          c.mode = 'hide'; c.tm = 0;
+          c.wait = B.cover.firstWait[0] + random() * B.cover.firstWait[1] / sk.agg + (c.openingWait ?? 0);
+          c.openingWait = 0;
+        }
         cr = s.st === 'stand' ? 0 : 1; pr = s.st === 'prone' ? 1 : 0;
         let hx = s.x, hz = s.z;
         if (c.mag <= 0 && !c.rel) { c.rel = 1; c.mode = 'hide'; c.tm = 0; field.reload(c); }
