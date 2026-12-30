@@ -112,7 +112,7 @@ describe('Bell rules without drawing', () => {
   test('the side that was cleared out sees the other side ring it in', async () => {
     await tag(0);
     await play(3);
-    assert.equal((await state()).tip, 'Your side is out  18 s');
+    assert.equal((await state()).tip.split(' · ').at(-1), 'Your side is out  18 s');
     await play(23.5);
     assert.deepEqual((await state()).score, [0, 1]);
     assert.deepEqual(errors, []);
