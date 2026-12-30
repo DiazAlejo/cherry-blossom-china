@@ -268,7 +268,7 @@ export class MatchRoom extends Room {
     const players = [...this.totals.values()].map((p) => ({ ...p, finished: completed.has(p.id) }));
     const record = async () => {
       const { room, privateSlots } = await this.load();
-      const result: MatchResult = { room, mode: privateSlots ? 'private' : 'standard', field: this.map.id, score: [...this.match.score], startedAt: this.startedAt, finishedAt: Date.now(), players };
+      const result: MatchResult = { room, mode: privateSlots ? 'private' : 'standard', field: this.map.id, score: [...this.match.score], startedAt: this.startedAt, finishedAt: Date.now(), courtSlots: privateSlots, players };
       // The result and its retry alarm must survive together, even if the last socket closes before D1 responds.
       await this.ctx.storage.transaction(async (tx) => {
         await tx.put('result', result);
@@ -283,7 +283,7 @@ export class MatchRoom extends Room {
     if (this.settling) return this.settling;
     this.settling = (async () => {
       await saveResult(this.env.DB, result);
-      await lobbyStub(this.env).matchClosed(result.room);
+      await lobbyStub(this.env).matchClosed(result.room, result);
       await this.ctx.storage.put('result', 'settled');
       this.resultReady = true;
     })();
@@ -364,7 +364,8 @@ export class MatchRoom extends Room {
     const lobby = lobbyStub(this.env);
     if (saved.closed) {
       this.members.clear();
-      await lobby.matchClosed(saved.room);
+      // An unsettled result owns the close; abandoning it here would drop the court handoff on retry.
+      if (!await this.ctx.storage.get<SavedResult>('result')) await lobby.matchClosed(saved.room);
       return;
     }
     for (const id of saved.gone) await lobby.release(saved.room, id);

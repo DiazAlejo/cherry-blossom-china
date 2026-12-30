@@ -29,7 +29,8 @@
 | MM-05 | A missing player never leaves the others waiting | Built (server): starts 30 s after with those present |
 | MM-06 | Six green spots, three each side of the net's mid-court opening, open a menu to ready up or add bots, any size such as 1v1 or 2v2 | Built: players ready up on their chosen sides online, with up to three players or bots per side; offline matches use bots |
 | MM-07 | One private game room per hub | Built: only players on spots in the same hub can claim seats; public matchmaking does not fill them |
-| MM-08 | After a match, see the result and return to the same hub, or another if it is full | Built for online results: the previous hub is preferred if it has room |
+| MM-08 | After a match, see the result and return to the same hub | Built: private court games hold places in their hub through the result; public matches prefer the previous hub if it has room |
+| MM-09 | On a hub court, the winners stay and only one Next team slot opens | Built for private online games: the same side and field are held for the winners, and the opposing spots admit one challenger lineup |
 
 ## Match ([spec](specs/match.md))
 

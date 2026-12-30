@@ -7,6 +7,7 @@ export interface MatchResult {
   score: [number, number];
   startedAt: number;
   finishedAt: number;
+  courtSlots?: number[];
   players: { id: string; team: number; tags: number; bells: number; finished: boolean }[];
 }
 

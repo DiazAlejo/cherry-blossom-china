@@ -27,8 +27,8 @@ const account={me:null,token:'',googleId:null,off:/[#&](room=|views)/.test(locat
  async joinHub(){const{playerId,name}=this.me,same=this.hubPlayer===playerId;if(same&&this.hubName===name&&hub.others.net)return;Object.assign(this,{hubPlayer:playerId,hubName:name});
   let returning;try{if(location.hash==='#return-match'){const home=JSON.parse(sessionStorage.getItem('park-hub'));if(home?.playerId===playerId)returning=home.room}}catch{}
   const r=await this.ask('POST','/api/hub/join',{returning});if(this.me?.playerId!==playerId)return;
-  if(r.ok){this.hubRoom=r.data.room;try{sessionStorage.setItem('park-hub',JSON.stringify({playerId,room:r.data.room}))}catch{}
-   if(location.hash==='#return-match')history.replaceState(null,'',location.pathname+location.search);hub.others.join(this.roomAddress(r.data.ticket),same)}else{this.hubRoom='';hub.others.quit();hub.others.say('Could not join the online hub. You are walking alone.')}},
+  if(r.ok){this.hubRoom=r.data.room;this.courtPad=r.data.courtPad;try{sessionStorage.setItem('park-hub',JSON.stringify({playerId,room:r.data.room}))}catch{}
+   if(location.hash==='#return-match')history.replaceState(null,'',location.pathname+location.search);hub.others.join(this.roomAddress(r.data.ticket),same)}else{this.hubRoom='';this.courtPad=undefined;hub.others.quit();hub.others.say('Could not join the online hub. You are walking alone.')}},
  say(text){for(const e of $$('#signsay,#profilesay'))e.textContent=text},
  draw(){const{me}=this;if(!me)return;const guest=me.kind==='guest';
   if(!$('#openprofile')){const b=document.createElement('button');Object.assign(b,{id:'openprofile',className:'item',innerHTML:'Profile <small id="whoami"></small>',onclick:()=>this.open()});b.dataset.row='';$('#title [data-open=sound]').before(b)}
@@ -43,7 +43,7 @@ const account={me:null,token:'',googleId:null,off:/[#&](room=|views)/.test(locat
  async signIn(path,given){if(this.busy)return;this.busy=true;this.say('Signing in…');const r=await this.ask('POST',path,{key:this.key(),...given});this.busy=false;
   if(!r.ok)return this.say(r.data.error);const from=app.screen;this.enter(r.data);this.say(from==='profile'?`This device now has the profile ${r.data.tag}.`:'');if(from==='signin')menu.show('title')},
  async signOut(){const r=await this.ask('POST','/api/sign-out',{key:this.key()});if(!r.ok)return this.say(r.data.error);
-  Object.assign(this,{me:null,token:'',hubPlayer:'',hubRoom:'',kept:{key:'',player:'',vest:''}});this.keep();globalThis.google?.accounts.id.disableAutoSelect();
+  Object.assign(this,{me:null,token:'',hubPlayer:'',hubRoom:'',courtPad:undefined,kept:{key:'',player:'',vest:''}});this.keep();globalThis.google?.accounts.id.disableAutoSelect();
   hub.others.quit();hub.others.say('');$('#openprofile').remove();this.say('');this.googleButton($('#signgoogle'));menu.show('signin')},
  // Google draws its own button and opens its own window; the page only receives the signed answer
  async googleButton(slot){if(!this.googleId){if(slot.id==='signgoogle')this.say('Google sign-in is not set up on this server yet.');return}

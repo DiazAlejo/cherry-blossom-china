@@ -21,10 +21,10 @@ export class HubRoom extends Room {
     return true;
   }
 
-  playersOnSpots(): Record<string, number> {
+  playersOnSpots(includeOffSpot = false): Record<string, number> {
     return Object.fromEntries(this.present().flatMap(({ playerId, authority }) => {
       const pad = hubSpotAt(authority.state.x, authority.state.z);
-      return pad < 0 ? [] : [[playerId, pad]];
+      return pad < 0 && !includeOffSpot ? [] : [[playerId, pad]];
     }));
   }
 

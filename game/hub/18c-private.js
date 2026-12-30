@@ -4,7 +4,7 @@ const { $ } = hub;
 const API = '/api/hub/private', POLL_MS = 1000;
 const groups = [...document.querySelectorAll('#private [data-bots]')];
 const ready = $('private-ready');
-let home, pad, party, active, timer, leaving;
+let home, pad, party, active, timer, leaving, returning;
 HINTS.private = [['↑↓', 'Select'], ['← →', 'Change bots'], ['Enter', 'Confirm'], ['Esc', 'Step off']];
 const showing = () => app.screen === 'private' && !hub.graphicsLost && !hub.leaving;
 const note = text => { if ($('private-note').textContent !== text) $('private-note').textContent = text; };
@@ -19,25 +19,35 @@ function render() {
   $('keys').children[1].hidden = !party;
   ready.hidden = !party;
   const mine = party?.roster.find(p => p.pad === pad);
+  const winner = party?.winnerTeam;
+  $('private-title').textContent = winner === undefined && !returning ? 'Private game' : 'Next match';
+  const exit = winner === teamOf(pad) || returning ? 'Leave court' : 'Step off';
+  $('private-cancel').textContent = exit;
+  $('keys').lastElementChild.lastChild.nodeValue = exit;
   ready.disabled = !mine;
   if (!party) return;
   const label = mine?.ready ? 'Mark not ready' : 'Ready up';
   if (ready.textContent !== label) ready.textContent = label;
   groups.forEach((group, team) => {
     const players = party.roster.filter(p => teamOf(p.pad) === team).sort((a, b) => a.pad - b.pad);
-    const names = players.length ? players.map(p => `${p.pad === pad ? 'You' : p.name}${p.ready ? ' — Ready' : ''}`) : ['No players'];
+    const names = players.map(p => `${p.pad === pad ? 'You' : p.name}${p.ready ? ' — Ready' : ''}`);
+    const bots = party.bots[team];
+    if (team === winner && bots) names.push(`${bots} ${bots === 1 ? 'bot' : 'bots'}`);
+    if (!names.length) names.push('No players');
     const list = $(`private-roster-${team}`);
     if (list.children.length !== names.length || names.some((name, i) => list.children[i]?.textContent !== name)) {
       list.replaceChildren(...names.map(name => { const row = document.createElement('li'); row.textContent = name; return row; }));
     }
+    $(`private-side-${team}`).textContent = winner === undefined ? (team === 0 ? 'Left' : 'Right') : (team === winner ? 'Stays on' : 'Next');
+    group.hidden = team === winner;
     const buttons = group.querySelectorAll('button');
     buttons.forEach((b, count) => {
       b.disabled = count > NetShared.TEAM_SIZE - players.length;
-      b.setAttribute('aria-pressed', count === party.bots[team]);
+      b.setAttribute('aria-pressed', count === bots);
     });
   });
   if (!$('private').contains(document.activeElement)) ready.focus({ preventScroll: true });
-  note(party.filling ? 'Waiting for an opponent. A bot will fill in if no one joins.' :
+  note(winner !== undefined && !party.roster.some(p => teamOf(p.pad) !== winner) ? 'Waiting for a team on the Next side.' : party.filling ? 'Waiting for an opponent. A bot will fill in if no one joins.' :
     mine?.ready ? 'Waiting for everyone to ready up.' : 'Pick bots if you want them. Everyone must ready up.');
 }
 
@@ -69,7 +79,8 @@ async function update(action = { kind: 'look' }) {
   } else {
     if (party) { party = null; render(); }
     note(r.ok ? ({
-      'off-spot': 'Waiting for your spot. Step off and try another spot if it does not open.',
+      'off-spot': returning ? 'Your court place is no longer available.' : 'Waiting for your spot. Step off and try another spot if it does not open.',
+      held: `The winners stay on. Step onto a green spot on the ${r.data.nextTeam === 0 ? 'left' : 'right'} to play Next.`,
       taken: 'Someone is on this spot. Step off to choose another.',
       busy: 'A private game is already running. Wait here or join the public queue.',
       opening: 'Opening the match…',
@@ -93,7 +104,7 @@ async function leave(next) {
     timer = setTimeout(() => leave(next), POLL_MS);
     return;
   }
-  if (next === 'offline' || (next === 'queue' && !hub.queue.available())) return hub.openSpot(pad);
+  if (next === 'offline' || (next === 'queue' && !hub.queue.available())) return returning ? menu.enter() : hub.openSpot(pad);
   if (next === 'queue') return hub.queue.open(); // A public queue request also drops any waiting claim.
   menu.enter(); // Leaving the pad or losing the connection also expires a waiting claim.
 }
@@ -106,13 +117,19 @@ $('private-cancel').onclick = () => void leave('walk');
 addEventListener('pagehide', () => clearTimeout(timer));
 hub.privateGame = {
   disconnected() { void leave('offline'); },
-  open(spot) {
+  resume() {
+    if (account.courtPad === undefined || (app.screen && app.screen !== 'title') || !hub.queue.available()) return;
+    const spot = account.courtPad;
+    account.courtPad = undefined;
+    this.open(spot, true);
+  },
+  open(spot, fromResult = false) {
     home = account.hubRoom;
     pad = spot;
     party = null;
     leaving = false;
-    $('private-title').textContent = 'Private game';
-    note('Taking your spot…');
+    returning = fromResult;
+    note(returning ? 'Returning to your court…' : 'Taking your spot…');
     ready.hidden = true;
     menu.show('private');
     render();

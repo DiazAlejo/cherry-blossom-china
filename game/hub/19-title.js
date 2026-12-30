@@ -53,6 +53,7 @@ let last = performance.now(), frames = 0, late = 0, since = 0, slow = 0, good = 
 function frame(now) {
   if (hub.graphicsLost) return;
   requestAnimationFrame(frame); const gone = (now - last) / 1000, dt = min(gone, 0.05); last = now;
+  hub.privateGame.resume();
   if (app.screen) { if (atSpot) lookOut(dt, true); else menu.film(dt); hub.others.rest(dt); }
   else if (hub.view === 'walk') step(dt);
   else orbit.update();

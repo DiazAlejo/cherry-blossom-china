@@ -24,7 +24,9 @@ Matches run in the Durable Object alone. The rules live in `server/match-rules.t
 
 A dropped match player has 20 seconds to ask the queue again and return to the same place. At the next point, a bot takes any still-disconnected player’s place. New arrivals can reserve unclaimed public bot places; they and returning players whose places are now run by bots receive an active seat only between points.
 
-Private parties use `POST /api/hub/private` to claim a field spot, update ready state or set bot counts, and `DELETE /api/hub/private` to leave. The lobby checks spots against the live HubRoom, expires abandoned claims and assigns one private match at a time per hub. Private matches reuse normal match tickets and results, with explicit human and bot slots and no public backfill.
+Private parties use `POST /api/hub/private` to claim a field spot, update ready state or set bot counts, and `DELETE /api/hub/private` to leave. Each hub owns one private court in the lobby; each game runs in a fresh MatchRoom, using normal tickets and explicit human and bot slots with no public backfill. The lobby counts those players toward their hub's capacity while they play and reserves their return places on completion.
+
+The match result gives the lobby the active court slots and the players who finished. The lobby replaces the finished game with a saved hold on the winning side and field, so settlement retries cannot reset a subsequent lineup. Only the opposing pads can accept new challengers. Returning winners receive their saved pad when they join the hub; the lobby verifies that they are in the live HubRoom but does not require them to walk back to the pad. Readiness expires with the live claims and does not survive a lobby restart.
 
 ## Accounts
 
@@ -85,7 +87,7 @@ Cloudflare bills incoming messages at 20 to a request; the cost is in [DEPLOYMEN
 
 Bot decisions come from `shared/bots.ts`, the same module as offline bots. The room adapter feeds their controls and shot requests through the human input and combat paths. Only human places go in the database.
 
-The room judges both bells after dart impacts on the same step. It also judges the clear-field clock and the three-minute time limit. The fourth point writes the team scores and each participant's team, tags, bells and completion to D1 as one batch. The match room keeps an immutable result and retry alarm in its own storage. A retry writes the same match and player keys. The lobby releases the players when that result is recorded. A returning browser asks for its prior hub; the lobby still checks capacity.
+The room judges both bells after dart impacts on the same step. It also judges the clear-field clock and the three-minute time limit. The fourth point writes the team scores and each participant's team, tags, bells and completion to D1 as one batch. The match room keeps an immutable result and retry alarm in its own storage. A retry writes the same match and player keys. The lobby releases the match seats when that result is recorded. A returning browser asks for its prior hub; private court players have reserved places there, while public players return if there is capacity.
 
 ## Safeguards
 
