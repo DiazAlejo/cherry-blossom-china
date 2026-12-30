@@ -63,7 +63,7 @@ interface BotWorld {
 }
 interface BotField {
   /** One list per way of attacking: toward +x first, then toward -x. */
-  cover: BotCover[][]; plan: readonly [number, number][]; fieldZ: number;
+  cover: BotCover[][]; plan: readonly [number, number][]; fieldZ: number; northFlankWidth?: number;
   /** The way the team attacks now: 1 toward +x, -1 toward -x. The ends swap between rounds. */
   dir: (team: number) => number;
   findPath: (a: Spot, b: Spot) => Spot[];
@@ -156,7 +156,8 @@ export function botBrain(field: BotField) {
         const [x, z] = field.plan[c.i];
         const flank = opening.plan === 'flank', middle = opening.plan === 'middle';
         const depth = flank ? B.opening.flankDepth : B.opening.middleDepth;
-        const lane = field.fieldZ * (flank ? opening.flank * B.opening.flankWidth : (i - (ordered.length - 1) / 2) * B.opening.middleWidth);
+        const wingWidth = opening.flank < 0 ? field.northFlankWidth ?? B.opening.flankWidth : B.opening.flankWidth;
+        const lane = field.fieldZ * (flank ? opening.flank * wingWidth : (i - (ordered.length - 1) / 2) * B.opening.middleWidth);
         const rank = (s: BotCover) => flank || middle
           ? hypot(s.depth - depth, (s.z - lane) / (2 * field.fieldZ))
           : hypot(s.x + dir(c.team) * x, s.z - z);
