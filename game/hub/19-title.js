@@ -8,7 +8,7 @@ const { $, abs, max, min, mix, Q4, round, sqrt, V3, MAP, decks, solids, camera, 
    goes on from where the player stands.
    ========================================================================== */
 menu.at.set(-3.7, 0, 5.6); // on the paving south of the temple, with the temple behind
-Object.assign(quality, { apply() { this.level = settings.graphics === 'auto' ? this.auto : settings.graphics; }, note: ' This is for matches: the hub looks the same on every choice.' });
+Object.assign(quality, { apply() { this.level = settings.graphics === 'auto' ? this.auto : settings.graphics; }, note: ' High adds more koi and deeper moving light in the hub pond.' });
 Object.assign(menu, {
   cover() { keys.clear(); hub.talk.close(); putAway(true); hint(); clearTimeout(hub.placeTimer); $('place').classList.remove('on'); for (const id of ['cross', 'ammo']) $(id).hidden = true; },
   stage(on) { if (on && locked()) document.exitPointerLock(); if (atSpot) { atSpot = on; return; } if (on) { Object.assign(this.hero, { vx: 0, vz: 0, pitch: 0, lean: 0 }).show(true); camera.fov = 40; camera.near = 0.08; camera.updateProjectionMatrix(); } },
@@ -73,6 +73,7 @@ function frame(now) {
   scene.fog.density = hub.view === 'map' ? 0 : HAZE.density * (hub.view === 'walk' ? 1 : min(1, 77 / camera.position.distanceTo(orbit.target))); // thinner as you zoom out past the Hub view
   if (gone > 1.23 / 60) late++; // the match's rule at 60 a second
   frames++; if (!since) since = now, frames = late = 0; else if (now - since >= 1000) { fps = round(frames * 1000 / (now - since)); showRate(fps, late, 1); pace(); frames = late = 0; since = now; } // before drawing: a new picture size clears the canvas
+  hub.koi.animate(now / 1000, quality.level);
   audio?.ear(); hub.renderer.render(scene, camera);
   if (hub.held) { vmSun.position.copy(SUN.dir).applyQuaternion(sunTurn.copy(camera.quaternion).invert()); hub.renderer.autoClear = false; hub.renderer.clearDepth(); hub.renderer.render(vmScene, vmCam); hub.renderer.autoClear = true; }
 }

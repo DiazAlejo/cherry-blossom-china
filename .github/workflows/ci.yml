@@ -145,6 +145,9 @@ jobs:
         working-directory: backend
         run: node --test test/e2e.test.ts
 
+      - name: Hub koi paths
+        run: node --test tests/koi.test.mjs
+
       - name: Match draw and models size budget
         if: ${{ !cancelled() }}
         run: node tools/check-budget.mjs

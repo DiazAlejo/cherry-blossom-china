@@ -10,15 +10,22 @@ const { abs, atan2, ceil, cos, hypot, max, min, mix, PI, round, sin, sqrt, V3, C
 // Three rings around one middle: the hub, blossom trees on a rising slope, and the city on top of it.
 const RINGS = { x: 1, z: -14, rise: [60, 84], top: 7, houses: 93, towers: [126, 162] };
 const landY = (r) => RINGS.top * THREE.MathUtils.smoothstep(r, ...RINGS.rise) - 0.08;
+const EAST_POND = { x: 14.6, z: -11.6, w: 5.2, d: 4.6 };
 const SPOT = 0x1fe08a;
 const TREES = []; // { x, y, z, s, ry, kind, tint }
 function bench(k, x, z, ry) { k.within(x, 0, z, ry, () => { for (const s of [-1, 1]) k.add('stone', box(0.3, 0.42, 0.42, 0.03), s * 0.7, 0.21, 0, STONE2); for (let i = 0; i < 3; i++) k.add('wood', box(2.0, 0.06, 0.145, 0.012, 0.6), 0, 0.45, (i - 1) * 0.155, 0xa06a40); k.solid(0, 0, 1.0, 0.24, 0, 0.6); }); }
-function shrub(k, x, y, z, r, color) { k.add('hedge', ball(r, 14, 10), x, y + r * 0.42, z, color, 0, rr(0, 6), 0, [rr(1, 1.25), 0.78, rr(0.9, 1.15)]); }
-function bed(k, x, z, w, d, trees) { // raised planting bed with a stone kerb
+function shrub(k, x, y, z, r, color, draw) {
+  const turn = rr(0, 6), scale = [rr(1, 1.25), 0.78, rr(0.9, 1.15)];
+  if (draw) k.add('hedge', ball(r, 14, 10), x, y + r * 0.42, z, color, 0, turn, 0, scale);
+}
+function bed(k, x, z, w, d, trees, pond = false) { // raised planting bed with a stone kerb
   k.within(x, 0, z, 0, () => {
     for (const s of [-1, 1]) { k.add('stone', box(w, 0.46, 0.32, 0.03, 0.6), 0, 0.23, s * (d / 2 - 0.16), STONE); k.add('stone', box(0.32, 0.46, d - 0.64, 0.03, 0.6), s * (w / 2 - 0.16), 0.23, 0, STONE); }
-    k.add('turf', sheet(shape(), ceil(w * 2), ceil(d * 2), (a, b) => [(a - 0.5) * (w - 0.6), 0.36 + 0.16 * sin(a * PI) * sin(b * PI), (b - 0.5) * (d - 0.6)], (a, b, p) => [p[0], p[2]], [0, 1, 0]), 0, 0, 0, 0x5d7a3a); k.solid(0, 0, w / 2, d / 2, 0, 0.5);
-    for (let i = 0, n = round(w * d / 3.2); i < n; i++) shrub(k, rr(-w / 2 + 0.75, w / 2 - 0.75), 0.4, rr(-d / 2 + 0.75, d / 2 - 0.75), rr(0.28, 0.48), pick([0x55722f, 0x6a7f33, 0x3f6233, 0x86402f]));
+    if (pond) k.add('stone', cyl(0.52, 0.66, 0.31, 14), 0, 0.265, 0, STONE2);
+    else k.add('turf', sheet(shape(), ceil(w * 2), ceil(d * 2), (a, b) => [(a - 0.5) * (w - 0.6), 0.36 + 0.16 * sin(a * PI) * sin(b * PI), (b - 0.5) * (d - 0.6)], (a, b, p) => [p[0], p[2]], [0, 1, 0]), 0, 0, 0, 0x5d7a3a);
+    k.solid(0, 0, w / 2, d / 2, 0, 0.5);
+    // Keep the planting seed in step so replacing one bed does not move trees elsewhere.
+    for (let i = 0, n = round(w * d / 3.2); i < n; i++) shrub(k, rr(-w / 2 + 0.75, w / 2 - 0.75), 0.4, rr(-d / 2 + 0.75, d / 2 - 0.75), rr(0.28, 0.48), pick([0x55722f, 0x6a7f33, 0x3f6233, 0x86402f]), !pond);
   });
   for (const [dx, dz, kind, s] of trees) { TREES.push({ x: x + dx, y: 0.4, z: z + dz, s, ry: rr(0, 6.28), kind }); k.post(x + dx, z + dz, 0.3, 5); }
 }
@@ -71,7 +78,7 @@ function buildGrounds() {
   });
   for (const s of [-1, 1]) k.within(s * M.spots.xs.at(-2), 3, F.z1 + 0.12, 0, () => { k.add('lacquer', box(3.5, 0.84, 0.1, 0.015, 0.6), 0, 0, 0, RED); k.add('sign', panel(3.36, 0.7, CELL.spots), 0, 0, 0.056); });
   // Planting, lanterns and seats around the plaza, clear of both crossing paths.
-  bed(k, -14.6, -11.6, 5.2, 4.6, [[0, 0, 'cherry', 1.12]]); bed(k, 14.6, -11.6, 5.2, 4.6, [[0, 0, 'maple', 1.05]]); bed(k, -14.6, 13.4, 5.2, 4.6, [[0, 0, 'maple', 1.1]]); bed(k, 14.6, 13.4, 5.2, 4.6, [[0, 0, 'cherry', 1.15]]);
+  bed(k, -14.6, -11.6, 5.2, 4.6, [[0, 0, 'cherry', 1.12]]); bed(k, EAST_POND.x, EAST_POND.z, EAST_POND.w, EAST_POND.d, [[0, 0, 'maple', 1.05]], true); bed(k, -14.6, 13.4, 5.2, 4.6, [[0, 0, 'maple', 1.1]]); bed(k, 14.6, 13.4, 5.2, 4.6, [[0, 0, 'cherry', 1.15]]);
   bed(k, -28.0, 17.6, 10.4, 4.5, [[-3, 0.8, 'cherry', 0.78], [3.1, 0.6, 'cherry', 0.74]]);
   for (const x of [-14.6, 14.6]) { bench(k, x, -8.7, 0); bench(k, x, 10.5, 0); } bench(k, 18.6, 17.8, 0); bench(k, -18.6, 17.8, 0);
   for (const s of [-1, 1]) { for (const z of [-10.8, -14.8, 11.6, 16.4]) stoneLantern(k, s * 3.95, z, 1.05); for (const z of [-3.95, 3.95]) stoneLantern(k, s * 12.4, z, 1.05); for (const z of [-20.4, -23.6]) stoneLantern(k, s * 3.95, z, 0.9); }
@@ -102,5 +109,5 @@ function buildGrounds() {
   return k;
 }
 
-Object.assign(hub, { TREES, RINGS, landY, buildGrounds, buildLanterns });
+Object.assign(hub, { EAST_POND, TREES, RINGS, landY, buildGrounds, buildLanterns });
 })();

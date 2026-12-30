@@ -17,6 +17,7 @@
 | HUB-09 | The range gives hit feedback; blasters fire only there or in a match | Built in `hub.html` |
 | HUB-10 | Layout: store left, temple in the middle, range right, arena at the top | Partly: the red gate leads to a walkway all around the netted field; the field itself is a stand-in |
 | HUB-11 | Explain when the hub loses its graphics context and offer to reload | Built in `hub.html` |
+| HUB-12 | Koi swim within the east maple planter over shallow-water caustics | Built: five koi on Low and Medium; twelve and depth-shaped moving light on High |
 
 ## Matchmaking ([spec](specs/hub.md))
 
