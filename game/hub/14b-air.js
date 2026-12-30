@@ -49,8 +49,8 @@ function makePetals() {
 function makeShafts() {
   const target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const march = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: QUAD,
-    uniforms: { toSun: { value: sun.shadow.matrix }, tSun: { value: null }, eye: { value: camera.matrixWorld }, slope: { value: new THREE.Vector2() }, sunDir: { value: SUN.dir } },
-    fragmentShader: `varying vec2 u; uniform mat4 toSun, eye; uniform vec2 slope; uniform vec3 sunDir;
+    uniforms: { toSun: { value: sun.shadow.matrix }, tSun: { value: null }, eye: { value: camera.matrixWorld }, slope: { value: new THREE.Vector2() }, sunDir: { value: SUN.dir }, strength: { value: 1 } },
+    fragmentShader: `varying vec2 u; uniform mat4 toSun, eye; uniform vec2 slope; uniform vec3 sunDir; uniform float strength;
       uniform highp sampler2DShadow tSun;
       void main() {
         vec3 d = mat3(eye) * vec3((u*2.-1.) * slope,-1.);
@@ -69,7 +69,7 @@ function makeShafts() {
         }
         float f = lit / max(air,.001), ahead = max(0.,dot(normalize(d),sunDir));
         float beam = (1.-exp(-lit*.12)) * (.15 + .85*ahead*ahead) * (4.*f*(1.-f));
-        gl_FragColor = vec4(facing * min(.16, .17*beam + .052*(1.-exp(-air*.17))),0.,0.,1.);
+        gl_FragColor = vec4(strength * facing * min(.16, .17*beam + .052*(1.-exp(-air*.17))),0.,0.,1.);
       }` });
   // A depth-tested slice behind the local soldier keeps near geometry crisp without redrawing the world.
   const lay = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
@@ -88,8 +88,10 @@ function makeShafts() {
 
 function updateAir(level, view, elapsed, held) {
   const { x, y, z } = camera.position;
-  const courtyard = view !== 'map' && view !== 'inside' && !held && z > MAP.north + 7 && Math.abs(x) < 24 && Math.abs(z) < 26 && y < 9;
-  scene.fog.color.copy(HAZE.color).lerp(warm, courtyard ? Math.min(1, (24 - Math.abs(x)) / 4, (26 - Math.abs(z)) / 4, (9 - y) / 3, (z - MAP.north - 7) / 4) : 0);
+  const gate = Math.max(Math.abs(x) - MAP.gate.half - 1, z - MAP.north - 7);
+  const courtyard = view !== 'map' && view !== 'inside' && !held && z > MAP.north && gate > 0 && Math.abs(x) < 24 && z < MAP.south && y < 9;
+  const strength = courtyard ? Math.min(1, (24 - Math.abs(x)) / 4, (MAP.south - z) / 3, (9 - y) / 3, gate / 4) : 0;
+  scene.fog.color.copy(HAZE.color).lerp(warm, strength);
   if (courtyard) {
     petals ??= makePetals(); petals.visible = true;
     petals.geometry.instanceCount = level === 'high' ? HIGH : LOW;
@@ -104,7 +106,7 @@ function updateAir(level, view, elapsed, held) {
   renderer.getDrawingBufferSize(size);
   target.setSize(Math.max(1, size.x >> 2), Math.max(1, size.y >> 2));
   camera.updateMatrixWorld();
-  march.uniforms.tSun.value = shadow; march.uniforms.slope.value.set(1 / p[0], 1 / p[5]);
+  march.uniforms.strength.value = strength; march.uniforms.tSun.value = shadow; march.uniforms.slope.value.set(1 / p[0], 1 / p[5]);
   draw(march, target);
 }
 Object.assign(hub, { updateAir });
