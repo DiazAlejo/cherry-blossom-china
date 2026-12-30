@@ -60,7 +60,7 @@ The game page imports this netcode directly: `game/` reads it through `shared/br
 
 ## Fields
 
-Each match field is data in `shared/maps.ts`: its size, pieces and bot opening spots. The server and the game page read the same rows. Matches take the fields in turn; the ticket and the welcome name the room's field, so the page builds it before it connects. The page builds its world once, so choosing another field reloads it.
+Each match field is data in `shared/maps.ts`: its size, pieces and bot opening spots. The server and the game page read the same rows. New games take fields in turn, except for rematches on a held court. The ticket and the welcome name the room's field, so the page builds it before it connects. The page builds its world once, so choosing another field reloads it.
 
 ## Darts
 
