@@ -18,7 +18,7 @@ Object.assign(quality, {
     if (high && !paperPools) hubGroup.add(paperPools = hub.buildPaperPools());
     if (paperPools) paperPools.visible = high;
   },
-  note: ' In the hub, High adds sunlight through the lantern paper, warm light under the lanterns, fuller courtyard blossoms, more koi and deeper moving light in the pond.',
+  note: ' In the hub, High adds sunbeams, more falling petals, sunlight through the lantern paper, warm light under the lanterns, fuller courtyard blossoms, more koi and deeper moving light in the pond.',
   speedNote: ' This is for matches: the hub looks the same on every choice.',
 });
 Object.assign(menu, {
@@ -88,6 +88,7 @@ function frame(now) {
   if (gone > 1.23 / 60) late++; // the match's rule at 60 a second
   frames++; if (!since) since = now, frames = late = 0; else if (now - since >= 1000) { fps = round(frames * 1000 / (now - since)); showRate(fps, late, 1); pace(); frames = late = 0; since = now; } // before drawing: a new picture size clears the canvas
   hub.koi.animate(now / 1000, quality.level);
+  hub.updateAir(quality.level, hub.view, (now - clock0) / 1000, hub.held);
   audio?.ear(); hub.renderer.render(scene, camera);
   if (hub.held) { vmSun.position.copy(SUN.dir).applyQuaternion(sunTurn.copy(camera.quaternion).invert()); hub.renderer.autoClear = false; hub.renderer.clearDepth(); hub.renderer.render(vmScene, vmCam); hub.renderer.autoClear = true; }
 }
