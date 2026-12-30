@@ -29,7 +29,8 @@
 | MM-05 | A missing player never leaves the others waiting | Built (server): starts 30 s after with those present |
 | MM-06 | Six green spots, three each side of the net's mid-court opening, open a menu to ready up or add bots, any size such as 1v1 or 2v2 | Built: players ready up on their chosen sides online, with up to three players or bots per side; offline matches use bots |
 | MM-07 | One private game room per hub | Built: only players on spots in the same hub can claim seats; public matchmaking does not fill them |
-| MM-08 | After a match, see the result and return to the same hub, or another if it is full | Built for online results: the previous hub is preferred if it has room |
+| MM-08 | After a match, see the result and return to the same hub | Built: private court games hold places in their hub through the result; public matches prefer the previous hub if it has room |
+| MM-09 | On a hub court, the winners stay and only one Next team slot opens | Built for private online games: the same side and field are held for the winners, and the opposing spots admit one challenger lineup |
 
 ## Match ([spec](specs/match.md))
 
@@ -43,7 +44,7 @@
 | GAME-06 | Reset, spawn, countdown, play, record, next point or end | Built offline and online; playtest recording remains offline |
 | GAME-07 | Out players watch a living teammate and can switch; they cannot act | Built offline and online |
 | GAME-08 | Offline matches against bots at three skill levels | Built |
-| GAME-09 | Four fields in the same Japanese cover (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the hub's title screen; online rooms take them in turn |
+| GAME-09 | Four fields in the same Japanese cover (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the hub's title screen; new online matches rotate fields, while a held court keeps its field |
 | GAME-10 | Raw mouse on by default, with a fallback lock if the browser refuses it, and rebindable keys, mouse buttons and the wheel in the park and the offline match. Hip look matches between a match and the hub range with the pointer held or dragged | Built |
 | GAME-11 | Run-and-gun hip fire that follows the dot and clears your own cover, an optional scope, and faster darts | Built offline and online; the server uses the same speeds and spread |
 | GAME-12 | A tagged player sees the last four seconds again from behind the shooter, can skip it and can turn it off | Built offline |

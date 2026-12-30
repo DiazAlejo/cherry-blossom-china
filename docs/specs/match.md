@@ -13,7 +13,7 @@ Every field is inside nets and built from the same Japanese cover pieces. `backe
 | Shipment | The container yard | 45.7 x 36.6 |
 | PSP Dallas | PSP Dallas Open 2013 layout | 45.7 x 36.6 |
 
-Offline, the hub's title screen picks the field. Online, each new match room takes the next one.
+Offline, the hub's title screen picks the field. Online, new games take fields in turn, except that a hub court keeps its field while the winners stay on.
 
 ## A point
 
@@ -105,6 +105,6 @@ Every number a playtest may tune has one owner, `backend/shared/config.ts`: move
 
 ## Online
 
-The server decides positions, hits and results ([design](../../backend/ARCHITECTURE.md)). Online you walk, shoot, reload and change blaster. Your own dart is drawn the moment you fire, with a spread of its own, and passes through players: only the server's answer puts someone out, shows the tag and plays its sound. Other players' shots are heard from where they stand. When their positions are late, they are drawn moving on for at most 0.1 seconds, never through cover, and then stand still. The server freezes movement during the countdown and after a tag. Players respawn with loaded blasters at the next countdown. Both sides see the same point and match scores; the result and win cue are relative to your side. The result offers a return to your prior hub if it has room. Completed scores are saved to the participating profiles.
+The server decides positions, hits and results ([design](../../backend/ARCHITECTURE.md)). Online you walk, shoot, reload and change blaster. Your own dart is drawn the moment you fire, with a spread of its own, and passes through players: only the server's answer puts someone out, shows the tag and plays its sound. Other players' shots are heard from where they stand. When their positions are late, they are drawn moving on for at most 0.1 seconds, never through cover, and then stand still. The server freezes movement during the countdown and after a tag. Players respawn with loaded blasters at the next countdown. Both sides see the same point and match scores; the result and win cue are relative to your side. The result offers a return to your prior hub. A private court holds your place there; a public match returns you there if it has room. Completed scores are saved to the participating profiles.
 
 When nothing new about the other players has arrived for half a second, they stand still and a small sign under the score says the connection stalled. It goes when they move again.

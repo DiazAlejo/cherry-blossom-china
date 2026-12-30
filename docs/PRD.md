@@ -28,7 +28,7 @@ A hub-first game, in the way Club Penguin is: you spawn in a social hub with oth
 - Preset quick chat, emotes, and changing your soldier and vest.
 - Shooting range, and a store that sells for coins.
 - Online matchmaking from the spots beside the field, with bots filling empty places.
-- One private game room per hub, joined from the same six spots (built).
+- One private court per hub, joined from the same six spots. The winning team holds the court and the other side opens to one Next team (built).
 - First-person 3v3 rounds won at the bell, with no respawn inside a round and teammate spectating.
 - Accounts, owned items, equipped look and match results that last.
 - Guests play everything except the store, with a device profile of name, number and saved stats. Signed-in players, through Google sign-in, also get the store. Rules are in [specs/hub.md](specs/hub.md#accounts).

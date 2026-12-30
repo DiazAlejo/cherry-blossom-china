@@ -34,7 +34,9 @@ Matches start from six green spots outside the net on the gate's side of the fie
 
 **Today, offline:** stepping on any spot opens a menu over the view: none to two bots with you, one to three against you, Ready up to start, Step off or Esc to go on walking. The bots' level and the field are the title screen's.
 
-One private game can run at a time in each hub. Once everyone on a spot is ready and both sides have someone to play, the room starts at the chosen size. If all players are ready but the other side stays empty for 20 seconds, one bot fills it. The public queue cannot fill private seats. Finished matches send players back to their previous hub if it has room. Invite links are not available.
+One private court runs per online hub. Once everyone on a spot is ready and both sides have someone to play, the room starts at the chosen size. For the first match on an open court, if all players are ready but the other side stays empty for 20 seconds, one bot fills it. The public queue cannot fill private seats.
+
+After a private result, players return to that court's hub. The winners keep their side, field and bots; the other side is the only **Next** team slot, entered from its existing three green spots. Returning winners go straight to the court menu. The next match requires a challenger and everyone to ready up; bots cannot take the Next slot by themselves. Winners can leave the court, and an unclaimed winner's place lapses after the one-minute return window. If the last human winner leaves or lapses, the court reopens to both sides. Invite links are not available.
 
 ## Store
 
