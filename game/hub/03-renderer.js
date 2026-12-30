@@ -35,7 +35,9 @@ function surface(body, size, px = 1024, relief = 1) {
   const flat = { depthTest: false, depthWrite: false, vertexShader: QUAD };
   const A = new THREE.ShaderMaterial({ ...flat, fragmentShader: `varying vec2 u; ${NOISE} void main() { vec3 c = vec3(0.85); float h = 0.0; ${body} gl_FragColor = vec4(c, h); }` }); draw(A, raw);
   const color = out({ colorSpace: THREE.SRGBColorSpace }), normal = out({}), t = { value: raw.texture };
-  const B = new THREE.ShaderMaterial({ ...flat, uniforms: { t }, fragmentShader: 'varying vec2 u; uniform sampler2D t; void main() { gl_FragColor = vec4(clamp(texture2D(t, u).rgb, 0.0, 1.0), 1.0); }' }); draw(B, color);
+  // Alpha keeps roughness variation linear beside the sRGB color so the material can read both in one fetch.
+  const B = new THREE.ShaderMaterial({ ...flat, uniforms: { t }, fragmentShader: `varying vec2 u; uniform sampler2D t; void main() { vec4 a = texture2D(t, u);
+    vec3 c = clamp(a.rgb, 0.0, 1.0); gl_FragColor = vec4(c, 1.0 - dot(c, vec3(0.2126, 0.7152, 0.0722))); }` }); draw(B, color);
   const C = new THREE.ShaderMaterial({ ...flat, uniforms: { t }, fragmentShader: `varying vec2 u; uniform sampler2D t; void main() { float e = 1.0 / ${px}.0, k = ${(relief / (2 * size / px)).toFixed(4)};
     vec2 g = vec2(texture2D(t, u + vec2(e, 0)).a - texture2D(t, u - vec2(e, 0)).a, texture2D(t, u + vec2(0, e)).a - texture2D(t, u - vec2(0, e)).a) * k; gl_FragColor = vec4(normalize(vec3(-g, 1.0)) * 0.5 + 0.5, 1.0); }` }); draw(C, normal);
   [raw, A, B, C].forEach((x) => x.dispose());

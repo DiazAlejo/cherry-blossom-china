@@ -59,6 +59,8 @@
 | --- | --- | --- | --- |
 | Light on the edges of players and blasters, the same for both teams | Yes | Yes | Yes |
 | Wear on wood, stone and paving: rubbed parts shine, the rest stays dull | Yes | Yes | Yes |
+| Hub: glaze, wood grain, plaster and paving vary in roughness using their existing baked samples | Yes | Yes | Yes |
+| Hub: stone relief and sculpted tile ends on the lowest temple eave | No | No | Yes |
 | Shade under roofs and at the foot of cover, painted once at load | Yes | Yes | Yes |
 | Wear on paint and lacquer | No | Yes | Yes |
 | Sun through grass and lantern paper in matches | No | Yes | Yes |
@@ -75,7 +77,8 @@
 - Falling petals have a switch in Settings, under Picture, for the hub and matches alike. Until the player uses it, High has them and Low and Medium do not. The player's choice then holds on every level, until Restore defaults. Petals lying on the ground in a match always stay.
 - In the hub courtyard, falling petals are seeded, time-driven and drawn in one draw, round the two courtyard cherries, in the temple hall and over the east pond: 40 on Low and Medium and 120 on High. Every level warms the existing fog without adding a pass. High also marches the existing sun shadow map at a quarter of the drawing width and height for short, low sunbeams and distant mist.
 - The volume starts behind the local walking soldier and fades below navigation and name tags. It does not run on the map, in the store, at the range with a blaster out or on the approach to the arena. The match uses no courtyard mist.
-- An effect on Low must not make it slower than Low was before the graphics levels. One that does moves to Medium.
+- The hub applies High surface detail the next time it loads with High explicitly selected. Auto keeps the same hub surface geometry as Low. The detailed caps replace the lowest tier’s flat ends; the rounded roof courses, other tiers and collision shape stay the same.
+- Compare a new Low effect with the current game on Low: the same replay must run no slower and add no late frames. If it fails, reduce the effect or move it to a higher level. A steady 60 FPS on Low remains the target.
 - The effects of a match run as passes of the postprocessing library, in `game/world/effects.js`: the world, the glow, the sun streaks, then one last pass for edges, sharpening, tone and colour. The shaders are the game's own on every level.
 - The library's own effects were tried on Medium and High, on an M1, and none is used. One replaces ours only if its pictures look as good and its frames are no slower:
 

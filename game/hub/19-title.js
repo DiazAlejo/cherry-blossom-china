@@ -19,8 +19,8 @@ Object.assign(quality, {
     if (paperPools) paperPools.visible = high;
     parts.templeTrim.visible = high;
   },
-  note: ' In the hub, High adds sunbeams, lantern light, temple woodwork and more blossoms and koi. High shows more detail through the pond water.',
-  speedNote: ' This is for matches: the hub looks the same on every choice.',
+  note: ' In the hub, High adds sunbeams, lantern light, temple woodwork and more blossoms and koi. High shows more detail through the pond water. Select High before loading the hub to also get stone relief and sculpted roof tile ends.',
+  speedNote: ' This limit is for matches; the hub uses its own frame pacing.',
 });
 Object.assign(menu, {
   cover() { drill.cancel(); keys.clear(); hub.talk.close(); putAway(true); hint(); clearTimeout(hub.placeTimer); $('place').classList.remove('on'); for (const id of ['cross', 'ammo']) $(id).hidden = true; },

@@ -9,19 +9,29 @@ const { Color, PI, V3, blossom, canvasTex, cv, GOODS, noiseRT, REPEAT, SIGNS, TE
    ========================================================================== */
 const LIT_MAX = 8;
 const U = { uTime: { value: 0 }, uNoise: { value: noiseRT.texture }, uSett: { value: TEX.sett.map }, uSettN: { value: TEX.sett.normalMap }, uSkyUp: { value: new Color() }, uSkyDown: { value: new Color() }, uMoving: { value: 0 }, uPaperSun: { value: 0 } };
-function lit(mat, key, { grime = 1, loose = false, vert = '', frag = '' } = {}) {
+function lit(mat, key, { grime = 1, loose = false, vert = '', frag = '', rough = '', normal = '', surface = false } = {}) {
   mat.vertexColors = true; mat.userData.loose = loose;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, { uGrime: { value: grime } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aLit; varying vec3 vLit; varying vec3 vW;')
       .replace('#include <color_vertex>', `#include <color_vertex>\nvColor.rgb *= vColor.rgb; vLit = aLit.rgb * aLit.rgb * ${LIT_MAX}.0;`)
-      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;' + vert);
+      .replace('#include <fog_vertex>', `#include <fog_vertex>
+vec4 worldPoint = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+worldPoint = instanceMatrix * worldPoint;
+#endif
+vW = (modelMatrix * worldPoint).xyz;
+${vert}`);
+    if (surface) s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>',
+      'vec4 bakedSurface = texture2D(map, vMapUv); diffuseColor.rgb *= bakedSurface.rgb;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uNoise, uSett, uSettN; uniform vec3 uSkyUp, uSkyDown; uniform float uGrime; varying vec3 vLit; varying vec3 vW;')
-      .replace('#include <color_fragment>', `#include <color_fragment>\n{ vec2 w = abs(normalize(cross(dFdx(vW), dFdy(vW)))).y > 0.6 ? vW.xz : vec2(vW.x + vW.z, vW.y); vec3 g = texture2D(uNoise, w * 0.23).rgb, k = texture2D(uNoise, w.yx * 0.9 + 0.37).rgb; diffuseColor.rgb *= mix(1.0, 0.70 + 0.36 * g.r + 0.24 * k.b, uGrime); }\n${frag}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 surfaceGrain; { vec2 w = abs(normalize(cross(dFdx(vW), dFdy(vW)))).y > 0.6 ? vW.xz : vec2(vW.x + vW.z, vW.y); vec3 g = texture2D(uNoise, w * 0.23).rgb, k = texture2D(uNoise, w.yx * 0.9 + 0.37).rgb; surfaceGrain = vec3(g.r, g.g, k.b); diffuseColor.rgb *= mix(1.0, 0.70 + 0.36 * g.r + 0.24 * k.b, uGrime); }\n${frag}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + rough)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + normal)
       .replace('#include <lights_fragment_maps>', `irradiance += vLit;
         radiance += (material.roughness > 0.8 ? RECIPROCAL_PI * mix(uSkyDown, uSkyUp, dot(inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix), vec3(0.0, 0.5, 0.0)) + 0.5) : getIBLRadiance(geometryViewDir, geometryNormal, material.roughness)) * clamp(dot(vLit, vec3(0.3, 0.5, 0.2)) * 0.75, 0.0, 1.0);`); // stone, plaster and turf blur the sky to two colors, so they skip the costly lookup
   };
-  mat.customProgramCacheKey = () => 'lit' + key; return mat; // materials with the same key share one compiled shader, so `vert` and `frag` must match
+  mat.customProgramCacheKey = () => 'lit' + key; return mat; // materials with the same key must inject the same shader code
 }
 const std = (o) => new THREE.MeshStandardMaterial(o);
 const signTex = canvasTex(SIGNS.c), goodsTex = canvasTex(GOODS.c);
@@ -33,14 +43,31 @@ const cofferTex = (() => { // painted ceiling panels, blossoms on four grounds
   const t = canvasTex(c, REPEAT); t.repeat.setScalar(1 / 2.08); return t;
 })();
 const netTex = (() => { const [c, x] = cv(128, 128); x.strokeStyle = '#fff'; x.lineWidth = 9; x.lineCap = 'square'; x.beginPath(); for (const o of [-128, 0, 128]) { x.moveTo(o, 0); x.lineTo(o + 128, 128); x.moveTo(o + 128, 0); x.lineTo(o, 128); } x.stroke(); const t = canvasTex(c, REPEAT); t.repeat.setScalar(1 / 0.11); return t; })();
+// Only explicit High changes the baked hub at load. Auto keeps the stock mesh budget.
+const highSurfaces = settings.graphics === 'high';
+const wornSurface = (roughness, tex, opts = {}, grime = 1, loose = false) => lit(
+  std({ roughness, ...tex, ...opts }), 'wornSurface',
+  { surface: true, rough: 'roughnessFactor += 0.20 * (bakedSurface.a - 0.25);', grime, loose });
+const stone = lit(std({ roughness: 0.9 }), highSurfaces ? 'stoneRelief' : 'stone', {
+  rough: 'roughnessFactor += 0.10 * (surfaceGrain.r - 0.5);' + (highSurfaces ? 'roughnessFactor += 0.07 * (stoneHeight - 0.5);' : ''),
+  frag: highSurfaces ? `vec3 stoneN = abs(normalize(cross(dFdx(vW), dFdy(vW))));
+    vec2 stoneUV = stoneN.y > max(stoneN.x, stoneN.z) ? vW.xz : (stoneN.x > stoneN.z ? vW.zy : vW.xy);
+    float stoneHeight = texture2D(uNoise, stoneUV * 1.35).b;` : '',
+  // Derivatives perturb the existing normal in view space, without a tangent map or another stone texture.
+  normal: highSurfaces ? `vec3 stoneDx = dFdx(-vViewPosition), stoneDy = dFdy(-vViewPosition);
+    vec3 stoneRx = cross(stoneDy, normal), stoneRy = cross(normal, stoneDx);
+    float stoneDet = dot(stoneDx, stoneRx);
+    vec3 stoneSlope = sign(stoneDet) * (dFdx(stoneHeight) * stoneRx + dFdy(stoneHeight) * stoneRy);
+    normal = normalize(max(abs(stoneDet), 1e-8) * normal - 0.006 * stoneSlope);` : '',
+});
 const MAT = {
-  paint: lit(std({ roughness: 0.6 }), 'paint'), lacquer: lit(std({ roughness: 0.38 }), 'paint'), plaster: lit(std({ roughness: 0.92 }), 'wall', { frag: 'diffuseColor.rgb *= mix(vec3(0.74, 0.71, 0.66), vec3(1.0), smoothstep(0.0, 0.7, vW.y + 0.35 * texture2D(uNoise, vW.xz * 0.6 + vW.y * 0.3).b));' }),
-  stone: lit(std({ roughness: 0.86 }), 'paint'), flag: lit(std({ roughness: 0.82, ...TEX.flag }), 'map', { grime: 0.7 }),
-  wood: lit(std({ roughness: 0.66, ...TEX.grain }), 'map', { grime: 0.7, loose: true }), plank: lit(std({ roughness: 0.62, ...TEX.plank }), 'map', { grime: 0.7 }),
-  roof: lit(std({ roughness: 0.5, metalness: 0.12, ...TEX.roof, side: THREE.DoubleSide }), 'map'), turf: lit(std({ roughness: 0.95, ...TEX.turf }), 'map'), sand: lit(std({ roughness: 0.95, ...TEX.sand }), 'map', { grime: 0.6 }),
+  paint: lit(std({ roughness: 0.6 }), 'paint'), lacquer: lit(std({ roughness: 0.38 }), 'paint'), plaster: lit(std({ roughness: 0.92 }), 'wall', { rough: 'roughnessFactor += 0.07 * (surfaceGrain.g - 0.5);', frag: 'diffuseColor.rgb *= mix(vec3(0.74, 0.71, 0.66), vec3(1.0), smoothstep(0.0, 0.7, vW.y + 0.35 * texture2D(uNoise, vW.xz * 0.6 + vW.y * 0.3).b));' }),
+  stone, capBake: stone, flag: wornSurface(0.85, TEX.flag, {}, 0.7),
+  wood: wornSurface(0.66, TEX.grain, {}, 0.7, true), plank: wornSurface(0.62, TEX.plank, {}, 0.7),
+  roof: wornSurface(0.5, TEX.roof, { metalness: 0.12, side: THREE.DoubleSide }), turf: lit(std({ roughness: 0.95, ...TEX.turf }), 'map'), sand: lit(std({ roughness: 0.95, ...TEX.sand }), 'map', { grime: 0.6 }),
   gold: lit(std({ metalness: 0.92, roughness: 0.32 }), 'paint', { grime: 0.6 }), bronze: lit(std({ metalness: 0.75, roughness: 0.46 }), 'paint'), steel: lit(std({ metalness: 0.85, roughness: 0.36, shadowSide: THREE.DoubleSide }), 'paint', { grime: 0.4 }),
   coffer: lit(std({ roughness: 0.7, map: cofferTex }), 'cof', { grime: 0.5 }), sign: lit(std({ roughness: 0.6, map: signTex }), 'sgn', { grime: 0.35 }),
-  paving: lit(std({ roughness: 0.84, ...TEX.flag }), 'pave'),
+  paving: lit(std({ roughness: 0.86, ...TEX.flag }), 'pave'),
   hedge: lit(std({ roughness: 0.95, normalMap: TEX.turf.normalMap }), 'hedge'),
   net: lit(std({ roughness: 0.9, alphaMap: netTex, transparent: true, depthWrite: false, side: THREE.DoubleSide }), 'net', { grime: 0 }),
   halo: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), // light on the ground: black adds nothing, so it fades out at its edge
@@ -92,9 +119,12 @@ const MAT = {
   m.onBeforeCompile = (s) => { base(s);
     s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `vec2 gp = vW.xz; float gr = length(gp), gd = min(min(abs(gp.x), abs(gp.y)) - 3.3, gr - 10.9), gk = smoothstep(-0.012, 0.012, gd), gb = smoothstep(0.17, 0.155, abs(gd + 0.02));
         float gi = smoothstep(0.075, 0.06, abs(gr - 9.9)) * step(gd, -0.2); vec3 gn = mix(texture2D(normalMap, gp / 3.0).xyz, texture2D(uSettN, gp / 1.4).xyz, gk * (1.0 - gb)) * 2.0 - 1.0;
-        vec3 ga = mix(texture2D(map, gp / 3.0).rgb * vec3(1.0, 0.97, 0.92), texture2D(uSett, gp / 1.4).rgb * vec3(0.72, 0.71, 0.72), gk); ga = mix(ga, vec3(0.30, 0.29, 0.29), max(gb, gi)); diffuseColor.rgb *= ga;`)
+        vec4 flagSample = texture2D(map, gp / 3.0), settSample = texture2D(uSett, gp / 1.4);
+        float pavingRough = mix(mix(flagSample.a, settSample.a, gk), 0.55, max(gb, gi));
+        vec3 ga = mix(flagSample.rgb * vec3(1.0, 0.97, 0.92), settSample.rgb * vec3(0.72, 0.71, 0.72), gk); ga = mix(ga, vec3(0.30, 0.29, 0.29), max(gb, gi)); diffuseColor.rgb *= ga;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor += 0.16 * (pavingRough - 0.25);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(normalize(vec3(gn.x, gn.z, -gn.y)), 0.0)).xyz);'); };
 }
 
-Object.assign(hub, { MAT, signTex, goodsTex, U, LIT_MAX });
+Object.assign(hub, { MAT, signTex, goodsTex, U, LIT_MAX, highSurfaces });
 })();

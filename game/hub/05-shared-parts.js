@@ -5,6 +5,7 @@ const { abs, atan2, ceil, cos, hypot, max, min, mix, PI, round, sin, V3, BRONZE,
 /* ============================================================================
    5. SHARED BUILDING PARTS
    ========================================================================== */
+const CAP_SIDES = 8, CAP_RADIUS = 0.083;
 const PITCH = 0.27; // one row of round roof tiles to the next
 /* One slope of a tiled roof. Local frame: x along the eave, z outward. With a
    shorter top than eave it is one side of a hipped roof; its corners rise. */
@@ -20,11 +21,41 @@ function slope(k, { eave, top, out, inn, y, h, lift = 0, rows = 8, side = 5, tin
       for (let a = 0; a <= side; a++) { const w = PI * a / side, X = cos(w), Y = sin(w), q = [X, N[1] * Y, N[2] * Y]; vert(s, [c[0] + X * r, c[1] + N[1] * Y * r, c[2] + N[2] * Y * r], q, 0.5, t * run / 0.3 + 0.35); }
     }
     for (let j = 0; j < m; j++) for (let a = 0; a < side; a++) { const A = o + j * (side + 1) + a, B = A + side + 1; s.i.push(A, B, A + 1, A + 1, B, B + 1); }
-    const e = at(x, 0, 0.01); e[2] += 0.035; face(caps, Array.from({ length: 8 }, (_, q) => [e[0] + cos(q * PI / 4) * 0.083, e[1] + sin(q * PI / 4) * 0.083, e[2]]), [0, 0, 1]);
+    const e = at(x, 0, 0.01); e[2] += 0.035; face(caps, Array.from({ length: CAP_SIDES }, (_, q) => [e[0] + cos(q * 2 * PI / CAP_SIDES) * CAP_RADIUS, e[1] + sin(q * 2 * PI / CAP_SIDES) * CAP_RADIUS, e[2]]), [0, 0, 1]);
   }
-  k.add('roof', s, 0, 0, 0, tint); k.add('stone', caps, 0, 0, 0, 0x8d939c);
+  k.add('roof', s, 0, 0, 0, tint);
+  // Only the lowest temple tier is close enough to a walker for the rim to read.
+  const replaceCaps = hub.highSurfaces && k.name === 'temple' && y < 7;
+  k.add(replaceCaps ? 'capBake' : 'stone', caps, 0, 0, 0, 0x8d939c);
   const seg = max(2, ceil(eave * 1.2)); for (let i = 0; i < seg; i++) { const a = at(mix(-eave, eave, i / seg), 0, -0.05), b = at(mix(-eave, eave, (i + 1) / seg), 0, -0.05); k.bar('stone', a, b, 0.09, 0.075, 0x70757e); }
   return at;
+}
+function finishRoofCaps(temple) {
+  const baked = temple.getObjectByName('temple.capBake');
+  if (!baked) return;
+  const { position, normal, aLit, color } = baked.geometry.attributes;
+  const profile = [[0, -0.035], [CAP_RADIUS, -0.035], [CAP_RADIUS, -0.006], [0.069, 0.013], [0.055, 0.013], [0.049, 0.004], [0, 0.004]];
+  const geometry = new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), 12).rotateX(PI / 2);
+  const colors = new Uint8Array(4 * geometry.attributes.position.count);
+  for (let i = 0; i < colors.length; i += 4) colors.set(color.array.subarray(0, 4), i);
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4, true));
+  const count = position.count / CAP_SIDES, light = new Uint8Array(count * 4);
+  const caps = new THREE.InstancedMesh(geometry, baked.material, count);
+  const m = new THREE.Matrix4(), p = new V3(), q = new V3();
+  for (let i = 0; i < count; i++) {
+    const j = i * CAP_SIDES;
+    p.fromBufferAttribute(position, j).add(q.fromBufferAttribute(position, j + CAP_SIDES / 2)).multiplyScalar(0.5);
+    caps.setMatrixAt(i, m.makeRotationY(atan2(normal.getX(j), normal.getZ(j))).setPosition(p));
+    // The face is a few centimetres across; take its baked light with it when it becomes an instance.
+    for (let c = 0; c < 3; c++) {
+      let sum = 0;
+      for (let v = 0; v < CAP_SIDES; v++) sum += aLit.array[(j + v) * 4 + c] ** 2;
+      light[i * 4 + c] = round(Math.sqrt(sum / CAP_SIDES));
+    }
+  }
+  geometry.setAttribute('aLit', new THREE.InstancedBufferAttribute(light, 4, true));
+  caps.name = 'temple.roofCaps'; caps.castShadow = caps.receiveShadow = true;
+  temple.remove(baked); baked.geometry.dispose(); temple.add(caps);
 }
 // A stepped ridge of flat tiles with a round tile on top, along a list of points.
 function ridge(k, pts, w, h) {
@@ -64,5 +95,5 @@ function stoneLantern(k, x, z, s = 1) {
     add(cyl(0.12, 0.5, 0.26, 6), 1.68, STONE2); add(ball(0.11, 10, 8), 1.86, STONE2); k.post(0, 0, 0.36 * s, 2); });
 }
 
-Object.assign(hub, { PITCH, slope, ridge, ENDTILE, paperLantern, gable, lampAt, wall, stoneLantern, lamps });
+Object.assign(hub, { PITCH, slope, finishRoofCaps, ridge, ENDTILE, paperLantern, gable, lampAt, wall, stoneLantern, lamps });
 })();
