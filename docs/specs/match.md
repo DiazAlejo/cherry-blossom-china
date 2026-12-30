@@ -15,6 +15,10 @@ Every field is inside nets and built from the same Japanese cover pieces. `backe
 
 Offline, the hub's title screen picks the field. Online, new games take fields in turn, except that a hub court keeps its field while the winners stay on.
 
+## Referees
+
+**Planned for later.** Every match, offline or online, has at least two referees. Each uses the existing green plastic army man model and wears a black-and-white striped referee shirt.
+
 ## A point
 
 1. Everyone returns to their start with a full blaster.
