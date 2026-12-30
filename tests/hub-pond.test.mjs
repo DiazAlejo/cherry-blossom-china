@@ -45,7 +45,7 @@ test('the hub draws a scoped High pond from first frame and releases it on Low',
       const size = HUB.renderer.getDrawingBufferSize(new THREE.Vector2());
       return [...pondDraws.frames.slice(0, 2), [Math.floor(size.x / 2), Math.floor(size.y / 2)]];
     })()`);
-    const passes.push({ reused: true, shadows: false, depth: true, size: half };
+    const pass = { reused: true, shadows: false, depth: true, size: half };
     assert.deepEqual(first, { passes: [{ ...pass, pending: true }], screen: true, pending: true, consumed: true });
     assert.deepEqual(next, { passes: [{ ...pass, pending: false }], screen: true, pending: false, consumed: true });
     await b.value(`HUB.camera.lookAt(30, 3.4, -15); pondDraws.frames.length = 0;`);
