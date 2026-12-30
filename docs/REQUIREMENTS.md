@@ -21,6 +21,7 @@
 | HUB-13 | Two courtyard cherries stand in full bloom, with real branches and thousands of separate five-petal flowers, and more of them on High ([spec](specs/look-and-performance.md#courtyard-cherries)) | Built |
 | HUB-14 | Hub lantern paper glows from within; High adds sunlight through the paper and warm light on nearby paving ([spec](specs/look-and-performance.md#effects-by-graphics-level)) | Built in `hub.html` |
 | HUB-15 | Falling petals in the golden-hour courtyard, with low sunbeams and distant mist on High only; keep navigation and match sightlines clear | Built in `hub.html` |
+| HUB-16 | Watch the hub’s private match from outside the net and read its score at the field, without a spectator mode | Built for the hub’s own online private match; public queue and offline matches are not attached to a hub field |
 
 ## Matchmaking ([spec](specs/hub.md))
 

@@ -1,7 +1,7 @@
 import { JOIN_DEADLINE_MS, LOBBY_RETRY_MS, RATES, RECONNECT_MS, ROUND, TEAM_SIZE, TEAMS, VESTS, matchVest, type RoomKind } from '../shared/config.ts';
 import { MAPS, mapOf } from '../shared/maps.ts';
 import { BUTTON, matchBounds, type Bounds } from '../shared/movement.ts';
-import { PHASE, POINT_REASON, quantizeInput, type ClientMessage } from '../shared/protocol.ts';
+import { PHASE, POINT_REASON, quantizeInput, type ClientMessage, type FieldView } from '../shared/protocol.ts';
 import { Combat } from './combat.ts';
 import { MatchBots } from './match-bots.ts';
 import { decidePoint, matchSpawn, newMatch, phaseDue, remaining, roundStatus, startCountdown, stepClimbs } from './match-rules.ts';
@@ -156,6 +156,14 @@ export class MatchRoom extends Room {
 
   protected phase() {
     return { phase: this.match.phase, remainingMs: remaining(this.match.ends, this.tickCount, HZ), match: roundStatus(this.match, this.tickCount, HZ) };
+  }
+
+  fieldView(): FieldView | null {
+    if (!this.present().length && !this.match.score.includes(ROUND.points)) return null;
+    return {
+      map: this.mapIndex(), round: this.match.round, score: [...this.match.score],
+      players: this.participants().filter(m => !m.out).map(m => ({ ...this.snapshot(m), vest: m.vest })),
+    };
   }
 
   protected override advance(member: Member, dt: number): void {

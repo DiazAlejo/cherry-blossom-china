@@ -235,6 +235,7 @@ export class RoomClient {
   roster = new Map<number, RosterEntry>();
   /** Slots the server has tagged out. */
   out = new Set<number>();
+  onField: (view: Extract<ServerMessage, { type: 'field' }>['view']) => void = () => {};
   onFired: (message: Extract<ServerMessage, { type: 'fired' }>) => void = () => {};
   onHit: (message: Extract<ServerMessage, { type: 'hit' }>) => void = () => {};
   onSignal: (message: Extract<ServerMessage, { type: 'signalled' }>) => void = () => {};
@@ -431,6 +432,7 @@ export class RoomClient {
         this.round = message.match;
         this.onPhase(message.phase, message.remainingMs, message.match);
         break;
+      case 'field': if (this.kind === 'hub') this.onField(message.view); break;
       case 'fired': this.onFired(message); break;
       case 'signalled': this.onSignal(message); break;
       case 'hit':

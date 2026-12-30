@@ -125,9 +125,9 @@ export abstract class Room extends DurableObject<Env> {
     return { type: 'joined', slot, team, vest, name, ...(bot ? { bot } : {}) };
   }
 
-  protected broadcast(message: ServerMessage): void {
+  protected broadcast(message: ServerMessage, members = this.present()): void {
     const bytes = encodeServer(message);
-    for (const member of this.present()) this.send(member, bytes);
+    for (const member of members) this.send(member, bytes);
   }
 
   protected forget(member: Member): void {

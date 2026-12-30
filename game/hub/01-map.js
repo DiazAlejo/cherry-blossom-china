@@ -12,7 +12,7 @@ const MAP = {
   store: { x0: -33.3, x1: -22.6, z0: -15, z1: 15 },
   range: { x0: 22.6, x1: 35.2, line: 9, back: 19.8, end: -17.2 },
   gate: { half: 3.9 }, // the gap in the north wall
-  arena: { x0: -25, x1: 25, z0: -53, apron: 3 }, // walled ground round the field, from the north wall up; apron: how far the dark strip reaches from the net
+  arena: { ...NetShared.HUB_ARENA, apron: 3 }, // walled ground round the field, from the north wall up; apron: how far the dark strip reaches from the net
   field: { x0: -20, x1: 20, z0: -48, z1: -27.4, mouth: 2.5 }, // netted on every side; mouth: half the framed opening at mid-court, which a net gate closes
   spots: NetShared.HUB_SPOTS,
 };
@@ -22,7 +22,7 @@ const ZONES = [
   { id: 'spawn', name: 'Spawn temple', x0: -7.1, x1: 7.1, z0: -7.1, z1: 7.1 },
   { id: 'shooting', name: 'Firing range: shooting area', x0: 22.9, x1: 35.2, z0: 9.6, z1: 19.6 },
   { id: 'store', name: 'Blossom Mart', x0: -33.3, x1: -22.6, z0: -15, z1: 15 },
-  { id: 'arena', name: 'Playing field', x0: MAP.arena.x0, x1: MAP.arena.x1, z0: MAP.arena.z0, z1: MAP.north - 1 },
+  { id: 'arena', name: 'Playing field', ...NetShared.HUB_ARENA },
 ];
 const SPAWN = { x: 0, z: 1.1, yaw: 0 };
 // The walk itself is shared with the server, in backend/shared/hub.ts.
