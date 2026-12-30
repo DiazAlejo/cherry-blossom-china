@@ -16,6 +16,8 @@ import { startBot } from '../backend/tools/sim.ts';
 import { startServer } from '../backend/test/server.ts';
 import { MAPS } from '../backend/shared/maps.ts';
 import { botPaths } from '../backend/shared/bots.ts';
+import { MOVE } from '../backend/shared/config.ts';
+import { matchBounds } from '../backend/shared/movement.ts';
 import { groundOf, RADIUS } from '../backend/shared/physics.ts';
 
 let PAGE, site;
@@ -657,11 +659,31 @@ test('dive and vault work online at 80 ms delay with no visible jump', async (t)
     for (let i = 0; i < Math.round(seconds / dt); i++) await stepBoth(dt);
   };
   await play(0.3);
-  // Spawn faces the tansu. The sideline toward +z is open for a sprint and a dive.
-  await left.value('me.yaw = Math.PI');
+  const map = MAPS[await left.value('OTB.net.map')];
+  const bounds = matchBounds(map);
+  const readSpot = () => left.value('(({ x, z }) => ({ x, z }))(OTB.net.predictor.state)');
+  const others = await left.value(`Array.from(OTB.net.latest.values(), ({ slot, x, z }) => ({ slot, x, z })).filter(p => p.slot !== ${slot})`);
+  const blocked = ({ x, z }) => Math.abs(x) >= bounds.x - RADIUS || Math.abs(z) >= bounds.z - RADIUS ||
+    others.some((p) => Math.hypot(x - p.x, z - p.z) < 2 * RADIUS + 0.2) ||
+    [[0, 0], [0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([dx, dz]) => bounds.ground.topAt(x + dx, z + dz));
+  const spawn = await readSpot(), sprintSeconds = 0.8;
+  const reach = MOVE.sprint * sprintSeconds + MOVE.dive;
+  // Prefer running along the sideline away from the other spawn slots, but check the whole sprint and dive corridor.
+  const alongSide = spawn.z < 0 ? 0 : Math.PI;
+  const headings = [0, 1, -1, 2, -2, 3, -3, 4].map((offset) => alongSide + offset * Math.PI / 4);
+  const samples = Math.ceil(reach / 0.1);
+  const yaw = headings.find((angle) => {
+    for (let i = 1; i <= samples; i++) {
+      const d = reach * i / samples;
+      if (blocked({ x: spawn.x - d * Math.sin(angle), z: spawn.z - d * Math.cos(angle) })) return false;
+    }
+    return true;
+  });
+  assert.notEqual(yaw, undefined, `no clear dive run-up from ${JSON.stringify(spawn)} with seats ${JSON.stringify(others)}`);
+  await left.value(`me.yaw = ${yaw}`);
   await key(left, 'keydown', 'KeyW');
   await key(left, 'keydown', 'ShiftLeft');
-  await play(0.8);
+  await play(sprintSeconds);
   const from = await left.value('[OTB.net.predictor.state.x, OTB.net.predictor.state.z]');
   await key(left, 'keydown', 'KeyZ');
   let peak = 0, remoteSawDive = false;
@@ -693,12 +715,6 @@ test('dive and vault work online at 80 ms delay with no visible jump', async (t)
   // Route to the offline log start on either half using the actual field and the five idle seats as blockers.
   const team = await left.value('OTB.game.you.team');
   const side = team === 0 ? -1 : 1;
-  const readSpot = () => left.value('(({ x, z }) => ({ x, z }))(OTB.net.predictor.state)');
-  const others = await left.value(`Array.from(OTB.net.latest.values()).filter(p => p.slot !== ${slot})`);
-  const map = MAPS[await left.value('OTB.net.map')];
-  const ground = groundOf(map);
-  const blocked = ({ x, z }) => others.some((p) => Math.hypot(x - p.x, z - p.z) < 2 * RADIUS + 0.2) ||
-    [[0, 0], [0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([dx, dz]) => ground.topAt(x + dx, z + dz));
   const { findPath } = botPaths(map.fx, map.fz, blocked, blocked);
   let start = await readSpot(), stepsLeft = 420;
   const path = findPath(start, { x: side * 7.34, z: -5.2 });
