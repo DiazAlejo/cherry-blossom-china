@@ -2,48 +2,61 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openPage } from './page.mjs';
 
-// Approved park water slice: Low never needs an extra scene draw; High must not consume a pending world shadow update.
-test('east maple water isolates its High pass and releases it on Low', async () => {
+// Approved park water slice: Low has no extra draw, and High leaves pending world shadows for the full draw.
+test('the hub draws a scoped High pond from first frame and releases it on Low', async () => {
   const b = await openPage('hub.html', { draws: false, viewport: { width: 1280, height: 720 } });
   try {
-    await b.open('#debug&views');
-    await b.until('!!window.HUB');
-    const result = await b.value(`(() => {
-      const { camera, renderer, scene, THREE } = HUB;
-      const shadow = renderer.shadowMap, original = renderer.render, draws = [];
-      const buffer = renderer.getDrawingBufferSize(new THREE.Vector2());
-      camera.position.set(20.4, 3.4, -14.8);
-      camera.lookAt(12.1, 0.55, -11.1);
-      shadow.needsUpdate = true;
-      let disposed = 0, target;
-      renderer.render = function (stage, eye) {
-        const rt = this.getRenderTarget();
-        if (!target && rt) { target = rt; target.addEventListener('dispose', () => disposed++); }
-        draws.push({ world: stage === scene, same: rt === target, shadows: shadow.enabled,
-          size: rt && [rt.width, rt.height], depth: !!rt?.depthTexture });
-        return original.call(this, stage, eye);
+    await b.open('#debug&views', { beforeLoad: `(${() => {
+      localStorage.setItem('park-settings', JSON.stringify({ graphics: 'high', speed: '60' }));
+      const view = () => {
+        if (typeof hub === 'undefined' || !hub.renderer) return requestAnimationFrame(view);
+        const { renderer, camera, scene } = hub;
+        const compile = renderer.compileAsync, render = renderer.render, shadow = renderer.shadowMap;
+        window.pondDraws = { frames: [], disposed: 0 };
+        let target, pass, started = false;
+        renderer.compileAsync = function (stage, eye, ...rest) {
+          if (stage === scene && !started) {
+            hub.orbit.update = () => {};
+            camera.position.set(20.4, 3.4, -14.8);
+            camera.lookAt(12.1, 0.55, -11.1);
+            started = true;
+          }
+          return compile.call(this, stage, eye, ...rest);
+        };
+        renderer.render = function (stage, eye) {
+          const rt = this.getRenderTarget(), pending = shadow.needsUpdate;
+          if (started && rt && stage !== scene && rt !== hub.sun.shadow.map) {
+            if (!target) { target = rt; target.addEventListener('dispose', () => pondDraws.disposed++); }
+            pass = { reused: rt === target, shadows: shadow.enabled, pending, depth: !!rt.depthTexture,
+              size: [rt.width, rt.height] };
+          }
+          const result = render.call(this, stage, eye);
+          if (started && stage === scene) {
+            pondDraws.frames.push({ pass: pass ?? null, screen: rt === null, pending, consumed: !shadow.needsUpdate });
+            pass = null;
+          }
+          return result;
+        };
       };
-      try {
-        hub.pond.prepare('low');
-        hub.pond.prepare('high');
-        hub.pond.prepare('high');
-        camera.lookAt(30, 3.4, -15);
-        hub.pond.prepare('high');
-        hub.pond.prepare('low');
-        const { needsUpdate, enabled } = shadow;
-        const restoredTarget = renderer.getRenderTarget() === null;
-        renderer.render(scene, camera);
-        return { draws, disposed, needsUpdate, enabled, restoredTarget, consumed: !shadow.needsUpdate,
-          half: [Math.floor(buffer.x / 2), Math.floor(buffer.y / 2)] };
-      } finally { renderer.render = original; }
+      requestAnimationFrame(view);
+    }})()` });
+    await b.until('!!window.HUB && pondDraws.frames.length >= 2');
+    const [first, next, half] = await b.value(`(() => {
+      const size = HUB.renderer.getDrawingBufferSize(new THREE.Vector2());
+      return [...pondDraws.frames.slice(0, 2), [Math.floor(size.x / 2), Math.floor(size.y / 2)]];
     })()`);
-    const pass = { world: false, same: true, shadows: false, size: result.half, depth: true };
-    assert.deepEqual(result.draws, [pass, pass, { world: true, same: false, shadows: true, size: null, depth: false }]);
-    assert.equal(result.disposed, 1);
-    assert.equal(result.needsUpdate, true);
-    assert.equal(result.enabled, true);
-    assert.equal(result.restoredTarget, true);
-    assert.equal(result.consumed, true);
+    const pass = { reused: true, shadows: false, depth: true, size: half };
+    assert.deepEqual(first, { pass: { ...pass, pending: true }, screen: true, pending: true, consumed: true });
+    assert.deepEqual(next, { pass: { ...pass, pending: false }, screen: true, pending: false, consumed: true });
+    await b.value(`HUB.camera.lookAt(30, 3.4, -15); pondDraws.frames.length = 0;`);
+    await b.until('pondDraws.frames.length > 0');
+    assert.equal(await b.value('pondDraws.frames[0].pass'), null);
+    assert.equal(await b.value('pondDraws.disposed'), 0);
+    await b.value(`document.querySelector('#graphics [data-v=low]').click();
+      HUB.camera.lookAt(12.1, 0.55, -11.1); pondDraws.frames.length = 0;`);
+    await b.until('pondDraws.frames.length > 0');
+    assert.equal(await b.value('pondDraws.frames[0].pass'), null);
+    assert.equal(await b.value('pondDraws.disposed'), 1);
     assert.deepEqual(b.errors, []);
   } finally { await b.close(); }
 });

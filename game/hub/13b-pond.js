@@ -5,15 +5,16 @@ const { x, z, w, d } = EAST_POND;
 const level = 0.41, bottom = 0.14;
 const half = new THREE.Vector2(w / 2 - 0.30, d / 2 - 0.30);
 const plane = new THREE.PlaneGeometry(2 * half.x, 2 * half.y).rotateX(-Math.PI / 2);
-const vertexShader = `varying vec3 world; varying vec4 clip;
+const vertexShader = `varying vec3 world;
   void main() { vec4 pos = modelMatrix * vec4(position, 1.0); world = pos.xyz;
-    clip = projectionMatrix * viewMatrix * pos; gl_Position = clip; }`;
+    gl_Position = projectionMatrix * viewMatrix * pos; }`;
 const bedShader = `uniform sampler2D stone;
   vec3 bed(vec2 p) {
     vec3 grit = texture2D(stone, p / 3.0).rgb;
     return mix(vec3(0.16, 0.19, 0.15), vec3(0.53, 0.48, 0.34), grit);
   }`;
 const stone = { value: TEX.flag.map };
+const projection = new THREE.Matrix4();
 const submerged = new THREE.Scene();
 const floor = new THREE.Mesh(plane, new THREE.ShaderMaterial({ vertexShader, uniforms: { stone },
   fragmentShader: `varying vec3 world; ${bedShader} void main() { gl_FragColor = vec4(bed(world.xz), 1.0); }` }));
@@ -21,15 +22,15 @@ floor.position.set(x, bottom, z); submerged.add(floor);
 const uniforms = {
   stone, sky: { value: scene.background }, time: U.uTime, sun: { value: SUN.dir }, fogColor: { value: scene.fog.color }, fogDensity: { value: 0 },
   center: { value: new THREE.Vector2(x, z) }, halfSize: { value: half }, height: { value: level }, depth: { value: level - bottom },
-  captured: { value: false }, colorMap: { value: null }, depthMap: { value: null }, unproject: { value: new THREE.Matrix4() },
+  captured: { value: false }, colorMap: { value: null }, depthMap: { value: null }, project: { value: projection }, unproject: { value: new THREE.Matrix4() },
 };
 const water = new THREE.Mesh(plane, new THREE.ShaderMaterial({ vertexShader, uniforms,
   fragmentShader: `precision highp sampler2D;
-    varying vec3 world; varying vec4 clip;
+    varying vec3 world;
     uniform samplerCube sky; uniform sampler2D colorMap, depthMap;
     uniform float time, height, depth, fogDensity;
     uniform vec2 center, halfSize; uniform vec3 sun, fogColor;
-    uniform bool captured; uniform mat4 unproject;
+    uniform bool captured; uniform mat4 project, unproject;
     ${bedShader}
     float bank(vec2 p) { vec2 edge = halfSize - abs(p - center); return min(edge.x, edge.y); }
     void main() {
@@ -41,8 +42,9 @@ const water = new THREE.Mesh(plane, new THREE.ShaderMaterial({ vertexShader, uni
       vec3 under = bed(p + offset);
       float waterDepth = depth * mix(0.22, 1.0, shore);
       if (captured) {
-        vec2 uv = clip.xy / clip.w * 0.5 + 0.5 + offset / max(clip.w, 1.0) * 0.50;
-        if (all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) {
+        vec4 shifted = project * vec4(world + vec3(offset.x, 0.0, offset.y), 1.0);
+        vec2 uv = shifted.xy / shifted.w * 0.5 + 0.5;
+        if (shifted.w > 0.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) {
           ivec2 size = textureSize(depthMap, 0), pixel = ivec2(uv * vec2(size));
           float z = texelFetch(depthMap, pixel, 0).r;
           // Reconstruct at the same texel center for both buffers, never blending across a depth edge.
@@ -70,7 +72,7 @@ const water = new THREE.Mesh(plane, new THREE.ShaderMaterial({ vertexShader, uni
       #include <colorspace_fragment>
     }` }));
 water.name = 'eastMaplePond'; water.position.set(x, level, z); scene.add(water);
-const size = new THREE.Vector2(), minSize = new THREE.Vector2(1, 1), frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
+const size = new THREE.Vector2(), minSize = new THREE.Vector2(1, 1), frustum = new THREE.Frustum();
 const bounds = new THREE.Box3(new THREE.Vector3(x - half.x, level, z - half.y), new THREE.Vector3(x + half.x, level, z + half.y));
 let target;
 function release() {
@@ -108,5 +110,5 @@ function prepare(graphics) {
 }
 canvas.addEventListener('webglcontextlost', release);
 addEventListener('pagehide', release);
-hub.pond = { prepare, submerged };
+hub.pond = { prepare };
 })();
