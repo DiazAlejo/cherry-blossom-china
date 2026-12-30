@@ -117,6 +117,10 @@ jobs:
         working-directory: backend
         run: npm ci
 
+      - name: Package static Worker assets
+        working-directory: backend
+        run: npm run build:page && npm run package:assets
+
       - name: Backend types
         id: backend-types
         working-directory: backend
@@ -247,6 +251,10 @@ jobs:
       - name: Backend dependencies for the sign-in server
         working-directory: backend
         run: npm ci
+
+      - name: Package static Worker assets
+        working-directory: backend
+        run: npm run build:page && npm run package:assets
 
       - name: Install Playwright Chromium
         run: npx playwright install chromium --with-deps
