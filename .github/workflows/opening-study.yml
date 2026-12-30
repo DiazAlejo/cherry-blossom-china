@@ -17,7 +17,7 @@ jobs:
           node-version: '24'
       - run: npm ci
       - run: npx playwright install chromium --with-deps
-      - run: node tools/bot-rounds.mjs --openings --field "${{ matrix.field }}" --from 1249 --out study
+      - run: node tools/bot-rounds.mjs --openings --field "${{ matrix.field }}" --from 2501 --out study
       - uses: actions/upload-artifact@v4
         if: always()
         with:

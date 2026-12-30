@@ -9,6 +9,7 @@ const COVER=[1,-1].map(d=>{const depth=x=>(x*d+FX)/(2*FX);return bunkers.filter(
 const B=NetShared.BOTS;
 const {brain:botChoices}=NetShared.botBrain({
   cover:COVER,dir:attacking,findPath,plan:MAP.plan,fieldZ:FZ,
+  northFlankWidth:B.opening.northFlank.fields.includes(MAP.id)?B.opening.northFlank.width:undefined,
   random:()=>chance(),range:(a,b)=>rr(a,b),
   clear:segClear,blocked:p=>bunkerHit(p.x,p.y,p.z),
   head:c=>c.hd,body:c=>c.J[1],eye:c=>c.eye,muzzle:c=>c.muz,
