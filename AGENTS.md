@@ -9,7 +9,7 @@
 - Playwright 1.66.1: the browser tests and tools, on Playwright's own Chromium, except the online suite. That suite still drives Chromium itself through tools/chromium.mjs, because its pages stall under Playwright on GitHub. Built.
 
 ## Reuse
-- Reuse existing code that works instead of rewriting it; extend or share it.
+- Reuse existing code that works instead of rewriting it; extend or share it. Before building a new system, look for an existing one we can reuse or extend.
 - Make it work first, then optimize. Measure before and after an optimization.
 
 ## Assets
