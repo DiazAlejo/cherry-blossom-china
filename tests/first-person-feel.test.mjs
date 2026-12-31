@@ -181,34 +181,52 @@ test('shares offline walk and jump results across draw cadences and shows look o
   const readings = await value(`${JSON.stringify(RATES)}.map((hz) => {
     const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
     const frame = () => OTB.step(1 / hz, false);
+    const picture = () => {
+      let view; const draw = renderFrame;
+      renderFrame = () => { view = { x: cam.position.x, y: cam.position.y, z: cam.position.z, yaw: cam.rotation.y }; };
+      try { OTB.step(1 / hz, true); } finally { renderFrame = draw; }
+      return view;
+    };
     run(hz, []);
     const x = me.x, z = me.z, yaw = me.yaw, startX = cam.position.x, startZ = cam.position.z;
     app.locked = false; app.drag = true;
     dispatchEvent(new MouseEvent('mousemove', { movementX: 12 }));
     const inputYaw = me.yaw - yaw;
     app.drag = false;
-    key('keydown', 'KeyW'); frame();
-    const first = { yaw: cam.rotation.y - yaw, metres: Math.hypot(cam.position.x - startX, cam.position.z - startZ) };
+    key('keydown', 'KeyW'); const view = picture();
+    const first = { yaw: view.yaw - yaw, metres: Math.hypot(view.x - startX, view.z - startZ) };
     for (let i = 1; i < hz / 2; i++) frame();
     key('keyup', 'KeyW');
     const walk = [me.x - x, me.z - z, me.vx, me.vz];
 
     // Tap between updates, then sample the same simulated times at each cadence.
     key('keydown', 'Space'); key('keyup', 'Space');
-    const jump = [];
+    const jump = [], jumpStart = cam.position.y;
+    const firstLift = picture().y - jumpStart;
     for (let i = 1; i <= hz; i++) {
-      frame();
+      if (i > 1) frame();
       if (i % (hz / 30) === 0) jump.push(stance.hop);
     }
-    return { hz, inputYaw, first, walk, jump };
+    run(hz, []);
+    const scopedFrom = [me.x, me.z];
+    app.mouse = 4; key('keydown', 'KeyW');
+    const scoped = [];
+    for (let i = 1; i <= hz / 2; i++) {
+      frame(); if (i % (hz / 30) === 0) scoped.push([me.x - scopedFrom[0], me.z - scopedFrom[1], me.vx, me.vz]);
+    }
+    app.mouse = 0; key('keyup', 'KeyW');
+    return { hz, inputYaw, first, firstLift, walk, jump, scoped };
   })`);
   const walk60 = readings[1].walk;
-  for (const { hz, inputYaw, first, walk, jump } of readings) {
+  for (const { hz, inputYaw, first, firstLift, walk, jump, scoped } of readings) {
     const peak = Math.max(...jump), distance = Math.hypot(...walk.slice(0, 2));
-    t.diagnostic(`${hz} Hz: walk ${distance.toFixed(6)} m; jump peak ${peak.toFixed(6)} m; first camera move ${first.metres.toFixed(6)} m; first yaw ${first.yaw.toFixed(6)} rad`);
+    t.diagnostic(`${hz} Hz: walk ${distance.toFixed(6)} m; jump peak ${peak.toFixed(6)} m; first camera move ${first.metres.toFixed(6)} m; first yaw ${first.yaw.toFixed(6)} rad; first jump lift ${firstLift.toFixed(6)} m`);
     assert.ok(Math.abs(inputYaw + 0.0504) < 1e-9, 'the input event turns the view by the baseline angle');
     assert.equal(first.yaw, inputYaw);
     assert.ok(first.metres > 0, 'the first camera update moves even between simulation steps');
+    assert.ok(firstLift > 0.015 && firstLift < 0.12, 'the first drawn jump already lifts the eye');
+    assert.ok(scoped.at(-1)[0] > 0.9 && scoped.at(-1)[0] < 1.3, 'the same walk is slower when aiming');
+    assert.deepEqual(scoped, readings[1].scoped);
     assert.ok(distance > 1.7 && distance < 1.9, 'half a second of unobstructed walking');
     assert.ok(peak > 0.47 && peak < 0.51 && jump.at(-1) === 0, 'a released jump press is consumed and lands');
     assert.deepEqual(walk, walk60);
@@ -264,5 +282,61 @@ test('shares offline collision and movement maneuvers across draw cadences', asy
     assert.ok(lean[3] > 0.8 && lean[7] === 'crouch', 'the lean works from a crouch');
     assert.deepEqual(run, reference, `matched movement at ${hz} and ${referenceHz} Hz`);
   }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the match spec forbids fire during a dive or vault, and the movement migration leaves dart origins and cover checks alone.
+test('queued maneuvers win in press order and fractional rendering does not move shots', async (t) => {
+  const seen = await value(`(() => {
+    const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
+    const tap = (code) => { key('keydown', code); key('keyup', code); };
+    const place = (x, z, yaw, lean = false) => {
+      app.keys = {}; app.mouse = 0;
+      Object.assign(me, { x, z, yaw, pitch: 0, vx: 0, vz: 0 }); stance.reset(); gun.refill(); gun.ads = gun.run = 0;
+      if (lean) key('keydown', 'KeyE');
+      for (let i = 0; i < 10; i++) OTB.step(1 / 60, false);
+      clearDarts();
+    };
+    const orders = [['Space', 'KeyZ'], ['KeyZ', 'Space']].map((order) => {
+      place(7.34, -5.2, Math.PI);
+      key('keydown', 'KeyW'); key('keydown', 'ShiftLeft');
+      for (const code of order) tap(code);
+      tap('Enter'); OTB.step(1 / 120, false);
+      const before = [stance.vault, stance.dive, darts.some((d) => d.st === 1), gun.s.chamber];
+      OTB.step(1 / 120, false);
+      return { before, after: [stance.vault > 0, stance.dive > 0, darts.some((d) => d.st === 1)] };
+    });
+    const shot = (fractional, move) => {
+      let drawn; const draw = renderFrame;
+      renderFrame = () => { drawn = cam.position.clone(); };
+      if (move) key('keydown', 'KeyD');
+      try { if (fractional) OTB.step(1 / 120, true); } finally { renderFrame = draw; }
+      const eye = cam.position.clone();
+      cam.updateMatrixWorld(true);
+      const muzzle = vmG[gun.id].g.localToWorld(AT.muzzle.clone()).applyMatrix4(cam.matrixWorld);
+      gun.fire();
+      return { preview: drawn?.distanceTo(eye), fromEye: darts.find((d) => d.st === 1)?.p.distanceTo(eye), fromMuzzle: darts.find((d) => d.st === 1)?.p.distanceTo(muzzle) };
+    };
+    place(-14, 0, -Math.PI / 2);
+    const open = shot(true, true);
+    let cover;
+    search: for (const b of bunkers.filter((b) => b.type === 'byobu')) for (const side of [1, -1]) for (const distance of [0.28, 0.36, 0.44, 0.52, 0.64]) {
+      const setup = () => place(b.x + side * distance, b.z, side > 0 ? Math.PI / 2 : -Math.PI / 2);
+      setup(); const stock = shot(false, false);
+      if (stock.fromEye < 1e-5 && stock.fromMuzzle > 0.2) {
+        setup(); const candidate = shot(true, true);
+        if (candidate.preview > 0.002) { cover = candidate; break search; }
+      }
+    }
+    app.keys = {};
+    return { orders, open, cover };
+  })()`);
+  t.diagnostic(JSON.stringify(seen));
+  assert.deepEqual(seen.orders, [
+    { before: [0, 0, false, true], after: [true, false, false] },
+    { before: [0, 0, false, true], after: [false, true, false] },
+  ]);
+  assert.ok(seen.open.preview > 0.002 && seen.open.fromMuzzle < 1e-5, 'the open shot uses the step muzzle, not the drawn muzzle');
+  assert.ok(seen.cover && seen.cover.fromEye < 1e-5 && seen.cover.fromMuzzle > 0.2, 'near the folding screen it falls back to the step eye, not the drawn eye');
   assert.deepEqual(page.errors, []);
 });
