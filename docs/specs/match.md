@@ -81,42 +81,4 @@ A dive throws you about 2.5 m into prone and takes a short recovery. A vault car
 
 A lean carries your eye only as far as there is room: it stops short of cover in the way, so your view and your darts stay on your side of a flat. Online, the server's dart flies from the eye of your stance, which does not ease or bob as your view does.
 
-Standing players block each other. Online the one who moves stops or slides past, and the one who stands is not pushed; offline the bots make way for you. The page can draw a tagged player walking off; their server position does not move.
-
-## Blasters
-
-Three Shrike S9, 25 darts loaded, one dart per press. `backend/shared/config.ts` owns the numbers, for the game page and the server.
-
-| Blaster | Dart speed (m/s) | Magazines | Reload (s) |
-|---|---|---|---|
-| Lantern | 65 | 5 | 1.75 |
-| Carbon | 55 | 4 | 1.15 |
-| Midnight | 75 | 4 | 2.05 |
-
-Each blaster keeps its own darts and magazines. Changing to another takes 0.5 seconds, never refills one, and cannot start during a reload.
-
-In a match, a player fires at most 60 darts in a point, one total across all three blasters, and so does a bot, offline and online. Darts left in a magazine that is changed out do not count. The count refills at each countdown, and the panel at bottom right shows what is left. Online the server counts and refuses the 61st shot. The hub's range and drill have no limit.
-
-Hip fire is the normal way to shoot, and the scope is optional. In your own game, a hip shot goes toward what the dot covers. It leaves from the muzzle, or from the eye of your stance when cover stands in the muzzle's way or between that eye and the point, so real cover stops it. Online the server's dart, which decides hits, flies along your view from that eye. Spread is .004 from the hip and .0025 scoped. Crouch and kneel take 0.85 of it and prone 0.8. Moving adds .0015 and a jump adds .01; leaning and popping up add nothing. Midnight takes 0.6 of the total. Sprinting blocks fire. The scope has no range marks except Midnight's 30 m mark.
-
-## Bots
-
-Offline bots move between cover, lean, shoot with a real dart path and duck from darts, now and then dive or vault, at Rookie, Club or Pro. They neither see nor shoot through cover, however thin, and hold fire while their muzzle reaches into or past it. The bot navigation grid is centered across midfield, so rounding its width to whole cells doesn’t favor one end. Online bots use the same decisions at Club level and send normal controls to the server. A bot with no darts left stops shooting, stays in cover and still goes for the bell. Match notices and the spectator view mark their names with “(bot)”. Bots never count as accounts or appear in saved player results. Private games use only the chosen seats; the public queue cannot replace their bots.
-
-## Playtests
-
-Every number a playtest may tune has one owner, `backend/shared/config.ts`: moves, eye heights, darts, blasters, spread, rounds and bots. The game page and the server both read it.
-
-**Recording.** Recording in Settings is off until the tester turns it on, and says there what it keeps: every dart, knockout, climb, point and move with its time and place, the game keys pressed, mouse movement and the length of each step. A mark shows while a round is being recorded. A match records a point at a time, and the firing range the time the blaster is out. Rounds stay in the page, at most the last 60, until the tester saves them as a file or leaves. Nothing is sent. Online matches are not recorded.
-
-**Range suggestion.** A fresh offline match counts tags you give and take by distance. At match end, the browser keeps only the worst band for the [hub drill](hub.md#shooting-range). Leaving early or replaying a recorded round does not change the suggestion.
-
-**Watching.** A recorded match round opens from Settings in a tab of its own and is played again by the game's own rules, forward or back one step at a time. The page first plays it through and says whether its darts and knockouts are the recorded ones; it also names each tuned number that has changed since. A round of the firing range is a log only.
-
-**Bot rounds.** `node tools/bot-rounds.mjs` plays rounds between the game's own bots on any field, with a tactic for each side and either side first in every step. It prints the win share with its 95% range, round length, darts, knockout distance and maps of where darts were fired and players fell. The same seed gives the same round. Each seed is played as the point of that number, so the seeds take both ends in turn. The maps reflect events across midfield so that every side attacks to the right, keeping north and south fixed. `node tools/bot-rounds.mjs --balance` plays 416 seeds per field with equal Club bots in game order. It reports wins by side and by starting end, and draws separately, and exits unsuccessfully if either side, or either end, wins outside 45–55% of decided rounds on any field. Bots are not people, so say which a finding comes from.
-
-## Online
-
-The server decides positions, hits and results ([design](../../backend/ARCHITECTURE.md)). A dart is judged against a close copy of the soldier others see, blaster and arms included. In the settled poses the tests sample, every part is within 5 cm of the drawn one. Walking legs count where they are drawn, forward, back and sideways, as do boots left planted by a stop or a turn. For a fraction of a second while a player goes from one pose to another, the copy can be farther off (the design lists how far). Online you walk, shoot, reload and change blaster. Your own dart is drawn the moment you fire, with a spread of its own, and passes through players: only the server's answer puts someone out, shows the tag and plays its sound. Other players' shots are heard from where they stand. When their positions are late, they are drawn moving on for at most 0.1 seconds, never through cover, and then stand still. Their legs are then walked by your own game, so they may not be quite where the server judges them. The server freezes movement during the countdown and after a tag. Players respawn with loaded blasters at the next countdown. Both sides see the same point and match scores; the result and win cue are relative to your side. The result offers a return to your prior hub. A private court holds your place there; a public match returns you there if it has room. Completed scores are saved to the participating profiles.
-
-When nothing new about the other players has arrived for half a second, they stand still and a small sign under the score says the connection stalled. It goes when they move again.
+The offline player walks, jumps, dives and vaults using the shared movement rules in 1/60-second steps. The first-person view follows horizontal motion between steps and takes mouse look directly from input. Shots, points, the bell and bots still run on the existing match clock.

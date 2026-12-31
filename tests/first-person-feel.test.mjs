@@ -175,3 +175,94 @@ test('moves the view and the blaster the same at 30, 60 and 120 pictures a secon
   for (const [i, [view, ...blaster]] of seen.entries()) assert.ok(view < 16 && Math.max(...blaster) < 15, `at ${RATES[i]}, mm off the path at 60 for the view's height and the blaster's place: ${JSON.stringify(seen)}`);
   assert.deepEqual(page.errors, []);
 });
+
+// Intent: the approved technical audit's movement slice asks for equal movement at 30, 60 and 120 Hz without delaying mouse look.
+test('shares offline walk and jump results across draw cadences and shows look on the first frame', async (t) => {
+  const readings = await value(`${JSON.stringify(RATES)}.map((hz) => {
+    const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
+    const frame = () => OTB.step(1 / hz, false);
+    run(hz, []);
+    const x = me.x, z = me.z, yaw = me.yaw, startX = cam.position.x, startZ = cam.position.z;
+    app.locked = false; app.drag = true;
+    dispatchEvent(new MouseEvent('mousemove', { movementX: 12 }));
+    const inputYaw = me.yaw - yaw;
+    app.drag = false;
+    key('keydown', 'KeyW'); frame();
+    const first = { yaw: cam.rotation.y - yaw, metres: Math.hypot(cam.position.x - startX, cam.position.z - startZ) };
+    for (let i = 1; i < hz / 2; i++) frame();
+    key('keyup', 'KeyW');
+    const walk = [me.x - x, me.z - z, me.vx, me.vz];
+
+    // Tap between updates, then sample the same simulated times at each cadence.
+    key('keydown', 'Space'); key('keyup', 'Space');
+    const jump = [];
+    for (let i = 1; i <= hz; i++) {
+      frame();
+      if (i % (hz / 30) === 0) jump.push(stance.hop);
+    }
+    return { hz, inputYaw, first, walk, jump };
+  })`);
+  const walk60 = readings[1].walk;
+  for (const { hz, inputYaw, first, walk, jump } of readings) {
+    const peak = Math.max(...jump), distance = Math.hypot(...walk.slice(0, 2));
+    t.diagnostic(`${hz} Hz: walk ${distance.toFixed(6)} m; jump peak ${peak.toFixed(6)} m; first camera move ${first.metres.toFixed(6)} m; first yaw ${first.yaw.toFixed(6)} rad`);
+    assert.ok(Math.abs(inputYaw + 0.0504) < 1e-9, 'the input event turns the view by the baseline angle');
+    assert.equal(first.yaw, inputYaw);
+    assert.ok(first.metres > 0, 'the first camera update moves even between simulation steps');
+    assert.ok(distance > 1.7 && distance < 1.9, 'half a second of unobstructed walking');
+    assert.ok(peak > 0.47 && peak < 0.51 && jump.at(-1) === 0, 'a released jump press is consumed and lands');
+    assert.deepEqual(walk, walk60);
+    assert.deepEqual(jump, readings[1].jump);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the approved movement slice keeps cover, dive, vault and lean behavior independent of the draw cadence.
+test('shares offline collision and movement maneuvers across draw cadences', async (t) => {
+  const readings = await value(`${JSON.stringify(RATES)}.map((hz) => {
+    const frame = (dt = 1 / hz) => OTB.step(dt, false);
+    const playFor = (time) => { for (let i = 0; i < Math.round(time * hz); i++) frame(); };
+    const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
+    const tap = (code) => { key('keydown', code); key('keyup', code); };
+    const place = (x, z, yaw) => {
+      app.keys = {}; Object.assign(me, { x, z, yaw, pitch: 0, vx: 0, vz: 0 }); stance.reset(); gun.refill();
+    };
+    const state = () => [me.x, me.z, stance.hop, stance.lean, stance.dive, stance.recover, stance.vault, stance.st];
+
+    place(-14, 16, Math.PI);
+    key('keydown', 'KeyW'); playFor(0.5);
+    const blocked = state();
+
+    place(7.34, -5.2, Math.PI);
+    key('keydown', 'KeyW'); playFor(0.1);
+    tap('Space'); playFor(0.2);
+    const vault = state();
+    playFor(0.5);
+    const landed = state();
+
+    place(-20, 16, -Math.PI / 2);
+    key('keydown', 'KeyW'); key('keydown', 'ShiftLeft'); playFor(0.8);
+    tap('KeyZ'); frame(0.1); playFor(0.1);
+    const dive = state();
+    playFor(0.3);
+    const recovered = state();
+
+    place(-14, 0, -Math.PI / 2);
+    tap('KeyC'); key('keydown', 'KeyE'); playFor(0.2);
+    const lean = state();
+    app.keys = {};
+    return { hz, blocked, vault, landed, dive, recovered, lean };
+  })`);
+  const [, { hz: referenceHz, ...reference }] = readings;
+  for (const { hz, ...run } of readings) {
+    const { blocked, vault, landed, dive, recovered, lean } = run;
+    t.diagnostic(`${hz} Hz: stopped at z=${blocked[1].toFixed(3)}; vault height ${vault[2].toFixed(3)} m; dive height ${dive[2].toFixed(3)} m; crouched lean ${lean[3].toFixed(3)}`);
+    assert.ok(blocked[1] >= 16 && blocked[1] <= 16.33 + 1e-5, 'walking stops at the Tournament net');
+    assert.ok(vault[2] > 0.5 && vault[6] > 0, 'jumping toward the log vaults');
+    assert.ok(landed[1] > -4.22 && landed[2] === 0, 'the vault lands beyond the log');
+    assert.ok(dive[4] > 0 && recovered[4] === 0 && recovered[5] > 0, 'a sprint dive goes into recovery');
+    assert.ok(lean[3] > 0.8 && lean[7] === 'crouch', 'the lean works from a crouch');
+    assert.deepEqual(run, reference, `matched movement at ${hz} and ${referenceHz} Hz`);
+  }
+  assert.deepEqual(page.errors, []);
+});

@@ -55,7 +55,7 @@
 | GAME-10 | Raw mouse on by default, with a fallback lock if the browser refuses it, and rebindable keys, mouse buttons and the wheel in the park and the offline match. Hip look matches between a match and the hub range with the pointer held or dragged | Built |
 | GAME-11 | Run-and-gun hip fire that follows the dot and clears your own cover, an optional scope, and faster darts | Built offline and online; the server uses the same speeds and spread |
 | GAME-12 | A tagged player sees the last four seconds again from behind the shooter, can skip it and can turn it off | Built offline |
-| GAME-13 | Dive from a sprint into prone and vault cover up to 1.1 m, with no shots during either; bots use both | Built offline and in online movement; only the tournament field has cover that low |
+| GAME-13 | Dive from a sprint into prone and vault cover up to 1.1 m, with no shots during either; bots use both | Built: offline player and online movement use shared dive and vault rules; only the tournament field has cover that low |
 | GAME-14 | If both sides ring their bell at the same moment, nobody scores and the point is replayed | Built online |
 | GAME-15 | A player who leaves a match is replaced by a bot at the next point; leaving costs no penalty | Built |
 | GAME-16 | Every soldier moves as one body: planted boots, hips turned into the move, and natural starts, stops, turns, jumps and landings, with each part carrying its speed from one pose into the next and no snap ([spec](specs/look-and-performance.md#movement)) | Built for matches, replays, online soldiers and hub soldiers |
