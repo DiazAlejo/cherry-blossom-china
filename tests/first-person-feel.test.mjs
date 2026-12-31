@@ -337,18 +337,18 @@ test('queued maneuvers win in press order and fractional rendering does not move
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: the approved cadence comparison includes scoped movement when a reload or blaster swap finishes.
-test('scoped walks agree across cadences through reload and swap completion', async (t) => {
+// Intent: the approved cadence comparison includes scope and sprint transitions when a reload or swap finishes.
+test('scoped walks and held sprints agree across cadences through weapon readiness', async (t) => {
   const seen = await value(`${JSON.stringify(RATES)}.map((hz) => {
     const frame = () => OTB.step(1 / hz, false);
     const keys = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
-    const trace = (kind) => {
+    const trace = (kind, sprint = false) => {
       run(hz, []); gun.run = 0;
       if (kind === 'reload') { gun.fire(); clearDarts(); }
       const code = kind === 'reload' ? 'KeyR' : 'Digit2';
       keys('keydown', code); keys('keyup', code);
       const working = kind === 'reload' ? gun.rel > 0 : gun.swapT > 0;
-      app.mouse = 4;
+      if (sprint) keys('keydown', 'ShiftLeft'); else app.mouse = 4;
       const warm = kind === 'reload' ? 1.5 : 0.2;
       for (let i = 0; i < Math.round(warm * hz); i++) frame();
       keys('keydown', 'KeyW');
@@ -356,18 +356,21 @@ test('scoped walks agree across cadences through reload and swap completion', as
       for (let i = 1; i <= hz; i++) {
         frame(); if (i % (hz / 30) === 0) speeds.push(me.vx);
       }
-      keys('keyup', 'KeyW'); app.mouse = 0;
+      keys('keyup', 'KeyW'); keys('keyup', 'ShiftLeft'); app.mouse = 0;
       return { working, speeds };
     };
-    return { hz, reload: trace('reload'), swap: trace('swap') };
+    return { hz, reload: trace('reload'), swap: trace('swap'), sprint: trace('reload', true) };
   })`);
-  for (const { hz, reload, swap } of seen) {
+  for (const { hz, reload, swap, sprint } of seen) {
     for (const [kind, { working, speeds }] of Object.entries({ reload, swap })) {
       assert.ok(working, `${kind} was started`);
       assert.ok(Math.max(...speeds) > 3.8 && Math.abs(speeds.at(-1) - 2.2) < 0.01, `${kind} slows walking to scoped pace`);
       assert.deepEqual(speeds, seen[1][kind].speeds, `${kind} at ${hz} Hz agrees with 60 Hz`);
     }
+    assert.ok(sprint.working && Math.abs(sprint.speeds[6] - 3.9) < 0.03, 'held sprint still walks just before reload completion');
+    assert.ok(Math.abs(sprint.speeds.at(-1) - 6.1) < 0.01, 'held sprint reaches sprint pace after the reload');
+    assert.deepEqual(sprint.speeds, seen[1].sprint.speeds, `held sprint at ${hz} Hz agrees with 60 Hz`);
   }
-  t.diagnostic('Reload and swap both transition from normal walking to 2.2 m/s at matching simulated times.');
+  t.diagnostic('Reload and swap traces match, including held sprint from walking to 6.1 m/s.');
   assert.deepEqual(page.errors, []);
 });

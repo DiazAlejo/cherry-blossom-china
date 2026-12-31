@@ -41,9 +41,10 @@ const gun={line:null,  // the online room that judges the shots; null offline an
   if(through||!segClear(mz,look)||matchCover&&!segClear(eye,look)||!matchCover&&(bunkerHit(mz.x,mz.y,mz.z)||!segClear(mz,close,.01)))mz.copy(eye);
   const aim=(this.ads>.5?view.clone().addScaledVector(dir,b.zero):look.clone()).sub(mz).normalize(),sp=this.spread();aim.y+=this.lift(b)*hypot(aim.x,aim.z);aim.x+=gauss()*sp;aim.y+=gauss()*sp;aim.z+=gauss()*sp;aim.normalize();
   const v=b.v*(1+gauss()*NetShared.SPEED_JITTER),dart=fireDart(mz,aim,v,game.you.team,game.you,b.stab);this.onFire?.(dart);s.chamber=false;this.dartsLeft--;this.cy=0;this.primed=false;this.pk=0;this.line?.fire(this.id,atan2(-dir.x,-dir.z),Math.asin(clamp(dir.y,-1,1)),this.ads);this.trig=1;this.kickZ=1;this.kickP=1;game.you.kick=1;audio?.fire(this.id);return true},
+ reloadReadyAt(elapsed){return !this.rel||elapsed>0&&this.rel+elapsed/BL[this.id].reload>=1-1e-9},
  aimAfter(ads,dt,can,elapsed=0){
   // A movement tick may finish partway through the draw update, before these timers are advanced.
-  const ready=elapsed>0?(!this.rel||this.rel+elapsed/BL[this.id].reload>=1-1e-9)&&this.swapT<=elapsed+1e-9:!this.rel&&this.swapT<=0;
+  const ready=this.reloadReadyAt(elapsed)&&this.swapT<=(elapsed>0?elapsed+1e-9:0);
   return damp(ads,held('aim')&&ready&&can?1:0,13,dt)},
  tick(dt,can){const b=BL[this.id],s=this.s,P=vmG[this.id];this.cy+=dt;
   // after the shot the bolt runs back against its spring, then home with the next dart. An empty chamber is loaded by hand, with the charging handle, over the same two strokes

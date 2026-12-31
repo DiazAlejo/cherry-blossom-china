@@ -8,7 +8,8 @@ const vaultAhead=(x,z,dx,dz)=>NetShared.vaultAhead(ARENA.ground,ARENA,x,z,dx,dz)
 // the eye of your stance, where the server's darts start: your own dart is checked from it and falls back to it, and goes toward what your view covers
 matchEye=()=>{const e=NetShared.dartEye(ARENA.ground,{x:me.x,z:me.z,hop:me.y+stance.hop,yaw:me.yaw,lean:stance.lean,stance:['stand','crouch','prone','kneel'].indexOf(stance.st),vault:stance.vault,slide:stance.slide,vx:me.vx,vz:me.vz});return new V3(e.x,e.y,e.z)};
 // the one test for a press that dives, a run that sprints and what the server is told
-function sprintWanted(){return held('sprint')&&wishDir()[2]>.3&&!gun.rel&&!held('aim')}
+function sprintIntent(f){return held('sprint')&&f>.3&&!held('aim')}
+function sprintWanted(){return sprintIntent(wishDir()[2])&&!gun.rel}
 function heading(){const[wx,wz]=wishDir(),asked=hypot(wx,wz)>.1,moving=hypot(me.vx,me.vz)>.4,x=asked?wx:moving?me.vx:-sin(me.yaw),z=asked?wz:moving?me.vz:-cos(me.yaw),len=hypot(x,z)||1;return[x/len,z/len,asked]}
 const MOVE_DT=1/60,MOVE_STANCES=['stand','crouch','prone','kneel'];
 const offlineMove=NetShared.emptyMove(),previewMove=NetShared.emptyMove();
@@ -19,7 +20,7 @@ function offlineCanMove(){return game.phase==='live'||game.phase==='won'}
 function queueMove(button){const [,,f,r]=wishDir();movePresses.push({button,f:button===MOVE_BUTTON.prone&&!f?1:f,r,yaw:me.yaw})}
 game.pendingMoveBlocksFire=function(){
   if(net||!movePresses.length||!offlineCanMove()||game.you.out||game.you.climb!=null)return false;
-  const [,,f,r]=wishDir(),s=offlineStep(previewMove,f,r,sprintWanted(),true);
+  const [,,f,r]=wishDir(),s=offlineStep(previewMove,f,r,sprintIntent(f)&&gun.reloadReadyAt(MOVE_DT-moveCarry),true);
   return s.dive>0||s.vault>0
 };
 function offlineView(){
@@ -27,7 +28,7 @@ function offlineView(){
   const [,,f,r]=wishDir();
   if(!f&&!r&&!me.vx&&!me.vz&&!stance.air&&!movePresses.length)return null;
   // The next shared step is provisional: only the renderer uses this position.
-  const s=offlineStep(previewMove,f,r,sprintWanted(),true),t=moveCarry/MOVE_DT;
+  const s=offlineStep(previewMove,f,r,sprintIntent(f)&&gun.reloadReadyAt(MOVE_DT-moveCarry),true),t=moveCarry/MOVE_DT;
   moveView.x=mix(me.x,s.x,t);moveView.z=mix(me.z,s.z,t);
   moveView.lift=mix(stance.lift,stance.flat||s.dive>0?0:s.hop,t);return moveView
 }
@@ -60,17 +61,18 @@ function offlineStep(target,f,r,sprint,can){
   if(drop)target.held&=~MOVE_BUTTON.prone;
   return NetShared.step(target,moveInput,MOVE_DT,ARENA,target)
 }
-function advanceOfflineMove(dt,f,r,sprint,can,out){
+function advanceOfflineMove(dt,f,r,run,can,out){
   const elapsed=min(dt,.25);moveCarry+=elapsed;
   let distance=0,steps=0;
   while(moveCarry+1e-9>=MOVE_DT){
     moveCarry=max(0,moveCarry-MOVE_DT);steps++;
     const {vy,slide,dive,vault,air}=stance,button=can&&movePresses[0]?.button;
+    const at=elapsed-moveCarry,sprint=run&&gun.reloadReadyAt(at);
     const s=offlineStep(offlineMove,f,r,sprint,can);
     // As with the immediate handlers, later presses on the ground lose to the first takeoff.
     movePresses.shift();
     if(!can||s.hop>0||s.vy>0||s.dive>0||s.vault>0)movePresses.length=0;
-    moveAds=gun.aimAfter(moveAds,MOVE_DT,can,elapsed-moveCarry);
+    moveAds=gun.aimAfter(moveAds,MOVE_DT,can,at);
     if(!out){if(vault>0&&s.vault<=0)pushOut(s,.32,0);distance+=hypot(s.x-me.x,s.z-me.z);Object.assign(me,{x:s.x,z:s.z,vx:s.vx,vz:s.vz})}
     // Temporary slide and recovery poses do not change the stance chosen by a key.
     if(button===MOVE_BUTTON.prone&&s.dive>0||(sprint&&can||button===MOVE_BUTTON.jump)&&s.stance===0)stance.st=MOVE_STANCES[s.stance];
@@ -92,7 +94,7 @@ function player(dt){const y=game.you;stance.land=damp(stance.land,0,9,dt);if(y.o
     if(!can){me.vx=damp(me.vx,0,12,dt);me.vz=damp(me.vz,0,12,dt)}
     else if(stance.dive<=0&&stance.vault<=0){if(stance.slide>0){stance.slide-=dt;const k=exp(-M.slideDrag*dt);me.vx*=k;me.vz*=k}else{const k=stance.air?PACE*M.air:PACE;me.vx=damp(me.vx,wx*sp,k,dt);me.vz=damp(me.vz,wz*sp,k,dt)}}
     const ox=me.x,oz=me.z;online.move(dt,f,r,sprint,can);v=hypot(me.x-ox,me.z-oz)/max(dt,1e-3)}
-  else v=advanceOfflineMove(dt,f,r,run,can,false);
+  else v=advanceOfflineMove(dt,f,r,sprintIntent(f),can,false);
   me.bobA=damp(me.bobA,stance.slide>0||stance.air?0:min(v/4,1.3),8,dt);
   Object.assign(y,{x:me.x,z:me.z,y:me.y+stance.hop,vx:me.vx,vz:me.vz,yaw:me.yaw,pitch:me.pitch,lean:stance.lean,dive:stance.dive,vault:stance.vault,recover:stance.recover,crouch:stance.dive>0||stance.recover>0?1:damp(y.crouch,stance.st==='stand'&&y.prone<.4&&stance.vault<=0?0:1,10,dt),kneel:damp(y.kneel,stance.st==='kneel'&&!asked?1:0,9,dt),slide:damp(y.slide,stance.slide>0?1:0,14,dt),air:damp(y.air,stance.vault>0||stance.dive>0?0:stance.air?1:0,stance.air?12:18,dt),prone:stance.dive>0||stance.recover>0?1:damp(y.prone,stance.st==='prone'&&y.crouch>.5?1:0,9,dt),ready:stance.vault>0||stance.dive>0||stance.recover>0?0:1-gun.run});y.pose(dt);
   me.bob=2*(y.gait.ph+y.gait.behind);if(stepped(y)&&v>.7&&stance.slide<=0&&!stance.air)audio?.foot('grass',stance.st==='stand'?min(1.2,v/4):.35);  // the view rises and falls with the boots, and each one that comes down is heard
