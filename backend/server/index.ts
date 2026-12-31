@@ -204,6 +204,8 @@ async function answer(request: Request, env: Env): Promise<Response> {
 
 export default {
   async fetch(request, env): Promise<Response> {
+    const pathname = new URL(request.url).pathname;
+    if (!pathname.startsWith('/api/') && pathname !== '/ws') return env.ASSETS.fetch(request);
     const origin = request.headers.get('Origin');
     if (origin === null) return answer(request, env);
     if (!originAllowed(origin, request, env)) return refuse(403, 'origin not allowed');

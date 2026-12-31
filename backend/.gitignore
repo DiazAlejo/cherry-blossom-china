@@ -3,3 +3,4 @@ worker-configuration.d.ts
 .wrangler/
 .dev.vars
 tools/page/public/page.js
+public/
