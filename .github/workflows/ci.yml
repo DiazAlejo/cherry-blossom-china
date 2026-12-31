@@ -118,17 +118,28 @@ jobs:
         run: npm ci
 
       - name: Backend types
+        id: backend-types
         working-directory: backend
         run: npm run typecheck
 
       - name: Backend tests
         working-directory: backend
         run: |
-          if [ "$E2E" = true ]; then
-            npm test
-          else
-            node --test $(ls test/*.test.ts | grep -Ev '^test/(e2e|online-bots|rounds|accounts)\.test\.ts$')
-          fi
+          for file in test/*.test.ts; do
+            case "$file" in
+              test/e2e.test.ts) continue ;;
+              test/online-bots.test.ts|test/rounds.test.ts|test/accounts.test.ts)
+                [ "$E2E" = true ] || continue ;;
+            esac
+            tests+=("$file")
+          done
+          node --test "${tests[@]}"
+
+      # Pacing is a wall-clock check; other test Workers must not compete with this room.
+      - name: Backend room tests
+        if: ${{ !cancelled() && steps.backend-types.outcome == 'success' && needs.plan.outputs.e2e == 'true' }}
+        working-directory: backend
+        run: node --test test/e2e.test.ts
 
       - name: Match draw and models size budget
         if: ${{ !cancelled() }}

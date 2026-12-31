@@ -48,7 +48,9 @@ After moving, adding or removing a wall or floor in `game/hub/`, run `node tools
 npm run check   # types, then every test; about three minutes
 ```
 
-The end-to-end tests start their own server with throwaway storage, so `npm run dev` need not be running.
+The end-to-end tests start their own server with throwaway storage, so `npm run dev` need not be running. CI runs `test/e2e.test.ts` separately from the other backend tests so the test Workers do not compete during the room pacing check. For a focused run from this directory, use `node --test --test-name-pattern='six players move together' test/e2e.test.ts`.
+
+The six-player check keeps the 57–63 Hz room tick bounds and reports the room's tick count and elapsed server time, time dropped after late wakeups, and client-observed rates. A low room rate with dropped time means the room fell behind on that run, not that WebSockets merely arrived late. A healthy room rate with a lower client-observed rate points to delivery or client scheduling instead. Neither result measures the production runtime.
 
 ## Layout
 
