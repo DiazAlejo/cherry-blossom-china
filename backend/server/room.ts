@@ -37,6 +37,7 @@ export abstract class Room extends DurableObject<Env> {
   protected tickCount = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private nextAt = 0;
+  private droppedMs = 0;
 
   /** Whether this ticket may take a place now. */
   protected abstract admit(ticket: Ticket): Promise<boolean>;
@@ -104,6 +105,8 @@ export abstract class Room extends DurableObject<Env> {
     return {
       running: this.timer !== null,
       tick: this.tickCount,
+      sampledAt: Date.now(),
+      droppedMs: this.droppedMs,
       phase: this.phase().phase,
       players: this.participants().map((m) => ({ slot: m.slot, team: m.team, x: m.authority.state.x, z: m.authority.state.z })),
     };
@@ -281,7 +284,11 @@ export abstract class Room extends DurableObject<Env> {
       this.afterStep();
     }
     // After a long stall the missed time is dropped, not replayed in a burst.
-    if (now >= this.nextAt) this.nextAt = now + stepMs;
+    if (now >= this.nextAt) {
+      const resumeAt = now + stepMs;
+      this.droppedMs += resumeAt - this.nextAt;
+      this.nextAt = resumeAt;
+    }
     if (due) this.sendSnapshots();
     if (this.shouldTick()) this.schedule();
     else this.timer = null;

@@ -146,20 +146,29 @@ describe('rooms', () => {
     return Object.assign(bots, { players });
   }
 
-  test('six players move together in one match room at 60 Hz, and it stops when they leave', async () => {
+  // Intent: the six-player CI gate measures the room's 60 Hz simulation, not WebSocket arrival timing.
+  test('six players move together in one match room at 60 Hz, and it stops when they leave', async (t) => {
     const players = await accounts(6);
     const bots = await Promise.all(players.map((p, i) => startBot(server.url, 'match', p, i)));
     await until(() => bots.every((b) => b.client.phase === PHASE.live), 12_000, 'the countdown to finish');
+    const room = bots[0].room;
+    const first = await status('match', room);
     for (const bot of bots) {
       bot.arrivals.length = bot.ticks.length = bot.inputSends.length = bot.corrections.length = 0;
       bot.seenAt.clear();
     }
     await wait(5000);
+    const last = await status('match', room);
     const seen = summarize(bots);
-    const room = bots[0].room;
+    const elapsedMs = last.sampledAt - first.sampledAt;
+    const ticks = last.tick - first.tick;
+    const serverHz = ticks * 1000 / elapsedMs;
+    const pacing = JSON.stringify({ serverHz, ticks, elapsedMs, droppedMs: last.droppedMs - first.droppedMs,
+      clientStepHz: seen.stepHz, snapshotHz: seen.snapshotHz, gapMs: seen.gapMs });
+    t.diagnostic(pacing);
     assert.equal(seen.rooms.length, 1);
     assert.equal(seen.othersSeenMoving, 5);
-    assert.ok(seen.stepHz.lowest > 57 && seen.stepHz.highest < 63, JSON.stringify(seen.stepHz));
+    assert.ok(serverHz > 57 && serverHz < 63, pacing);
     // A late timer makes up several steps and sends only the newest, so a busy computer delivers slightly fewer.
     assert.ok(seen.snapshotHz.lowest > 50 && seen.snapshotHz.highest < 63, JSON.stringify(seen.snapshotHz));
     assert.ok(seen.inputMessagesHz.lowest > 28 && seen.inputMessagesHz.highest < 32, JSON.stringify(seen.inputMessagesHz));
