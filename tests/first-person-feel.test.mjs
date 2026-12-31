@@ -290,10 +290,9 @@ test('queued maneuvers win in press order and fractional rendering does not move
   const seen = await value(`(() => {
     const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
     const tap = (code) => { key('keydown', code); key('keyup', code); };
-    const place = (x, z, yaw, lean = false) => {
+    const place = (x, z, yaw) => {
       app.keys = {}; app.mouse = 0;
       Object.assign(me, { x, z, yaw, pitch: 0, vx: 0, vz: 0 }); stance.reset(); gun.refill(); gun.ads = gun.run = 0;
-      if (lean) key('keydown', 'KeyE');
       for (let i = 0; i < 10; i++) OTB.step(1 / 60, false);
       clearDarts();
     };
@@ -306,28 +305,25 @@ test('queued maneuvers win in press order and fractional rendering does not move
       OTB.step(1 / 120, false);
       return { before, after: [stance.vault > 0, stance.dive > 0, darts.some((d) => d.st === 1)] };
     });
-    const shot = (fractional, move) => {
+    const shot = () => {
       let drawn; const draw = renderFrame;
       renderFrame = () => { drawn = cam.position.clone(); };
-      if (move) key('keydown', 'KeyD');
-      try { if (fractional) OTB.step(1 / 120, true); } finally { renderFrame = draw; }
+      key('keydown', 'KeyD');
+      try { OTB.step(1 / 120, true); } finally { renderFrame = draw; }
       const eye = cam.position.clone();
       cam.updateMatrixWorld(true);
       const muzzle = vmG[gun.id].g.localToWorld(AT.muzzle.clone()).applyMatrix4(cam.matrixWorld);
+      const look = firstLook(eye, cam.getWorldDirection(new V3()));
+      const obstructed = !segClear(muzzle, look) || !segClear(eye, muzzle, 0.01) || Boolean(bunkerHit(muzzle.x, muzzle.y, muzzle.z));
       gun.fire();
-      return { preview: drawn?.distanceTo(eye), fromEye: darts.find((d) => d.st === 1)?.p.distanceTo(eye), fromMuzzle: darts.find((d) => d.st === 1)?.p.distanceTo(muzzle) };
+      const dart = darts.find((d) => d.st === 1);
+      return { preview: drawn?.distanceTo(eye), obstructed, fromEye: dart?.p.distanceTo(eye), fromMuzzle: dart?.p.distanceTo(muzzle) };
     };
     place(-14, 0, -Math.PI / 2);
-    const open = shot(true, true);
-    let cover;
-    search: for (const b of bunkers.filter((b) => b.type === 'byobu')) for (const side of [1, -1]) for (const distance of [0.28, 0.36, 0.44, 0.52, 0.64]) {
-      const setup = () => place(b.x + side * distance, b.z, side > 0 ? Math.PI / 2 : -Math.PI / 2);
-      setup(); const stock = shot(false, false);
-      if (stock.fromEye < 1e-5 && stock.fromMuzzle > 0.2) {
-        setup(); const candidate = shot(true, true);
-        if (candidate.preview > 0.002) { cover = candidate; break search; }
-      }
-    }
+    const open = shot();
+    // The Tournament screen at (8.31, -2.44) obstructs the muzzle from its east side.
+    place(8.59, -2.44, Math.PI / 2);
+    const cover = shot();
     app.keys = {};
     return { orders, open, cover };
   })()`);
@@ -336,7 +332,42 @@ test('queued maneuvers win in press order and fractional rendering does not move
     { before: [0, 0, false, true], after: [true, false, false] },
     { before: [0, 0, false, true], after: [false, true, false] },
   ]);
-  assert.ok(seen.open.preview > 0.002 && seen.open.fromMuzzle < 1e-5, 'the open shot uses the step muzzle, not the drawn muzzle');
-  assert.ok(seen.cover && seen.cover.fromEye < 1e-5 && seen.cover.fromMuzzle > 0.2, 'near the folding screen it falls back to the step eye, not the drawn eye');
+  assert.ok(seen.open.preview > 0.002 && !seen.open.obstructed && seen.open.fromMuzzle < 1e-5, 'the open shot uses the step muzzle, not the drawn muzzle');
+  assert.ok(seen.cover.preview > 0.002 && seen.cover.obstructed && seen.cover.fromEye < 1e-5 && seen.cover.fromMuzzle > 0.2, 'near the folding screen it falls back to the step eye, not the drawn eye');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the approved cadence comparison includes scoped movement when a reload or blaster swap finishes.
+test('scoped walks agree across cadences through reload and swap completion', async (t) => {
+  const seen = await value(`${JSON.stringify(RATES)}.map((hz) => {
+    const frame = () => OTB.step(1 / hz, false);
+    const keys = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
+    const trace = (kind) => {
+      run(hz, []); gun.run = 0;
+      if (kind === 'reload') { gun.fire(); clearDarts(); }
+      const code = kind === 'reload' ? 'KeyR' : 'Digit2';
+      keys('keydown', code); keys('keyup', code);
+      const working = kind === 'reload' ? gun.rel > 0 : gun.swapT > 0;
+      app.mouse = 4;
+      const warm = kind === 'reload' ? 1.5 : 0.2;
+      for (let i = 0; i < Math.round(warm * hz); i++) frame();
+      keys('keydown', 'KeyW');
+      const speeds = [];
+      for (let i = 1; i <= hz; i++) {
+        frame(); if (i % (hz / 30) === 0) speeds.push(me.vx);
+      }
+      keys('keyup', 'KeyW'); app.mouse = 0;
+      return { working, speeds };
+    };
+    return { hz, reload: trace('reload'), swap: trace('swap') };
+  })`);
+  for (const { hz, reload, swap } of seen) {
+    for (const [kind, { working, speeds }] of Object.entries({ reload, swap })) {
+      assert.ok(working, `${kind} was started`);
+      assert.ok(Math.max(...speeds) > 3.8 && Math.abs(speeds.at(-1) - 2.2) < 0.01, `${kind} slows walking to scoped pace`);
+      assert.deepEqual(speeds, seen[1][kind].speeds, `${kind} at ${hz} Hz agrees with 60 Hz`);
+    }
+  }
+  t.diagnostic('Reload and swap both transition from normal walking to 2.2 m/s at matching simulated times.');
   assert.deepEqual(page.errors, []);
 });

@@ -17,11 +17,11 @@ let moveCarry=0,moveSpeed=0,moveAds=0;
 function resetOfflineMove(){moveCarry=moveSpeed=moveAds=0;movePresses.length=0;offlineMove.held=0;offlineMove.stance=0}
 function offlineCanMove(){return game.phase==='live'||game.phase==='won'}
 function queueMove(button){const [,,f,r]=wishDir();movePresses.push({button,f:button===MOVE_BUTTON.prone&&!f?1:f,r,yaw:me.yaw})}
-function pendingMoveBlocksFire(){
+game.pendingMoveBlocksFire=function(){
   if(net||!movePresses.length||!offlineCanMove()||game.you.out||game.you.climb!=null)return false;
   const [,,f,r]=wishDir(),s=offlineStep(previewMove,f,r,sprintWanted(),true);
   return s.dive>0||s.vault>0
-}
+};
 function offlineView(){
   if(net||!moveCarry||game.you.out||!game.on||!app.active||!offlineCanMove())return null;
   const [,,f,r]=wishDir();
@@ -61,7 +61,7 @@ function offlineStep(target,f,r,sprint,can){
   return NetShared.step(target,moveInput,MOVE_DT,ARENA,target)
 }
 function advanceOfflineMove(dt,f,r,sprint,can,out){
-  moveCarry+=min(dt,.25);
+  const elapsed=min(dt,.25);moveCarry+=elapsed;
   let distance=0,steps=0;
   while(moveCarry+1e-9>=MOVE_DT){
     moveCarry=max(0,moveCarry-MOVE_DT);steps++;
@@ -70,7 +70,7 @@ function advanceOfflineMove(dt,f,r,sprint,can,out){
     // As with the immediate handlers, later presses on the ground lose to the first takeoff.
     movePresses.shift();
     if(!can||s.hop>0||s.vy>0||s.dive>0||s.vault>0)movePresses.length=0;
-    moveAds=gun.aimAfter(moveAds,MOVE_DT,can);
+    moveAds=gun.aimAfter(moveAds,MOVE_DT,can,elapsed-moveCarry);
     if(!out){if(vault>0&&s.vault<=0)pushOut(s,.32,0);distance+=hypot(s.x-me.x,s.z-me.z);Object.assign(me,{x:s.x,z:s.z,vx:s.vx,vz:s.vz})}
     // Temporary slide and recovery poses do not change the stance chosen by a key.
     if(button===MOVE_BUTTON.prone&&s.dive>0||(sprint&&can||button===MOVE_BUTTON.jump)&&s.stance===0)stance.st=MOVE_STANCES[s.stance];

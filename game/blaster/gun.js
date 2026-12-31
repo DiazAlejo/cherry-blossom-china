@@ -27,7 +27,7 @@ const gun={line:null,  // the online room that judges the shots; null offline an
  press(){if(app.active&&app.mode==='game'&&!game.you.out&&game.you.climb==null&&(game.phase==='live'||!this.line&&game.phase==='won'))this.q=NetShared.TRIGGER.press},
  swap(i){if(i===this.id||this.swapT>0||this.rel)return;this.next=i;this.q=0;this.swapT=NetShared.SWAP;this.swapped=false;audio?.mag(2);this.line?.swap(i)},
  reload(){const b=BL[this.id],s=this.s;if(this.rel||s.spare<=0||s.mag+s.chamber>=LOAD||this.swapT>0)return;this.rel=1e-4;this.q=0;this.line?.reload()},
- fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+NetShared.TRIGGER.rest||this.rel||this.swapT>0||this.run>.5||stance.dive>0||stance.vault>0||stance.recover>0||pendingMoveBlocksFire())return;if(this.dartsLeft<=0){this.q=0;audio?.dry();return}if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
+ fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+NetShared.TRIGGER.rest||this.rel||this.swapT>0||this.run>.5||stance.dive>0||stance.vault>0||stance.recover>0||game.pendingMoveBlocksFire?.())return;if(this.dartsLeft<=0){this.q=0;audio?.dry();return}if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
   // a step can fire before the frame draws, and the muzzle is stored in camera space
   cam.updateMatrixWorld(true);const mz=vmG[this.id].g.localToWorld(AT.muzzle.clone());mz.applyMatrix4(cam.matrixWorld);
   // the dot and the sights cover what the view sees. The dart is checked, and falls back, from the eye of your stance, which the view is still on its way to while you change it
@@ -41,7 +41,10 @@ const gun={line:null,  // the online room that judges the shots; null offline an
   if(through||!segClear(mz,look)||matchCover&&!segClear(eye,look)||!matchCover&&(bunkerHit(mz.x,mz.y,mz.z)||!segClear(mz,close,.01)))mz.copy(eye);
   const aim=(this.ads>.5?view.clone().addScaledVector(dir,b.zero):look.clone()).sub(mz).normalize(),sp=this.spread();aim.y+=this.lift(b)*hypot(aim.x,aim.z);aim.x+=gauss()*sp;aim.y+=gauss()*sp;aim.z+=gauss()*sp;aim.normalize();
   const v=b.v*(1+gauss()*NetShared.SPEED_JITTER),dart=fireDart(mz,aim,v,game.you.team,game.you,b.stab);this.onFire?.(dart);s.chamber=false;this.dartsLeft--;this.cy=0;this.primed=false;this.pk=0;this.line?.fire(this.id,atan2(-dir.x,-dir.z),Math.asin(clamp(dir.y,-1,1)),this.ads);this.trig=1;this.kickZ=1;this.kickP=1;game.you.kick=1;audio?.fire(this.id);return true},
- aimAfter(ads,dt,can){return damp(ads,held('aim')&&!this.rel&&this.swapT<=0&&can?1:0,13,dt)},
+ aimAfter(ads,dt,can,elapsed=0){
+  // A movement tick may finish partway through the draw update, before these timers are advanced.
+  const ready=elapsed>0?(!this.rel||this.rel+elapsed/BL[this.id].reload>=1-1e-9)&&this.swapT<=elapsed+1e-9:!this.rel&&this.swapT<=0;
+  return damp(ads,held('aim')&&ready&&can?1:0,13,dt)},
  tick(dt,can){const b=BL[this.id],s=this.s,P=vmG[this.id];this.cy+=dt;
   // after the shot the bolt runs back against its spring, then home with the next dart. An empty chamber is loaded by hand, with the charging handle, over the same two strokes
   if(!this.primed&&!this.rel){const t=this.cy-NetShared.TRIGGER.rest;if(t>0&&!this.pk){this.pk=1;audio?.prime(this.id,0)}if(t>b.back&&this.pk===1){this.pk=2;audio?.prime(this.id,1)}if(t>b.back+b.fwd){this.primed=true;if(this.rack===1)this.rack=.999;if(s.mag>0){s.mag--;s.chamber=true}}}
