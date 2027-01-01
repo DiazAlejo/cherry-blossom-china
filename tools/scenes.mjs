@@ -150,7 +150,7 @@ export async function matchOn(field, level, { draws = true, frames = FRAMES } = 
 
 /** The walk through a full hub. */
 export async function hubWalk({ draws = true, frames = FRAMES } = {}) {
-  const page = await open('hub.html', {}, draws);
+  const page = await open('hub.html', { graphics: 'low' }, draws);
   try {
     await page.value(`(${startWalk})(); measured.start(${WARM}, ${frames}); measured.walk(); 0`);
     const walk = await collected(page), share = await page.value('HUB.share');

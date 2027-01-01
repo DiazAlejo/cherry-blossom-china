@@ -13,6 +13,11 @@
 - In a match the players, cover, blasters and bell hold the strongest colours. What lies beyond the nets loses a third of its colour on every level.
 - Each piece of cover has one strong colour or one large marking that can be read from across the field.
 
+### Courtyard cherries
+
+- Two courtyard cherries have tapered branches grown from seeded attraction points. They keep their existing trunk positions and physical posts. Trees beyond the courtyard keep their leaf cards, including the distant ring.
+- Low and Medium draw 1,060 five-petal blossoms across both cherries. High draws 1,900 blossoms with cupped petals and pollen centers. The level changes flower detail, not the branch layout or where players can walk.
+
 ### Movement
 
 - One gait, in `game/player/gait.js`, moves every soldier: in matches, replays, online play and the hub. It holds no drawing code and reads only where a body is, its speed, facing and stance, with time passed in.

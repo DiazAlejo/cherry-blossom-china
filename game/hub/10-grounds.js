@@ -12,7 +12,7 @@ const RINGS = { x: 1, z: -14, rise: [60, 84], top: 7, houses: 93, towers: [126, 
 const landY = (r) => RINGS.top * THREE.MathUtils.smoothstep(r, ...RINGS.rise) - 0.08;
 const EAST_POND = { x: 14.6, z: -11.6, w: 5.2, d: 4.6 };
 const SPOT = 0x1fe08a;
-const TREES = []; // { x, y, z, s, ry, kind, tint }
+const TREES = [];
 function bench(k, x, z, ry) { k.within(x, 0, z, ry, () => { for (const s of [-1, 1]) k.add('stone', box(0.3, 0.42, 0.42, 0.03), s * 0.7, 0.21, 0, STONE2); for (let i = 0; i < 3; i++) k.add('wood', box(2.0, 0.06, 0.145, 0.012, 0.6), 0, 0.45, (i - 1) * 0.155, 0xa06a40); k.solid(0, 0, 1.0, 0.24, 0, 0.6); }); }
 function shrub(k, x, y, z, r, color, draw) {
   const turn = rr(0, 6), scale = [rr(1, 1.25), 0.78, rr(0.9, 1.15)];
@@ -27,7 +27,7 @@ function bed(k, x, z, w, d, trees, pond = false) { // raised planting bed with a
     // Keep the planting seed in step so replacing one bed does not move trees elsewhere.
     for (let i = 0, n = round(w * d / 3.2); i < n; i++) shrub(k, rr(-w / 2 + 0.75, w / 2 - 0.75), 0.4, rr(-d / 2 + 0.75, d / 2 - 0.75), rr(0.28, 0.48), pick([0x55722f, 0x6a7f33, 0x3f6233, 0x86402f]), !pond);
   });
-  for (const [dx, dz, kind, s] of trees) { TREES.push({ x: x + dx, y: 0.4, z: z + dz, s, ry: rr(0, 6.28), kind }); k.post(x + dx, z + dz, 0.3, 5); }
+  for (const [dx, dz, kind, s, hero = false] of trees) { TREES.push({ x: x + dx, y: 0.4, z: z + dz, s, ry: rr(0, 6.28), kind, hero }); k.post(x + dx, z + dz, 0.3, 5); }
 }
 function netting(k, x0, z0, x1, z1, h) { const L = hypot(x1 - x0, z1 - z0); k.within((x0 + x1) / 2, 0, (z0 + z1) / 2, atan2(-(z1 - z0), x1 - x0), () => {
   k.solid(0, 0, L / 2, 0.15, 0, 6); const n = max(1, round(L / 4.4)); for (let i = 0; i <= n; i++) k.add('paint', cyl(0.05, 0.06, h, 10), mix(-L / 2, L / 2, i / n), h / 2, 0, 0x3a4a44); k.rod('paint', [-L / 2, h - 0.03, 0], [L / 2, h - 0.03, 0], 0.03, 0x3a4a44, 6);
@@ -78,7 +78,7 @@ function buildGrounds() {
   });
   for (const s of [-1, 1]) k.within(s * M.spots.xs.at(-2), 3, F.z1 + 0.12, 0, () => { k.add('lacquer', box(3.5, 0.84, 0.1, 0.015, 0.6), 0, 0, 0, RED); k.add('sign', panel(3.36, 0.7, CELL.spots), 0, 0, 0.056); });
   // Planting, lanterns and seats around the plaza, clear of both crossing paths.
-  bed(k, -14.6, -11.6, 5.2, 4.6, [[0, 0, 'cherry', 1.12]]); bed(k, EAST_POND.x, EAST_POND.z, EAST_POND.w, EAST_POND.d, [[0, 0, 'maple', 1.05]], true); bed(k, -14.6, 13.4, 5.2, 4.6, [[0, 0, 'maple', 1.1]]); bed(k, 14.6, 13.4, 5.2, 4.6, [[0, 0, 'cherry', 1.15]]);
+  bed(k, -14.6, -11.6, 5.2, 4.6, [[0, 0, 'cherry', 1.12, true]]); bed(k, EAST_POND.x, EAST_POND.z, EAST_POND.w, EAST_POND.d, [[0, 0, 'maple', 1.05]], true); bed(k, -14.6, 13.4, 5.2, 4.6, [[0, 0, 'maple', 1.1]]); bed(k, 14.6, 13.4, 5.2, 4.6, [[0, 0, 'cherry', 1.15, true]]);
   bed(k, -28.0, 17.6, 10.4, 4.5, [[-3, 0.8, 'cherry', 0.78], [3.1, 0.6, 'cherry', 0.74]]);
   for (const x of [-14.6, 14.6]) { bench(k, x, -8.7, 0); bench(k, x, 10.5, 0); } bench(k, 18.6, 17.8, 0); bench(k, -18.6, 17.8, 0);
   for (const s of [-1, 1]) { for (const z of [-10.8, -14.8, 11.6, 16.4]) stoneLantern(k, s * 3.95, z, 1.05); for (const z of [-3.95, 3.95]) stoneLantern(k, s * 12.4, z, 1.05); for (const z of [-20.4, -23.6]) stoneLantern(k, s * 3.95, z, 0.9); }
