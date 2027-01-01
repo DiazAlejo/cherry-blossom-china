@@ -63,6 +63,12 @@ export class LobbyRoom extends DurableObject<Env> {
     return opened ? this.seatTicket(room, seats.find(p => p.playerId === player.playerId)!) : { status: 'off-spot' } as const;
   }
 
+  async fieldMatch(hub: string): Promise<string | null> {
+    const state = await this.load();
+    const room = state.privateMatches?.[hub];
+    return room && !state.opening?.[room] ? room : null;
+  }
+
   leavePrivate(playerId: string, hub: string) {
     return this.inOrder(async () => {
       const state = await this.load();

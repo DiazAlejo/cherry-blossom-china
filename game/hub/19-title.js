@@ -73,6 +73,7 @@ function frame(now) {
   if (hub.view === 'walk' && !app.screen) { if (!drill.active) lookOut(dt); $('cross').hidden = !inArea(); hub.aimed = onButton(0, 0, 2.2, 0.3); hint(advise(now)); const z = zoneAt(me.x, me.z)?.name || ''; if (z !== hub.zone) { hub.zone = z; clearTimeout(hub.placeTimer); $('place').classList.toggle('on', !!z); if (z) { $('place').textContent = z; hub.placeTimer = setTimeout(() => $('place').classList.remove('on'), 3200); } } }
   if (hub.view === 'map') for (const { e, p } of TAGS) { tagAt.copy(p).project(camera); e.style.transform = `translate(${(tagAt.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - tagAt.y * 0.5) * innerHeight}px) translate(-50%, -50%)`; }
   hub.others.draw(dt, hub.view === 'walk' && (!app.screen || atSpot));
+  hub.field.draw(dt);
   U.uTime.value += dt; globalThis.U.uTime.value += dt;
   const drilling = drill.advance(gone);
   if (!drilling) for (let left = min(gone, 1); left > 1e-6; left -= 0.05) { const h = min(left, 0.05); runTargets(h); shoot(h); } // short steps, so a slow picture changes no shot

@@ -32,13 +32,14 @@ const others = {
   you: person(0), // the title screen's soldier too, which wears the vest picked there
   net: null, seats: new Map(), spare: [], vest: -1, said: '', saidAt: 0,
   // Leaves the hub without a word; whoever asks says why.
-  quit() { const { net } = this; this.net = null; net?.close(); for (const slot of [...this.seats.keys()]) this.leave(slot); },
+  quit() { const { net } = this; this.net = null; hub.field.clear(); net?.close(); for (const slot of [...this.seats.keys()]) this.leave(slot); },
   // `same`: the player already in the hub joins again, so the old connection stays until the new one has its place, or the server would give the place up.
   join(address, same = false) {
     if (!same) this.quit();
     let line; try { line = NetShared.webSocketTransport(address); } catch { this.quit(); return this.say('The online hub address is not valid. You are walking alone.'); }
     const old = this.net, net = this.net = new NetShared.RoomClient(line, 'hub'); let inside = false;
     net.onReady = () => { if (net.team !== NetShared.NO_TEAM) return net.close(); old?.close(); inside = true; this.vest = -1; this.say(''); }; // a match's ticket belongs to index.html
+    net.onField = (view) => { if (this.net === net) hub.field.receive(view); };
     net.onRoster = () => { if (this.net === net) this.seat(); };
     net.onSignal = ({ slot, signal }) => { const c = slot === net.slot ? this.you : this.seats.get(slot); if (this.net === net && c) hub.talk.signalled(c, signal); };
     net.onClose = () => { old?.close(); if (this.net !== net) return; this.quit(); this.say(inside ? 'The online hub closed. You are walking alone.' : 'Could not join the online hub. You are walking alone.'); hub.privateGame.disconnected(); };

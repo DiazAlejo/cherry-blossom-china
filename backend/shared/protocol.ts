@@ -1,8 +1,8 @@
-import { BLASTERS, MAX_INPUTS_PER_MESSAGE, SIGNALS, VESTS } from './config.ts';
+import { BLASTERS, MAX_INPUTS_PER_MESSAGE, SIGNALS, TEAM_SIZE, TEAMS, VESTS } from './config.ts';
 import type { Input, MoveState } from './movement.ts';
 
 /** Bump whenever a layout below or a movement rule changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5, ring: 6 } as const;
 
@@ -36,9 +36,17 @@ export interface RoundStatus {
 
 export interface SnapshotPlayer extends MoveState { slot: number; climb?: number }
 
+export interface FieldView {
+  map: number;
+  round: number;
+  score: [number, number];
+  players: (SnapshotPlayer & { vest: number })[];
+}
+
 export type ServerMessage =
   /** `map` is the match's field, its index in maps.ts; a hub says 0. */
   | { type: 'nextPoint' }
+  | { type: 'field'; view: FieldView | null }
   | { type: 'welcome'; slot: number; team: number; map: number; tickHz: number; snapshotHz: number; inputHz: number; sendHz: number }
   | { type: 'snapshot'; tick: number; ackSeq: number; players: SnapshotPlayer[] }
   /** Also sent again when a player who is already here changes vest. */
@@ -52,7 +60,7 @@ export type ServerMessage =
   /** The player in `slot` said a preset line or made an emote; also sent to that player. */
   | { type: 'signalled'; slot: number; signal: number };
 
-const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, wear: 5, swap: 6, signal: 7, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17, signalled: 18, nextPoint: 19 } as const;
+const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, wear: 5, swap: 6, signal: 7, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17, signalled: 18, nextPoint: 19, field: 20 } as const;
 const HEADER = 2;
 const PLAYER_BYTES = 53;
 const INPUT_BYTES = 7;
@@ -126,8 +134,58 @@ export function encodeClient(message: ClientMessage): Uint8Array {
   return bytes;
 }
 
+function writePlayer(view: DataView, at: number, p: SnapshotPlayer): void {
+  view.setUint8(at, p.slot);
+  view.setFloat32(at + 1, p.x);
+  view.setFloat32(at + 5, p.z);
+  view.setFloat32(at + 9, p.vx);
+  view.setFloat32(at + 13, p.vz);
+  view.setInt16(at + 17, packAngle(p.yaw));
+  view.setInt16(at + 19, packAngle(p.pitch));
+  view.setUint8(at + 21, p.stance);
+  view.setFloat32(at + 22, p.hop);
+  view.setFloat32(at + 26, p.vy);
+  view.setFloat32(at + 30, p.slide);
+  view.setFloat32(at + 34, p.lean);
+  view.setUint8(at + 38, p.held);
+  view.setFloat32(at + 39, p.dive);
+  view.setFloat32(at + 43, p.vault);
+  view.setFloat32(at + 47, p.recover);
+  view.setUint16(at + 51, p.climb === undefined ? 0 : Math.round(1000 * p.climb) + 1);
+}
+
+function readPlayer(view: DataView, at: number): SnapshotPlayer {
+  return {
+    slot: view.getUint8(at),
+    x: view.getFloat32(at + 1), z: view.getFloat32(at + 5),
+    vx: view.getFloat32(at + 9), vz: view.getFloat32(at + 13),
+    yaw: view.getInt16(at + 17) / ANGLE, pitch: view.getInt16(at + 19) / ANGLE,
+    stance: view.getUint8(at + 21),
+    hop: view.getFloat32(at + 22), vy: view.getFloat32(at + 26),
+    slide: view.getFloat32(at + 30), lean: view.getFloat32(at + 34),
+    held: view.getUint8(at + 38),
+    dive: view.getFloat32(at + 39), vault: view.getFloat32(at + 43), recover: view.getFloat32(at + 47),
+    ...(view.getUint16(at + 51) ? { climb: (view.getUint16(at + 51) - 1) / 1000 } : {}),
+  };
+}
+
 export function encodeServer(message: ServerMessage): Uint8Array {
   switch (message.type) {
+    case 'field': {
+      const field = message.view;
+      if (!field) return frame(TYPE.field, 0)[0];
+      const [bytes, view] = frame(TYPE.field, 6 + field.players.length * (PLAYER_BYTES + 1));
+      view.setUint8(2, field.map);
+      view.setUint16(3, field.round);
+      bytes.set(field.score, 5);
+      view.setUint8(7, field.players.length);
+      field.players.forEach((p, i) => {
+        const at = 8 + i * (PLAYER_BYTES + 1);
+        writePlayer(view, at, p);
+        view.setUint8(at + PLAYER_BYTES, p.vest);
+      });
+      return bytes;
+    }
     case 'nextPoint': return frame(TYPE.nextPoint, 0)[0];
     case 'welcome': {
       const [bytes, view] = frame(TYPE.welcome, 7);
@@ -141,23 +199,7 @@ export function encodeServer(message: ServerMessage): Uint8Array {
       view.setUint8(10, message.players.length);
       let at = 11;
       for (const p of message.players) {
-        view.setUint8(at, p.slot);
-        view.setFloat32(at + 1, p.x);
-        view.setFloat32(at + 5, p.z);
-        view.setFloat32(at + 9, p.vx);
-        view.setFloat32(at + 13, p.vz);
-        view.setInt16(at + 17, packAngle(p.yaw));
-        view.setInt16(at + 19, packAngle(p.pitch));
-        view.setUint8(at + 21, p.stance);
-        view.setFloat32(at + 22, p.hop);
-        view.setFloat32(at + 26, p.vy);
-        view.setFloat32(at + 30, p.slide);
-        view.setFloat32(at + 34, p.lean);
-        view.setUint8(at + 38, p.held);
-        view.setFloat32(at + 39, p.dive);
-        view.setFloat32(at + 43, p.vault);
-        view.setFloat32(at + 47, p.recover);
-        view.setUint16(at + 51, p.climb === undefined ? 0 : Math.round(1000 * p.climb) + 1);
+        writePlayer(view, at, p);
         at += PLAYER_BYTES;
       }
       return bytes;
@@ -309,23 +351,25 @@ export function decodeServer(bytes: Uint8Array): ServerMessage {
         type: 'welcome', slot: view.getUint8(2), team: view.getUint8(3),
         tickHz: view.getUint8(4), snapshotHz: view.getUint8(5), inputHz: view.getUint8(6), sendHz: view.getUint8(7), map: view.getUint8(8),
       };
+    case TYPE.field: {
+      if (view.byteLength === HEADER) return { type: 'field', view: null };
+      const count = view.getUint8(7);
+      if (count > TEAM_SIZE * TEAMS) throw new Error('too many field players');
+      exact(view, 6 + count * (PLAYER_BYTES + 1));
+      const players = Array.from({ length: count }, (_, i) => {
+        const at = 8 + i * (PLAYER_BYTES + 1);
+        const p = readPlayer(view, at), vest = view.getUint8(at + PLAYER_BYTES);
+        if (p.slot >= TEAM_SIZE * TEAMS || vest >= VESTS.length) throw new Error('invalid field player');
+        return { ...p, vest };
+      });
+      return { type: 'field', view: { map: view.getUint8(2), round: view.getUint16(3), score: [view.getUint8(5), view.getUint8(6)], players } };
+    }
     case TYPE.snapshot: {
       const count = view.getUint8(10);
       exact(view, 9 + count * PLAYER_BYTES);
       const players: SnapshotPlayer[] = [];
       for (let i = 0, at = 11; i < count; i++, at += PLAYER_BYTES) {
-        players.push({
-          slot: view.getUint8(at),
-          x: view.getFloat32(at + 1), z: view.getFloat32(at + 5),
-          vx: view.getFloat32(at + 9), vz: view.getFloat32(at + 13),
-          yaw: view.getInt16(at + 17) / ANGLE, pitch: view.getInt16(at + 19) / ANGLE,
-          stance: view.getUint8(at + 21),
-          hop: view.getFloat32(at + 22), vy: view.getFloat32(at + 26),
-          slide: view.getFloat32(at + 30), lean: view.getFloat32(at + 34),
-          held: view.getUint8(at + 38),
-          dive: view.getFloat32(at + 39), vault: view.getFloat32(at + 43), recover: view.getFloat32(at + 47),
-          ...(view.getUint16(at + 51) ? { climb: (view.getUint16(at + 51) - 1) / 1000 } : {}),
-        });
+        players.push(readPlayer(view, at));
       }
       return { type: 'snapshot', tick: view.getUint32(2), ackSeq: view.getUint32(6), players };
     }

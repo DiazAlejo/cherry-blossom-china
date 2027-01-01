@@ -3,6 +3,9 @@ import { DECKS, SOLIDS } from './hub-shape.ts';
 import { MOVE } from './config.ts';
 import { Ground, loaded, turned } from './physics.ts';
 
+export const HUB_ARENA = { x0: -25, x1: 25, z0: -53, z1: -18.6 } as const;
+export const atHubArena = (x: number, z: number) => x >= HUB_ARENA.x0 && x <= HUB_ARENA.x1 && z >= HUB_ARENA.z0 && z <= HUB_ARENA.z1;
+
 export const HUB_SPOTS = { r: 0.85, z: -25.9, xs: [-7.7, -5.7, -3.7, 3.7, 5.7, 7.7] } as const;
 export const hubSpotAt = (x: number, z: number): number => HUB_SPOTS.xs.findIndex(s => Math.hypot(x - s, z - HUB_SPOTS.z) < HUB_SPOTS.r);
 

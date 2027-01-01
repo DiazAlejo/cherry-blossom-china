@@ -5,7 +5,7 @@ const { abs, atan2, ceil, cos, hypot, max, min, mix, PI, round, sin, sqrt, V3, C
 /* ============================================================================
    10. GROUNDS
    Plaza, boundary walls, the arena's gate, the walkway round the netted field, the spots matches
-   start from, planting. The field itself is a plain stand-in: the match map belongs to the game.
+   start from, planting. The live match adds its cover and soldiers separately.
    ========================================================================== */
 // Three rings around one middle: the hub, blossom trees on a rising slope, and the city on top of it.
 const RINGS = { x: 1, z: -14, rise: [60, 84], top: 7, houses: 93, towers: [126, 162] };
@@ -86,7 +86,7 @@ function buildGrounds() {
     const low = foot ? 0 : FRONT.ceil + 1.05; if (foot) { k.add('stone', cyl(0.16, 0.22, 0.35, 8), x, 0.1, z, STONE2); k.post(x, z, 0.12, 5); } k.add('paint', cyl(0.05, 0.07, y - low + 0.1, 8), x, (y + low + 0.1) / 2, z, 0x5d1510);
     for (let i = 0; i < 12; i++) k.rod('lamp', rope(i / 12), rope((i + 1) / 12), 0.014, 0x1a1214, 3);
   }
-  // Stand-in field: turf, lines, nets.
+  // Field turf, lines and nets.
   k.add('turf', sheet(shape(), 60, 32, (a, b) => [mix(F.x0, F.x1, a), 0, mix(F.z0, F.z1, b)], (a, b, p) => [p[0], p[2]], [0, 1, 0]), 0, 0, 0, 0x6f9148);
   const line = (x, z, w, d) => k.add('paint', box(w, 0.012, d, 0, 1.5), x, 0.008, z, WHITE), fz = (F.z0 + F.z1) / 2, fw = F.x1 - F.x0 - 3, fd = F.z1 - F.z0 - 3;
   for (const s of [-1, 1]) { line(0, fz + s * fd / 2, fw + 0.1, 0.1); line(s * fw / 2, fz, 0.1, fd); line(s * (fw / 2 - 5), fz, 0.1, fd); } line(0, fz, 0.1, fd); for (let i = 0; i < 40; i++) { const a = (i + 0.5) / 40 * PI * 2; k.add('paint', box(0.1, 0.012, 0.475), cos(a) * 3, 0.008, fz + sin(a) * 3, WHITE, 0, -a); }

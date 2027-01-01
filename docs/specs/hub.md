@@ -12,6 +12,8 @@ About 10-15 players. A new arrival joins the fullest hub with room. Players see 
 
 **Today:** the game starts in `hub.html`, a third-person walk through the temple, store and range. Walking through the red gate starts nothing. Spots beside the field open the private game menu, with a choice to join the public queue when online. Signed in or as a guest, you join an online hub: up to 14 other players are there too, green soldiers in their own vests with their names above them, and the server walks everyone between the hub's real walls. The server runs locally only for now; if the connection ends you walk on alone. When you navigate away, the other players stop seeing your soldier, even if the browser keeps the page for Back.
 
+**Watching from the walkway:** when a private match runs in this hub, you see its soldiers and a simplified version of its cover through the net. Tagged players leave the view until the next point. The scoreboard above the closed mid-court gate shows both teams’ score, the final score briefly, or an idle message. You keep walking in third person; there is no spectator seat, camera or match control. Public queue matches and offline practice have no shared field in the hub.
+
 **Graphics recovery:** if the browser loses the hub’s graphics context, the hub stops and explains what happened. It closes any firing-range round under way and lets the tester save unsaved rounds as a file before reloading. Reload the hub starts it again from the usual opening screen.
 
 **Your own soldier:** the camera follows behind the right shoulder of your green soldier, in your vest. It moves in when a wall is behind you and never goes through one.
