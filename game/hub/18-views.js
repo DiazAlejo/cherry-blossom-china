@@ -43,7 +43,7 @@ canvas.addEventListener('click', (e) => {
 });
 document.addEventListener('pointerlockchange', () => { if (locked()) { if (app.screen) document.exitPointerLock(); return; } keys.clear(); app.mouse = 0; if (!VIEWER) menu.pause(); else drill.cancel(); });
 canvas.addEventListener('mousedown', (e) => { const k = view === 'walk' && locked() && walkKey(`Mouse${e.button}`); if (k) keys.add(k); if (!hub.held || !locked()) return; app.mouse |= 1 << e.button; if (e.button === 0) gun.press(); }); addEventListener('mouseup', (e) => { keys.delete(walkKey(`Mouse${e.button}`)); app.mouse &= ~(1 << e.button); }); canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-let dragging = false, downAt = [0, 0]; canvas.addEventListener('pointerdown', (e) => { dragging = true; downAt = [e.clientX, e.clientY]; }); addEventListener('pointerup', () => { dragging = false; });
+let dragging = false, downAt = [0, 0]; canvas.addEventListener('pointerdown', (e) => { dragging = true; downAt = [e.clientX, e.clientY]; }); for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { dragging = false; });
 addEventListener('pointermove', (e) => {
   const captured = locked();
   if (app.screen || view !== 'walk' || !(dragging || captured)) return;
@@ -56,7 +56,7 @@ addEventListener('keydown', (e) => { if (!VIEWER && !e.repeat && !e.metaKey && !
   if (view === 'walk' && !e.repeat && !e.metaKey && !e.ctrlKey) { if (e.code === 'KeyV' && !e.altKey) { if (drill.active) drill.cancel(); else if (drill.setup()) e.preventDefault(); return; }
     if (e.code === 'KeyG') { if (hub.held) { drill.cancel(); putAway(); } else if (!pull()) refused = performance.now(); }
     else if (hub.held && !hub.away) { if (e.code === 'KeyR') gun.reload(); else if (e.code === 'Enter') gun.press(); else { const id = ['gun1', 'gun2', 'gun3'].findIndex((a) => bound(a, e.code)); if (id >= 0) { gun.swap(id); return; } } } }
-  if (view !== 'walk' || e.metaKey || e.ctrlKey || !walkKey(e.code)) return; keys.add(walkKey(e.code)); e.preventDefault(); }); addEventListener('keyup', (e) => keys.delete(walkKey(e.code))); addEventListener('blur', () => { keys.clear(); app.mouse = 0; });
+  if (view !== 'walk' || e.metaKey || e.ctrlKey || !walkKey(e.code)) return; keys.add(walkKey(e.code)); e.preventDefault(); }); addEventListener('keyup', (e) => keys.delete(walkKey(e.code))); addEventListener('blur', () => { keys.clear(); app.mouse = 0; dragging = false; });
 
 Object.defineProperty(hub, 'placeTimer', { get: () => placeTimer, set: (v) => { placeTimer = v; }, enumerable: true });
 Object.defineProperty(hub, 'view', { get: () => view, set: (v) => { view = v; }, enumerable: true });

@@ -15,7 +15,7 @@ function playPress(code){
 addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.code;if(!e.repeat){if(k==='Escape'&&app.active&&!app.locked)menu.pause();else playPress(k)}
   if(app.active){app.keys[k]=true;if(['Space','Tab','ArrowUp','ArrowDown'].includes(k)||actionOf(k))e.preventDefault()}});
 addEventListener('keyup',e=>{app.keys[e.code]=false});
-addEventListener('blur',()=>{app.keys={};app.mouse=0;app.wheel=null;gun.q=0});
+addEventListener('blur',()=>{app.keys={};app.mouse=0;app.drag=false;app.wheel=null;gun.q=0});
 canvas.addEventListener('mousedown',e=>{if(menu.listen)return;if(!app.active)return;if(app.locked){app.mouse|=1<<e.button;playPress(mouseCode(e))}else{app.drag=true;if(e.button===0){app.click=performance.now();replay.skip()}else{app.mouse|=1<<e.button;playPress(mouseCode(e))}}});
 addEventListener('mouseup',e=>{if(e.button>2)e.preventDefault();app.mouse&=~(1<<e.button);if(app.drag&&e.button===0&&performance.now()-app.click<180&&app.active&&e.target===canvas)lockPointer();app.drag=false});
 addEventListener('wheel',e=>{const code=wheelCode(e);if(!app.active)return;e.preventDefault();if(!code)return;app.wheel=code;clearTimeout(app.wheelT);app.wheelT=setTimeout(()=>{if(app.wheel===code)app.wheel=null},80);playPress(code)},{passive:false});
