@@ -19,7 +19,7 @@ Object.assign(quality, {
     if (paperPools) paperPools.visible = high;
     parts.templeTrim.visible = high;
   },
-  note: ' In the hub, High adds sunbeams, more falling petals, sunlight through the lantern paper, warm light under the lanterns, fuller courtyard blossoms, small woodwork on the temple, more koi and deeper moving light in the pond.',
+  note: ' In the hub, High adds sunbeams, lantern light, temple woodwork, deeper pond light and more petals, blossoms and koi.',
   speedNote: ' This is for matches: the hub looks the same on every choice.',
 });
 Object.assign(menu, {
