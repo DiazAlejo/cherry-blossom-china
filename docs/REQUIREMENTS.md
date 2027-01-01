@@ -20,6 +20,7 @@
 | HUB-12 | Koi swim within the east maple planter over shallow-water caustics | Built: five koi on Low and Medium; twelve and depth-shaped moving light on High |
 | HUB-13 | Two courtyard cherries have real branches and five-petal blossoms, with more flower detail on High ([spec](specs/look-and-performance.md#courtyard-cherries)) | Built |
 | HUB-14 | Hub lantern paper glows from within; High adds sunlight through the paper and warm light on nearby paving ([spec](specs/look-and-performance.md#effects-by-graphics-level)) | Built in `hub.html` |
+| HUB-15 | Falling petals in the golden-hour courtyard, with low sunbeams and distant mist on High only; keep navigation and match sightlines clear | Built in `hub.html` |
 
 ## Matchmaking ([spec](specs/hub.md))
 
