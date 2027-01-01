@@ -189,6 +189,26 @@ for (const back of [false, true]) test(`replays the strides as they were walked 
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: a replay that opens while a soldier is over a cover keeps their body, in its first picture and in every one after it.
+test('keeps the body of a soldier who is over a cover as a replay opens', async () => {
+  await match();
+  const seen = await value(`(() => { const c = game.chars[1], by = game.chars[4], lived = [], far = [], joints = () => c.bones.slice(0, 18).map((b) => b.position.clone());
+    Object.assign(c, { x: 0, z: 0, yaw: 0, vx: 0, vz: -3, gait: newGait(), fade: newFade() }); replay.reset();
+    for (let i = -30; i < 90; i++) {
+      c.vault = i < 0 ? 0 : Math.max(0, VAULT - i / 60); c.y = c.vault > 0 ? sin(PI * (1 - c.vault / VAULT)) * (VAULTMAX + VAULTCLEAR) : 0; c.z += c.vz / 60; c.pose(1 / 60);
+      if (i < 15) continue; // the recording starts halfway over
+      replay.time += 1 / 60; replay.record(); lived.push({ t: replay.time, vault: c.vault, joints: joints() });
+    }
+    replay.tagged({ p: game.you.eye.clone(), by, from: by.muz.clone(), t: 0.3, id: 1, team: by.team });
+    for (let on = replay.play(0); on && replay.at <= replay.time; on = replay.play(1 / 60)) {
+      const i = lived.findIndex((l) => l.t >= replay.at - 1e-9), now = joints(); far.push(Math.max(...now.map((p, j) => p.distanceTo(lived[i].joints[j])))); replay.restore();
+    }
+    return { opens: lived[0].vault, pictures: far.length, far }; })()`);
+  assert.ok(seen.opens > 0, 'the replay opens over the cover');
+  assert.ok(seen.pictures > 60 && seen.far.every((m) => m < 0.1), `metres between each replayed body and the one that lived it: ${seen.far}`);
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: "Footstep sounds follow the planted boots": you hear your own step in the picture in which your boot comes down.
 test('sounds your own step as your boot comes down', async () => {
   await match();
