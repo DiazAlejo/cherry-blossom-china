@@ -9,20 +9,23 @@ const vertexShader = `varying vec3 world;
   void main() { vec4 pos = modelMatrix * vec4(position, 1.0); world = pos.xyz;
     gl_Position = projectionMatrix * viewMatrix * pos; }`;
 const bedShader = `uniform sampler2D stone;
+  uniform vec3 tone;
   uniform vec2 center, halfSize;
   uniform float time, depth;
   ${CAUSTIC_NET}
   float bank(vec2 p) { vec2 edge = halfSize - abs(p - center); return min(edge.x, edge.y); }
   vec3 bed(vec2 p, bool high) {
     vec3 grit = texture2D(stone, p / 3.0).rgb;
-    vec3 gravel = mix(vec3(0.16, 0.19, 0.15), vec3(0.53, 0.48, 0.34), grit);
+    // Deep teal under warm shallows keeps the pale koi readable through the water and its sky reflection.
+    vec3 gravel = tone * mix(vec3(1.42, 1.21, 0.88), vec3(0.70, 0.91, 1.06), smoothstep(0.0, 0.68, bank(p)))
+      * (0.8 + 0.4 * grit.g);
     vec2 at = (p - center) * 2.8;
     if (!high) return gravel + 0.24 * causticNet(at + time * vec2(0.11, -0.08), 23.0);
     vec2 bend = 0.18 * sin(at.yx / 2.8 * vec2(5.0, 7.0) + time);
     float shallows = mix(0.06, depth, smoothstep(0.0, 0.68, bank(p)));
     return gravel + 0.36 * exp(-shallows * 3.0) * causticNet(at + bend, 23.0 + time * 0.55);
   }`;
-const bedUniforms = { stone: { value: TEX.flag.map }, time: U.uTime, center: { value: new THREE.Vector2(x, z) },
+const bedUniforms = { stone: { value: TEX.flag.map }, tone: { value: new THREE.Color(0x4b8c78) }, time: U.uTime, center: { value: new THREE.Vector2(x, z) },
   halfSize: { value: half }, depth: { value: level - bottom } };
 const projection = new THREE.Matrix4();
 const submerged = new THREE.Scene();
@@ -60,23 +63,24 @@ const water = new THREE.Mesh(plane, new THREE.ShaderMaterial({ vertexShader, uni
         if (shifted.w > 0.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) {
           ivec2 size = textureSize(depthMap, 0), pixel = ivec2(uv * vec2(size));
           float z = texelFetch(depthMap, pixel, 0).r;
-          // Reconstruct at the same texel center for both buffers, never blending across a depth edge.
+          // Depth is read at one texel center, never blended across an edge. Colour is filtered: the capture holds only bed and koi.
           vec2 ndc = (vec2(pixel) + 0.5) / vec2(size) * 2.0 - 1.0;
           vec4 hit = unproject * vec4(ndc, z * 2.0 - 1.0, 1.0);
           vec3 point = hit.xyz / hit.w;
           float below = height - point.y;
           if (z < 1.0 && below > 0.002 && bank(point.xz) > 0.0) {
             float use = shore * smoothstep(0.0, 0.12, bank(point.xz));
-            under = mix(under, texelFetch(colorMap, pixel, 0).rgb, use);
+            under = mix(under, texture(colorMap, uv).rgb, use);
             waterDepth = mix(waterDepth, below, use);
           }
         }
       }
       vec3 normal = normalize(vec3(ripple.x * 0.046, 1.0, ripple.y * 0.046));
       vec3 reflected = reflect(-eye, normal);
-      vec3 mirror = textureLod(sky, reflected, 3.0).rgb;
-      float fresnel = 0.13 + 0.63 * pow(1.0 - clamp(dot(normal, eye), 0.0, 1.0), 4.0);
-      vec3 clearWater = mix(under, vec3(0.045, 0.25, 0.20), 1.0 - exp(-waterDepth * 2.8));
+      // A coarse sky level: finer ones let the regular ripple stamp rows of the dark ridge line onto grazing water.
+      vec3 mirror = textureLod(sky, reflected, 6.0).rgb;
+      float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(normal, eye), 0.0, 1.0), 5.0);
+      vec3 clearWater = mix(under, vec3(0.045, 0.25, 0.20), 1.0 - exp(-waterDepth * 1.4));
       vec3 color = mix(clearWater, mirror, fresnel * mix(0.4, 1.0, shore));
       color += vec3(0.8, 0.46, 0.18) * pow(max(dot(reflected, sun), 0.0), 55.0) * 0.38;
       float haze = length(cameraPosition - world) * fogDensity;
@@ -117,8 +121,7 @@ function prepare(graphics, seconds) {
   const { renderer } = hub;
   renderer.getDrawingBufferSize(size).multiplyScalar(0.5).floor().max(minSize);
   if (!target) {
-    const nearest = THREE.NearestFilter;
-    target = new THREE.WebGLRenderTarget(size.x, size.y, { minFilter: nearest, magFilter: nearest,
+    target = new THREE.WebGLRenderTarget(size.x, size.y, {
       depthTexture: new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType) });
   } else target.setSize(size.x, size.y);
   // Only the submerged scene is drawn here. Leave the world sun's pending update for the full world draw.
