@@ -30,6 +30,8 @@ const bedUniforms = { stone: { value: TEX.flag.map }, tone: { value: new THREE.C
 const projection = new THREE.Matrix4();
 const submerged = new THREE.Scene();
 submerged.environment = scene.environment;
+// The surface filters this capture's colour, so past the bed's rim it must hold the bed's tone, never a black clear.
+submerged.background = bedUniforms.tone.value;
 const light = new THREE.DirectionalLight(SUN.color, SUN.power);
 light.position.copy(SUN.dir);
 submerged.add(light);
@@ -63,7 +65,7 @@ const water = new THREE.Mesh(plane, new THREE.ShaderMaterial({ vertexShader, uni
         if (shifted.w > 0.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) {
           ivec2 size = textureSize(depthMap, 0), pixel = ivec2(uv * vec2(size));
           float z = texelFetch(depthMap, pixel, 0).r;
-          // Depth is read at one texel center, never blended across an edge. Colour is filtered: the capture holds only bed and koi.
+          // Depth is read at one texel center, never blended across an edge; colour is filtered.
           vec2 ndc = (vec2(pixel) + 0.5) / vec2(size) * 2.0 - 1.0;
           vec4 hit = unproject * vec4(ndc, z * 2.0 - 1.0, 1.0);
           vec3 point = hit.xyz / hit.w;
