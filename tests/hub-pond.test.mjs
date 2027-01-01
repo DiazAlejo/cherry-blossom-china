@@ -52,8 +52,8 @@ test('the hub captures its submerged school only on visible High and rebuilds th
       if (typeof hub === 'undefined' || !hub.renderer) return requestAnimationFrame(install);
       const { renderer, camera, scene } = hub;
       const { shadowMap } = renderer, gl = renderer.getContext();
-      const render = renderer.render, compile = renderer.compileAsync;
-      let water, started = false, passes = [], surface, worldKoi;
+      const render = renderer.render, compile = renderer.compileAsync, draw = renderer.renderBufferDirect;
+      let water, started = false, passes = [], surface, worldKoi, submission;
       const readCapture = () => {
         const { captured, colorMap, depthMap } = water.material.uniforms;
         return { captured: captured.value, clear: !colorMap.value && !depthMap.value };
@@ -94,26 +94,38 @@ test('the hub captures its submerged school only on visible High and rebuilds th
         }
         return compile.call(this, stage, eye, ...rest);
       };
+      renderer.renderBufferDirect = function (eye, stage, geo, mat, object, group) {
+        const before = this.info.render.calls;
+        draw.call(this, eye, stage, geo, mat, object, group);
+        if (submission && this.info.render.calls > before) {
+          submission.push([object.name, object.isInstancedMesh ? object.count : 1]);
+        }
+      };
       renderer.render = function (stage, eye) {
         const rt = this.getRenderTarget(), pending = shadowMap.needsUpdate;
-        const koi = started && stage !== scene && stage.getObjectByName('eastPond.koi');
-        if (rt && koi) {
+        if (started && rt && rt !== hub.sun.shadow.map &&
+            rt.texture !== scene.getObjectByName('Courtyard light')?.material.uniforms.air.value) {
           if (!targetIds.has(rt)) {
             targetIds.set(rt, ++probe.created);
             rt.addEventListener('dispose', () => probe.disposed++);
           }
           const framebuffer = this.properties.get(rt).__webglFramebuffer;
           const bound = framebuffer != null && gl.getParameter(gl.FRAMEBUFFER_BINDING) === framebuffer;
-          const pass = { target: rt, id: targetIds.get(rt), size: [rt.width, rt.height], shadows: shadowMap.enabled, pending, koi: koi.count,
-            drawn: bound && halfDepthBuffers.has(framebuffer) && !gl.isContextLost() };
-          const before = this.info.render.frame;
-          const result = render.call(this, stage, eye);
-          pass.drawn &&= this.info.render.frame > before && this.info.render.calls >= 2;
-          passes.push(pass);
-          return result;
+          const pass = { target: rt, id: targetIds.get(rt), size: [rt.width, rt.height], shadows: shadowMap.enabled, pending,
+            drawn: bound && halfDepthBuffers.has(framebuffer) && !gl.isContextLost(), objects: [] };
+          const outer = submission;
+          submission = pass.objects;
+          try {
+            return render.call(this, stage, eye);
+          } finally {
+            submission = outer;
+            pass.drawn &&= pass.objects.length > 0;
+            pass.objects.sort(([a], [b]) => a.localeCompare(b));
+            passes.push(pass);
+          }
         }
         const result = render.call(this, stage, eye);
-        if (started && stage === scene) {
+        if (started && stage === scene && rt === null) {
           probe.worldDraws++;
           if (probe.frames.length < 2) probe.frames.push({
             passes: passes.map(({ target, ...pass }) => pass),
@@ -132,6 +144,8 @@ test('the hub captures its submerged school only on visible High and rebuilds th
   const set = (level) => value(`document.querySelector('#graphics [data-v=${level}]').click(); pondProbe.frames.length = 0;`);
   const halfSize = () => value(`HUB.renderer.getDrawingBufferSize(new THREE.Vector2()).multiplyScalar(0.5).floor().toArray()`);
   const empty = { captured: false, clear: true };
+  const fresh = { captured: true, clear: false, fresh: true };
+  const submerged = [['eastPond.bed', 1], ['eastPond.koi', 12]];
 
   await frames();
   const cold = await current();
@@ -146,13 +160,15 @@ test('the hub captures its submerged school only on visible High and rebuilds th
   await value('HUB.renderer.shadowMap.needsUpdate = true; pondProbe.frames.length = 0;');
   await frames();
   const high = await current();
-  assert.deepEqual(high.passes, [{ size: await halfSize(), shadows: false, pending: true, koi: 12, drawn: true, id: 1 }]);
+  assert.deepEqual(high.passes, [{ size: await halfSize(), shadows: false, pending: true, drawn: true, id: 1, objects: submerged }]);
   assert.equal(high.worldKoi, undefined);
   assert.equal(high.screen && high.pending && high.consumed, true);
-  assert.deepEqual(high.surface, { captured: true, clear: false, fresh: true });
+  assert.deepEqual(high.surface, fresh);
   assert.equal(await value('pondProbe.created'), 1);
   assert.equal(await value('pondProbe.halfDepthAllocations'), 1);
-  assert.equal(await value('pondProbe.frames[1].passes[0].id'), high.passes[0].id);
+  const next = await value('pondProbe.frames[1]');
+  assert.deepEqual(next.passes, [{ ...high.passes[0], pending: false }]);
+  assert.deepEqual(next.surface, fresh);
 
   await value('HUB.camera.lookAt(30, 3.4, -15); pondProbe.frames.length = 0;');
   await frames();
@@ -164,10 +180,15 @@ test('the hub captures its submerged school only on visible High and rebuilds th
   await page.setViewportSize({ width: 1024, height: 600 });
   await value('HUB.camera.lookAt(12.1, 0.55, -11.1); pondProbe.frames.length = 0;');
   await frames();
-  const resized = (await current()).passes[0];
+  const resumed = await current();
+  assert.equal(resumed.passes.length, 1);
+  const [resized] = resumed.passes;
   assert.notDeepEqual(resized.size, oldSize);
   assert.deepEqual(resized.size, await halfSize());
   assert.equal(resized.id, high.passes[0].id);
+  assert.equal(resized.drawn, true);
+  assert.deepEqual(resized.objects, submerged);
+  assert.deepEqual(resumed.surface, fresh);
   assert.equal(await value('pondProbe.created'), 1);
 
   const beforeLow = await value('pondProbe.disposed');
@@ -195,6 +216,9 @@ test('the hub captures its submerged school only on visible High and rebuilds th
   assert.equal(await value("performance.getEntriesByType('navigation')[0].type"), 'reload');
   assert.equal(await value('pondProbe.created'), 1);
   assert.equal(await value('pondProbe.halfDepthAllocations'), 1);
-  assert.deepEqual((await current()).surface, { captured: true, clear: false, fresh: true });
+  const reloaded = await current();
+  assert.equal(reloaded.passes.length, 1);
+  assert.deepEqual(reloaded.passes[0].objects, submerged);
+  assert.deepEqual(reloaded.surface, fresh);
   assert.deepEqual(b.errors, []);
 });

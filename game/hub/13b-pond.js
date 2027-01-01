@@ -32,7 +32,7 @@ light.position.copy(SUN.dir);
 submerged.add(light);
 const floor = new THREE.Mesh(plane, new THREE.ShaderMaterial({ vertexShader, uniforms: bedUniforms,
   fragmentShader: `varying vec3 world; ${bedShader} void main() { gl_FragColor = vec4(bed(world.xz, true), 1.0); }` }));
-floor.position.set(x, bottom, z); submerged.add(floor);
+floor.name = 'eastPond.bed'; floor.position.set(x, bottom, z); submerged.add(floor);
 const uniforms = {
   ...bedUniforms, sky: { value: scene.background }, sun: { value: SUN.dir }, fogColor: { value: scene.fog.color }, fogDensity: { value: 0 },
   height: { value: level },
