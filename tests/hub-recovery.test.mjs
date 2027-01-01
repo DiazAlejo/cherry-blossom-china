@@ -2,6 +2,55 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openPage } from './page.mjs';
 
+// The approved golden-hour finish shares one High picture with quarter-size bloom. Lowering quality must free both.
+test('only High takes the hub offscreen, and releases its targets on a quality change', async (t) => {
+  const hub = await openPage('hub.html', { draws: false, viewport: { width: 1280, height: 600 } });
+  t.after(() => hub.close());
+  // The overhead view is outside the courtyard mist, so it isolates the finish.
+  await hub.open('#debug&views');
+  await hub.until('!!window.HUB');
+  const pictures = await hub.page.evaluate(async () => {
+    const { renderer, scene } = HUB, render = renderer.render;
+    const shots = [], live = new Set();
+    for (const level of ['low', 'high', 'medium', 'high', 'low']) {
+      document.querySelector(`#graphics [data-v=${level}]`).click();
+      const draws = [];
+      renderer.render = function (world, eye) {
+        const target = this.getRenderTarget();
+        if (target && !live.has(target)) {
+          live.add(target);
+          target.addEventListener('dispose', () => live.delete(target));
+        }
+        const inputs = Object.values(world.children[0]?.material?.uniforms ?? {}).map(u => u.value);
+        draws.push({ world: world === scene, target, inputs });
+        render.call(this, world, eye);
+      };
+      await new Promise(done => requestAnimationFrame(done));
+      renderer.render = render;
+      const { width, height } = renderer.domElement;
+      shots.push({ level, live: live.size, draws: draws.map(({ world, target, inputs }) => ({
+        world, size: target ? [target.width / width, target.height / height] : null,
+        reads: draws.flatMap((d, i) => d.target && inputs.includes(d.target.texture) ? [i] : []),
+      })) });
+    }
+    return shots;
+  });
+  for (const { level, live, draws } of pictures) {
+    if (level === 'high') {
+      assert.deepEqual(draws, [
+        { world: true, size: [1, 1], reads: [] },
+        { world: false, size: [.25, .25], reads: [0] },
+        { world: false, size: null, reads: [0, 1] },
+      ]);
+      assert.equal(live, 2);
+    } else {
+      assert.deepEqual(draws, [{ world: true, size: null, reads: [] }]);
+      assert.equal(live, 0);
+    }
+  }
+  assert.deepEqual(hub.errors, []);
+});
+
 // Intent: tell a hub player when graphics stop, and let them reload into a working hub.
 test('shows why the hub stopped drawing and reloads from the recovery button', async (t) => {
   const hub = await openPage('hub.html', { draws: false });

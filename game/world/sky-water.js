@@ -69,11 +69,8 @@ for(const o of[water,grass,gPet,fPet])noMirror(o);
 
 /* ================= post: bloom, sun shafts, tone ================= */
 const post={main:hdr({samples:2,resolveDepthBuffer:false}),d:[0,1,2,3,4].map(()=>hdr({depthBuffer:false})),u:[0,1,2,3].map(()=>hdr({depthBuffer:false})),ray:[0,1].map(()=>hdr({depthBuffer:false})),cam:new THREE.Camera(),sc:new THREE.Scene()};
-const FV='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
-const fs=(u,f)=>new THREE.ShaderMaterial({uniforms:u,vertexShader:FV,fragmentShader:'varying vec2 v;'+f,depthTest:false,depthWrite:false});
 const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),null);quad.frustumCulled=false;post.sc.add(quad);
-const pDown=fs({t:{value:null},px:{value:new V2()},k:{value:0}},`uniform sampler2D t;uniform vec2 px;uniform float k;vec3 s(float x,float y){vec3 c=min(texture2D(t,v+px*vec2(x,y)).rgb,vec3(30.));if(k>.5){float l=max(c.r,max(c.g,c.b));c*=max(l-1.05,0.)/max(l,.001);c/=(1.+.06*l);}return c;}
- void main(){gl_FragColor=vec4((s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.))*.125+(s(0.,0.))*.25+(s(-2.,0.)+s(2.,0.)+s(0.,2.)+s(0.,-2.))*.0625,1.);}`);
+const pDown=glowFilter();
 const pUp=fs({t:{value:null},b:{value:null},px:{value:new V2()}},`uniform sampler2D t,b;uniform vec2 px;void main(){vec3 c=texture2D(t,v).rgb*4.;for(int i=0;i<4;i++){vec2 o=vec2(i<2?-1.:1.,(i==0||i==2)?-1.:1.);c+=texture2D(t,v+px*o).rgb;c+=texture2D(t,v+px*vec2(i==0?1.:i==1?-1.:0.,i==2?1.:i==3?-1.:0.)).rgb*2.;}gl_FragColor=vec4(texture2D(b,v).rgb+c/16.,1.);}`);
 const pRay=fs({t:{value:null},s:{value:new V2()},l:{value:.4}},`uniform sampler2D t;uniform vec2 s;uniform float l;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}void main(){vec2 d=(s-v)*l/22.,p=v+d*h(gl_FragCoord.xy);vec3 c=vec3(0.);float w=1.;for(int i=0;i<22;i++){c+=clamp(texture2D(t,p).rgb-.75,0.,5.)*w;w*=.95;p+=d;}gl_FragColor=vec4(c/14.,1.);}`);
 const pOut=fs({t:{value:null},b:{value:null},r:{value:null},ra:{value:0},rc:{value:new Col()},ex:{value:1},sat:{value:1},tm:{value:0},px:{value:new V2()},out:{value:0},fx:{value:0},rcas:{value:0}},`uniform sampler2D t,b,r;uniform float ra,ex,sat,tm,fx,rcas;uniform vec3 rc;uniform vec2 px;

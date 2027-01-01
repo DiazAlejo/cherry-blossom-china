@@ -23,6 +23,7 @@
 | HUB-15 | Falling petals in the golden-hour courtyard, behind a setting that also covers matches, off by default on Low and Medium and on by default on High; low sunbeams and distant mist on High only; keep navigation and match sightlines clear ([spec](specs/look-and-performance.md#effects-by-graphics-level)) | Built in `hub.html` |
 | HUB-16 | Watch the hub’s private match from outside the net and read its score at the field, without a spectator mode | Built for the hub’s own online private match; public queue and offline matches are not attached to a hub field |
 | HUB-17 | Temple glaze, wood, plaster and stone show material wear without changing the park’s layout ([spec](specs/look-and-performance.md#effects-by-graphics-level)) | Built: shared baked roughness on all levels; High adds stone relief and replaces the lowest roof’s flat tile ends with sculpted caps |
+| HUB-18 | Keep golden-hour light and clear routes on every level; High adds soft highlight glow, a gentle colour grade and a faint darker rim without changing the view or tinting the controls ([spec](specs/look-and-performance.md#effects-by-graphics-level)) | Built in `hub.html`; Low and Medium draw directly, High uses one shared world picture |
 
 ## Matchmaking ([spec](specs/hub.md))
 

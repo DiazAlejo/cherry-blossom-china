@@ -18,8 +18,9 @@ Object.assign(quality, {
     if (high && !paperPools) hubGroup.add(paperPools = hub.buildPaperPools());
     if (paperPools) paperPools.visible = high;
     parts.templeTrim.visible = high;
+    hub.setFinish(high);
   },
-  note: ' In the hub, High adds sunbeams, lantern light, temple woodwork and more blossoms and koi. High shows more detail through the pond water. Select High before loading the hub to also get stone relief and sculpted roof tile ends.',
+  note: ' In the hub, High adds a soft glow, sunbeams, lantern light, temple woodwork and more blossoms and koi. High shows more detail through the pond water. Select High before loading the hub to also get stone relief and sculpted roof tile ends.',
   speedNote: ' This limit is for matches; the hub uses its own frame pacing.',
 });
 Object.assign(menu, {
@@ -59,7 +60,7 @@ function pace() { // once a second
   } else if (good >= calm && share < 1) { share = min(1, share / 0.86); good = 0; } else return;
   fit();
 }
-function fit() { const w = innerWidth, h = innerHeight; ratio = min(devicePixelRatio || 1, 2, sqrt(2.2e6 / (w * h))) * share; hub.renderer.setPixelRatio(ratio); hub.renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function fit() { const w = innerWidth, h = innerHeight; ratio = min(devicePixelRatio || 1, 2, sqrt(2.2e6 / (w * h))) * share; hub.renderer.setPixelRatio(ratio); hub.renderer.setSize(w, h, false); hub.resizeFinish(); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 Object.assign(hub, { fit }); // before the first call below: show() reads it
 addEventListener('resize', fit);
 let last = performance.now(), frames = 0, late = 0, since = 0, slow = 0, good = 0, fps = 0; const tagAt = new V3(), sunTurn = new Q4();
@@ -90,15 +91,15 @@ function frame(now) {
   if (gone > 1.23 / 60) late++; // the match's rule at 60 a second
   frames++; if (!since) since = now, frames = late = 0; else if (now - since >= 1000) { fps = round(frames * 1000 / (now - since)); showRate(fps, late, 1); pace(); frames = late = 0; since = now; } // before drawing: a new picture size clears the canvas
   hub.updateAir(quality.level, hub.view, (now - clock0) / 1000, hub.held);
-  audio?.ear(); hub.pond.prepare(quality.level, now / 1000); hub.renderer.render(scene, camera);
+  audio?.ear(); hub.pond.prepare(quality.level, now / 1000); hub.renderPark();
   if (hub.held) { vmSun.position.copy(SUN.dir).applyQuaternion(sunTurn.copy(camera.quaternion).invert()); hub.renderer.autoClear = false; hub.renderer.clearDepth(); hub.renderer.render(vmScene, vmCam); hub.renderer.autoClear = true; }
 }
 if (hub.graphicsLost) return;
 showLoading('Preparing the hub view…');
 if (VIEWER) { $('views').hidden = $('fps').hidden = false; show('hub'); } else { const first = await account.first(); if (hub.graphicsLost) return; fit(); show('walk'); menu.show(first); menu.film(0); }
-{ const t = performance.now(); await hub.renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); }
+{ const t = performance.now(); await hub.preparePark().catch(() => {}); took.compile = round(performance.now() - t); }
 if (hub.graphicsLost) return;
-timed('firstFrame', () => { hub.pond.prepare(quality.level, 0); hub.renderer.render(scene, camera); stampShadows(); }); finishLoading(); requestAnimationFrame(frame); if (!VIEWER) prefetchMatch();
+timed('firstFrame', () => { hub.pond.prepare(quality.level, 0); hub.renderPark(); stampShadows(); }); finishLoading(); requestAnimationFrame(frame); if (!VIEWER) prefetchMatch();
 hub.renderer.compileAsync(vmScene, vmCam).catch(() => {}); // behind the open page, so the blaster does not hold it up
 if (FLAGS.includes('debug')) window.HUB = { others: hub.others, THREE, U, renderer: hub.renderer, scene, camera, orbit, hub: hubGroup, parts, me, keys, solids, decks, show, step, floorAt, zoneAt, TARGETS, SPOTS, MAP, RUNNERS, SWITCHES, PIECES, darts, gun, app, bunkers, WALLS, dartI, solve, BL, pull, putAway, shoot, inArea, fireDart, get held() { return hub.held; }, setMoving, runTargets, lookOut, took, drill, get moving() { return hub.moving; }, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
 })();

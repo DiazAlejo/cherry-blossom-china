@@ -3,7 +3,7 @@
 ## Stack
 - three.js 0.188: the scene, the models and the view. Built.
 - Rapier: player movement on the page and the server, the server's cover checks for darts, and the bell's swing on the page. Built. Dart flight keeps its own formula.
-- postprocessing: runs the match's screen effects, which are the game's own shaders as its passes (`game/world/effects.js`). Its present release lists Three.js below 0.188; `package.json` lets it take ours, and that override goes once a release lists 0.188. Built.
+- postprocessing: runs the match's screen effects (`game/world/effects.js`) and the hub's High finish (`game/hub/14c-finish.js`) with the game's own shaders. They share the pass base and highlight filter in `game/world/screen-passes.js`. Its present release lists Three.js below 0.188; `package.json` lets it take ours, and that override goes once a release lists 0.188. Built.
 - meshoptimizer: simplifies and packs the models the bake tool writes, and unpacks them in the pages. Built.
 - Vite 8: builds and serves the pages (`npm start`, `npm run build`); `vite.config.js` joins the plain scripts of each page. Built.
 - Playwright 1.66.1: the browser tests and tools, on Playwright's own Chromium, except the online suite. That suite still drives Chromium itself through tools/chromium.mjs, because its pages stall under Playwright on GitHub. Built.
