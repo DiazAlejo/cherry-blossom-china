@@ -167,8 +167,24 @@ test('puts the same boots in the same places at 30, 60 and 120 pictures a second
 // Intent: "Replays re-pose past moments, so the state must be rebuilt from the recorded path", so a replayed boot stands where the live one stood.
 // He sidesteps, and whether he came to it walking ahead or back decides which way round the stride runs; the recording can start after that.
 for (const back of [false, true]) test(`replays the strides as they were walked by one who came ${back ? 'back' : 'ahead'}`, async () => {
-  // the replay looks from close by, so he is walked in full detail too
-  assert.ok(await tagged(`GFX.charNear = 99; window.lived = []; const s = game.chars[5]; const y = game.you, to = ${back ? 1 : -1}; for (let i = 90; i > 0; i--) { Object.assign(s, { x: y.x + 8 - to * i / 60, z: y.z + 3 + i / 60, vx: to, vz: -1, yaw: Math.PI / 2 }); OTB.step(1 / 60, false); } s.vx = 0; const pose = s.pose; s.pose = function (dt) { pose.call(this, dt); lived.push({ t: replay.time, feet: [11, 14].map((j) => this.J[j].toArray()), hips: this.J[0].y}); }`), 'the dart tags you');
+  assert.ok(await tagged(`
+    // The replay looks from close by, so the live walk must use full detail too.
+    GFX.charNear = 99;
+    window.lived = [];
+    const s = game.chars[5], y = game.you, to = ${back ? 1 : -1};
+    // Neither walk should inherit the randomly phased bot's gait or its recorded poses.
+    Object.assign(s, { gait: newGait(), fade: newFade(), spd: 0, air: 0, lean: 0 });
+    replay.reset();
+    for (let i = 90; i > 0; i--) {
+      Object.assign(s, { x: y.x + 8 - to * i / 60, z: y.z + 3 + i / 60, vx: to, vz: -1, yaw: Math.PI / 2 });
+      OTB.step(1 / 60, false);
+    }
+    s.vx = 0;
+    const pose = s.pose;
+    s.pose = function (dt) {
+      pose.call(this, dt);
+      lived.push({ t: replay.time, feet: [11, 14].map((j) => this.J[j].toArray()), hips: this.J[0].y });
+    }`), 'the dart tags you');
   await play(1.5);
   const seen = await value(`(() => {
     const s = game.chars[5], real = renderFrame, off = [], hips = [], own = s.gait; delete s.pose; let kept = true;
