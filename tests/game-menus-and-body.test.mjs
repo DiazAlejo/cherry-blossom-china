@@ -513,8 +513,10 @@ test('draws a soldier in every frame that shows part of them, never behind you, 
   await value(`(${addPosed})()`);
   const moves = { diving: { dive: 0.2 }, 'getting up': { recover: 0.1 }, vaulting: { vault: 0.2 }, 'on the ladder': { climb: 1 }, 'at the bell': { climb: 3 } }, names = [...Object.keys(POSES), ...Object.keys(moves)];
   const seen = await value(`(() => {
-    const c = game.chars[1], gl = renderer.getContext(), v = new V3(), out = {}, POSES = ${JSON.stringify(POSES)}, moves = ${JSON.stringify(moves)}, calls = ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements'];
-    for (const call of calls) gl[call] = () => {}; // what is submitted is counted, and no picture is read
+    const c = game.chars[1], gl = renderer.getContext(), v = new V3(), out = {}, POSES = ${JSON.stringify(POSES)}, moves = ${JSON.stringify(moves)};
+    // The test counts submissions, not pixels. Each shadow update also copies the depth buffer, even with draws stubbed.
+    const calls = ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements', 'blitFramebuffer'];
+    for (const call of calls) gl[call] = () => {};
     renderFrame(fieldView(8, null, 1)); // the first frame of a match turns the players' shadows on
     for (const o of scene.children) if (o !== c.root && !o.isLight) o.visible = false;
     let drawn = 0, shadows = 0;
