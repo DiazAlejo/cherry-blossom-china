@@ -54,7 +54,9 @@
 | Wear on wood, stone and paving: rubbed parts shine, the rest stays dull | Yes | Yes | Yes |
 | Shade under roofs and at the foot of cover, painted once at load | Yes | Yes | Yes |
 | Wear on paint and lacquer | No | Yes | Yes |
-| Sun through grass and lantern paper | No | Yes | Yes |
+| Sun through grass and lantern paper in matches | No | Yes | Yes |
+| Warm interior gradient in hub lantern paper, with baked lamp light nearby | Yes | Yes | Yes |
+| Sun through hub lantern paper and a single batch of up to eight warm floor pools | No | No | Yes |
 | Light on the bed of shallow water | No | Still | Moves with the waves |
 | Glow round bright things, sun streaks, tone, colour and a darker rim | Yes | Yes | Yes |
 | Smoother edges | A filter | 2 samples a pixel and the filter | 4 samples a pixel |
@@ -62,6 +64,7 @@
 | Shade in corners, worked out each frame at half size | No | No | Yes |
 | Light shafts read from the shadow map at quarter size | No | No | Yes |
 
+- Hub lantern caps and tassels stay opaque and do not glow. The pools use existing paper lamp anchors and add no shadowed point lights. The red gate and name tags stay readable.
 - An effect on Low must not make it slower than Low was before the graphics levels. One that does moves to Medium.
 - The effects of a match run as passes of the postprocessing library, in `game/world/effects.js`: the world, the glow, the sun streaks, then one last pass for edges, sharpening, tone and colour. The shaders are the game's own on every level.
 - The library's own effects were tried on Medium and High, on an M1, and none is used. One replaces ours only if its pictures look as good and its frames are no slower:

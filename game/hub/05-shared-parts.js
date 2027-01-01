@@ -53,10 +53,10 @@ function wall(k, x0, z0, x1, z1, h = 2.5) {
 function paperLantern(k, x, y, z, s = 1, color = 0xff4a26) { // hangs from y
   const prof = Array.from({ length: 9 }, (_, i) => { const a = (i / 8 - 0.5) * PI; return [0.15 + 0.25 * max(0, cos(a)) ** 0.7, -0.98 + i / 8 * 0.78]; });
   k.add('paper', LANTERN ??= lathe(prof, 18), x, y, z, color, 0, 0, 0, [s, s, s]); for (const Y of [-0.18, -0.99]) k.add('paint', cyl(0.17, 0.17, 0.07, 14), x, y + Y * s, z, INK, 0, 0, 0, [s, s, s]);
-  k.rod('bronze', [x, y, z], [x, y - 0.16 * s, z], 0.012, BRONZE, 5); k.add('paint', cyl(0.02, 0.05, 0.3, 8), x, y - 1.17 * s, z, DEEP, 0, 0, 0, [s, s, s]); lampAt(k, x, y - 0.6 * s, z, [1.0, 0.42, 0.18], 1.6 * s);
+  k.rod('bronze', [x, y, z], [x, y - 0.16 * s, z], 0.012, BRONZE, 5); k.add('paint', cyl(0.02, 0.05, 0.3, 8), x, y - 1.17 * s, z, DEEP, 0, 0, 0, [s, s, s]); lampAt(k, x, y - 0.6 * s, z, [1.0, 0.42, 0.18], 1.6 * s).paper = true;
 }
 let LANTERN; const lamps = []; // { at, color, power, down }, in world space, read by the light bake
-function lampAt(k, x, y, z, color, power, down = false) { lamps.push({ at: new V3(x, y, z).applyMatrix4(k.at), color, power, down }); }
+function lampAt(k, x, y, z, color, power, down = false) { const lamp = { at: new V3(x, y, z).applyMatrix4(k.at), color, power, down }; lamps.push(lamp); return lamp; }
 function stoneLantern(k, x, z, s = 1) {
   k.within(x, 0, z, 0, () => { const S = [s, s, s], add = (g, y, c = STONE, m = 'stone', ry = 0) => k.add(m, g, 0, y * s, 0, c, 0, ry, 0, S);
     add(cyl(0.34, 0.4, 0.18, 6), 0.09); add(cyl(0.13, 0.17, 0.92, 12), 0.62); add(cyl(0.34, 0.2, 0.16, 6), 1.14); add(box(0.32, 0.32, 0.32), 1.38, 0xffb45e, 'lamp');
