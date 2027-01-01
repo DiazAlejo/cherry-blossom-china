@@ -3,6 +3,8 @@
 'use strict';
 const { camera, draw, HAZE, MAP, QUAD, renderer, rng, scene, sun, SUN, TREES } = hub;
 const LOW = 40, HIGH = 120, START = 12;
+// Where wind carries petals away from the cherries: both sides of the temple hall, from under its ceiling, and the east pond. x, highest point, z.
+const BLOWN = [[-2.6, 4.2, -3], [4.8, 4.2, 3.4], [14.6, 4.5, -11.6]];
 const size = new THREE.Vector2(), warm = HAZE.color.clone().lerp(new THREE.Color(0.94, 0.73, 0.58), 0.20);
 let petals, shafts;
 
@@ -14,24 +16,24 @@ function makePetals() {
     p.setXYZ(i, x * (y > 0 ? 0.8 : y < 0 ? 0.45 : 1.05), y, (x * x + y * y) * 0.5);
   }
   g.setIndex(cup.index); g.setAttribute('position', p);
-  const crowns = TREES.filter((t) => t.kind === 'cherry' && t.y > 0 && Math.abs(t.x) < 20);
+  const drifts = [...TREES.filter((t) => t.hero).map(({ x, z }) => [x, 5.8, z]), ...BLOWN];
   const seed = rng(6128), flight = [], anchor = [];
   for (let i = 0; i < HIGH; ++i) {
-    const tree = crowns[i % crowns.length], a = seed() * Math.PI * 2, r = 0.6 + 3.4 * seed();
-    anchor.push(tree.x + r * Math.cos(a), tree.z + r * Math.sin(a));
+    const [x, top, z] = drifts[i % drifts.length], a = seed() * Math.PI * 2, r = 0.6 + 3.4 * seed();
+    anchor.push(x + r * Math.cos(a), top, z + r * Math.sin(a));
     flight.push(seed(), seed(), seed(), seed());
   }
-  g.setAttribute('anchor', new THREE.InstancedBufferAttribute(new Float32Array(anchor), 2));
+  g.setAttribute('anchor', new THREE.InstancedBufferAttribute(new Float32Array(anchor), 3));
   g.setAttribute('flight', new THREE.InstancedBufferAttribute(new Float32Array(flight), 4));
   const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { elapsed: { value: 0 } },
-    vertexShader: `attribute vec2 anchor; attribute vec4 flight; uniform float elapsed; varying float pink;
+    vertexShader: `attribute vec3 anchor; attribute vec4 flight; uniform float elapsed; varying float pink;
       void main() {
         float age = fract(flight.x + elapsed * mix(.12,.19,flight.y)), phase = flight.z * 43.;
         float t = elapsed * (1.4 + flight.w * 2.) + phase, s = elapsed * (1. + flight.z * 2.) + 2. * phase;
         vec3 b = vec3(anchor.x + (age - .5) * 2.8 + sin(phase + elapsed * .9) * .55,
-          mix(5.8,.52,age) + sin(elapsed * 1.3 + phase) * .10, anchor.y + cos(elapsed * .7 + phase) * .65);
+          mix(anchor.y,.52,age) + sin(elapsed * 1.3 + phase) * .10, anchor.z + cos(elapsed * .7 + phase) * .65);
         float d = distance(b,cameraPosition);
-        vec3 q = position * mix(.045,.082,flight.w) * smoothstep(1.,3.,d) * (1.-smoothstep(19.,28.,d))
+        vec3 q = position * mix(.065,.142,flight.w) * smoothstep(1.,3.,d) * (1.-smoothstep(19.,28.,d))
           * smoothstep(0.,.12,age) * (1.-smoothstep(.86,1.,age));
         q.xz = mat2(cos(t),sin(t),-sin(t),cos(t)) * q.xz;
         q.yz = mat2(cos(s),sin(s),-sin(s),cos(s)) * q.yz;
