@@ -1,7 +1,7 @@
 // Hub section 19: title. A plain script hub.html loads in order; its names go on the shared hub object.
 (async function () {
 'use strict';
-const { $, abs, max, min, mix, Q4, round, sqrt, V3, MAP, decks, solids, camera, canvas, scene, U, app, bunkers, me, vmCam, vmScene, SPOTS, SWITCHES, TARGETS, HAZE, SUN, clock0, DETAIL, hubGroup, parts, timed, took, PIECES, RUNNERS, runTargets, setMoving, stampShadows, floorAt, keys, lookOut, step, enterArena, zoneAt, inArea, pull, putAway, shoot, vmSun, advise, FLAGS, hint, lock, locked, onButton, orbit, show, TAGS, VIEWER, VIEWS } = hub;
+const { $, abs, max, min, mix, Q4, round, sqrt, V3, MAP, decks, solids, camera, canvas, scene, U, app, bunkers, me, vmCam, vmScene, SPOTS, SWITCHES, TARGETS, HAZE, SUN, clock0, DETAIL, hubGroup, parts, timed, took, PIECES, RUNNERS, runTargets, setMoving, drill, stampShadows, floorAt, keys, lookOut, step, enterArena, zoneAt, inArea, pull, putAway, shoot, vmSun, advise, FLAGS, hint, lock, locked, onButton, orbit, show, TAGS, VIEWER, VIEWS } = hub;
 /* ============================================================================
    19. TITLE
    The game's title screen, over the hub. Esc brings it back, and entering again
@@ -22,8 +22,8 @@ Object.assign(quality, {
   speedNote: ' This is for matches: the hub looks the same on every choice.',
 });
 Object.assign(menu, {
-  cover() { keys.clear(); hub.talk.close(); putAway(true); hint(); clearTimeout(hub.placeTimer); $('place').classList.remove('on'); for (const id of ['cross', 'ammo']) $(id).hidden = true; },
-  stage(on) { if (on && locked()) document.exitPointerLock(); if (atSpot) { atSpot = on; return; } if (on) { Object.assign(this.hero, { vx: 0, vz: 0, pitch: 0, lean: 0 }).show(true); camera.fov = 40; camera.near = 0.08; camera.updateProjectionMatrix(); } },
+  cover() { drill.cancel(); keys.clear(); hub.talk.close(); putAway(true); hint(); clearTimeout(hub.placeTimer); $('place').classList.remove('on'); for (const id of ['cross', 'ammo']) $(id).hidden = true; },
+  stage(on) { if (on && locked()) document.exitPointerLock(); if (atSpot) { atSpot = on; return; } if (drill.playScreens.includes(app.screen)) return; if (on) { Object.assign(this.hero, { vx: 0, vz: 0, pitch: 0, lean: 0 }).show(true); camera.fov = 40; camera.near = 0.08; camera.updateProjectionMatrix(); } },
   enter() { this.hide(); show('walk'); canvas.focus(); lock(); },
   pause() { if (!app.screen && !hub.leaving && !hub.graphicsLost) this.show('title'); }, // leaving the page or losing graphics frees the pointer too
 });
@@ -66,20 +66,22 @@ function frame(now) {
   if (hub.graphicsLost) return;
   requestAnimationFrame(frame); const gone = (now - last) / 1000, dt = min(gone, 0.05); last = now;
   hub.privateGame.resume();
-  if (app.screen) { if (atSpot) lookOut(dt, true); else menu.film(dt); hub.others.rest(dt); }
+  if (app.screen) { if (atSpot || drill.playScreens.includes(app.screen)) lookOut(dt, true); else menu.film(dt); hub.others.rest(dt); }
   else if (hub.view === 'walk') step(dt);
   else orbit.update();
-  if (hub.view === 'walk' && !app.screen) { lookOut(dt); $('cross').hidden = !inArea(); hub.aimed = onButton(0, 0, 2.2, 0.3); hint(advise(now)); const z = zoneAt(me.x, me.z)?.name || ''; if (z !== hub.zone) { hub.zone = z; clearTimeout(hub.placeTimer); $('place').classList.toggle('on', !!z); if (z) { $('place').textContent = z; hub.placeTimer = setTimeout(() => $('place').classList.remove('on'), 3200); } } }
+  if (hub.view === 'walk' && !app.screen) { if (!drill.active) lookOut(dt); $('cross').hidden = !inArea(); hub.aimed = onButton(0, 0, 2.2, 0.3); hint(advise(now)); const z = zoneAt(me.x, me.z)?.name || ''; if (z !== hub.zone) { hub.zone = z; clearTimeout(hub.placeTimer); $('place').classList.toggle('on', !!z); if (z) { $('place').textContent = z; hub.placeTimer = setTimeout(() => $('place').classList.remove('on'), 3200); } } }
   if (hub.view === 'map') for (const { e, p } of TAGS) { tagAt.copy(p).project(camera); e.style.transform = `translate(${(tagAt.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - tagAt.y * 0.5) * innerHeight}px) translate(-50%, -50%)`; }
   hub.others.draw(dt, hub.view === 'walk' && (!app.screen || atSpot));
   U.uTime.value += dt; globalThis.U.uTime.value += dt;
-  for (let left = min(gone, 1); left > 1e-6; left -= 0.05) { const h = min(left, 0.05); runTargets(h); shoot(h); } // short steps, so a slow picture changes no shot
+  const drilling = drill.advance(gone);
+  if (!drilling) for (let left = min(gone, 1); left > 1e-6; left -= 0.05) { const h = min(left, 0.05); runTargets(h); shoot(h); } // short steps, so a slow picture changes no shot
   hub.noteRange(gone);
   if (hub.stamp) { hub.stamp = false; stampShadows(); } drawDarts();
   if (hub.view === 'walk' && !app.screen) {
     const fov = hub.held ? mix(VIEWS.walk.fov + 4 * gun.run, BL[gun.id].ads, ss(0, 1, gun.ads)) : VIEWS.walk.fov; if (abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    $('cross').classList.toggle('aiming', hub.held && gun.ads > 0.5); $('ammo').hidden = !hub.held; if (hub.held) { const n = gun.s.mag + gun.s.chamber, t = gun.rel ? 'Reloading' : `${n} ${n === 1 ? 'dart' : 'darts'}`; if ($('ammo').textContent !== t) $('ammo').textContent = t; gun.draw(dt); }
+    $('cross').classList.toggle('aiming', hub.held && gun.ads > 0.5); $('ammo').hidden = !hub.held; if (hub.held) { const n = gun.s.mag + gun.s.chamber, t = gun.rel ? 'Reloading' : `${n} ${n === 1 ? 'dart' : 'darts'}`; if ($('ammo').textContent !== t) $('ammo').textContent = t; if (!drilling) gun.draw(dt); }
   }
+  drill.draw();
   parts.lanterns.near(camera.position);
   for (const [m, d, p] of DETAIL) m.visible = camera.position.distanceTo(p) < d;
   scene.fog.density = hub.view === 'map' ? 0 : HAZE.density * (hub.view === 'walk' ? 1 : min(1, 77 / camera.position.distanceTo(orbit.target))); // thinner as you zoom out past the Hub view
@@ -96,5 +98,5 @@ if (VIEWER) { $('views').hidden = $('fps').hidden = false; show('hub'); } else {
 if (hub.graphicsLost) return;
 timed('firstFrame', () => { hub.renderer.render(scene, camera); stampShadows(); }); finishLoading(); requestAnimationFrame(frame); if (!VIEWER) prefetchMatch();
 hub.renderer.compileAsync(vmScene, vmCam).catch(() => {}); // behind the open page, so the blaster does not hold it up
-if (FLAGS.includes('debug')) window.HUB = { others: hub.others, THREE, U, renderer: hub.renderer, scene, camera, orbit, hub: hubGroup, parts, me, keys, solids, decks, show, step, floorAt, zoneAt, TARGETS, SPOTS, MAP, RUNNERS, SWITCHES, PIECES, darts, gun, app, bunkers, WALLS, dartI, solve, BL, pull, putAway, shoot, inArea, fireDart, get held() { return hub.held; }, setMoving, runTargets, lookOut, took, get moving() { return hub.moving; }, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
+if (FLAGS.includes('debug')) window.HUB = { others: hub.others, THREE, U, renderer: hub.renderer, scene, camera, orbit, hub: hubGroup, parts, me, keys, solids, decks, show, step, floorAt, zoneAt, TARGETS, SPOTS, MAP, RUNNERS, SWITCHES, PIECES, darts, gun, app, bunkers, WALLS, dartI, solve, BL, pull, putAway, shoot, inArea, fireDart, get held() { return hub.held; }, setMoving, runTargets, lookOut, took, drill, get moving() { return hub.moving; }, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
 })();

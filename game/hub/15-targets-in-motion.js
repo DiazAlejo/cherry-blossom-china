@@ -18,13 +18,36 @@ function roll(r) { // one tick toward the goal, never faster than it can still b
   r.was = r.at; const to = moving ? r.ends[r.goal] : r.home, d = to - r.at, want = Math.sign(d) * min(r.top, sqrt(1.6 * PUSH * abs(d))); r.v += clamp(want - r.v, -PUSH * TICK, PUSH * TICK);
   if (d * r.v >= 0 && abs(r.v * TICK) >= abs(d)) { r.at = to; r.v = 0; if (moving) r.goal = 1 - r.goal; } else r.at += r.v * TICK;
 }
-function runTargets(dt) {
-  if (!rolling && !struck) return; for (owed += dt; owed >= TICK; owed -= TICK) { if (rolling) RUNNERS.forEach(roll); if (struck) react(); }
-  for (const r of RUNNERS) { r.group.position[r.axis] = mix(r.was, r.at, owed / TICK); r.group.updateMatrixWorld(true); }
-  for (const p of PIECES) { p.group.rotation.x = mix(p.was.a, p.a, owed / TICK); p.group.position.lerpVectors(p.was.at, p.at, owed / TICK); p.group.updateMatrixWorld(true); }
+function advanceTargets() {
+  if (rolling) RUNNERS.forEach(roll);
+  if (struck) react();
+}
+function poseTargets(fraction) {
+  for (const r of RUNNERS) { r.group.position[r.axis] = mix(r.was, r.at, fraction); r.group.updateMatrixWorld(true); }
+  for (const p of PIECES) { p.group.rotation.x = mix(p.was.a, p.a, fraction); p.group.position.lerpVectors(p.was.at, p.at, fraction); p.group.updateMatrixWorld(true); }
   if (!moving && RUNNERS.every((r) => r.at === r.home && r.was === r.home)) rolling = false;
   stamp = true;
 }
+function runTargets(dt) {
+  if (!rolling && !struck) return;
+  for (owed += dt; owed >= TICK; owed -= TICK) advanceTargets();
+  poseTargets(owed / TICK);
+}
+function tickTargets() {
+  advanceTargets();
+  poseTargets(1); // collision sees this step's pose, never the interpolated pose of a picture
+}
+function resetTargets() {
+  owed = 0;
+  struck = false;
+  for (const r of RUNNERS) { r.at = r.was = r.home; r.v = 0; }
+  for (const p of PIECES) {
+    Object.assign(p, { a: 0, w: 0, down: false, live: false, up: 0 });
+    p.at.copy(p.home); p.v.set(0, 0, 0); p.was.a = 0; p.was.at.copy(p.home);
+  }
+  poseTargets(1);
+}
+
 /* What a dart does to each piece. a is its turn about its foot, w how fast that turns, at and v its place and speed.
    A fallen piece stands up again 2 seconds after the last of its target fell, or 8 seconds after the last hit. */
 const PIECES = TARGETS.flatMap((t) => t.parts), FLAT = -1.45, RISE = 0.6; let struck = false, stamp = true;
@@ -78,5 +101,5 @@ const stampShadows = (() => {
 
 Object.defineProperty(hub, 'moving', { get: () => moving, set: (v) => { moving = v; }, enumerable: true });
 Object.defineProperty(hub, 'stamp', { get: () => stamp, set: (v) => { stamp = v; }, enumerable: true });
-Object.assign(hub, { hitPiece, setMoving, runTargets, stampShadows, RUNNERS, PIECES });
+Object.assign(hub, { hitPiece, setMoving, runTargets, tickTargets, resetTargets, targetStep: TICK, stampShadows, RUNNERS, PIECES });
 })();

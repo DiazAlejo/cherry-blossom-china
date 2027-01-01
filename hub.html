@@ -44,6 +44,18 @@
   #cross.aiming { opacity: 0; }
   #hit { position: fixed; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px; opacity: 0; pointer-events: none; }
   #ammo { position: fixed; right: var(--pad); bottom: calc(var(--pad) + env(safe-area-inset-bottom)); padding: 9px 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #range-hud { position: fixed; top: var(--pad); left: 50%; transform: translateX(-50%); padding: 8px 16px; width: max-content; max-width: calc(100% - 2 * var(--pad)); text-align: center; pointer-events: none; font-variant-numeric: tabular-nums; }
+  #range-timer { display: block; color: #ffb486; font-size: 19px; }
+  #range-last { min-height: 1.4em; color: var(--ink-2); }
+  #range-marker { position: fixed; top: 0; left: 0; width: 16px; height: 11px; background: #ffd589; clip-path: polygon(0 0, 100% 0, 50% 100%); pointer-events: none; }
+  #menu:is([data-screen=range-setup], [data-screen=range-result]) { background: linear-gradient(90deg, rgba(24,14,18,.96), rgba(24,14,18,.88) 44%, rgba(24,14,18,.34) 100%); }
+  #range-result .items { margin-top: 14px; }
+  #range-offer { max-width: 42ch; }
+  #range-list { width: min(360px, 100%); max-height: min(22vh, 170px); overflow: auto; margin-top: 12px; padding: 0 12px; background: rgba(24,14,18,.78); border: 1px solid var(--line); }
+  #range-list table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
+  #range-list th, #range-list td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  #range-list thead { position: sticky; top: 0; background: #291a20; }
+  #range-list tbody tr:last-child th, #range-list tbody tr:last-child td { border: 0; }
   #veil.lost { place-content: center; justify-items: center; gap: 16px; transition: none; }
   #veil.lost button { min-height: 44px; padding: 0 18px; border-radius: 5px; background: var(--accent); color: #1d0d05; font-weight: 700; }
   #veil.lost button:hover { background: #ff8a52; }
@@ -81,6 +93,12 @@
 <div id="fps" class="panel" hidden>-- FPS</div>
 <div id="cross" hidden></div>
 <svg id="hit" viewBox="0 0 30 30" aria-hidden="true"><path d="M4 4l6 6M26 4l-6 6M4 26l6-6M26 26l-6-6" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>
+<div id="range-marker" aria-hidden="true" hidden></div>
+<section id="range-hud" class="panel" aria-label="Range drill" hidden>
+  <strong id="range-timer">30 s</strong>
+  <p id="range-tally"></p>
+  <p id="range-last" role="status"></p>
+</section>
 <div id="ammo" class="panel" hidden></div>
 <div id="place" aria-live="polite"></div>
 <div id="hint" class="panel" hidden></div>
@@ -163,6 +181,33 @@
   <div class="items"><button class="item primary" id="queue-cancel" data-row>Leave queue</button></div>
   <p class="note" id="queue-note" role="status"></p>
 </section>
+<section class="screen" id="range-setup" aria-labelledby="range-name" hidden>
+  <p class="kicker">Firing range</p>
+  <h2 id="range-name">Range drill</h2>
+  <p class="note">30 seconds. Hit the marked target to move to the next one.</p>
+  <p class="note" id="range-offer" hidden></p>
+  <div class="items">
+    <div class="choice" id="range-distance" data-row role="group" aria-label="Distance">
+      <span>Distance</span><button data-band="all">All</button><button data-band="near">Near</button><button data-band="middle">Middle</button><button data-band="far">Far</button>
+    </div>
+    <div class="choice" id="range-blaster" data-row role="group" aria-label="Blaster"><span>Blaster</span></div>
+    <button class="item primary" id="range-go" data-row>Start drill</button>
+    <button class="item" id="range-back" data-row>Back to the range</button>
+  </div>
+</section>
+<section class="screen" id="range-result" aria-labelledby="range-verdict" hidden>
+  <p class="kicker">Firing range</p>
+  <h2 id="range-verdict">Drill complete</h2>
+  <p class="note" id="range-result-tally"></p>
+  <div id="range-list" tabindex="0" role="region" aria-label="Dart results" hidden>
+    <table aria-label="Dart results"><thead><tr><th scope="col">Dart</th><th scope="col">Result</th><th scope="col">Target distance</th></tr></thead><tbody></tbody></table>
+  </div>
+  <div class="items">
+    <button class="item primary" id="range-retry" data-row>Set up another drill</button>
+    <button class="item" id="range-done" data-row>Back to the range</button>
+  </div>
+  <p class="note">This score is not saved.</p>
+</section>
 <p id="keys" aria-hidden="true"></p>
 </div>
 <div id="veil"><span role="status">Downloading the hub…</span></div>
@@ -225,6 +270,7 @@
 <script src="game/ui/menu.js"></script>
 <script src="game/ui/account.js"></script>
 <script src="game/hub/07b-models.js"></script>
+<script src="game/match/practice-distance.js"></script>
 <script src="game/hub/08-range.js"></script>
 <script src="game/hub/09-store.js"></script>
 <script src="game/world/caustics.js"></script>
@@ -240,6 +286,7 @@
 <script src="game/hub/17b-others.js"></script>
 <script src="game/hub/17c-talk.js"></script>
 <script src="game/hub/17d-record.js"></script>
+<script src="game/hub/17e-drill.js"></script>
 <script src="game/hub/18-views.js"></script>
 <script src="game/hub/18b-queue.js"></script>
 <script src="game/hub/18c-private.js"></script>

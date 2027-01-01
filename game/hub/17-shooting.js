@@ -19,10 +19,10 @@ function pull() { // false outside the shooting area
 }
 function putAway(now = false) { if (now) { held = app.active = false; app.mouse = 0; return; } if (!held || away) return; away = true; app.mouse = gun.q = gun.rel = gun.rack = 0; gun.swapT = 2 * HAND - max(0, gun.swapT); gun.swapped = true; audio?.mag(2); }
 const drawn = () => { if (!held) return 0; const t = max(0, gun.swapT) / HAND; return clamp(away ? t - 1 : 1 - t); }; // 0 put away .. 1 in the hands
-function shoot(dt) {
+function shoot(dt, canFire = true) {
   if (held) {
     if (!inArea()) putAway(); app.active = !away; heldFor += dt; stance.lean = me.lean; gun.s.spare = 1; // practice never runs out of magazines
-    gun.tick(dt, !away); if (away && gun.swapT <= HAND) putAway(true);
+    gun.tick(dt, !away && canFire); if (away && gun.swapT <= HAND) putAway(true);
   }
   stepDarts(dt);
 }
@@ -38,7 +38,7 @@ for (const o of solids) reg({ ...o }, o.r ?? hypot(o.hx, o.hz));
 }
 for (const t of TARGETS) {
   const spot = { c: 1, s: 0, rad: 1.1, h: 2.4, moves: true }, back = new M4(), q = new V3(), knock = { gong: 'steel', plates: 'steel' }[t.kind] ?? 'wood';
-  for (const p of t.parts) bunkers.push({ ...spot, knock, kind: { geo: p.shade }, m: p.group, get x() { return p.group.matrixWorld.elements[12]; }, get z() { return p.group.matrixWorld.elements[14]; }, struck: (d) => hitPiece(p, d),
+  for (const p of t.parts) bunkers.push({ ...spot, knock, kind: { geo: p.shade }, m: p.group, target: t, get x() { return p.group.matrixWorld.elements[12]; }, get z() { return p.group.matrixWorld.elements[14]; }, struck: (d) => hitPiece(p, d),
     inside(x, y, z) { if (p.down) return null; q.set(this.x + x, y, this.z + z).applyMatrix4(back.copy(p.group.matrixWorld).invert()).add(p.home); return p.hit(q.x, q.y - p.lift, q.z) ? [0, 0, 1] : null; } });
   if (t.run) bunkers.push({ ...spot, knock: 'steel', kind: { geo: t.still.shade }, m: t.still.group, get x() { return t.group.position.x; }, get z() { return t.group.position.z; }, inside: (x, y, z) => y < 0.2 && abs(x) < 0.34 && abs(z) < 0.34 ? [0, 0, 1] : null });
 }

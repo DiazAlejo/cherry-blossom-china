@@ -7,8 +7,8 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
  make(){for(let t=0;t<2;t++)for(let i=0;i<SIZES[t];i++)this.chars.push(new Char(t,i));this.you=this.chars[0];this.you.wear(settings.vest)},
  show(v){if(!v)net?.close();if(v&&!this.chars.length)this.make();if(v){this.saved={x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch};if(!this.on)this.newPoint(true)}else Object.assign(me,this.saved,{vx:0,vz:0})},
  // Every start is a new match, except the one after the graphics were lost, which takes up its score; a paused one is resumed instead
- start(score=[0,0],tags=0){this.on=true;this.score=score;this.tags=tags;this.newPoint();$('#feed').textContent='';online.join();hud()},
- end(){net?.close();this.on=false;this.newPoint(true);clearTimeout(big.t);$('#feed').textContent=''},
+ start(score,tags=0){this.practice=!score&&!/[#&]room=/.test(location.hash)?PracticeDistance.tally():null;this.on=true;this.score=score??[0,0];this.tags=tags;this.newPoint();$('#feed').textContent='';online.join();hud()},
+ end(){this.practice=null;net?.close();this.on=false;this.newPoint(true);clearTimeout(big.t);$('#feed').textContent=''},
  newPoint(demo){clearDarts();replay.reset();this.phase=demo?'idle':'count';this.t=POINT.count;this.clock=POINT.seconds;this.cleared=null;this.filmed=false;
   for(const c of this.chars){const d=TEAM[c.team].dir;Object.assign(c,{x:-d*(FX-1.15),z:[3.4,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,dive:0,vault:0,recover:0,out:false,outT:0,ready:.2,rel:0,mag:LOAD,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:chance()*NetShared.BOTS.firstThink,adv:rr(...NetShared.BOTS.advance.first),leanT:0,st:'stand',react:0,duck:0,climb:null,vy:0,alarm:false,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}
   const y=this.you;Object.assign(me,{x:y.x,z:y.z,y:0,vx:0,vz:0,yaw:y.yaw,pitch:0});stance.reset();this.you.ghost(!demo);this.spec=null;this.wasOut=false;this.downT=0;tip('');gun.refill();$('#out').style.opacity=0;big('');this.lastN=6;hud()},
@@ -36,12 +36,15 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
  hitChar(c,d){if(c.out||this.phase!=='live')return;if(c===this.you)replay.tagged(d);this.putOut(c);this.tell(c,d)},
  putOut(c){if(c.climb!=null)this.drop(c);c.out=true;if(c.vault>0)pushOut(c,.32,0);c.dive=c.vault=c.recover=0;c.mode='off';c.offT=0},
  tell(c,d){const by=d.by,dist=hypot(d.from.x-c.x,d.from.z-c.z);
+  if(this.practice&&(c===this.you||by===this.you))this.practice[PracticeDistance.band(dist)]+=c===this.you?1:-1;
   feed(`${by.name} tagged ${c.name} from ${dist.toFixed(0)} m`,by.team);if(by===this.you){hitMark();audio?.ui(1320,.09,.28);audio?.ui(1760,.14,.22);this.tags=(this.tags||0)+1}
   if(c===this.you){big('You are out',`${by.name} got you from ${dist.toFixed(0)} m`);$('#out').style.opacity=1;this.downT=1.7;gun.lower=1;gun.q=0}hud()},
  go(){this.phase='live';big('Go','');audio?.horn(.7);clearTimeout(big.t);big.t=setTimeout(()=>big(''),700)},
  win(t,why){if(this.phase!=='live'&&this.phase!=='scene')return;this.cleared=null;
   for(const c of this.chars)if(c.climb!=null&&c.climb<CLIMB-1e-9)this.drop(c);  // the point is over, so a half-done climb rings nothing
-  if(t!==null)this.score[t]++;this.pointBanner(t,why,this.chars.some(c=>c.climb!=null));this.t=this.phase==='over'?POINT.over:POINT.won;hud()},
+  if(t!==null)this.score[t]++;this.pointBanner(t,why,this.chars.some(c=>c.climb!=null));
+  if(this.phase==='over'){if(this.practice)PracticeDistance.finish(this.practice);this.practice=null}
+  this.t=this.phase==='over'?POINT.over:POINT.won;hud()},
  pointBanner(t,why,low=false){const final=t!==null&&this.score[t]>=POINT.points;this.phase=final?'over':'won';clearTimeout(big.t);audio?.horn(1.1);
   if(t===null)big('No point',why);else{audio?.chord(t===this.you.team);big(final?`${TEAM[t].name} take the match`:`Point to the ${TEAM[t].name.split(' ')[1]}`,final?`${this.score[0]} to ${this.score[1]}`:why,low)}if(final)tip('')},
  // Once a side has nobody left, cycle through the opponents instead of keeping the last teammate in view.

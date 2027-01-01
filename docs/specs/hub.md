@@ -20,7 +20,11 @@ About 10-15 players. A new arrival joins the fullest hub with room. Players see 
 
 ## Shooting range
 
-The blaster comes out inside the shooting area and goes away on leaving it. While it is out the view is first person, as in the matches it practises for. Targets react to hits. Range play counts toward nothing.
+Press G for free practice inside the shooting area. The blaster goes away on leaving it. While it is out the view is first person, as in a match. The three blaster keys switch between Lantern, Carbon and Midnight, with the same dart flight, spread and reloads as in matches. Targets react to hits.
+
+At the firing line, press V to set up a 30-second drill. Choose All or practise Near (under 12 m), Middle (12 to under 20 m) or Far (20 m and beyond), grouped by each target's resting position from the line. The drill uses the same 13 targets and runs their rails. Hit the marked target to move the mark. The timer, targets and darts advance in fixed steps. Darts already in the air at the buzzer can still count. The live tally and final list show darts fired, marked targets hit and the distance to the marked target at each shot, even on a miss. V stops a running drill; leaving the shooting area also stops it.
+
+Range play counts toward nothing. The score is shown at the end and forgotten when dismissed; it does not earn anything or affect other players. Only a practice suggestion may carry over: after a complete offline match, the game suggests the distance band with the biggest excess of tags taken over tags given. It keeps just the band in this browser, not the match tally. If no band went worse, there is no suggestion.
 
 ## Online matches
 
