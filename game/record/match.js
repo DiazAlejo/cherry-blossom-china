@@ -24,12 +24,12 @@ const player=c=>{const p=plain(c);for(const k of SHOWN)delete p[k];return p};
 const dot=p=>p&&{x:p.x,z:p.z},view=()=>[cam.position.x,cam.position.y,cam.position.z,cam.rotation.x,cam.rotation.y,cam.rotation.z,cam.fov];
 function look(v){cam.position.set(v[0],v[1],v[2]);cam.rotation.set(v[3],v[4],v[5]);setFov(v[6])}
 // At the first step of a point nothing is in the air and no bot has a plan, so this is all there is. Everyone has just been put at their start: the boots begin again there from where their stride was, and the fades from none
-function begin(){return{game:{score:[...game.score],...plain(game)},me:plain(me),stance:plain(stance),gun:{...plain(gun),state:gun.state.map(s=>({...s}))},weight:plain(weight),wind:U.uTime.value,view:view(),
+function begin(){return{game:{score:[...game.score],...plain(game)},me:plain(me),stance:plain(stance),gun:{...plain(gun),state:gun.state.map(s=>({...s}))},weight:plain(weight),move:keepOfflineMove(),wind:U.uTime.value,view:view(),
   chars:game.chars.map(c=>({...player(c),was:dot(c.was)??null,stride:[c.gait.ph,c.gait.back]}))}}
 function fresh(){for(const c of game.chars){c.gait=newGait(c.gait.ph,c.gait.back);c.fade=newFade()}replay.reset();swing()}
 // A dart can land on the arm that rings, and that arm follows the rope. Without a kept swing the bells hang still, or one rung in the point before would swing on into this one
 function swing(kept=[]){BELLS.forEach((b,i)=>{b.swing.bring(kept[i]);b.drawn=null})}
-function rest(s){const{score,...g}=s.game;putPlain(game,g);game.score=[...score];putPlain(me,s.me);putPlain(stance,s.stance);const{state,...own}=s.gun;putPlain(gun,own);gun.state=state.map(x=>({...x}));putPlain(weight,s.weight);U.uTime.value=s.wind;look(s.view);
+function rest(s){const{score,...g}=s.game;putPlain(game,g);game.score=[...score];putPlain(me,s.me);putPlain(stance,s.stance);const{state,...own}=s.gun;putPlain(gun,own);gun.state=state.map(x=>({...x}));putPlain(weight,s.weight);restoreOfflineMove(s.move);U.uTime.value=s.wind;look(s.view);
   game.chars.forEach((c,i)=>{const{was,stride,...p}=s.chars[i],shown=Object.fromEntries(SHOWN.map(k=>[k,c[k]]));putPlain(c,p);Object.assign(c,shown);c.was=was&&{...was};c.gait=newGait(...stride);c.fade=newFade()})}
 // Any later step, kept in this page only: the paths, what each bot saw, the darts and the last seconds of the replay too
 function keep(){return{...begin(),rolls:[...rolls],cleared:game.cleared&&{...game.cleared},spec:game.spec,eye:game.eye?.clone()??null,watcher:{...game.view,at:game.view.at.clone()},bells:BELLS.map(b=>b.swing.keep()),replay:replay.keep(),dHead,dTop,dSeq,

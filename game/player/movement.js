@@ -15,7 +15,13 @@ const MOVE_DT=1/60,MOVE_STANCES=['stand','crouch','prone','kneel'];
 const offlineMove=NetShared.emptyMove(),previewMove=NetShared.emptyMove();
 const moveInput={seq:0,forward:0,right:0,yaw:0,pitch:0,buttons:0},moveView={x:0,z:0,lift:0},movePresses=[];
 let moveCarry=0,moveSpeed=0,moveAds=0;
-function resetOfflineMove(){moveCarry=moveSpeed=moveAds=0;movePresses.length=0;offlineMove.held=0;offlineMove.stance=0}
+function keepOfflineMove(){return{carry:moveCarry,speed:moveSpeed,ads:moveAds,held:offlineMove.held,stance:offlineMove.stance,presses:movePresses.map(p=>({...p}))}}
+function restoreOfflineMove(saved){
+  moveCarry=saved?.carry??0;moveSpeed=saved?.speed??0;moveAds=saved?.ads??0;
+  offlineMove.held=saved?.held??0;offlineMove.stance=saved?.stance??0;movePresses.length=0;
+  if(saved)for(const p of saved.presses)movePresses.push({...p})
+}
+function resetOfflineMove(){restoreOfflineMove()}
 function offlineCanMove(){return game.phase==='live'||game.phase==='won'}
 function queueMove(button){const [,,f,r]=wishDir();movePresses.push({button,f:button===MOVE_BUTTON.prone&&!f?1:f,r,yaw:me.yaw})}
 game.pendingMoveBlocksFire=function(){

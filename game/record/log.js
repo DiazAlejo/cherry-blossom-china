@@ -32,13 +32,16 @@ function numbersApart(a,b,name=''){if(a===null||b===null||typeof a!=='object'||t
 // A file can come from anyone, and what it says reaches the address of the page that watches it and the blaster's counts on screen
 const isNumber=v=>Number.isFinite(v),isObject=v=>!!v&&typeof v==='object',listOf=(v,ok)=>Array.isArray(v)&&v.every(ok);
 const NEEDS={dart:e=>isNumber(e.by),landed:e=>isObject(e.on),out:e=>isNumber(e.by)&&isNumber(e.who)&&isNumber(e.apart),climb:e=>isNumber(e.who),'off the ladder':e=>isNumber(e.who)&&isNumber(e.after),point:e=>e.side===null||e.side===0||e.side===1};
+const soundMove=m=>isObject(m)&&isNumber(m.carry)&&m.carry>=0&&m.carry<1/60&&isNumber(m.speed)&&m.speed>=0&&isNumber(m.ads)&&m.ads>=0&&m.ads<=1
+  &&Number.isInteger(m.held)&&m.held>=0&&m.held<=127&&Number.isInteger(m.stance)&&m.stance>=0&&m.stance<=3
+  &&listOf(m.presses,p=>isObject(p)&&(p.button===NetShared.BUTTON.jump||p.button===NetShared.BUTTON.prone)&&isNumber(p.f)&&Math.abs(p.f)<=1&&isNumber(p.r)&&Math.abs(p.r)<=1&&isNumber(p.yaw));
 function soundRound(r){if(!isObject(r)||!listOf(r.log,e=>isObject(e)&&isNumber(e.n)&&isNumber(e.t)&&typeof e.what==='string'&&(!Object.hasOwn(NEEDS,e.what)||NEEDS[e.what](e))))return false;
   if(r.where==='range')return true;
   const s=r.start,g=s?.gun;return r.where==='match'&&NetShared.MAPS.some(m=>m.id===r.field)&&listOf(r.size,n=>n===1||n===2||n===3)&&r.size.length===2&&isNumber(r.point)&&isNumber(r.seed)
     &&Array.isArray(r.steps)&&r.steps.length>0&&r.steps.every(isNumber)&&listOf(r.inputs,i=>Array.isArray(i)&&isNumber(i[0])&&typeof i[1]==='string')
     &&listOf(r.players,isObject)&&r.log.every(e=>[e.by,e.who].every(k=>k===undefined||r.players.some(p=>p.who===k)))
     &&[s?.game,s?.me,s?.stance,s?.weight,g].every(isObject)&&isNumber(s.wind)&&listOf(s.view,isNumber)&&s.view.length===7&&listOf(s.game.score,isNumber)&&s.game.score.length===2
-    &&listOf(s.chars,c=>isObject(c)&&listOf(c.stride?.slice?.(0,1),isNumber))&&s.chars.length===r.size[0]+r.size[1]
+    &&(s.move===undefined||soundMove(s.move))&&listOf(s.chars,c=>isObject(c)&&listOf(c.stride?.slice?.(0,1),isNumber))&&s.chars.length===r.size[0]+r.size[1]
     &&NetShared.BLASTERS.length===g.state?.length&&g.id in g.state&&isNumber(g.id)&&listOf(g.state,b=>isObject(b)&&isNumber(b.mag)&&isNumber(b.spare))}
 const record={rounds:[],opened:null,unsaved:0,
   // each page puts its own here: ends closes the round under way, and writing says whether there is one
