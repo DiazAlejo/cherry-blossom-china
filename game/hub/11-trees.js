@@ -168,7 +168,16 @@ function plantHeroes(group, trees, bark) {
     flowers.computeBoundingSphere(); // around all of High's, so a change of level cannot clip the crown
     return flowers;
   });
-  group.setQuality = (level) => { for (const f of batches) { f.geometry = level === 'high' ? high : low; f.count = FLOWERS[level === 'high' ? 'high' : 'low']; } };
+  // Alpha still chooses the covered samples. On High, replace their colour without writing that coverage
+  // into the world picture's lettering mask. The direct canvas needs no blending.
+  const foliage = new Set(group.children.map(o => o.material).filter(m => m.alphaToCoverage));
+  for (const m of foliage) Object.assign(m, { blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor,
+    blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+  group.setQuality = (level) => {
+    const detailed = level === 'high';
+    for (const m of foliage) m.blending = detailed ? THREE.CustomBlending : THREE.NormalBlending;
+    for (const f of batches) { f.geometry = detailed ? high : low; f.count = FLOWERS[detailed ? 'high' : 'low']; }
+  };
   group.setQuality('low');
 }
 

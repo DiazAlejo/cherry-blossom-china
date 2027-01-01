@@ -51,6 +51,31 @@ test('only High takes the hub offscreen, and releases its targets on a quality c
   assert.deepEqual(hub.errors, []);
 });
 
+// The High finish mistook partial flower and leaf coverage for lettering and left those edges ungraded.
+test('High keeps foliage coverage out of the lettering mask', async (t) => {
+  const game = await openPage('hub.html', { draws: false });
+  t.after(() => game.close());
+  await game.open('#debug&views');
+  await game.until('!!window.HUB');
+  const { seen, leaks } = await game.page.evaluate(() => {
+    document.querySelector('#graphics [data-v=high]').click();
+    const gl = HUB.renderer.getContext(), seen = new Set(), leaks = new Set();
+    for (const mesh of HUB.parts.trees.children) {
+      if (!mesh.material.alphaToCoverage) continue;
+      mesh.onAfterRender = () => {
+        seen.add(mesh.name);
+        if (!gl.isEnabled(gl.SAMPLE_ALPHA_TO_COVERAGE) || !gl.isEnabled(gl.BLEND) ||
+            gl.getParameter(gl.BLEND_SRC_ALPHA) !== gl.ZERO || gl.getParameter(gl.BLEND_DST_ALPHA) !== gl.ONE) leaks.add(mesh.name);
+      };
+    }
+    hub.renderPark();
+    return { seen: [...seen], leaks: [...leaks] };
+  });
+  assert.ok(seen.includes('hero.blossoms') && seen.some(n => n.endsWith('.leaves')) && seen.includes('ring.woods'));
+  assert.deepEqual(leaks, []);
+  assert.deepEqual(game.errors, []);
+});
+
 // Intent: tell a hub player when graphics stop, and let them reload into a working hub.
 test('shows why the hub stopped drawing and reloads from the recovery button', async (t) => {
   const hub = await openPage('hub.html', { draws: false });
