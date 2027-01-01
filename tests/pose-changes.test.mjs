@@ -14,7 +14,14 @@ const STATES = ['standing', 'moving', 'crouched', 'kneeling', 'prone', 'sliding'
 // Runs in the page. `changed(from, to, rate, how)` takes a soldier from one state to another as the match does, easing the same fields at the same pace and
 // setting at once what the match sets at once, and keeps every picture from just before the change.
 const addChangeLab = () => {
-  window.changed = (from, to, rate, { at = 0.2, watch = 0.8, far = false, phase = 0 } = {}) => {
+  // how deep each elbow, forearm, wrist and knee is in the capsules darts hit on the waist and the chest, in metres. c.hit holds the head first, then those two
+  const LIMBS = { 'left elbow': [4, 4], 'left forearm': [4, 5], 'left wrist': [5, 5], 'right elbow': [7, 7], 'right forearm': [7, 8], 'right wrist': [8, 8], 'left knee': [10, 10], 'right knee': [13, 13] };
+  const depths = (c) => Object.fromEntries(Object.entries(LIMBS).map(([name, [a, b]]) => { const p = c.J[a].clone().lerp(c.J[b], 0.5);
+    return [name, Math.max(0, ...c.hit.slice(1, 3).map(([from, to, r]) => r - new THREE.Line3(from, to).closestPointToPoint(p, true, new V3()).distanceTo(p)))]; }));
+  // the lowest drawn point of each boot over the ground, in metres
+  const boots = [11, 14].map((b) => { const at = bodyGeo.attributes.position, bone = bodyGeo.attributes.skinIndex, out = []; for (let i = 0; i < at.count; i += 5) if (bone.getX(i) === b) out.push(new V3().fromBufferAttribute(at, i).sub(new V3(...BIND[b]))); return out; });
+  const lowest = (c) => boots.map((points, k) => { const o = c.bones[11 + 3 * k], v = new V3(); return points.reduce((low, p) => Math.min(low, v.copy(p).applyQuaternion(o.quaternion).y), 0) + o.position.y + c.y; });
+  window.changed = (from, to, rate, { at = 0.2, watch = 0.8, far = false, phase = 0, plain = false } = {}) => {
     const c = game.chars[1], dt = 1 / rate, pictures = []; let now = null, vy = 0, slid = 0, aloft = false;
     Object.assign(c, { x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, ready: 1, rel: 0, spd: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, air: 0, lean: 0, dive: 0, vault: 0, recover: 0, outT: 0, out: false, kick: 0, climb: null, gait: newGait(phase) });
     c.fade = newFade();
@@ -50,13 +57,14 @@ const addChangeLab = () => {
     for (let i = 1; i <= Math.round((lead + before + watch) * rate); i++) {
       if (timed && i === Math.round(lead * rate) + 1) enter(from);
       if (i === Math.round((lead + before) * rate) + 1) enter(to);
-      step(); cam.position.set(c.x + (far ? 60 : 2), 1.6, c.z); c.pose(dt);
+      step(); cam.position.set(c.x + (far ? 60 : 2), 1.6, c.z); if (plain) c.fade = newFade(); c.pose(dt);
       if (i < (lead + before) * rate - 3) continue;
       const turn = new Q4().setFromAxisAngle(UP, c.yaw), here = new V3(c.x, c.y, c.z);
       pictures.push({ t: i / rate - lead - before, state: c.fade?.state, turn: [...c.bones.slice(0, 18).map((b) => turn.clone().multiply(b.quaternion)), turn.clone().multiply(c.gun.quaternion)], fingers: [...c.fingers.L, ...c.fingers.R].map((b) => b.quaternion.clone()),
         at: [...c.bones.slice(0, 18).map((b) => b.position.clone().applyQuaternion(turn).add(here)), c.gun.position.clone().applyQuaternion(turn).add(here)],
         // each hand seen from the blaster, and how far each boot on the ground is from where the stride has it
         hold: [5, 8].map((b) => c.bones[b].position.clone().sub(c.gun.position).applyQuaternion(c.gun.quaternion.clone().invert())),
+        deep: depths(c), low: lowest(c),
         boots: c.gait.feet.map((f, k) => f.down ? c.bones[11 + 3 * k].position.distanceTo(new V3(f.ax, FOOT + f.ay, f.az)) : null) });
     }
     return pictures;
@@ -73,6 +81,20 @@ const addChangeLab = () => {
     }
     return { turn: Math.round(turn * 10) / 10, name, t: Math.round(t * 1000) / 1000, move: Math.round(move * 10) / 10, mover };
   };
+  // the most the hips, the chest or the head change their speed of turning from one picture to the next, in degrees a second
+  window.hardest = (P) => {
+    const spin = (a, b) => { const q = b.clone().multiply(a.clone().invert()), side = q.w < 0 ? -1 : 1, n = Math.hypot(q.x, q.y, q.z); return new V3(q.x, q.y, q.z).multiplyScalar(n ? side * 2 * Math.atan2(n, Math.abs(q.w)) / n / (P[1].t - P[0].t) * 180 / PI : 0); };
+    let jolt = 0, name = '', t = 0;
+    for (let i = 2; i < P.length; i++) for (let j = 0; j < 3; j++) { const d = spin(P[i - 1].turn[j], P[i].turn[j]).distanceTo(spin(P[i - 2].turn[j], P[i - 1].turn[j])); if (d > jolt) { jolt = d; name = NAMES[j]; t = P[i].t; } }
+    return { jolt: Math.round(jolt * 10) / 10, name, t: Math.round(t * 1000) / 1000 };
+  };
+  // how much deeper than in the last pose before the change and in the new pose by itself, in centimetres
+  window.deepest = (P, plain) => {
+    const first = P.findIndex((p) => p.t > 0.001), old = P[first - 1]; let body = 0, part = '', t = 0, ground = 0;
+    for (let i = first; i < P.length; i++) { for (const k in old.deep) { const d = (P[i].deep[k] - Math.max(old.deep[k], plain[i].deep[k])) * 100; if (d > body) { body = d; part = k; t = P[i].t; } }
+      P[i].low.forEach((y, k) => { ground = Math.max(ground, (Math.min(0, old.low[k], plain[i].low[k]) - y) * 100); }); }
+    return { body: Math.round(body * 10) / 10, part, t: Math.round(t * 1000) / 1000, ground: Math.round(ground * 10) / 10 };
+  };
 };
 
 const lab = async () => { await match(); await value(`(${addChangeLab})()`); };
@@ -84,6 +106,26 @@ test('turns no joint more than 35 degrees in a 60th of a second in any change of
   assert.equal(seen.length, STATES.length * (STATES.length - 1) * RATES.length);
   assert.deepEqual(seen.filter((c) => !(c.turn <= 35)).map((c) => `${c.from} to ${c.to} at ${c.rate}: ${c.name} ${c.turn} degrees at ${c.t} s`), []);
   assert.deepEqual(page.errors, []);
+});
+
+// Intent: a change of move carries on at the speed each part already had, so it does not jolt the chest, the head or the hips by more than 110 degrees a second between two pictures.
+// Fixture: every ordered pair of states, at eight points of the stride where one of them is a run.
+test('jolts no chest, head or hips by more than 110 degrees a second in any change of state, at eight points of the stride', async () => {
+  await lab();
+  const seen = await value(`(() => { const S = ${JSON.stringify(STATES)}, out = [];
+    for (const from of S) for (const to of S) if (from !== to) for (let phase = 0; phase < ([from, to].includes('moving') ? 8 : 1); phase++) out.push({ from, to, phase, ...hardest(changed(from, to, 60, { phase: phase / 8 })) }); return out; })()`);
+  assert.equal(seen.length, 110 + 22 * 8);
+  assert.deepEqual(seen.filter((c) => !(c.jolt <= 110)).map((c) => `${c.from} to ${c.to}, stride ${c.phase}/8: ${c.name} ${c.jolt} degrees a second at ${c.t} s`), []);
+});
+
+// Intent: no limb goes deeper into the body during a fade than in the two poses it joins. The body here is the capsules darts hit, which the fade does not use, and the ground is measured at the drawn boot.
+// Fixture: every ordered pair of states, beside the same change drawn without a fade.
+test('takes no arm or knee deeper into the body, and no boot deeper into the ground, than the two poses do', async () => {
+  await lab();
+  const seen = await value(`(() => { const S = ${JSON.stringify(STATES)}, out = []; for (const from of S) for (const to of S) if (from !== to) out.push({ from, to, ...deepest(changed(from, to, 60), changed(from, to, 60, { plain: true })) }); return out; })()`);
+  // within 3 cm, what a vest and a sleeve give way, and 1 cm for a boot
+  assert.deepEqual(seen.filter((c) => c.body > 3).map((c) => `${c.from} to ${c.to}: ${c.part} ${c.body} cm deeper at ${c.t} s`), []);
+  assert.deepEqual(seen.filter((c) => c.ground > 1).map((c) => `${c.from} to ${c.to}: a boot ${c.ground} cm deeper`), []);
 });
 
 // Intent: "one small state file that names each soldier's state from the fields the game already keeps".

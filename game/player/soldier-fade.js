@@ -1,88 +1,181 @@
 'use strict';
-/* ================= the change from one state to the next: the last drawn pose fades into the new one, joint by joint =================
-   It runs on a finished pose, whatever built it. At a change it keeps how far each joint of the last picture was from the new pose, and lets that shrink to nothing.
-   Then the hands are put back on the blaster, the boots on the ground, and the elbows and knees between them.
-   A limb that lets go of what it held fades by the turns of its joints: a hand or a boot drawn straight from place to place would pass close to the shoulder or the hip, and the limb would fold up and spring open.
-   The body's turns are kept as seen from the soldier, a limb's from the part it hangs on. Places are kept as seen from the part they hang on, so a chest stays on its hips and a hand in its grip all the way through */
-const Q_HIPS=0,Q_CHEST=1,Q_HEAD=2,Q_GUN=3,Q_HAND=4,BODY_TURNS=6,Q_UPPER=6,Q_FORE=8,Q_THIGH=10,Q_SHIN=12,Q_BOOT=14,Q_MAG=16,Q_FINGER=17,KEPT_TURNS=Q_FINGER+30;  // two of a thing are left, then right
-const P_HIPS=0,P_CHEST=1,P_HEAD=2,P_GUN=3,P_HAND=4,P_SHOULDER=6,P_BOOT=8,P_MAG=10,KEPT_PLACES=11;
+/* ================= the change from one state to the next: the old pose goes on at its own speed and comes to rest while the new one takes over, part by part =================
+   It runs on a finished pose, whatever built it. At a change it keeps the last picture and how fast each part moved in it. From there the old pose coasts to a stop and the new one fades in over it, on one curve that starts and ends without a jolt.
+   Then the hands are put back on the blaster, the boots on the ground, and the elbows and knees between them, and no part may go deeper into the body than in the two poses.
+   An arm or a leg is kept as the way it points, which side its joint is on, and how far that joint is bent: any mix of two of those is an arm or a leg a body could have.
+   A hand or a boot drawn straight from place to place would pass close to the shoulder or the hip, and the limb would fold up and spring open.
+   The turns of the body, the blaster, the legs and the boots are kept as seen from the soldier, an arm's from the chest. Places are kept as seen from the part they hang on, so a chest stays on its hips and a hand in its grip all the way through */
+const Q_HIPS=0,Q_CHEST=1,Q_HEAD=2,Q_GUN=3,BODY_TURNS=3,Q_LIMB=4,Q_LEG=6,Q_HAND=8,Q_BOOT=10,Q_MAG=12,Q_FINGER=13,KEPT_TURNS=Q_FINGER+30;  // of two of a thing the left is first. The limbs are the arms, then the legs
+const P_HIPS=0,P_CHEST=1,P_HEAD=2,P_GUN=3,P_HAND=4,P_SHOULDER=6,P_MAG=8,P_ON_CHEST=9,KEPT_PLACES=10,BEND=KEPT_PLACES*3,KEPT_NUMBERS=BEND+4;  // after the places, in the same list, how far each limb is bent
 const LEAP=1.2;  // metres between two pictures past which a soldier was put somewhere new, not walked there. The foot of the ladder pulls one in from REACH_R
 const SWEEP=.9;  // radians a leg swings out on its way from ahead of low hips to behind them. Straight under them, it would go through the ground
 const STEP_OVER=.06;  // metres a boot is lifted when it has to come down somewhere else
-// `t` counts up to `T` while a change fades, `was` is the last picture, `off` what was left between it and the new pose at the change, and x, y, z and yaw where the last picture stood.
-// `carried` is whether the gait had the legs in the last picture, `stands` whether it had them on both sides of the change, and `loose` whether each hand lets go of the blaster or takes hold of it
-const newFade=()=>({state:-1,reloads:false,carried:false,stands:false,loose:[false,false],sweep:[0,0],t:0,T:0,x:0,y:0,z:0,yaw:0,wasQ:new Float32Array(KEPT_TURNS*4),wasP:new Float32Array(KEPT_PLACES*3),offQ:new Float32Array(KEPT_TURNS*4),offP:new Float32Array(KEPT_PLACES*3)});
-const clearFade=s=>{s.state=-1;s.t=s.T=0};
-const nowQ=new Float32Array(KEPT_TURNS*4),nowP=new Float32Array(KEPT_PLACES*3),AT_REST=new Q4();
-const F={v:J(),w:J(),hips:J(),shoulder:J(),wrist:J(),boot:J(),q:new Q4(),r:new Q4(),qGun:new Q4(),qHand:new Q4(),qWas:new Q4()};
+const LONGER=1.35;  // times the seconds of CHANGE_TIME: a fade that starts at the old speed needs them to slow down in
+const TAKE_UP=.27;  // seconds the body takes up a move that starts inside a state, such as the crouch under a change to lying down
+const SUDDEN=90;  // radians a second, each second: hips, a chest or a head that change their speed faster have started such a move. A sprint's own swing reaches 24
+const SWING_ON=6,TURN_ON=9,MOVE_ON=3;  // the most speed the old pose goes on with: radians a second for a limb and for the body, and metres a second. A whole stride's swing would take a leg far past where it is going
+const THROW=88,WHIP=21;  // the hardest a fade may throw the body round, in radians a second each second, and the fastest it may swing a limb, in radians a second. A change that asks for more takes longer
+const newFade=()=>{const turns=()=>new Float32Array(KEPT_TURNS*4),numbers=()=>new Float32Array(KEPT_NUMBERS);
+  // `t` counts up to `T` while a change fades. The hips, the chest and the head have a fade of their own, from `bodyAt` on the same clock for `bodyT`. `shown` is that clock at the last picture, for a replay moves it on between two.
+  // `was` and `prior` are the last two pictures, `at` the one the old pose goes on from and `vel` its speeds. Everything here is plain data: a recorded match copies it
+  return{state:-1,reloads:false,emote:-1,carried:false,stands:false,ladder:false,changed:false,untimed:false,loose:[false,false],free:[false,false],sweep:[0,0],fold:[0,0],step:[0,0],t:0,T:0,bodyAt:0,bodyT:0,shown:0,dt:0,x:0,z:0,yaw:0,ground:0,from:0,
+    spin:new Float32Array(BODY_TURNS*3),pitch:0,nod:0,kick:0,shove:0,deep:new Float32Array(KEPT_OUT*BODY_ROOM.length),grip:[0,1].map(()=>({at:[0,0,0],q:[0,0,0,1]})),limbs:[0,1,2,3].map(()=>({at:[0,0,0],speed:[0,0,0],ahead:0})),
+    wasQ:turns(),wasN:numbers(),priorQ:turns(),priorN:numbers(),rawQ:new Float32Array(BODY_TURNS*4),atQ:turns(),atN:numbers(),velQ:new Float32Array(KEPT_TURNS*3),velN:numbers(),sideQ:turns()}};
+const clearFade=s=>{s.state=-1;s.t=s.T=s.bodyAt=s.bodyT=s.shown=s.dt=s.nod=s.shove=0;s.changed=s.untimed=false;s.spin.fill(0)};
+const nowQ=new Float32Array(KEPT_TURNS*4),nowN=new Float32Array(KEPT_NUMBERS),NO_TURN=new Q4();
+const F={v:J(),w:J(),hips:J(),shoulder:J(),wrist:J(),boot:J(),out:J(),push:J(),point:J(),q:new Q4(),r:new Q4(),p:new Q4(),qGun:new Q4(),qHand:new Q4(),qLimb:new Q4()};
 const putQ=(A,i,q)=>{i*=4;A[i]=q.x;A[i+1]=q.y;A[i+2]=q.z;A[i+3]=q.w},getQ=(A,i,q)=>q.set(A[i*4],A[i*4+1],A[i*4+2],A[i*4+3]);
 const putP=(A,i,v)=>{i*=3;A[i]=v.x;A[i+1]=v.y;A[i+2]=v.z},getP=(A,i,v)=>v.set(A[i*3],A[i*3+1],A[i*3+2]);
-const seenFrom=(v,at,q)=>v.sub(at).applyQuaternion(F.r.copy(q).invert());
-const hangOn=(i,o,on)=>putP(nowP,i,seenFrom(F.v.copy(o.position),on.position,on.quaternion));
-const keepOn=(i,o,on)=>putQ(nowQ,i,F.q.copy(on.quaternion).invert().multiply(o.quaternion));
+const hangOn=(i,o,on,q=on.quaternion)=>putP(nowN,i,F.v.copy(o.position).sub(on.position).applyQuaternion(F.r.copy(q).conjugate()));
+const keepOn=(i,o,on)=>putQ(nowQ,i,F.q.copy(on).conjugate().multiply(o.quaternion));
+const aboutX=(q,a)=>q.set(sin(a/2),0,0,cos(a/2)),nearTurn=(a,to)=>a-TAU*floor((a-to)/TAU+.5);
+// A turn as an axis times its angle, into `to`, and back
+const AXIS=[0,0,0];
+function toAxis(q,to=AXIS){const l=hypot(q.x,q.y,q.z),k=l<1e-7?2:2*atan2(l,q.w)/l;to[0]=q.x*k;to[1]=q.y*k;to[2]=q.z*k;return to}
+const fromAxis=(q,x,y,z)=>{const a=hypot(x,y,z),k=a<1e-7?.5:sin(a/2)/a;return q.set(x*k,y*k,z*k,cos(a/2))};
+const shortWay=q=>q.w<0?q.set(-q.x,-q.y,-q.z,-q.w):q;
+const turnTo=(from,to,i,q)=>shortWay(getQ(to,i,q).multiply(getQ(from,i,F.q).conjugate()));  // what takes turn i of one picture to that of the other
+// the angle between an upper bone and the line from its root to the end of a limb bent by `a`, and how long that line is
+const offLine=(bones,a)=>atan2(bones[1]*sin(a),bones[0]+bones[1]*cos(a)),spanOf=(bones,a)=>sqrt(bones[0]**2+bones[1]**2+2*bones[0]*bones[1]*cos(a));
+// A limb of two bones as one turn, as seen by `on`, and a bend. way is 1 for an elbow and -1 for a knee. It leaves the limb's turn as seen from the soldier in F.qLimb
+function readLimb(i,upper,lower,on,bones,way){const q=shortWay(F.q.copy(upper.quaternion).conjugate().multiply(lower.quaternion)),a=2*atan2(way*q.x,q.w);
+  nowN[BEND+i]=a;F.qLimb.copy(upper.quaternion).multiply(aboutX(F.r,way*offLine(bones,a)));putQ(nowQ,Q_LIMB+i,F.q.copy(on).conjugate().multiply(F.qLimb))}
+// The blaster's place as an angle about the spine, 0 at the right side, a height and a distance: from the back to the front it goes round the right side, not through the body
+const roundBody=i=>{i*=3;const x=nowN[i],z=nowN[i+2];nowN[i]=atan2(z,x);nowN[i+2]=hypot(x,z)},offRound=v=>v.set(cos(v.x)*v.z,v.y,sin(v.x)*v.z);
 function readPose(c){const B=c.bones,g=c.gun,m=c.magazine;
-  putP(nowP,P_HIPS,B[0].position);hangOn(P_CHEST,B[1],B[0]);hangOn(P_HEAD,B[2],B[1]);hangOn(P_GUN,g,B[1]);hangOn(P_MAG,m,g);
-  putQ(nowQ,Q_HIPS,B[0].quaternion);putQ(nowQ,Q_CHEST,B[1].quaternion);putQ(nowQ,Q_HEAD,B[2].quaternion);putQ(nowQ,Q_GUN,g.quaternion);keepOn(Q_MAG,m,g);
-  for(let k=0;k<2;k++){const arm=3+3*k,leg=9+3*k;hangOn(P_SHOULDER+k,B[arm],B[1]);hangOn(P_HAND+k,B[arm+2],B[1]);putP(nowP,P_BOOT+k,B[leg+2].position);
-    putQ(nowQ,Q_HAND+k,B[arm+2].quaternion);
-    keepOn(Q_UPPER+k,B[arm],B[1]);keepOn(Q_FORE+k,B[arm+1],B[arm]);keepOn(Q_THIGH+k,B[leg],B[0]);keepOn(Q_SHIN+k,B[leg+1],B[leg]);keepOn(Q_BOOT+k,B[leg+2],B[leg+1])}
+  putP(nowN,P_HIPS,B[0].position);nowN[P_HIPS*3+1]+=c.y;hangOn(P_CHEST,B[1],B[0]);hangOn(P_HEAD,B[2],B[1]);hangOn(P_GUN,g,B[1],NO_TURN);roundBody(P_GUN);hangOn(P_ON_CHEST,g,B[1]);roundBody(P_ON_CHEST);hangOn(P_MAG,m,g);
+  putQ(nowQ,Q_HIPS,B[0].quaternion);putQ(nowQ,Q_CHEST,B[1].quaternion);putQ(nowQ,Q_HEAD,B[2].quaternion);putQ(nowQ,Q_GUN,g.quaternion);keepOn(Q_MAG,m,g.quaternion);
+  for(let k=0;k<2;k++){const arm=3+3*k,leg=9+3*k;hangOn(P_SHOULDER+k,B[arm],B[1]);hangOn(P_HAND+k,B[arm+2],B[1]);
+    readLimb(k,B[arm],B[arm+1],B[1].quaternion,ARM,1);keepOn(Q_HAND+k,B[arm+2],F.qLimb);
+    readLimb(2+k,B[leg],B[leg+1],NO_TURN,LEG,-1);putQ(nowQ,Q_BOOT+k,B[leg+2].quaternion)}
   for(let i=Q_FINGER;i<KEPT_TURNS;i++)putQ(nowQ,i,B[BN+i-Q_FINGER].quaternion)}
 // hand k of a picture as its blaster sees it, into F.wrist and F.qHand
-function inGrip(Q,P,k){getQ(Q,Q_GUN,F.qGun).invert();getP(P,P_GUN,F.w);getP(P,P_HAND+k,F.wrist).sub(F.w).applyQuaternion(getQ(Q,Q_CHEST,F.q)).applyQuaternion(F.qGun);getQ(Q,Q_HAND+k,F.qHand).premultiply(F.qGun)}
-// the turn that takes `now` to `was`, the short way round
-const keepTurn=(s,i,was,now)=>{F.r.copy(now).invert().premultiply(was);if(F.r.w<0)F.r.set(-F.r.x,-F.r.y,-F.r.z,-F.r.w);putQ(s.offQ,i,F.r)};
-function startFade(s,state){const{wasQ,wasP,offQ,offP}=s;
-  for(let i=0;i<KEPT_TURNS;i++)keepTurn(s,i,getQ(wasQ,i,F.q),getQ(nowQ,i,F.qHand));
-  for(let i=0;i<offP.length;i++)offP[i]=wasP[i]-nowP[i];
-  const low=state===VAULTING?0:1-ss(.35,.7,(getP(wasP,P_HIPS,F.v).y+getP(nowP,P_HIPS,F.w).y)/2);
-  for(let n=0;n<2;n++)s.sweep[n]=low*SWEEP*across(s,n);
-  for(let k=0;k<2;k++)if(!s.loose[k]){inGrip(wasQ,wasP,k);F.v.copy(F.wrist);F.qWas.copy(F.qHand);inGrip(nowQ,nowP,k);putP(offP,P_HAND+k,F.v.sub(F.wrist));keepTurn(s,Q_HAND+k,F.qWas,F.qHand)}}
-// how opposite a boot of the last picture and of the new one lie from the hips, 0..1
-const fromHip=(Q,P,n,v)=>getP(P,P_BOOT+n,v).sub(getP(P,P_HIPS,F.w)).sub(F.w.set(n?HIP:-HIP,-.04,0).applyQuaternion(getQ(Q,Q_HIPS,F.q))).normalize();
-const across=(s,n)=>ss(-.3,.8,-fromHip(s.wasQ,s.wasP,n,F.wrist).dot(fromHip(nowQ,nowP,n,F.boot)));
-// the last picture as seen from where the soldier stands now: the ladder takes one by the feet, and lets go at a height
-function follow(s,c){F.q.setFromAxisAngle(UP,s.yaw-c.yaw);F.qHand.setFromAxisAngle(UP,-c.yaw);F.w.set(s.x-c.x,s.y-c.y,s.z-c.z).applyQuaternion(F.qHand);
-  for(let i=0;i<BODY_TURNS;i++)putQ(s.wasQ,i,getQ(s.wasQ,i,F.r).premultiply(F.q));
-  for(let i=0;i<3;i++){const p=i?P_BOOT+i-1:P_HIPS;putP(s.wasP,p,getP(s.wasP,p,F.v).applyQuaternion(F.q).add(F.w))}}
-// a turn or a place of the new pose, with the share k of what the old one was off by
-const fadeQ=(s,i,k,q)=>q.premultiply(F.r.copy(AT_REST).slerp(getQ(s.offQ,i,F.q),k)),fadeP=(s,i,k,v)=>v.addScaledVector(getP(s.offP,i,F.v),k);
-const turned=(s,i,k,q)=>fadeQ(s,i,k,getQ(nowQ,i,q)),placed=(s,i,k,v)=>fadeP(s,i,k,getP(nowP,i,v));
-// how far the lower end of a sole is under the body's own ground, for an ankle at `at` turned by q
-const sunk=(at,q)=>max(0,-at.y-min(F.v.set(0,-FOOT,HEEL).applyQuaternion(q).y,F.w.set(0,-FOOT,BALL).applyQuaternion(q).y));
-// Where an elbow or a knee points, into K.pole, for a limb from `from` to `to` whose upper bone is still turned by q. bend is ik's.
-// A straight limb shows it only by the hinge across the bone, and a folded one best by the way to the joint, so it is both
-function pointJoint(q,from,to,bend){F.v.copy(to).sub(from).normalize();K.pole.set(bend,0,0).applyQuaternion(q).cross(F.v);F.w.set(0,-1,0).applyQuaternion(q);K.pole.add(F.w.addScaledVector(F.v,-F.w.dot(F.v)))}
-// keeps an elbow (way 1) or a knee (way -1) from folding past FOLD, where the new pose moved on under what was left of the old one
-function folded(q,way){const a=2*atan2(q.x*way*(q.w<0?-1:1),abs(q.w));return a>FOLD||a<-PI/2?q.set(sin(FOLD/2)*way,0,0,cos(FOLD/2)):q}
-// Where a limb ends, into `end`, by the fading turns of its two bones. `i` is the upper bone's and `on` the turn of the part it hangs on. It leaves the turns of the two in F.qHand and F.qWas
-function limbEnd(s,i,k,on,from,bones,end,side=0){turned(s,i,k,F.qHand).premultiply(on);if(side)F.qHand.premultiply(F.r.setFromAxisAngle(AZ,side));folded(turned(s,i+2,k,F.qWas),i<Q_THIGH?1:-1).slerp(AT_REST,abs(side)*.5).premultiply(F.qHand);end.set(0,-bones[0],0).applyQuaternion(F.qHand).add(from);return end.add(F.v.set(0,-bones[1],0).applyQuaternion(F.qWas))}
+function inGrip(Q,N,k){getQ(Q,Q_GUN,F.qGun).conjugate();getQ(Q,Q_CHEST,F.q);getP(N,P_HAND+k,F.wrist).applyQuaternion(F.q).sub(offRound(getP(N,P_GUN,F.w))).applyQuaternion(F.qGun);
+  F.qHand.copy(F.qGun).multiply(F.q).multiply(getQ(Q,Q_LIMB+k,F.r)).multiply(getQ(Q,Q_HAND+k,F.r))}
+/* ---------- a limb's turn as three angles: how far it points ahead of straight down, how far to the left, and its roll ----------
+   Mixed like this a leg goes from ahead to behind under the hips, never over them, a raised arm comes down in front, and its elbow goes round the outside */
+const LIMB_NOW=[0,0,0],LIMB_PRIOR=[0,0,0],ARM_BACK=-1.9,MIDDLE_ROLL=[-PI/2,PI/2,0,0];  // an arm further back than ARM_BACK radians has been raised past overhead
+const limbTurn=(a,q)=>q.setFromAxisAngle(AX,a[0]).multiply(F.p.setFromAxisAngle(AZ,a[1])).multiply(F.p.setFromAxisAngle(UP,a[2]));
+function limbAngles(i,Q,to){const q=getQ(Q,Q_LIMB+i,F.q),v=F.v.set(0,-1,0).applyQuaternion(q);to[1]=Math.asin(clamp(v.x,-1,1));to[0]=atan2(-v.z,-v.y);if(i<2&&to[0]<ARM_BACK)to[0]+=TAU;
+  to[2]=0;const r=limbTurn(to,F.r).conjugate().multiply(q);to[2]=nearTurn(2*atan2(r.y,r.w),MIDDLE_ROLL[i]);return to}
+/* ---------- where the old pose goes on from, and how fast ---------- */
+function startTurns(s,from,to){const{wasQ,priorQ,atQ,velQ,sideQ}=s,back=s.dt;
+  for(let i=from;i<to;i++){const j=i*3;putQ(atQ,i,getQ(wasQ,i,F.r));putQ(sideQ,i,NO_TURN);toAxis(turnTo(priorQ,wasQ,i,F.r));
+    const most=i<BODY_TURNS?TURN_ON:SWING_ON,k=back?min(1/back,most/max(hypot(...AXIS),1e-9)):0;for(let n=0;n<3;n++)velQ[j+n]=AXIS[n]*k}}
+// How long the hips, the chest and the head need to come round with no more than THROW. Its curve bends the most near these points: each holds how hard the way to go pulls there, the old speed, and the speed the new pose has itself
+const PULLS=[.15,.25,.35,.45,.55,.65,.75,.85].map(u=>{const p=u*(-60+u*(180-120*u));return[p,u*(-36+u*(96-60*u)),60*u*u*(1-u)**2-u*p]});
+function timeToTurn(s,T){for(let i=0;i<BODY_TURNS;i++){const a=toAxis(turnTo(nowQ,s.atQ,i,F.r)),V=s.velQ,W=s.spin,j=i*3;
+  for(let n=0;n<16&&PULLS.some(([way,old,own])=>{const pull=k=>a[k]*way/T+V[j+k]*old+W[j+k]*own;return hypot(pull(0),pull(1),pull(2))>THROW*T});n++)T*=1.05}return T}
+// The old pose goes on from the last picture, so the clocks start there. How fast the new one moves shows in the next, and only then is it known how long the body needs
+function startBody(s,T){startTurns(s,0,BODY_TURNS);s.bodyT=max(s.bodyAt+s.bodyT-s.shown,T);s.bodyAt=s.shown;s.untimed=true}
+const foldFor=span=>2*Math.acos(min(1,span/(LEG[0]+LEG[1])));  // how far a knee bends for a leg that long, roughly
+function startFade(s,state,T){const{wasQ,wasN,priorN,atN,velN}=s,back=s.dt;startTurns(s,BODY_TURNS,KEPT_TURNS);
+  for(let i=0;i<KEPT_NUMBERS;i++){const most=i<BEND?MOVE_ON:SWING_ON;atN[i]=wasN[i];velN[i]=back?clamp((wasN[i]-priorN[i])/back,-most,most):0}
+  for(let i=0;i<4;i++){const l=s.limbs[i];limbAngles(i,wasQ,l.at);limbAngles(i,s.priorQ,LIMB_PRIOR);l.ahead=limbAngles(i,nowQ,LIMB_NOW)[0];for(let j=0;j<3;j++)l.speed[j]=back?clamp(nearTurn(l.at[j]-LIMB_PRIOR[j],0)/back,-SWING_ON,SWING_ON):0}
+  for(let k=0;k<2;k++)if(!s.loose[k]){const h=s.grip[k];inGrip(wasQ,wasN,k);F.wrist.toArray(h.at);F.qHand.toArray(h.q)}
+  const y=P_HIPS*3+1,tall=(wasN[y]+nowN[y])/2-s.ground,low=state===VAULTING?0:1-ss(.35,.7,tall);let far=0;
+  for(let n=0;n<2;n++){const old=ankleOf(wasQ,wasN,n,F.wrist),next=ankleOf(nowQ,nowN,n,F.boot);s.step[n]=min(STEP_OVER,old.distanceTo(next)*.4);s.sweep[n]=low*SWEEP*ss(-.3,.8,-old.normalize().dot(next.normalize()));
+    // halfway, a knee bends as far as it has to for the boot to stay off the ground
+    const a=LIMB_NOW,b=s.limbs[2+n].at,bend=(wasN[BEND+2+n]+nowN[BEND+2+n])/2;limbAngles(2+n,nowQ,a);const down=cos((a[0]+b[0])/2)*cos((a[1]+b[1])/2+(n?1:-1)*s.sweep[n]),room=max(.2,tall-.24-(s.from-s.ground)/2)/max(down,.01);
+    s.fold[n]=state===VAULTING||room>=spanOf(LEG,bend)?0:max(0,foldFor(room)-bend);
+    const way=i=>hypot(...toAxis(turnTo(nowQ,wasQ,i,F.r)));if(s.loose[n])far=max(far,way(Q_LIMB+n)+way(Q_HAND+n));if(!s.stands)far=max(far,way(Q_LEG+n)+abs(wasN[BEND+2+n]-nowN[BEND+2+n])/2+s.fold[n]+s.sweep[n])}
+  // hips that were going down may not coast on through the ground
+  s.T=max(s.T-s.shown,T,far*1.875/WHIP);velN[y]=max(velN[y],-(2.5*max(0,wasN[y]-nowN[y])+2*max(0,nowN[y]-s.ground-.5))/s.T)}
+// where an ankle is from its hip in a picture, as seen from the soldier
+const ankleOf=(Q,N,n,v)=>v.set(0,-spanOf(LEG,N[BEND+2+n]),0).applyQuaternion(getQ(Q,Q_LEG+n,F.q));
+// the last two pictures as seen from where the soldier stands now: the ladder takes one by the feet, and lets go at a height
+const SEEN=[Q_HIPS,Q_CHEST,Q_HEAD,Q_GUN,Q_LEG,Q_LEG+1,Q_BOOT,Q_BOOT+1];
+function follow(s,c){F.qHand.setFromAxisAngle(UP,s.yaw-c.yaw);F.w.set(s.x-c.x,0,s.z-c.z).applyQuaternion(F.r.setFromAxisAngle(UP,-c.yaw));
+  for(const[Q,N]of[[s.wasQ,s.wasN],[s.priorQ,s.priorN]]){for(const i of SEEN)putQ(Q,i,getQ(Q,i,F.r).premultiply(F.qHand));putP(N,P_HIPS,getP(N,P_HIPS,F.v).applyQuaternion(F.qHand).add(F.w));N[P_GUN*3]=nearTurn(N[P_GUN*3]-s.yaw+c.yaw,0)}}
+/* ---------- the two mixed ----------
+   `part` is the share the old pose still has, and `coast` how many seconds' worth of its speed it has gone on for. Their mix starts at the old speed and ends at the new pose's own, with no extra push at either end */
+const LEFT={part:0,coast:0},LEFT_BODY={part:0,coast:0},fading=s=>s.t<max(s.T,s.bodyAt+s.bodyT);
+function leftAt(t,T,to){if(!(t<T)){to.part=to.coast=0;return to}const u=t/T,k=1+3*u+6*u*u;to.part=(1-u)**3*k;to.coast=T*u*(1+3*u)/k;return to}
+const mixed=(s,i)=>nowN[i]+(s.atN[i]+s.velN[i]*LEFT.coast-nowN[i])*LEFT.part,bent=(s,i)=>clamp(mixed(s,BEND+i),0,FOLD),placed=(s,i,v)=>v.set(mixed(s,i*3),mixed(s,i*3+1),mixed(s,i*3+2));
+function turned(s,i,q){const{part,coast}=i<BODY_TURNS?LEFT_BODY:LEFT,V=s.velQ,j=i*3;getQ(nowQ,i,q);if(!part)return q;
+  const way=getQ(s.atQ,i,F.r).premultiply(fromAxis(F.p,V[j]*coast,V[j+1]*coast,V[j+2]*coast)).multiply(F.q.copy(q).conjugate());
+  // a new pose that moves on may pass the far side of the old one: the way round stays the one it set out on
+  if(way.dot(getQ(s.sideQ,i,F.p))<0)way.set(-way.x,-way.y,-way.z,-way.w);putQ(s.sideQ,i,way);
+  const[x,y,z]=toAxis(way);return q.premultiply(fromAxis(F.p,x*part,y*part,z*part))}
+function limbTurned(s,i,q){if(!LEFT.part)return getQ(nowQ,Q_LIMB+i,q);const l=s.limbs[i],a=limbAngles(i,nowQ,LIMB_NOW);a[0]=l.ahead=nearTurn(a[0],l.ahead);
+  for(let j=0;j<3;j++)a[j]+=(l.at[j]+l.speed[j]*LEFT.coast-a[j])*LEFT.part;return limbTurn(a,q)}
+// how far the lowest point of a boot turned by q is over its ankle, in metres. It can rest on its heel, its ball, the tip of its toe or, rolled on its side, a corner of the toe cap: half how wide, how high and how far back each of them is
+const SOLE=[[.035,-FOOT,HEEL],[.059,-FOOT,-.154],[.049,-.108,-.197],[.03,-.106,-.221],[.032,-.078,-.223],[.05,-.055,-.2]];
+const soleOf=q=>{const u=F.v.set(0,1,0).applyQuaternion(F.r.copy(q).conjugate());let low=0;for(const[x,y,z]of SOLE)low=min(low,y*u.y+z*u.z-x*abs(u.x));return low};
+// where a joint points, into K.pole, for a limb turned by q whose end is at `to`. bend is ik's
+const pointJoint=(q,from,to,bend)=>K.pole.set(bend,0,0).applyQuaternion(q).cross(F.v.copy(to).sub(from));
+const endOf=(from,bones,a,q,end)=>end.set(0,-spanOf(bones,a),0).applyQuaternion(q).add(from);
+/* ---------- kept out of the body ----------
+   Each part of it is an upright oval: its bone, half its width and depth, and its two ends, in metres */
+const BODY_ROOM=[[0,.165,.15,-.1,.1],[15,.17,.145,0,.17],[1,.182,.152,-.03,.17],[2,.115,.13,.05,.33],[9,.1,.1,-.44,.02],[12,.1,.1,-.44,.02],[10,.075,.075,-.37,0],[13,.075,.075,-.37,0]];
+// how deep a ball of radius r at p is in part k, and the way out into F.out. Most are out of each other's reach, which is quick to see
+const ROOM_REACH=BODY_ROOM.map(([,w,d,lo,hi])=>hypot(max(w,d),max(-lo,hi)));
+function depthIn(B,p,r,k){const[b,w,d,lo,hi]=BODY_ROOM[k],o=B[b],v=F.v.copy(p).sub(o.position);if(v.lengthSq()>(ROOM_REACH[k]+r*1.5)**2)return 0;v.applyQuaternion(F.r.copy(o.quaternion).conjugate());const end=min(v.y-lo,hi-v.y)+r,e=hypot(v.x/(w+r),v.z/(d+r));if(end<=0||e>=1)return 0;
+  F.out.set(v.x/w/w,0,v.z/d/d).normalize().applyQuaternion(o.quaternion);return min(end,(1-e)*(w+d+2*r)/2)}
+// The points kept out: 8 of the blaster, then elbow, forearm and wrist of each arm, then the middle of each thigh and each knee. An arm is kept out of all but the shins, and a leg of the body alone
+const ON_GUN=[[0,-.09,.25],[0,.015,.24],[0,.04,.05],[0,-.14,.04],[0,.07,-.02],[0,-.13,-.2],[0,0,-.12],[0,0,-.34]].map(p=>new V3(...p)),KEPT_OUT=18;
+const pointSize=i=>i<8?.022:i<14?.04:.08,partsNear=i=>i<8?8:i<14?6:3;
+function pointOf(c,i){const B=c.bones,p=F.point;if(i<8)return p.copy(ON_GUN[i]).applyQuaternion(c.gun.quaternion).add(c.gun.position);const arm=i<14,n=arm?i-8:i-14,b=arm?4+3*floor(n/3):9+3*(n>>1),m=arm?n%3:n%2;
+  if(m===(arm?1:0))return p.copy(B[b].position).lerp(B[b+1].position,.5);return p.copy(B[arm&&!m?b:b+1].position)}
+const RAW_DEEP=new Float32Array(KEPT_OUT*BODY_ROOM.length),RAW_KNEE=[0,0];
+function readDeep(c,to){for(let i=0;i<KEPT_OUT;i++){const p=pointOf(c,i);for(let k=0;k<partsNear(i);k++)to[i*BODY_ROOM.length+k]=depthIn(c.bones,p,pointSize(i),k)}}
+// How much deeper points a to b are in a part of the body than in both the poses, at the worst of them, and the way out into F.push
+function tooDeep(c,s,a,b,most=0){if(s.changed)return 0;const ease=min(1,LEFT.part*5);
+  for(let i=a;i<b;i++){const p=pointOf(c,i);for(let k=0;k<partsNear(i);k++){const j=i*BODY_ROOM.length+k,d=(depthIn(c.bones,p,pointSize(i),k)-max(RAW_DEEP[j],s.deep[j]))*ease;if(d>most){most=d;F.push.copy(F.out)}}}return most}
+// Turns K.pole, where a joint points, out of the body. In a limb that is nearly straight the joint's own place no longer shows it
+function turnJoint(joint,from,to,deep){const line=F.w.copy(to).sub(from).normalize(),e=F.v.copy(joint).sub(from),out=e.addScaledVector(line,-e.dot(line)).length();K.pole.addScaledVector(line,-K.pole.dot(line)).normalize().addScaledVector(F.push,min(deep*6,.5)*min(1,out/.1))}
+// turns a knee that would be in the ground up round the line from hip to ankle, as far as it has to
+function kneeUp(thigh,shin,hips,at,low){const knee=shin.position;if(knee.y>=low)return;const line=F.v.copy(at).sub(hips).normalize(),up=F.w.set(0,1,0).addScaledVector(line,-line.y),l=up.length();if(l<.1)return;low=mix(knee.y,low,ss(.1,.5,l));up.divideScalar(l);
+  const mid=F.push.copy(knee).sub(hips),a=mid.dot(line);mid.addScaledVector(line,-a);const r=mid.length(),want=clamp((low-hips.y-a*line.y)/(r*l),-1,1),side=F.out.crossVectors(line,up),k=sqrt(1-want*want)*(mid.dot(side)<0?-1:1);
+  K.pole.copy(up).multiplyScalar(want).addScaledVector(side,k);ik(thigh,shin,hips,at,LEG[0],LEG[1],K.pole,1)}
+/* ---------- the picture ---------- */
 const HELD=[0,1].map(()=>({at:J(),q:new Q4()}));
-function layFade(c,s,k){const B=c.bones,g=c.gun,chest=B[1],R=reloadOf(c);
+function layFade(c,s){const B=c.bones,g=c.gun,chest=B[1],R=reloadOf(c);leftAt(s.t,s.T,LEFT);leftAt(s.t-s.bodyAt,s.bodyT,LEFT_BODY);const{part}=LEFT,swell=sin(PI*part);
+  RAW_KNEE[0]=B[10].position.y;RAW_KNEE[1]=B[13].position.y;if(part)readDeep(c,RAW_DEEP);
   // where each hand belongs on the blaster is read off the new pose, before the blaster moves
-  for(let n=0;n<2;n++){const h=HELD[n];if(s.loose[n])getQ(nowQ,Q_HAND+n,h.q);else{inGrip(nowQ,nowP,n);fadeP(s,P_HAND+n,k,h.at.copy(F.wrist));h.q.copy(F.qHand)}fadeQ(s,Q_HAND+n,k,h.q)}
-  placed(s,P_HIPS,k,B[0].position);turned(s,Q_HIPS,k,B[0].quaternion);turned(s,Q_CHEST,k,chest.quaternion);turned(s,Q_HEAD,k,B[2].quaternion);turned(s,Q_GUN,k,g.quaternion);
-  placed(s,P_CHEST,k,chest.position).applyQuaternion(B[0].quaternion).add(B[0].position);placed(s,P_HEAD,k,B[2].position).applyQuaternion(chest.quaternion).add(chest.position);placed(s,P_GUN,k,g.position).applyQuaternion(chest.quaternion).add(chest.position);
+  for(let n=0;n<2;n++)if(!s.free[n]||!s.loose[n]){const h=HELD[n];inGrip(nowQ,nowN,n);h.at.copy(F.wrist);h.q.copy(F.qHand);if(!s.loose[n]&&part){h.at.lerp(F.v.fromArray(s.grip[n].at),part);h.q.slerp(F.q.fromArray(s.grip[n].q),part)}}
+  placed(s,P_HIPS,B[0].position).y-=c.y;turned(s,Q_HIPS,B[0].quaternion);turned(s,Q_CHEST,chest.quaternion);turned(s,Q_HEAD,B[2].quaternion);turned(s,Q_GUN,g.quaternion);
+  placed(s,P_CHEST,chest.position).applyQuaternion(B[0].quaternion).add(B[0].position);placed(s,P_HEAD,B[2].position).applyQuaternion(chest.quaternion).add(chest.position);
+  // On a chest that tips over, the blaster's way as the soldier sees it would cross the chest, and its way as the chest sees it the face: it goes between the two. The ladder hangs it on the chest's back
+  offRound(placed(s,P_ON_CHEST,g.position)).applyQuaternion(chest.quaternion);if(!s.ladder)g.position.lerp(offRound(placed(s,P_GUN,F.w)),.5);g.position.add(chest.position);
   B[15].position.set(0,.1,0).applyQuaternion(B[0].quaternion).add(B[0].position);B[15].quaternion.copy(B[0].quaternion).slerp(chest.quaternion,.5);
-  c.fullGun.position.copy(g.position);c.fullGun.quaternion.copy(g.quaternion);
-  // elbows and knees bend about the hinge that the fading upper arm or thigh has
-  for(let n=0;n<2;n++){const h=HELD[n];placed(s,P_SHOULDER+n,k,F.shoulder).applyQuaternion(chest.quaternion).add(chest.position);
-    if(s.loose[n])limbEnd(s,Q_UPPER+n,k,chest.quaternion,F.shoulder,ARM,h.at);else{h.at.applyQuaternion(g.quaternion).add(g.position);h.q.premultiply(g.quaternion);slideShoulder(F.shoulder,h.at);turned(s,Q_UPPER+n,k,F.qHand).premultiply(chest.quaternion)}
-    pointJoint(F.qHand,F.shoulder,h.at,-1);setArm(c,n?1:-1,F.shoulder,h.at,h.q)}
-  if(R>MAG.out&&R<MAG.home)carryMag(B[5].position,B[5].quaternion,c.magazine.position,c.magazine.quaternion);else{placed(s,P_MAG,k,c.magazine.position).applyQuaternion(g.quaternion).add(g.position);turned(s,Q_MAG,k,c.magazine.quaternion).premultiply(g.quaternion)}
-  for(let i=Q_FINGER;i<KEPT_TURNS;i++)turned(s,i,k,B[BN+i-Q_FINGER].quaternion);
-  for(let n=0;n<2;n++){const b=9+3*n,boot=B[b+2],at=F.boot.copy(boot.position),low=sunk(at,boot.quaternion);
+  for(let n=0;n<2;n++){const b=9+3*n,boot=B[b+2],at=F.boot.copy(boot.position),q=limbTurned(s,2+n,F.qLimb),floor=mix(s.ground,s.from,part)-c.y,low=min(floor,at.y+soleOf(boot.quaternion));
     F.hips.set(n?HIP:-HIP,-.04,0).applyQuaternion(B[0].quaternion).add(B[0].position);
     // a boot the gait had before and has now is where it stands or swings already
-    if(s.stands)turned(s,Q_THIGH+n,k,F.qHand).premultiply(B[0].quaternion);
-    else{limbEnd(s,Q_THIGH+n,k,B[0].quaternion,F.hips,LEG,at,(n?1:-1)*s.sweep[n]*sin(PI*k));turned(s,Q_BOOT+n,k,boot.quaternion).premultiply(F.qWas);if(c.legs>.5)at.y+=min(STEP_OVER,getP(s.offP,P_BOOT+n,F.v).length()*.4)*sin(PI*k);at.y+=max(0,sunk(at,boot.quaternion)-low)}
-    pointJoint(F.qHand,F.hips,at,1);ik(B[b],B[b+1],F.hips,at,LEG[0],LEG[1],K.pole,1);
+    if(!s.stands&&part){if(s.sweep[n])q.premultiply(F.r.setFromAxisAngle(AZ,(n?1:-1)*s.sweep[n]*swell));endOf(F.hips,LEG,min(FOLD,bent(s,2+n)+s.fold[n]*swell),q,at);turned(s,Q_BOOT+n,boot.quaternion);if(c.legs>.5)at.y+=s.step[n]*swell;at.y=max(at.y,low-soleOf(boot.quaternion))}
+    const lay=()=>ik(B[b],B[b+1],F.hips,at,LEG[0],LEG[1],K.pole,1);pointJoint(q,F.hips,at,1);lay();
+    if(part){for(let pass=0;pass<3;pass++){const deep=tooDeep(c,s,14+2*n,16+2*n);if(!deep)break;turnJoint(B[b+1].position,F.hips,at,deep);if(!s.stands){at.addScaledVector(F.push,deep*1.5);at.y=max(at.y,low-soleOf(boot.quaternion))}lay()}
+      kneeUp(B[b],B[b+1],F.hips,at,min(floor+.06,RAW_KNEE[n]))}
     boot.position.copy(at);const cap=B[n?17:16];cap.position.copy(B[b+1].position);cap.quaternion.copy(B[b].quaternion).slerp(B[b+1].quaternion,.5)}
-  K.hp.copy(B[2].position);K.g.copy(g.position);K.qG.copy(g.quaternion)}
+  if(part)for(let pass=0;pass<3;pass++){const deep=tooDeep(c,s,0,8);if(!deep)break;g.position.addScaledVector(F.push,deep)}
+  c.fullGun.position.copy(g.position);c.fullGun.quaternion.copy(g.quaternion);
+  for(let n=0;n<2;n++){const h=HELD[n],q=limbTurned(s,n,F.qLimb).premultiply(chest.quaternion);placed(s,P_SHOULDER+n,F.shoulder).applyQuaternion(chest.quaternion).add(chest.position);
+    if(!s.loose[n]){h.at.applyQuaternion(g.quaternion).add(g.position);h.q.premultiply(g.quaternion);slideShoulder(F.shoulder,h.at)}
+    else if(s.free[n]){endOf(F.shoulder,ARM,bent(s,n),q,h.at);turned(s,Q_HAND+n,h.q).premultiply(q)}
+    // A hand on its way back to the blaster goes by the turns of its arm, and is drawn to its grip more and more. Only how far off the grip is fades: two turns of a hand that lie far apart have no one way between them
+    else{h.at.applyQuaternion(g.quaternion).add(g.position).sub(getP(nowN,P_HAND+n,F.v).applyQuaternion(chest.quaternion).add(chest.position)).multiplyScalar(1-part).add(endOf(F.shoulder,ARM,bent(s,n),q,F.wrist));
+      const own=F.qHand.copy(chest.quaternion).multiply(getQ(nowQ,Q_LIMB+n,F.r)).multiply(getQ(nowQ,Q_HAND+n,F.r)).conjugate(),off=F.qGun.identity().slerp(h.q.premultiply(g.quaternion).multiply(own),1-part);turned(s,Q_HAND+n,h.q).premultiply(q).premultiply(off)}
+    const lay=()=>setArm(c,n?1:-1,F.shoulder,h.at,h.q);pointJoint(q,F.shoulder,h.at,-1);lay();
+    if(part)for(let pass=0;pass<2;pass++){const deep=tooDeep(c,s,8+3*n,11+3*n);if(!deep)break;turnJoint(B[4+3*n].position,F.shoulder,h.at,deep);if(s.loose[n])h.at.addScaledVector(F.push,deep);lay()}}
+  if(R>MAG.out&&R<MAG.home)carryMag(B[5].position,B[5].quaternion,c.magazine.position,c.magazine.quaternion);else{placed(s,P_MAG,c.magazine.position).applyQuaternion(g.quaternion).add(g.position);turned(s,Q_MAG,c.magazine.quaternion).premultiply(g.quaternion)}
+  for(let i=Q_FINGER;i<KEPT_TURNS;i++)turned(s,i,B[BN+i-Q_FINGER].quaternion);
+  if(s.changed)readDeep(c,s.deep);K.hp.copy(B[2].position);K.g.copy(g.position);K.qG.copy(g.quaternion)}
+// Whether the new pose's hips, chest or head changed their speed so fast that a move must have started inside the state. The aim and the kick of a shot may do that too: a fade must not hold those back
+function startsMove(c,s,dt){const nod=(c.pitch-s.pitch)/dt,shove=(c.kick-s.kick)/dt,aimed=abs(nod-s.nod)+.06*abs(shove-s.shove);let most=0;
+  for(let i=0;i<BODY_TURNS;i++){const j=i*3,a=toAxis(turnTo(s.rawQ,nowQ,i,F.r));for(let n=0;n<3;n++)a[n]/=dt;most=max(most,hypot(a[0]-s.spin[j],a[1]-s.spin[j+1],a[2]-s.spin[j+2]));s.spin.set(a,j)}
+  s.nod=nod;s.shove=shove;return s.dt>0&&most>SUDDEN*dt+aimed}
+const OFF_GROUND=[DIVING,VAULTING,ALOFT,CLIMBING,OUT];
 // Fades the pose the soldier's bones hold, dt seconds after the last. No time passed means the same picture again
-function fadePose(c,dt){const s=c.fade,going=s.state>=0,state=dt>0||!going?doing(c):s.state,reloads=dt>0||!going?reloadOf(c)>0:s.reloads;
-  readPose(c);
-  if(going&&dt>0){if(!(hypot(c.x-s.x,c.z-s.z)<LEAP))clearFade(s);s.t+=dt}
-  if(s.state>=0&&(state!==s.state||reloads!==s.reloads)){const carried=c.legs>.5;const ladder=state===CLIMBING||s.state===CLIMBING;const under=s.t-dt<s.T;s.loose[1]=ladder||under&&s.loose[1];s.loose[0]=ladder||state===OUT||s.state===OUT||under&&s.loose[0];if(ladder)follow(s,c);s.stands=s.carried&&carried&&(s.stands||s.t-dt>=s.T)&&state!==VAULTING&&s.state!==VAULTING;startFade(s,state);s.T=max(s.T-s.t+dt,(state===s.state?CHANGE_TIME[RELOADING][state]:CHANGE_TIME[s.state][state])/100);s.t=dt}
-  s.state=state;s.reloads=reloads;s.carried=c.legs>.5;s.x=c.x;s.y=c.y;s.z=c.z;s.yaw=c.yaw;
-  if(s.t<s.T){layFade(c,s,1-ss(0,s.T,s.t));readPose(c)}
-  s.wasQ.set(nowQ);s.wasP.set(nowP)}
+function fadePose(c,dt){const s=c.fade;readPose(c);if(dt>0&&s.state>=0&&!(hypot(c.x-s.x,c.z-s.z)<LEAP))clearFade(s);
+  const fresh=s.state<0;if(!fresh&&!(dt>0)){if(fading(s))layFade(c,s);return}
+  const since=s.t-s.shown+dt,state=doing(c),reloads=reloadOf(c)>0,ladder=state===CLIMBING,wave=ladder?null:c.emote,emote=wave?wave.t:-1,carried=c.legs>.5;
+  const free=[ladder||state===OUT||!!wave?.move.left,ladder||!!wave?.move.right],floor=mix(s.ground,s.from,leftAt(s.shown,s.T,LEFT).part);
+  s.t+=dt;s.changed=!fresh&&(state!==s.state||reloads!==s.reloads||emote<s.emote||emote>=0&&s.emote<0);if(!OFF_GROUND.includes(state))s.ground=c.y;else if(fresh)s.ground=0;
+  if(!fresh){const sudden=startsMove(c,s,since),under=s.shown<s.T,climbed=ladder||s.state===CLIMBING;
+    if(s.changed){for(let k=0;k<2;k++)s.loose[k]=free[k]||s.free[k]||under&&s.loose[k];
+      if(climbed)follow(s,c);s.ladder=climbed||under&&s.ladder;s.stands=s.carried&&carried&&(s.stands||!under)&&state!==VAULTING&&s.state!==VAULTING;s.from=floor;
+      const wait=LONGER*(state!==s.state?CHANGE_TIME[s.state][state]/100:reloads!==s.reloads?CHANGE_TIME[RELOADING][state]/100:wave?EASE_IN:EASE_OUT);startFade(s,state,wait);startBody(s,wait);s.bodyAt=0;s.t=since}
+    else if(sudden)startBody(s,TAKE_UP);else if(s.untimed){s.untimed=false;s.bodyT=timeToTurn(s,s.bodyT)}}
+  s.rawQ.set(nowQ.subarray(0,BODY_TURNS*4));s.pitch=c.pitch;s.kick=c.kick;if(fading(s)){layFade(c,s);readPose(c)}
+  const Q=s.priorQ,N=s.priorN;s.priorQ=s.wasQ;s.priorN=s.wasN;s.wasQ=Q;s.wasN=N;Q.set(nowQ);N.set(nowN);
+  s.dt=fresh?0:since;s.shown=s.t;s.state=state;s.reloads=reloads;s.emote=emote;s.free=free;s.carried=carried;s.x=c.x;s.z=c.z;s.yaw=c.yaw}
