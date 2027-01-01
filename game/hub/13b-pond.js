@@ -36,7 +36,7 @@ floor.position.set(x, bottom, z); submerged.add(floor);
 const uniforms = {
   ...bedUniforms, sky: { value: scene.background }, sun: { value: SUN.dir }, fogColor: { value: scene.fog.color }, fogDensity: { value: 0 },
   height: { value: level },
-  captured: { value: false }, colorMap: { value: null }, depthMap: { value: null }, project: { value: projection }, unproject: { value: new THREE.Matrix4() },
+  high: { value: false }, captured: { value: false }, colorMap: { value: null }, depthMap: { value: null }, project: { value: projection }, unproject: { value: new THREE.Matrix4() },
 };
 const water = new THREE.Mesh(plane, new THREE.ShaderMaterial({ vertexShader, uniforms,
   fragmentShader: `precision highp sampler2D;
@@ -44,7 +44,7 @@ const water = new THREE.Mesh(plane, new THREE.ShaderMaterial({ vertexShader, uni
     uniform samplerCube sky; uniform sampler2D colorMap, depthMap;
     uniform float height, fogDensity;
     uniform vec3 sun, fogColor;
-    uniform bool captured; uniform mat4 project, unproject;
+    uniform bool high, captured; uniform mat4 project, unproject;
     ${bedShader}
     void main() {
       vec3 eye = normalize(cameraPosition - world);
@@ -52,7 +52,7 @@ const water = new THREE.Mesh(plane, new THREE.ShaderMaterial({ vertexShader, uni
         sin(dot(p, vec2(-3.7, 11.2)) + time * 1.6));
       float shore = smoothstep(0.01, 0.32, bank(p));
       vec2 offset = shore * (ripple * 0.033 - eye.xz * 0.14);
-      vec3 under = bed(p + offset, false);
+      vec3 under = bed(p + offset, high);
       float waterDepth = depth * mix(0.22, 1.0, shore);
       if (captured) {
         vec4 shifted = project * vec4(world + vec3(offset.x, 0.0, offset.y), 1.0);
@@ -104,9 +104,10 @@ function drawDirect() {
 }
 function prepare(graphics, seconds) {
   koi.animate(seconds, graphics);
+  uniforms.high.value = graphics === 'high';
   uniforms.fogDensity.value = scene.fog.density;
   clearCapture();
-  if (graphics !== 'high') { release(); drawDirect(); return; }
+  if (!uniforms.high.value) { release(); drawDirect(); return; }
   if (camera.position.y <= level || camera.position.distanceToSquared(center) > 32 ** 2) { drawDirect(); return; }
   camera.updateMatrixWorld();
   projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
