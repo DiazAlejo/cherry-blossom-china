@@ -639,7 +639,7 @@ test('changes the magazine by hand in both views', async () => {
 });
 
 // Intent: "Yellow and blue, like the soldiers: one colour a side". The hexes are the soldier plastic's in docs/BRIEF.md.
-test('shows a side in the colour of its soldiers on the darts, the match display and the signs', async () => {
+test('shows a side in the colour of its soldiers on the darts, the match display and the score', async () => {
   await match();
   const sides = await value(`(() => {
     const hue = (c) => Math.round(c.getHSL({}).h * 360), of = (a, i) => hue(new Col().fromArray(a.array, i * 3)), out = [];
@@ -655,7 +655,6 @@ test('shows a side in the colour of its soldiers on the darts, the match display
         flying: of(dartI.instanceColor, d.i), trail: of(trailI.instanceColor, 0), magazine: of(P.foam.instanceColor, 0), barrel: of(P.round.instanceColor, 0),
         counter: css('#gun', 'borderBottomColor'), score: css('#score em.' + side), pips: css('#score .pips.' + side + ' i:not(.x)', 'backgroundColor'),
         feed: css('#feed .' + (team ? 'h' : 'f')), result: css('#result .final .' + side),
-        sign: hue(new Col().setRGB(...[...plaqueTex2(team).image.getContext('2d').getImageData(80, 80, 1, 1).data].slice(0, 3).map((v) => v / 255), THREE.SRGBColorSpace)),
       });
     }
     game.you.team = 0; return { plastic: ['#d39a12', '#1f4f96'].map((c) => hue(new Col(c))), out }; })()`);

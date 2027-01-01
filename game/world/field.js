@@ -6,8 +6,7 @@ const fieldFrom=scene.children.length,NX=FX+2.2,NZ=FZ+2.2,NH=6.4,COND='"Avenir N
   const W=2048,wx=(NX+.24)*2,Q=Math.round(W*(NZ+.24)/(NX+.24)),wz=wx*Q/W,k=W/wx,[c,x]=cv(W,Q),X=v=>(v+wx/2)*k,Z=v=>(v+wz/2)*k;x.fillStyle='#7fae58';x.fillRect(0,0,W,Q);
   for(let i=0;i<10;i++){x.fillStyle=i%2?'#76a551':'#88b860';x.fillRect(X(-FX+i*FX/5),Z(-FZ),FX/5*k,FZ*2*k)}
   x.strokeStyle='#fff';x.lineWidth=.13*k;x.strokeRect(X(-FX),Z(-FZ),FX*2*k,FZ*2*k);x.setLineDash([.6*k,.35*k]);x.beginPath();x.moveTo(X(0),Z(-FZ));x.lineTo(X(0),Z(-3.2));x.moveTo(X(0),Z(3.2));x.lineTo(X(0),Z(FZ));x.stroke();x.setLineDash([]);
-  x.beginPath();x.arc(X(0),Z(0),3.2*k,0,TAU);x.stroke();for(const s of[-1,1]){x.strokeStyle=s<0?TEAM[0].c:TEAM[1].c;x.lineWidth=.2*k;x.strokeRect(X(s<0?-FX+.12:FX-3.1),Z(-3),3*k,6*k);
-    x.save();x.translate(X(s*(FX-9.26)),Z(0));x.rotate(-s*PI/2);x.fillStyle='rgba(255,255,255,.85)';x.textAlign='center';x.textBaseline='middle';x.font=`800 ${2.1*k}px ${COND}`;x.fillText(s<0?'FOXES':'HERONS',0,0);x.restore()}
+  x.beginPath();x.arc(X(0),Z(0),3.2*k,0,TAU);x.stroke();
   x.fillStyle='rgba(255,255,255,.88)';for(let i=0;i<5;i++){x.save();x.translate(X(0),Z(0));x.rotate(i*TAU/5);x.scale(k,k);x.beginPath();x.moveTo(0,-.35);x.bezierCurveTo(-1.5,-1.2,-1.1,-2.7,-.18,-2.6);x.lineTo(0,-2.25);x.lineTo(.18,-2.6);x.bezierCurveTo(1.1,-2.7,1.5,-1.2,0,-.35);x.fill();x.restore()}
   for(const s of[-1,1]){x.save();x.translate(X(0),Z(s*(FZ+1.15)));if(s<0)x.rotate(PI);x.textAlign='center';x.textBaseline='middle';x.font=`800 ${1.15*k}px ${COND}`;x.fillText('O F F   T H E   B R E A K',0,0);x.restore()}
   const t=ctex(c,{flipY:false}),g=new THREE.PlaneGeometry(wx,wz).rotateX(-PI/2),uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setY(i,1-uv.getY(i));
@@ -70,8 +69,6 @@ function bunker(type,x,z,r){const P=BK[type];let K=kinds.get(type);if(!K){const 
 // where each piece stands is data shared with the server, in backend/shared/maps.ts
 for(const{type,x,z,r}of NetShared.placements(MAP))bunker(type,x,z,r);
 for(const K of kinds.values())for(const[geo,mat]of[[K.geo,K.mats],...(K.dress??[])]){const I=new THREE.InstancedMesh(geo,mat,K.n);K.list.forEach((b,i)=>I.setMatrixAt(i,b.m.matrixWorld));I.castShadow=I.receiveShadow=true;scene.add(I)}
-{for(const s of[-1,1]){const t=plaqueTex2(s<0?0:1),m=new THREE.Mesh(new THREE.PlaneGeometry(2.1,1.05),Std({map:t,roughness:.4}));m.position.set(s*(FX-.35-.236),1.04,0);m.rotation.y=-s*PI/2;scene.add(m)}}
-function plaqueTex2(i){const[c,x]=cv(1024,512);x.fillStyle=TEAM[i].c;x.fillRect(0,0,1024,512);x.strokeStyle='#e8c983';x.lineWidth=14;x.strokeRect(20,20,984,472);x.lineWidth=5;x.strokeRect(42,42,940,428);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font=`800 200px ${COND}`;x.fillText(i?'HERONS':'FOXES',512,200);x.font=`700 96px ${COND}`;x.fillText('START STATION',512,380);return ctex(c)}
 // the moving half of each bell. team is the side that climbs it: the one whose start is at the other end
 const BELLS=bunkers.filter(b=>b.type==='bell').map(b=>{const hang=BEAM.clone().applyMatrix4(b.m.matrixWorld),turn=new Q4().copy(b.m.quaternion);
   const make=(part,at,n=0)=>{const B=new Build();BK.bell[part](B);const[geo,mats]=coverGeo(B),m=n?new THREE.InstancedMesh(geo,mats,n):new THREE.Mesh(geo,mats);m.castShadow=m.receiveShadow=true;m.rotation.order='YXZ';if(at){m.position.copy(at);m.quaternion.copy(turn)}scene.add(m);return m};

@@ -70,7 +70,7 @@ const KNOCK={dragon:'stone',planter:'stone',keep:'stone',fuji:'stone',fujiS:'sto
 function stickBunker(d,b,na){const g=b.kind.solid??b.kind.geo,M=b.m.matrixWorld,k=min(.35,_o.distanceTo(d.from));let close=false;hitI=-1;near[0]=k+.6;aim(0,M,_w.copy(_o).addScaledVector(_f,-k),_f);scan(g,0);
   _l.set(na[0]*b.c+na[2]*b.s,na[1],-na[0]*b.s+na[2]*b.c);const vn=max(0,-d.v.dot(_l));if(vn>2)audio?.thup(b.knock??KNOCK[b.type],d.p,min(1,vn/14));
   if(hitI<0){near[0]=.9;_at.copy(_o).addScaledVector(_l,.3);aim(0,M,_at,_n.copy(_l).negate());scan(g,0)}if(hitI<0){near[0]=9;aim(0,M,_o,_f);scan(g,0,close=true)}
-  _a.copy(_f);face(close);_f.copy(_a).applyQuaternion(_q.copy(b.m.quaternion).conjugate());if(b.type==='bamboo'&&_at.x*b.x*b.c<0&&abs(_at.y-1.04)<.525&&abs(b.z+_at.z*b.c)<1.05)_at.x=Math.sign(_at.x)*.237; // the start station board hangs in front of the wall
+  _a.copy(_f);face(close);_f.copy(_a).applyQuaternion(_q.copy(b.m.quaternion).conjugate());
   d.who=b;stick(d,b.moves?4:3,b.m);b.struck?.(d)}
 function scanBody(c,o,f,close){for(let i=0;i<BONES;i++)aim(i,_m.multiplyMatrices(c.bones[i].matrixWorld,INV[i]),o,f);aim(BONES,c.gun.matrixWorld,o,f);scan(bodyGeo,0,close);scan(farGun,BONES,close)}
 function stickPlayer(d,c,s){const k=min(.35,_o.distanceTo(d.from));_at.copy(_o).addScaledVector(_f,1.2);segSeg(_o,_at,s[0],s[1]);_a.copy(_o).addScaledVector(_f,1.2*segS[0]);
