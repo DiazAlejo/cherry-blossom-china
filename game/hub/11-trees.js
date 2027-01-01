@@ -1,7 +1,7 @@
 // Hub section 11: trees. A plain script hub.html loads in order; its names go on the shared hub object.
 (function () {
 'use strict';
-const { abs, clamp, Color, cos, floor, hypot, M4, max, min, mix, PI, sin, _e, _p, _q, _s, cross, pick, rng, rr, shape, sub, unit, vert, canvasTex, cv, U, V3, UP, landY, RINGS, TREES } = hub;
+const { abs, clamp, Color, cos, floor, hypot, M4, max, min, mix, PI, sin, sqrt, _e, _p, _q, _s, cross, pick, rng, rr, shape, sub, unit, vert, canvasTex, cv, U, V3, UP, landY, RINGS, TREES } = hub;
 /* ============================================================================
    11. TREES
    Branches grown once per variant, blossoms on small cards. All trees of one
@@ -42,6 +42,7 @@ function limb(wood, a, b, r0, r1, seg, start, end, capped = false) {
   }
   if (capped) for (let i = 1, B = o + seg + 1; i < seg - 1; i++) wood.i.push(B, B + i, B + i + 1);
 }
+function treeGeometry(s, shade) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(s.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(s.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(s.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(shade.flatMap((v) => [v, v, v]), 3)); g.setIndex(s.i); return g; }
 function growTree(kind, seed) {
   const keep = hub.R; hub.R = rng(seed); const wood = shape(), leaves = shape(), deep = [], tips = [], cherry = kind === 'cherry', big = kind === 'woods';
   const grow = (p, dir, len, r, level) => { // each limb bends, then splits
@@ -54,49 +55,56 @@ function growTree(kind, seed) {
     const c = t.map((v, j) => v + rr(-0.42, 0.42) * (j === 1 ? 0.7 : 1)), s = rr(0.55, 0.85) * (big ? 1.7 : 1), a = unit([rr(-1, 1), rr(-0.5, 0.5), rr(-1, 1)]), b = unit(cross(a, [rr(-1, 1), 1, rr(-1, 1)])), o = leaves.p.length / 3, turn = hub.R() < 0.5;
     for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = c.map((v, j) => v + (a[j] * x + b[j] * y) * s), n = unit(sub(p, mid)); vert(leaves, p, unit([n[0], n[1] + 0.25, n[2]]), turn ? (x + 1) / 2 : (1 - x) / 2, (y + 1) / 2); deep.push(clamp(0.3 + 0.75 * (hypot(...sub(p, mid)) / far) ** 1.5 * (0.75 + 0.25 * n[1]), 0.25, 1)); } leaves.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
   }
-  hub.R = keep; const geo = (s, shade) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(s.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(s.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(s.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(shade.flatMap((v) => [v, v, v]), 3)); g.setIndex(s.i); return g; };
-  return { wood: geo(wood, wood.p.flatMap((v, i) => (i % 3 === 1 ? [clamp(1 - v * 0.13, 0.45, 0.9)] : []))), leaves: geo(leaves, deep) };
+  hub.R = keep;
+  return { wood: treeGeometry(wood, wood.p.flatMap((v, i) => (i % 3 === 1 ? [clamp(1 - v * 0.13, 0.45, 0.9)] : []))), leaves: treeGeometry(leaves, deep) };
 }
+// A courtyard cherry in the tree's own space: limbs reach out to each bough, then twigs grow toward points scattered in it.
+const BOUGHS = [[1.85, 3.08, 0.55], [0.6, 3.16, 1.95], [-1.3, 3.06, 1.55], [-2.05, 3.2, -0.25], [-0.9, 3.08, -1.85], [1.15, 3.22, -1.55], [0.85, 3.84, 0.45], [-0.85, 3.9, 0.5], [-0.05, 3.88, -0.85], [0.05, 4.2, 0.1]];
 function cherryCrown(seed) {
-  const random = rng(seed), points = [], ends = [], wood = shape();
-  const nodes = [[0, -0.1, 0, -1], [0.09, 0.55, -0.055, 0], [-0.04, 1.08, 0.015, 1], [0.11, 1.56, -0.035, 2],
-    [0.53, 1.76, 0.13, 3], [-0.63, 1.92, 0.1, 2], [0.17, 2.04, -0.42, 3], [0.03, 1.86, 0.48, 3]]
-    .map(([x, y, z, parent]) => ({ p: new V3(x, y, z), parent, mass: 1 }));
-  const lobes = [[1.28, 2.42, 0.18], [-1.33, 2.91, 0.24], [0.12, 3.56, -0.22], [0.36, 2.65, 1.2], [-0.42, 2.65, -1.15], [1.05, 3.3, -0.9]];
-  for (const [x, y, z] of lobes) for (let i = 0; i < 94; i++) {
-    const a = random() * PI * 2, dy = random() * 2 - 1, r = random() ** 0.42, flat = Math.sqrt(1 - dy * dy) * r;
-    points.push(new V3(x + cos(a) * flat * 1.04, y + dy * r * 0.67, z + sin(a) * flat * 0.84));
+  const random = rng(seed), points = [], sprays = [], wood = shape(), deep = [], delta = new V3(), axis = new V3();
+  const nodes = [[0, -0.1, 0, -1], [0.07, 0.5, -0.04, 0], [-0.03, 1.02, 0.02, 1], [0.05, 1.46, -0.02, 2]].map(([x, y, z, parent]) => ({ p: new V3(x, y, z), parent, mass: 1 })), TRUNK = nodes.length;
+  for (const [i, [x, y, z]] of BOUGHS.entries()) {
+    let parent = TRUNK - 1 - i % 2;
+    const from = nodes[parent].p, low = i < 6, bend = (random() - 0.5) * 0.5;
+    for (const t of [0.26, 0.5, 0.74]) {
+      const lift = low ? t ** 1.35 : t, side = sin(t * PI) * bend;
+      nodes.push({ p: new V3(mix(from.x, x, t) - z * side * 0.4, mix(from.y, y - 0.3, lift), mix(from.z, z, t) + x * side * 0.4), parent, mass: 1 });
+      parent = nodes.length - 1;
+    }
+    for (let j = 0; j < 84; j++) {
+      const a = random() * PI * 2, dy = random() * 2 - 1, r = random() ** 0.4, flat = sqrt(1 - dy * dy) * r;
+      points.push({ p: new V3(x + cos(a) * flat * 1.04, y + dy * r * 0.68, z + sin(a) * flat * 1.04), near: -1, gap: 1.1 ** 2 });
+    }
   }
-  const limit = 460, delta = new V3();
-  for (let step = 0; step < 32 && points.length && nodes.length < limit; step++) {
+  const limit = 700;
+  // Keep the trunk clear: only the limbs and their twigs chase points.
+  for (let step = 0, fresh = TRUNK; step < 32 && points.length && nodes.length < limit; step++) {
     const directions = new Map();
     for (let i = points.length - 1; i >= 0; i--) {
-      const point = points[i]; let nearest = -1, d = 1.16 ** 2;
-      // Keep the trunk clear: only the crown forks and their descendants chase attraction points.
-      for (let j = 4; j < nodes.length; j++) {
-        const gap = point.distanceToSquared(nodes[j].p);
-        if (gap < d) { nearest = j; d = gap; }
+      const point = points[i];
+      for (let j = fresh; j < nodes.length; j++) {
+        const gap = point.p.distanceToSquared(nodes[j].p);
+        if (gap < point.gap) { point.near = j; point.gap = gap; }
       }
-      if (nearest < 0) continue;
-      if (d < 0.22 ** 2) { points.splice(i, 1); continue; }
-      if (!directions.has(nearest)) directions.set(nearest, new V3(0, 0.17, 0));
-      directions.get(nearest).add(delta.subVectors(point, nodes[nearest].p).normalize());
+      if (point.near < 0) continue;
+      if (point.gap < 0.2 ** 2) { points.splice(i, 1); continue; }
+      if (!directions.has(point.near)) directions.set(point.near, new V3(0, 0.17, 0));
+      directions.get(point.near).add(delta.subVectors(point.p, nodes[point.near].p).normalize());
     }
-    const before = nodes.length;
+    fresh = nodes.length;
     for (const [parent, dir] of directions) {
       const p = nodes[parent].p.clone().addScaledVector(dir.normalize(), 0.198 + 0.055 * random());
       if (!nodes.some((n) => n.p.distanceToSquared(p) < 0.115 ** 2)) nodes.push({ p, parent, mass: 1 });
       if (nodes.length === limit) break;
     }
-    if (nodes.length === before) break;
+    if (nodes.length === fresh) break;
   }
   for (let i = nodes.length - 1; i > 0; i--) {
     const node = nodes[i], parent = nodes[node.parent];
     parent.mass += node.mass;
     if (!parent.main || parent.main.mass < node.mass) parent.main = node;
   }
-  const radius = (mass) => min(0.2, 0.002 + 0.008 * mass ** 0.59);
-  const axis = new V3();
+  const radius = (mass) => min(0.2, 0.004 + 0.0074 * mass ** 0.56);
   for (const n of nodes) {
     axis.set(0, 0, 0);
     if (n.parent >= 0) axis.copy(delta.subVectors(n.p, nodes[n.parent].p).normalize());
@@ -107,76 +115,60 @@ function cherryCrown(seed) {
     const n = nodes[i], a = nodes[n.parent], end = radius(n.mass), main = a.main === n;
     // Matching ring planes keep the strongest continuation closed through each bend. Smaller forks start inside it.
     limb(wood, a.p.toArray(), n.p.toArray(), main ? radius(a.mass) : min(radius(a.mass), end * 1.42), end,
-      6, main ? a.axis : undefined, n.axis, !n.main);
-    if (n.mass === 1 || (n.mass <= 3 && i % 2 === 0)) ends.push(n.p);
+      n.mass > 60 ? 8 : n.mass > 9 ? 5 : 3, main ? a.axis : undefined, n.axis, !n.main);
+    if (n.mass <= 9) sprays.push(n.p, n.p.clone().lerp(a.p, 0.5));
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(wood.p, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(wood.n, 3));
-  geometry.setIndex(wood.i);
-  return { geometry, ends };
+  for (let i = 1; i < wood.p.length; i += 3) deep.push(clamp(1.15 - wood.p[i] * 0.16, 0.5, 0.95));
+  return { wood, deep, sprays };
 }
-function flowerGeometry(high) {
-  const p = [], c = [], index = [], pink = new Color(0xf9bdd1), rose = new Color(0xcc5d88), pollen = new Color(0xffd488);
-  const add = (x, y, z, color) => { p.push(x, y, z); c.push(color.r, color.g, color.b); };
-  for (let i = 0; i < 5; i++) {
-    const a = i * PI * 0.4, x = cos(a), z = sin(a), n = p.length / 3;
-    const petal = (r, w, cup, color) => add(x * r - z * w, high ? cup : 0, z * r + x * w, color);
-    petal(0, 0, 0, rose);
-    petal(0.62, -0.34, 0.08, pink);
-    petal(0.98, -0.16, 0.21, pink);
-    petal(0.86, 0, 0.17, pink);
-    petal(0.98, 0.16, 0.21, pink);
-    petal(0.62, 0.34, 0.08, pink);
-    if (high) {
-      petal(0.58, 0, 0.035, pink);
-      for (let j = 0; j < 6; j++) index.push(n + 6, n + (j + 1) % 6, n + j);
-    } else for (let j = 1; j < 5; j++) index.push(n, n + j + 1, n + j);
-  }
-  if (high) {
-    const n = p.length / 3;
-    add(0, 0.2, 0, pollen);
-    for (let i = 0; i < 10; i++) {
-      const a = i * PI / 5, r = i % 2 ? 0.11 : 0.22;
-      add(cos(a) * r, i % 2 ? 0.07 : 0.13, sin(a) * r, pollen);
-      index.push(n, n + 1 + (i + 1) % 10, n + 1 + i);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  return geometry;
+// One flower to a face: petals paling to the tips, a rose heart and gold pollen.
+function blossomTextures() {
+  const N = 256, [c, x] = cv(N, N), [m, y] = cv(N, N), r = N * 0.49, petal = x.createRadialGradient(0, 0, 0, 0, 0, r);
+  for (const [at, tone] of [[0, '#d9527f'], [0.24, '#f08fb0'], [0.6, '#fbc3d3'], [1, '#fff0f3']]) petal.addColorStop(at, tone);
+  x.fillStyle = '#f7b4c8'; x.fillRect(0, 0, N, N); y.fillStyle = '#000'; y.fillRect(0, 0, N, N);
+  hub.blossom(x, N / 2, N / 2, r, petal, '#e994b0', 2); hub.blossom(x, N / 2, N / 2, r, 'transparent', '#cb4a7b'); hub.blossom(y, N / 2, N / 2, r, '#fff', '#fff', 2);
+  x.fillStyle = '#ffd67a'; for (let i = 0; i < 10; i++) { const a = i * PI / 5 + 0.3; x.beginPath(); x.arc(N / 2 + cos(a) * r * 0.42, N / 2 + sin(a) * r * 0.42, r * 0.055, 0, PI * 2); x.fill(); }
+  const a = new THREE.CanvasTexture(m); a.anisotropy = 4; return { map: canvasTex(c, { anisotropy: 4 }), alphaMap: a };
 }
-function plantHeroes(group, trees) {
-  const low = flowerGeometry(false), high = flowerGeometry(true), bare = new THREE.MeshLambertMaterial({ color: 0x50362d, emissive: 0x49312a, emissiveIntensity: 0.45 });
-  const petal = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x5c2438, emissiveIntensity: 0.45 });
-  const flowers = new THREE.InstancedMesh(low, petal, trees.length * 950);
-  const stamp = new M4(), p = new V3(), s = new V3(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  flowers.name = 'hero.blossoms'; flowers.receiveShadow = true;
-  for (const [i, t] of trees.entries()) {
-    const { geometry, ends } = cherryCrown(840 + i * 7), wood = new THREE.Mesh(geometry, bare);
-    wood.position.set(t.x, t.y, t.z); wood.scale.setScalar(t.s); wood.rotation.y = t.ry;
-    wood.name = 'hero.wood'; wood.castShadow = wood.receiveShadow = true; group.add(wood);
-    const random = rng(220 + i), range = (a, b) => mix(a, b, random()), tint = new Color();
-    for (let j = 0; j < 950; j++) {
-      const end = ends[floor(random() * ends.length)];
-      p.set(range(-0.27, 0.27), range(-0.22, 0.24), range(-0.27, 0.27)).add(end).applyAxisAngle(UP, t.ry).multiplyScalar(t.s).add(wood.position);
-      q.setFromEuler(e.set(range(-1.5, 1.5), range(-PI, PI), range(-1.5, 1.5)));
-      const index = j * trees.length + i, vary = range(0.8, 1.0);
-      flowers.setMatrixAt(index, stamp.compose(p, q, s.setScalar(range(0.09, 0.15) * t.s)));
-      flowers.setColorAt(index, tint.setRGB(vary, vary * 0.98, 1));
-    }
+// Low folds a square face along one diagonal; High cups five sides, one to a petal.
+function flowerGeometry(cupped) {
+  const s = shape(), at = (x, y, z) => vert(s, [x, y, z], unit([x * 0.45, 1, z * 0.45]), x / 2 + 0.5, 0.5 - z / 2);
+  if (cupped) {
+    at(0, 0, 0);
+    for (let i = 0; i < 5; i++) { const a = (i * 0.4 - 0.5) * PI, R = 1.2; at(cos(a) * R, 0.5, sin(a) * R); }
+    for (let i = 0; i < 5; i++) s.i.push(0, 1 + (i + 1) % 5, 1 + i);
+  } else {
+    at(-1, 0.42, -1); at(-1, 0, 1); at(1, 0.42, 1); at(1, 0, -1);
+    s.i.push(0, 1, 3, 1, 2, 3);
   }
-  // Bound the batch once with the largest geometry and all instances so switching detail cannot clip the crowns.
-  flowers.geometry = high;
-  flowers.computeBoundingSphere();
-  group.add(flowers);
-  group.setQuality = (level) => {
-    flowers.geometry = level === 'high' ? high : low;
-    flowers.count = trees.length * (level === 'high' ? 950 : 530);
-  };
+  return treeGeometry(s, Array(s.p.length / 3).fill(1));
+}
+// Flowers drawn on each courtyard cherry. Low takes the first of High's, which go round every spray in turn, so both fill the whole crown.
+const FLOWERS = { low: 6500, high: 9000 };
+function plantHeroes(group, trees, bark) {
+  const low = flowerGeometry(false), high = flowerGeometry(true), petals = leafy(new THREE.MeshLambertMaterial({ ...blossomTextures(), side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true }), 'leaf', 0.3);
+  const m = new M4(), p = new V3(), n = new V3(), out = new V3(), s = new V3(), q = new THREE.Quaternion(), twist = new THREE.Quaternion(), tint = new Color(), MIDDLE = new V3(0, 3.1, 0);
+  const batches = trees.map((t, i) => {
+    const { wood, deep, sprays } = cherryCrown(840 + i * 7), random = rng(220 + i), range = (a, b) => mix(a, b, random()), place = new M4().compose(new V3(t.x, t.y, t.z), new THREE.Quaternion().setFromAxisAngle(UP, t.ry), new V3().setScalar(t.s));
+    const limbs = new THREE.InstancedMesh(treeGeometry(wood, deep), bark, 1); limbs.setMatrixAt(0, place); limbs.setColorAt(0, tint.setRGB(0.27, 0.16, 0.12));
+    const flowers = new THREE.InstancedMesh(high, petals, FLOWERS.high), tones = sprays.map(() => random());
+    limbs.name = 'hero.wood'; flowers.name = 'hero.blossoms'; for (const o of [limbs, flowers]) { o.castShadow = o.receiveShadow = true; group.add(o); }
+    for (let j = 0; j < FLOWERS.high; j++) {
+      const k = j % sprays.length, spray = sprays[k];
+      out.subVectors(spray, MIDDLE).multiply(s.set(0.35, 0.75, 0.35));
+      const edge = min(1, out.length()), up = range(-1, 1), a = range(0, PI * 2), flat = sqrt(1 - up * up);
+      n.set(cos(a) * flat, up, sin(a) * flat).addScaledVector(out, 0.75).normalize();
+      p.copy(spray).addScaledVector(n, range(0.07, 0.19));
+      q.setFromUnitVectors(UP, n).multiply(twist.setFromAxisAngle(UP, range(0, PI * 2)));
+      flowers.setMatrixAt(j, m.compose(p, q, s.setScalar(range(0.075, 0.112))).premultiply(place));
+      // Each spray has its own pink, and flowers deep in the crown are darker and rosier.
+      const light = mix(0.62, 1.04, edge) * range(0.93, 1.05), blush = mix(0.78, 1, tones[k]) * mix(0.86, 1, edge);
+      flowers.setColorAt(j, tint.setRGB(light, light * blush, light * mix(blush, 1, 0.45)));
+    }
+    flowers.computeBoundingSphere(); // around all of High's, so a change of level cannot clip the crown
+    return flowers;
+  });
+  group.setQuality = (level) => { for (const f of batches) { f.geometry = level === 'high' ? high : low; f.count = FLOWERS[level === 'high' ? 'high' : 'low']; } };
   group.setQuality('low');
 }
 
@@ -196,7 +188,7 @@ function plantTrees() {
     for (let i = 0; i < many; i++) { const a = i * 2.399963, r = mix(54, 82, hub.R() ** 0.85), s = rr(1.4, 2.4); mesh.setMatrixAt(i, m.compose(_p.set(RINGS.x + cos(a) * r, landY(r) - 1.9 * s, RINGS.z + sin(a) * r), _q.setFromEuler(_e.set(0, hub.R() * 6, 0)), _s.set(s, s * rr(0.85, 1.2), s))); mesh.setColorAt(i, new Color(...pick(tints))); }
   }
   hub.R = keepR;
-  plantHeroes(group, TREES.filter((t) => t.hero));
+  plantHeroes(group, TREES.filter((t) => t.hero), bark);
   return group;
 }
 
