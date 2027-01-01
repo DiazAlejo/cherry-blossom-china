@@ -67,7 +67,8 @@
 | Light shafts read from the shadow map at quarter size | No | No | Yes |
 
 - Hub lantern caps and tassels stay opaque and do not glow. The pools use existing paper lamp anchors and add no shadowed point lights. The red gate and name tags stay readable.
-- In the hub courtyard, Low and Medium show 40 seeded, time-driven falling petals in one draw, round the two courtyard cherries, in the temple hall and over the east pond, and warm the existing fog without adding a pass. High shows up to 120 petals and marches the existing sun shadow map at a quarter of the drawing width and height for short, low sunbeams and distant mist.
+- Falling petals have a switch in Settings, under Picture, for the hub and matches alike. Until the player uses it, High has them and Low and Medium do not. The player's choice then holds on every level, until Restore defaults. Petals lying on the ground in a match always stay.
+- In the hub courtyard, falling petals are seeded, time-driven and drawn in one draw, round the two courtyard cherries, in the temple hall and over the east pond: 40 on Low and Medium and 120 on High. Every level warms the existing fog without adding a pass. High also marches the existing sun shadow map at a quarter of the drawing width and height for short, low sunbeams and distant mist.
 - The volume starts behind the local walking soldier and fades below navigation and name tags. It does not run on the map, in the store, at the range with a blaster out or on the approach to the arena. The match uses no courtyard mist.
 - An effect on Low must not make it slower than Low was before the graphics levels. One that does moves to Medium.
 - The effects of a match run as passes of the postprocessing library, in `game/world/effects.js`: the world, the glow, the sun streaks, then one last pass for edges, sharpening, tone and colour. The shaders are the game's own on every level.

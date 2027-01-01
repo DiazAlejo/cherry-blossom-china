@@ -20,7 +20,7 @@
 | HUB-12 | Koi swim within the east maple planter over shallow-water caustics | Built: five koi on Low and Medium; twelve and depth-shaped moving light on High |
 | HUB-13 | Two courtyard cherries stand in full bloom, with real branches and thousands of separate five-petal flowers, and more of them on High ([spec](specs/look-and-performance.md#courtyard-cherries)) | Built |
 | HUB-14 | Hub lantern paper glows from within; High adds sunlight through the paper and warm light on nearby paving ([spec](specs/look-and-performance.md#effects-by-graphics-level)) | Built in `hub.html` |
-| HUB-15 | Falling petals in the golden-hour courtyard, with low sunbeams and distant mist on High only; keep navigation and match sightlines clear | Built in `hub.html` |
+| HUB-15 | Falling petals in the golden-hour courtyard, behind a setting that also covers matches, off by default on Low and Medium and on by default on High; low sunbeams and distant mist on High only; keep navigation and match sightlines clear ([spec](specs/look-and-performance.md#effects-by-graphics-level)) | Built in `hub.html` |
 | HUB-16 | Watch the hub’s private match from outside the net and read its score at the field, without a spectator mode | Built for the hub’s own online private match; public queue and offline matches are not attached to a hub field |
 
 ## Matchmaking ([spec](specs/hub.md))
