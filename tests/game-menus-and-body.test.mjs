@@ -520,7 +520,7 @@ test('draws a soldier in every frame that shows part of them, never behind you, 
     let drawn = 0, shadows = 0;
     c.full.onBeforeRender = c.far.onBeforeRender = () => { drawn++; }; c.far.onBeforeShadow = () => { shadows++; };
     for (const name of ${JSON.stringify(names)}) for (const away of [3, 9]) {
-      const o = out[name + ' at ' + away + ' m'] = { frames: 0, inView: 0, missed: 0, behind: 0, shadowless: 0 };
+      const o = out[name + ' at ' + away + ' m'] = { inView: 0, missed: 0, behind: 0, shadowless: 0 };
       Object.assign(c, { climb: null, dive: 0, vault: 0, recover: 0 });
       cam.position.set(-10, 1.6, 9 + away); posed(c, POSES[name] ?? {});
       if (moves[name]) { Object.assign(c, moves[name]); for (let i = 0; i < 30; i++) c.pose(1 / 60); } // entered from standing, as in a match
@@ -531,7 +531,7 @@ test('draws a soldier in every frame that shows part of them, never behind you, 
         cam.rotation.set(pitch, turn * PI / 180, 0); cam.updateMatrixWorld(true); drawn = shadows = 0;
         shadowMap.needsUpdate = true; renderer.render(scene, cam);
         const inView = points.some((p) => { v.copy(p).project(cam); return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 && Math.abs(v.z) <= 1; });
-        o.frames++; if (inView) o.inView++; if (inView && !drawn) o.missed++; if (turn === 180 && drawn) o.behind++; if (!shadows) o.shadowless++;
+        if (inView) o.inView++; if (inView && !drawn) o.missed++; if (turn === 180 && drawn) o.behind++; if (!shadows) o.shadowless++;
       }
     }
     for (const call of calls) delete gl[call];
