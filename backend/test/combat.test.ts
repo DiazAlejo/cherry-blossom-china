@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { RoomClient } from '../shared/netcode.ts';
 import { decodeServer, encodeClient, encodeServer, PHASE, type ServerMessage } from '../shared/protocol.ts';
-import { BLASTERS, TRIGGER } from '../shared/config.ts';
+import { BLASTERS, LOAD, ROUND, TRIGGER } from '../shared/config.ts';
 import { MAPS } from '../shared/maps.ts';
 import '../tools/rapier.ts';
 import { STEADY } from './steady-darts.ts';
@@ -244,6 +244,36 @@ test('a blaster carries twenty-five darts and refuses shots once they are gone u
   shooter.shoot(ASIDE);
   run(cycle);
   assert.equal(fired(), 26);
+});
+
+// Intent: the ask that each player fires at most a point's darts, one total across all three blasters, that the server
+// refuses the next shot, that darts in a changed magazine do not count, and that the count refills at each countdown.
+test('a player fires no more than a point’s darts over all their blasters until the next countdown', async (t) => {
+  const { shooter, run, fired, room, startLive } = await duel(t);
+  const cycle = (blaster: number) => Math.ceil((TRIGGER.rest + BLASTERS[blaster].back + BLASTERS[blaster].fwd) * 60) + 1;
+  const shoot = (blaster: number, times: number) => {
+    for (let i = 0; i < times; i++) { shooter.shoot(ASIDE, 0, blaster); run(cycle(blaster)); }
+  };
+  // Twenty from the first magazine, changed with darts still in it, twenty from the next, then another blaster.
+  shoot(0, 20);
+  shooter.reload();
+  run(Math.ceil(BLASTERS[0].reload * 60) + cycle(0) + 2);
+  shoot(0, 20);
+  shooter.swap(1);
+  run(40);
+  shoot(1, LOAD);
+  assert.equal(fired(), ROUND.darts);
+  shooter.swap(2);
+  run(40);
+  shoot(2, 1);
+  assert.equal(fired(), ROUND.darts);
+
+  room.match.ends = room.status().tick;
+  run(Math.ceil(ROUND.won * 60) + 1);
+  assert.equal(room.status().phase, PHASE.countdown);
+  startLive();
+  shoot(2, 1);
+  assert.equal(fired(), ROUND.darts + 1);
 });
 
 // Intent: the technical audit's part "make server shots fair": a change of blaster is asked for in a message of its own,

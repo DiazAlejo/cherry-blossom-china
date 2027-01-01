@@ -103,6 +103,8 @@ export const TRIGGER = { press: 0.15, rest: 0.1 } as const;
 /** A match: `points` win it. The online countdown uses COUNTDOWN_MS. */
 export const ROUND = {
   points: 4, seconds: 180,
+  /** The most darts a player fires in one point, all blasters together. Darts left in a magazine changed out do not count. */
+  darts: 60,
   /** The countdown runs from `count` to 1. `won` and `over` are the pauses after a point and after the match. */
   count: 5.99, won: 4.2, over: 1.8,
   /** The bell: three steps of `step` seconds and a reach make `climb`; within `reach` of the ladder a climb can start. */

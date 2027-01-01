@@ -3,6 +3,7 @@
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { ROUND } from '../backend/shared/config.ts';
 import { openGame, page,  key, FIELDS, POSES, TOUCHING, addArmAngles, addFingerGaps, addPosed, click, down, focused, fresh, match, open, openField, play, press, ready, screen, shown, still, text, trustedClick, until, up, uploaded, value } from './game-helpers.mjs';
 
 before(openGame);
@@ -149,16 +150,59 @@ test('shows only the score and the darts during a match', async () => {
   await value("hint('')");
   assert.deepEqual(await panels(), ['gun']);
   assert.match(await text('#score'), /^0\d:\d\d0$/);
-  assert.equal(await text('#gun'), '25/ 5');
+  // The magazine in, the spare magazines or a change under way, and the darts the point still allows.
+  const bullets = () => value(`[...document.querySelectorAll('#gun b, #gun small, #gun i')].map((e) => e.textContent)`);
+  assert.deepEqual(await bullets(), ['25', '/ 5', `${ROUND.darts} left`]);
 
   await key('keydown', 'Enter');
   await play(0.2);
   await key('keyup', 'Enter');
   await play(1);
-  assert.equal(await text('#gun'), '24/ 5');
+  assert.deepEqual(await bullets(), ['24', '/ 5', `${ROUND.darts - 1} left`]);
   await press('KeyR');
   await play(0.3);
-  assert.equal(await text('#gun'), 'swapping');
+  assert.deepEqual(await bullets(), ['swapping', `${ROUND.darts - 1} left`]);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: each player fires at most a point's darts, one total across all three blasters, offline as online; darts in a
+// changed magazine do not count, and the count refills at each countdown.
+test('stops your blaster at the point’s darts and fills the count again for the next point', async () => {
+  await match();
+  const got = await value(`(() => {
+    const play = (s) => { for (let i = 0; i < s * 60; i++) OTB.step(1 / 60, false); };
+    let fired = 0; gun.onFire = () => fired++;
+    const shoot = (n) => { for (let i = 0; i < n; i++) { gun.press(); play(0.7); } };
+    const change = (how) => { how(); play(3); };
+    const left = () => document.querySelector('#gun i')?.textContent;
+    // Twenty from the first magazine, changed with darts still in it, twenty from the next, then the other two blasters.
+    shoot(20); change(() => gun.reload()); shoot(20); change(() => gun.swap(1)); shoot(20); change(() => gun.swap(2)); shoot(3);
+    const spent = [fired, left()];
+    game.newPoint(); game.go(); shoot(1);
+    gun.onFire = null;
+    return { spent, next: [fired - spent[0], left()] };
+  })()`);
+  assert.deepEqual(got, { spent: [ROUND.darts, '0 left'], next: [1, `${ROUND.darts - 1} left`] });
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: "A bot with none stops shooting, keeps cover and still goes for the bell."
+test('a bot with no darts left holds its fire in cover and still goes for the bell', async () => {
+  await fresh();
+  await value('OTB.hold(true); app.locked = true; app.free = false');
+  await click('#play');
+  await play(6);
+  const got = await value(`(() => {
+    const play = (s) => { for (let i = 0; i < s * 60; i++) { OTB.step(1 / 60, false); peeks += game.chars.filter((c) => c !== game.you && c.mode === 'peek').length; } };
+    let peeks = 0;
+    for (const c of game.chars) c.dartsLeft = 0;
+    play(20);
+    const held = { fired: darts.filter((d) => d.st !== 0).length, peeks };
+    for (const c of game.chars) if (c.team === game.you.team) c.out = true;
+    play(2);
+    return { ...held, ringing: game.chars.some((c) => !c.out && c.mode === 'ring') };
+  })()`);
+  assert.deepEqual(got, { fired: 0, peeks: 0, ringing: true });
   assert.deepEqual(page.errors, []);
 });
 

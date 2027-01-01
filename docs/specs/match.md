@@ -91,11 +91,13 @@ Three Shrike S9, 25 darts loaded, one dart per press. `backend/shared/config.ts`
 
 Each blaster keeps its own darts and magazines. Changing to another takes 0.5 seconds, never refills one, and cannot start during a reload.
 
+In a match, a player fires at most 60 darts in a point, one total across all three blasters, and so does a bot, offline and online. Darts left in a magazine that is changed out do not count. The count refills at each countdown, and the panel at bottom right shows what is left. Online the server counts and refuses the 61st shot. The hub's range and drill have no limit.
+
 Hip fire is the normal way to shoot, and the scope is optional. A hip shot goes toward what the dot covers, and leaves from the eye when your own cover is between the muzzle and that point. Spread is .004 from the hip and .0025 scoped. Crouch and kneel take 0.85 of it and prone 0.8. Moving adds .0015 and a jump adds .01; leaning and popping up add nothing. Midnight takes 0.6 of the total. Sprinting blocks fire. The scope has no range marks except Midnight's 30 m mark.
 
 ## Bots
 
-Offline bots move between cover, lean, shoot with a real dart path and duck from darts, now and then dive or vault, at Rookie, Club or Pro. They neither see nor shoot through cover, however thin, and hold fire while their muzzle reaches into or past it. The bot navigation grid is centered across midfield, so rounding its width to whole cells doesn’t favor one end. Online bots use the same decisions at Club level and send normal controls to the server. Match notices and the spectator view mark their names with “(bot)”. Bots never count as accounts or appear in saved player results. Private games use only the chosen seats; the public queue cannot replace their bots.
+Offline bots move between cover, lean, shoot with a real dart path and duck from darts, now and then dive or vault, at Rookie, Club or Pro. They neither see nor shoot through cover, however thin, and hold fire while their muzzle reaches into or past it. The bot navigation grid is centered across midfield, so rounding its width to whole cells doesn’t favor one end. Online bots use the same decisions at Club level and send normal controls to the server. A bot with no darts left stops shooting, stays in cover and still goes for the bell. Match notices and the spectator view mark their names with “(bot)”. Bots never count as accounts or appear in saved player results. Private games use only the chosen seats; the public queue cannot replace their bots.
 
 ## Playtests
 

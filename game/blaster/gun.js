@@ -16,17 +16,18 @@ const FEEL_STEP=1/120,SETTLE=12,HEFT=.137,HEFT_UP=.25;
 const weight={x:0,y:0,z:0,vx:0,vy:0,vz:0,mx:0,my:0,mz:0};  // where it is off its place and how fast, seen from the eye, and your own speed last picture
 function easeWeight(k,v,push,h){const w=weight,e=exp(-SETTLE*h),b=w[v]+push+SETTLE*w[k];w[v]=(w[v]+push-SETTLE*b*h)*e;w[k]=(w[k]+b*h)*e}
 const gun={line:null,  // the online room that judges the shots; null offline and in the hub
- id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,lower:0,stow:0,swapT:0,next:0,state:[],ly:0,lp:0,trig:0,q:0,sway:0,rack:0,off:0,old:0,
+ id:0,ads:0,run:0,cy:9,primed:true,rel:0,kickP:0,kickZ:0,sx:0,sy:0,lower:0,stow:0,swapT:0,next:0,state:[],ly:0,lp:0,trig:0,q:0,sway:0,rack:0,off:0,old:0,dartsLeft:Infinity,
  // sights are zeroed at one range, so the barrel points a little above the line of sight
  lift:b=>Math.tan(b.lift??=solve(b.zero,0,b.v)[0]),
  spread(){return NetShared.aimSpread(this.id,this.ads,hypot(me.vx,me.vz),['stand','crouch','prone','kneel'].indexOf(stance.st),stance.air)},
- refill(){this.state=BL.map(b=>({mag:LOAD-1,spare:b.mags,chamber:true}));this.rel=this.swapT=this.q=this.rack=0;this.cy=9;this.lower=this.stow=0;this.primed=true;this.kickZ=this.kickP=0},
+ // `darts` is what a point allows; the hub's range has no limit
+ refill(darts=Infinity){this.dartsLeft=darts;this.state=BL.map(b=>({mag:LOAD-1,spare:b.mags,chamber:true}));this.rel=this.swapT=this.q=this.rack=0;this.cy=9;this.lower=this.stow=0;this.primed=true;this.kickZ=this.kickP=0},
  get s(){return this.state[this.id]},
  // a press asks for one dart. It waits a moment, TRIGGER.press, for the blaster to be ready, and holding the button asks for nothing more
  press(){if(app.active&&app.mode==='game'&&!game.you.out&&game.you.climb==null&&(game.phase==='live'||!this.line&&game.phase==='won'))this.q=NetShared.TRIGGER.press},
  swap(i){if(i===this.id||this.swapT>0||this.rel)return;this.next=i;this.q=0;this.swapT=NetShared.SWAP;this.swapped=false;audio?.mag(2);this.line?.swap(i)},
  reload(){const b=BL[this.id],s=this.s;if(this.rel||s.spare<=0||s.mag+s.chamber>=LOAD||this.swapT>0)return;this.rel=1e-4;this.q=0;this.line?.reload()},
- fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+NetShared.TRIGGER.rest||this.rel||this.swapT>0||this.run>.5||stance.dive>0||stance.vault>0||stance.recover>0)return;if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
+ fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+NetShared.TRIGGER.rest||this.rel||this.swapT>0||this.run>.5||stance.dive>0||stance.vault>0||stance.recover>0)return;if(this.dartsLeft<=0){this.q=0;audio?.dry();return}if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
   // a step can fire before the frame draws, and the muzzle is stored in camera space
   cam.updateMatrixWorld(true);const mz=vmG[this.id].g.localToWorld(AT.muzzle.clone());mz.applyMatrix4(cam.matrixWorld);const eye=cam.position,L=mz.clone().sub(eye),D=L.length();L.divideScalar(D);
   // thin cover or a hub wall can sit between the eye and a muzzle that has already poked out the far side; bunkerHit sees both, and a hip dart then leaves from the eye so it still follows the look
@@ -36,7 +37,7 @@ const gun={line:null,  // the online room that judges the shots; null offline an
   const far=mz.distanceTo(look),close=_v3.lerpVectors(mz,look,max(0,min(1.5,far-.1))/max(far,1e-6));
   if(through||bunkerHit(mz.x,mz.y,mz.z)||!segClear(mz,look)||!segClear(mz,close,.01))mz.copy(eye);
   const aim=(this.ads>.5?eye.clone().addScaledVector(dir,b.zero):look.clone()).sub(mz).normalize(),sp=this.spread();aim.y+=this.lift(b)*hypot(aim.x,aim.z);aim.x+=gauss()*sp;aim.y+=gauss()*sp;aim.z+=gauss()*sp;aim.normalize();
-  const v=b.v*(1+gauss()*NetShared.SPEED_JITTER),dart=fireDart(mz,aim,v,game.you.team,game.you,b.stab);this.onFire?.(dart);s.chamber=false;this.cy=0;this.primed=false;this.pk=0;this.line?.fire(this.id,atan2(-dir.x,-dir.z),Math.asin(clamp(dir.y,-1,1)),this.ads);this.trig=1;this.kickZ=1;this.kickP=1;game.you.kick=1;audio?.fire(this.id);return true},
+  const v=b.v*(1+gauss()*NetShared.SPEED_JITTER),dart=fireDart(mz,aim,v,game.you.team,game.you,b.stab);this.onFire?.(dart);s.chamber=false;this.dartsLeft--;this.cy=0;this.primed=false;this.pk=0;this.line?.fire(this.id,atan2(-dir.x,-dir.z),Math.asin(clamp(dir.y,-1,1)),this.ads);this.trig=1;this.kickZ=1;this.kickP=1;game.you.kick=1;audio?.fire(this.id);return true},
  tick(dt,can){const b=BL[this.id],s=this.s,P=vmG[this.id];this.cy+=dt;
   // after the shot the bolt runs back against its spring, then home with the next dart. An empty chamber is loaded by hand, with the charging handle, over the same two strokes
   if(!this.primed&&!this.rel){const t=this.cy-NetShared.TRIGGER.rest;if(t>0&&!this.pk){this.pk=1;audio?.prime(this.id,0)}if(t>b.back&&this.pk===1){this.pk=2;audio?.prime(this.id,1)}if(t>b.back+b.fwd){this.primed=true;if(this.rack===1)this.rack=.999;if(s.mag>0){s.mag--;s.chamber=true}}}
