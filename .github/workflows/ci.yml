@@ -316,6 +316,11 @@ jobs:
         working-directory: backend
         run: npm ci
 
+      - name: Package static Worker assets
+        if: ${{ inputs.bell_hub_revision == '' }}
+        working-directory: backend
+        run: npm run build:page && npm run package:assets
+
       - name: Hub browser tests
         if: ${{ inputs.bell_hub_revision == '' }}
         run: node --test tests/hub.test.mjs tests/hub-online.test.mjs
@@ -361,6 +366,10 @@ jobs:
       - name: Backend dependencies for the online test server
         working-directory: backend
         run: npm ci
+
+      - name: Package static Worker assets
+        working-directory: backend
+        run: npm run build:page && npm run package:assets
 
       - name: Online browser tests
         run: node --test tests/online.test.mjs
