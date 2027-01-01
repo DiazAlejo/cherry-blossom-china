@@ -3,6 +3,11 @@
 const { renderer, scene, camera, quadCam } = hub;
 let composer;
 
+// Leave RGB blending and depth tests intact. The spare alpha channel records how much of the world
+// is still visible through the lettering, so even antialiased strokes can bypass the finish.
+hub.labelInk = { toneMapped: false, blending: THREE.CustomBlending,
+  blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
+
 class ParkPass extends GamePass {
   render(renderer, main) {
     renderer.setRenderTarget(main);
@@ -14,7 +19,7 @@ class Highlights extends GamePass {
   constructor() {
     super('highlights');
     this.target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
-    this.fullscreenMaterial = glowFilter();
+    this.fullscreenMaterial = glowFilter(true);
     this.fullscreenMaterial.uniforms.k.value = 1;
   }
   setSize(w, h) {
@@ -36,20 +41,20 @@ class GoldenHour extends GamePass {
       uniform sampler2D world, glow;
       uniform vec2 stepUV;
       void main() {
-        vec3 c = texture2D(world, v).rgb;
+        vec4 picture = texture2D(world, v);
+        if (picture.a < .999) { gl_FragColor = vec4(picture.rgb, 1.); return; }
+        vec3 c = sRGBTransferEOTF(picture).rgb;
         vec2 d = stepUV, e = vec2(d.x, -d.y);
         vec3 light = (texture2D(glow, v+d).rgb + texture2D(glow, v-d).rgb
                     + texture2D(glow, v+e).rgb + texture2D(glow, v-e).rgb) * .25;
         const vec3 luma = vec3(.2126, .7152, .0722);
         float lift = smoothstep(.015, .16, dot(c, luma));
-        gl_FragColor = vec4(c + min(light, vec3(2.)) * (.024 + .105 * lift), 1.);
-        #include <tonemapping_fragment>
-        c = gl_FragColor.rgb;
+        c += light * (.024 + .15 * lift);
         float y = dot(c, luma);
         vec3 grade = mix(vec3(.94, .99, 1.08), vec3(1.07, 1.015, .92), smoothstep(.06, .56, y));
         c *= mix(grade, vec3(1.), smoothstep(.68, 1., y));
         vec2 q = v - .5;
-        gl_FragColor.rgb = c * (1. - .105 * smoothstep(.055, .5, dot(q,q)));
+        gl_FragColor = vec4(c * (1. - .105 * smoothstep(.055, .5, dot(q,q))), 1.);
         #include <colorspace_fragment>
       }`);
   }
@@ -68,28 +73,23 @@ function setFinish(high) {
     composer?.dispose();
     composer = null;
   } else if (!composer) {
-    const gl = renderer.getContext();
-    const samples = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) ?? [];
     const autoClear = renderer.autoClear;
-    composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: Math.min(4, Math.max(0, ...samples)) });
-    // The composer disables automatic clears, but the hub relies on them for the world and its separate mist draw.
+    composer = new EffectComposer(renderer, { multisampling: 4 });
+    // The composer disables automatic clears, but the world draw relies on them.
     renderer.autoClear = autoClear;
+    // In Three r188 this is the WebGL switch for a display target: apply ACES and sRGB before fog and
+    // transparent blending, just like the canvas. Store those display bytes without a second sRGB conversion.
+    composer.inputBuffer.isXRRenderTarget = true;
+    composer.inputBuffer.texture.internalFormat = 'RGBA8';
     const highlights = new Highlights();
     composer.addPass(new ParkPass('park'));
     composer.addPass(highlights);
     composer.addPass(new GoldenHour(highlights.target));
   }
 }
-function preparePark() {
-  // Three compiles a different shader for an HDR target: it leaves tone mapping to the screen pass.
-  const previous = renderer.getRenderTarget();
-  if (composer) renderer.setRenderTarget(composer.inputBuffer);
-  try { return renderer.compileAsync(scene, camera); }
-  finally { if (composer) renderer.setRenderTarget(previous); }
-}
 function renderPark() {
   if (composer) composer.render();
   else renderer.render(scene, camera);
 }
-Object.assign(hub, { setFinish, preparePark, renderPark, resizeFinish: () => composer?.setSize() });
+Object.assign(hub, { setFinish, renderPark, resizeFinish: () => composer?.setSize() });
 })();

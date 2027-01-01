@@ -5,7 +5,7 @@ const { atHubArena, COVER_KINDS, MAPS, ROUND, TEAM_SIZE, TEAMS, VESTS, Interpola
 const FRESH = 1.5, HOLD_FINAL = 8, DELAY = 0.24; // seconds; draw behind the 5 Hz feed without predicting through cover
 const cx = (field.x0 + field.x1) / 2, cz = (field.z0 + field.z1) / 2;
 const [boardCanvas, ctx] = cv(768, 224), tex = canvasTex(boardCanvas);
-const board = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 1.6), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+const board = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 1.6), new THREE.MeshBasicMaterial({ map: tex, ...hub.labelInk }));
 board.name = 'Arena scoreboard';
 board.position.set(cx, 4.24, field.z1 + 0.16);
 scene.add(board);

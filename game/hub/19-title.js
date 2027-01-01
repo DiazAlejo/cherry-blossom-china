@@ -97,7 +97,7 @@ function frame(now) {
 if (hub.graphicsLost) return;
 showLoading('Preparing the hub view…');
 if (VIEWER) { $('views').hidden = $('fps').hidden = false; show('hub'); } else { const first = await account.first(); if (hub.graphicsLost) return; fit(); show('walk'); menu.show(first); menu.film(0); }
-{ const t = performance.now(); await hub.preparePark().catch(() => {}); took.compile = round(performance.now() - t); }
+{ const t = performance.now(); await hub.renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); }
 if (hub.graphicsLost) return;
 timed('firstFrame', () => { hub.pond.prepare(quality.level, 0); hub.renderPark(); stampShadows(); }); finishLoading(); requestAnimationFrame(frame); if (!VIEWER) prefetchMatch();
 hub.renderer.compileAsync(vmScene, vmCam).catch(() => {}); // behind the open page, so the blaster does not hold it up
