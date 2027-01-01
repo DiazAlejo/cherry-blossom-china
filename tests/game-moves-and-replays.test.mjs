@@ -859,3 +859,60 @@ test('turns the same share of the hip speed through the scope in a match and on 
   }
   assert.deepEqual([...page.errors, ...hub.errors], []);
 });
+
+// Another tab comes to the front, so the window really loses focus; the page is in front again when this returns.
+// Playwright keeps every page focused, so that is switched off for as long as this takes.
+async function loseFocus(on) {
+  const context = on.page.context(), focus = await context.newCDPSession(on.page);
+  await focus.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  await on.value(`window.blurred = false; addEventListener('blur', () => { window.blurred = true; }, { once: true })`);
+  const other = await context.newPage();
+  try {
+    await other.bringToFront();
+    await on.until('window.blurred');
+  } finally {
+    await other.close();
+    await on.page.bringToFront();
+    await focus.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await focus.detach();
+  }
+}
+
+// Intent: a bug fixed: with the pointer free, a drag to look stayed on after the window lost focus with the button down,
+// since the release went elsewhere, and in the hub after a cancelled touch. The view then turned with nothing pressed.
+test('ends a drag to look when the window loses focus or the pointer is cancelled, until a new press', async (t) => {
+  // drag to look is what a browser that refuses to hold the pointer leaves the player with
+  const refused = `Element.prototype.requestPointerLock = () => Promise.reject(new DOMException('refused', 'NotAllowedError'))`;
+  await fresh({ drawLoad: false, beforeLoad: refused });
+  await click('#play');
+  const hub = await openPage('hub.html', { draws: false });
+  t.after(() => hub.close());
+  await hub.open('#debug', { beforeLoad: refused });
+  await hub.until(`!!window.HUB && document.querySelector('#veil').classList.contains('gone')`);
+  await hub.value(`document.querySelector('#enter').click()`);
+
+  // a turn to the right lowers yaw, so this is positive while the drag looks
+  let x = 300;
+  const turn = async (on, api) => {
+    const from = await on.value(`${api}.me.yaw`);
+    await on.mouse.move(x += 60, 300, { steps: 3 });
+    return from - await on.value(`${api}.me.yaw`);
+  };
+  for (const [where, on, api] of [['match', page, 'OTB'], ['hub', hub, 'HUB']]) {
+    await on.mouse.move(x = 300, 300);
+    await on.mouse.down();
+    assert.ok(await turn(on, api) > 0, `${where}: a drag looks`);
+    await loseFocus(on);
+    assert.equal(await turn(on, api), 0, `${where}: still looking after the window lost focus`);
+    await on.mouse.up();
+    await on.mouse.down();
+    assert.ok(await turn(on, api) > 0, `${where}: a new press looks again`);
+    await on.mouse.up();
+  }
+
+  const touch = await hub.page.context().newCDPSession(hub.page);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: 300 }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+  assert.equal(await turn(hub, 'HUB'), 0, 'hub: still looking after the touch was cancelled');
+  assert.deepEqual([...page.errors, ...hub.errors], []);
+});
