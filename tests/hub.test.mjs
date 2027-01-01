@@ -271,6 +271,27 @@ test('keeps the camera behind the walker out of walls, floors and roofs', async 
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: "one bounded batch of local warm pools from existing lamp anchors" on High only, and the frame-rate help does not describe it.
+test('lights the floor under the six paper lanterns on High only', async (t) => {
+  t.after(() => page.value("localStorage.removeItem('park-settings')"));
+  await page.open('#debug');
+  await page.until('!!window.HUB');
+  const seen = await page.value(`(() => {
+    const pick = (level) => {
+      document.querySelector('#graphics [data-v=' + level + ']').click();
+      const pools = HUB.hub.getObjectByName('paperLanternPools'), m = pools?.instanceMatrix.array;
+      return pools?.visible ? Array.from({ length: pools.count }, (_, i) => [m[i * 16 + 12], m[i * 16 + 14], m[i * 16 + 13] - HUB.floorAt(m[i * 16 + 12], m[i * 16 + 14], 2)]) : null;
+    };
+    return { low: pick('low'), high: pick('high'), medium: pick('medium'), help: document.querySelector('#speed').dataset.help };
+  })()`);
+  assert.equal(seen.low, null);
+  assert.equal(seen.medium, null);
+  assert.equal(seen.high.length, 6); // four in the temple and two at the red gate
+  for (const [x, z, above] of seen.high) assert.ok(above > 0 && above < 0.02, `the light at ${x}, ${z} lies ${above} m above its floor`);
+  assert.doesNotMatch(seen.help, /lantern/);
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: "a chosen key works" where the game starts, and "on-screen prompts name the chosen key".
 test('walks the hub with a key chosen in its settings, and names it', async (t) => {
   t.after(() => page.value('localStorage.clear()'));

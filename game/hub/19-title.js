@@ -19,6 +19,7 @@ Object.assign(quality, {
     if (paperPools) paperPools.visible = high;
   },
   note: ' In the hub, High adds sunlight through the lantern paper, warm light under the lanterns, fuller courtyard blossoms, more koi and deeper moving light in the pond.',
+  speedNote: ' This is for matches: the hub looks the same on every choice.',
 });
 Object.assign(menu, {
   cover() { keys.clear(); hub.talk.close(); putAway(true); hint(); clearTimeout(hub.placeTimer); $('place').classList.remove('on'); for (const id of ['cross', 'ammo']) $(id).hidden = true; },

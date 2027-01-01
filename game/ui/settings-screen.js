@@ -66,7 +66,7 @@ function applySettings(){audio?.mix();if(!settings.record)record.ends();record.d
   for(const e of $$('#settings [data-s]')){const k=e.dataset.s,v=settings[k],out=e.nextElementSibling;if(e.type==='checkbox'){e.checked=v;out.textContent=v?'On':'Off'}else{e.value=v;e.style.setProperty('--p',(v-e.min)/(e.max-e.min));out.textContent=SHOW[k]?.(v)??Math.round(v*100)+'%'}}
   for(const b of $$('#graphics button'))b.setAttribute('aria-pressed',b.dataset.v===settings.graphics);$('#graphics [data-v=auto]').textContent='Auto: '+named(quality.auto);
   $('#graphics').dataset.help=(settings.graphics==='auto'?`Auto picked ${named(quality.auto)} for this computer. It lowers sharpness first when frames run late. `:'')+NOTE[quality.level]+' Players and cover are the same on every level.'+(quality.note??'');
-  for(const b of $$('#speed button'))b.setAttribute('aria-pressed',b.dataset.v===settings.speed);$('#speed').dataset.help=SPEED[settings.speed]+(quality.note??'');
+  for(const b of $$('#speed button'))b.setAttribute('aria-pressed',b.dataset.v===settings.speed);$('#speed').dataset.help=SPEED[settings.speed]+(quality.speedNote??'');
   if($('#settings').contains(document.activeElement))menu.help(document.activeElement.closest('.set'));for(const b of $$('#skill button'))b.setAttribute('aria-pressed',+b.dataset.v===settings.skill);for(const b of $$('#vest button'))b.setAttribute('aria-pressed',b.dataset.v===game.vestFor(settings.vest));game.you?.wear(settings.vest);menu.hero?.wear(settings.vest);drawBinds();
   if(!document.documentElement.classList.contains('watching'))try{localStorage.setItem('park-settings',JSON.stringify(settings))}catch{}}  // a private window may refuse to keep them
 function toggleMute(){settings.mute=!settings.mute;applySettings()}

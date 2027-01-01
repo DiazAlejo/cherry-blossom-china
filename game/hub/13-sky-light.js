@@ -95,12 +95,12 @@ function buildPaperPools() {
     fragmentShader: `varying vec2 pool;
       void main() {
         float fade = max(0.0, 1.0 - dot(pool, pool));
-        gl_FragColor = vec4(0.32, 0.13, 0.035, 0.16 * fade * fade);
+        gl_FragColor = vec4(0.5, 0.2, 0.05, 0.36 * fade * fade);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
-  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-PI / 2), material, anchors.length);
+  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.3, 3.3).rotateX(-PI / 2), material, anchors.length);
   pools.name = 'paperLanternPools';
   anchors.forEach(({ at: { x, y, z } }, i) => {
     pools.setMatrixAt(i, new M4().makeTranslation(x, hub.floorAt(x, z, y) + 0.008, z));

@@ -57,9 +57,9 @@ const MAT = {
   glow(MAT.lamp, 'lamp', '2.6'); glow(MAT.halo, 'halo', '1.0'); glow(MAT.panelLight, 'panelLight', '1.9'); MAT.signGlow.userData.flat = MAT.paper.userData.flat = MAT.button.userData.flat = true;
   MAT.button.onBeforeCompile = (s) => { s.uniforms.uMoving = U.uMoving; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uMoving;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(0.85, 0.035, 0.02), vec3(0.12, 1.9, 0.42), uMoving);'); }; MAT.button.customProgramCacheKey = () => 'button'; // red at rest, green while the targets move
   const paperSun = `uniform vec3 uSunD; uniform float uPaperSun;
-    float throughPaper(vec3 n) { return max(0.0, -dot(normalize(n), mat3(viewMatrix) * uSunD)); }`;
+    float throughPaper(vec3 n) { return uPaperSun * (0.25 + 0.75 * max(0.0, -dot(n, normalize(mat3(viewMatrix) * uSunD)))); }`; // the quarter is sun scattered round inside the lantern, so the side facing the sun warms too
   const paperUniforms = (s) => Object.assign(s.uniforms, { uSunD: U.uSunD, uPaperSun: U.uPaperSun });
-  MAT.paper.onBeforeCompile = (s) => {
+  MAT.paper.onBeforeCompile = (s) => { // hottest round the belly where you look straight in, darker at the ribs and by the caps
     paperUniforms(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying float vRib; ${paperSun}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -67,24 +67,24 @@ const MAT = {
         vec3 n = normalize(normalMatrix * normal);
         float facing = abs(dot(n, normalize(mvPosition.xyz)));
         float belly = clamp((length(normal.xz) - 0.15) / 0.85, 0.0, 1.0);
-        float heat = facing * facing * (0.65 + 0.35 * belly);
-        vColor.rgb *= vColor.rgb * (vec3(0.48, 0.34, 0.28) + heat * vec3(1.95, 2.75, 2.2));
-        if (uPaperSun > 0.0) vColor.rgb += vColor.rgb * vec3(0.16, 0.36, 0.28) * throughPaper(n);`);
+        float heat = facing * facing * (0.55 + 0.45 * belly);
+        vColor.rgb *= vColor.rgb * (vec3(0.55, 0.42, 0.35) + heat * vec3(2.6, 4.7, 3.7) + throughPaper(n) * vec3(0.45, 1.1, 0.8));`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRib;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.72 + 0.28 * smoothstep(0.0, 0.3, abs(fract(vRib * 13.0) - 0.5) * 2.0);');
   }; MAT.paper.customProgramCacheKey = () => 'paper';
+  // The game's paper lantern: the paper glows, caps and tassel do not.
+  // The paper takes only a third of the sun: this page's sun is stronger, and the full share bleached the game's red to orange.
   const m = MAT.lantern; m.customProgramCacheKey = () => 'lantern';
   m.onBeforeCompile = (s) => {
     paperUniforms(s);
     s.uniforms.uTime = U.uTime; s.uniforms.uWind = { value: new V3(0.6, 0, -0.4) };
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform vec3 uWind; varying float vL; ${paperSun}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec3 uWind; varying float vL;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         ${LANTERN_SWAY}
-        float belly = clamp(1.0 - abs(position.y + 0.48) / 0.28, 0.0, 1.0);
-        vL *= 0.54 + 0.53 * belly;
-        if (uPaperSun > 0.0) vL *= 1.0 + 0.25 * throughPaper(transformedNormal);`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vL;')
+        vL *= (0.72 + 0.36 * clamp(1.0 - abs(position.y + 0.48) / 0.28, 0.0, 1.0)) * (1.0 + 0.33 * sin((instanceMatrix * vec4(position, 1.0)).y * 1.3));`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vL; ${paperSun}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vL > 0.0 ? 0.35 : 1.0;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vL * vColor.rgb * vec3(1.6, 1.18, 0.7);');
+      .replace('#include <emissivemap_fragment>', `float facing = max(0.0, dot(normal, normalize(vViewPosition)));
+        totalEmissiveRadiance += vL * (vColor.rgb * vec3(1.6, 1.0, 0.7) + vec3(0.34, 0.075, 0.014) * pow(facing, 3.0) + vec3(0.2, 0.05, 0.01) * throughPaper(normal));`);
   };
 }
 { // The plaza floor: flagstones on the two crossing paths and the spawn circle, small setts elsewhere, joined by dark kerbs.
