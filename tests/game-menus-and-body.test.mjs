@@ -507,6 +507,45 @@ test('rests on the ground in every pose', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: soldiers outside the camera's view are not submitted to the screen draw, while their shadows stay and nobody appears late: a soldier with any point in the picture is in that same frame.
+test('draws a soldier in every frame that shows part of them, never behind you, and always their shadow', async () => {
+  await match();
+  await value(`(${addPosed})()`);
+  const moves = { diving: { dive: 0.2 }, 'getting up': { recover: 0.1 }, vaulting: { vault: 0.2 }, 'on the ladder': { climb: 1 }, 'at the bell': { climb: 3 } }, names = [...Object.keys(POSES), ...Object.keys(moves)];
+  const seen = await value(`(() => {
+    const c = game.chars[1], gl = renderer.getContext(), v = new V3(), out = {}, POSES = ${JSON.stringify(POSES)}, moves = ${JSON.stringify(moves)}, calls = ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements'];
+    for (const call of calls) gl[call] = () => {}; // what is submitted is counted, and no picture is read
+    renderFrame(fieldView(8, null, 1)); // the first frame of a match turns the players' shadows on
+    for (const o of scene.children) if (o !== c.root && !o.isLight) o.visible = false;
+    let drawn = 0, shadows = 0;
+    c.full.onBeforeRender = c.far.onBeforeRender = () => { drawn++; }; c.far.onBeforeShadow = () => { shadows++; };
+    for (const name of ${JSON.stringify(names)}) for (const away of [3, 9]) {
+      const o = out[name + ' at ' + away + ' m'] = { inView: 0, missed: 0, behind: 0, shadowless: 0 };
+      Object.assign(c, { climb: null, dive: 0, vault: 0, recover: 0 });
+      cam.position.set(-10, 1.6, 9 + away); posed(c, POSES[name] ?? {});
+      if (moves[name]) { Object.assign(c, moves[name]); for (let i = 0; i < 30; i++) c.pose(1 / 60); } // entered from standing, as in a match
+      c.skel.update();
+      const mesh = c.full.visible ? c.full : c.far, { count } = mesh.geometry.attributes.position, points = [];
+      for (let i = 0; i < count; i += 7) points.push(mesh.getVertexPosition(i, new V3()).applyMatrix4(mesh.matrixWorld));
+      for (let turn = 0; turn < 360; turn += 10) for (const pitch of turn % 90 ? [0] : [-0.7, 0, 0.9]) {
+        cam.rotation.set(pitch, turn * PI / 180, 0); cam.updateMatrixWorld(true); drawn = shadows = 0;
+        shadowMap.needsUpdate = true; renderer.render(scene, cam);
+        const inView = points.some((p) => { v.copy(p).project(cam); return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 && Math.abs(v.z) <= 1; });
+        if (inView) o.inView++; if (inView && !drawn) o.missed++; if (turn === 180 && drawn) o.behind++; if (!shadows) o.shadowless++;
+      }
+    }
+    for (const call of calls) delete gl[call];
+    return out; })()`);
+  assert.equal(Object.keys(seen).length, names.length * 2);
+  for (const [name, { inView, missed, behind, shadowless }] of Object.entries(seen)) {
+    assert.ok(inView >= 4, `${name}: in view in only ${inView} frames`);
+    assert.equal(missed, 0, `${name}: part of the soldier was in view and not drawn`);
+    assert.equal(behind, 0, `${name}: drawn behind the camera`);
+    assert.equal(shadowless, 0, `${name}: the shadow was left out`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: the user asked for a grip under the barrel, held as in a photo: a closed fist, four fingers stacked down the front of the grip and the thumb round its far side.
 test('holds the foregrip in a closed fist in both views', async () => {
   await match();

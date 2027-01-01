@@ -47,8 +47,10 @@ setTimeout(()=>{
 if(gl.isContextLost())return;  // lost while loading: that screen is up and offers the reload
 // build the players and compile both modes' shaders now, so the first switch does not freeze
 // Every level is drawn once, so a first change of level does not freeze either. The level in use comes last and is drawn
-// as a real countdown from the spawn, so the first match frame has nothing left to upload. The others stay cheap
-{const m=[me.x,me.y,me.z,me.yaw,me.pitch],{on,phase}=game,used=quality.level;for(const name of[...RANK.filter(n=>n!==used),used]){applyLevel(name,0,true);app.mode='game';game.show(true);if(name===used){game.on=true;game.newPoint()}step(.016);renderer.setRenderTarget(post.main);renderer.compile(vmScene,vmCam);game.on=on;game.phase=phase;game.show(false);app.mode='walk';[me.x,me.y,me.z,me.yaw,me.pitch]=m;step(.016)}quality.apply()}
+// as a real countdown from the spawn, so the first match frame has nothing left to upload. The others stay cheap.
+// Every player is drawn here, in view or not, or one first seen in mid-match would upload then
+{const skipUnseen=on=>{for(const c of game.chars)c.full.frustumCulled=c.far.frustumCulled=on};skipUnseen(false);
+ const m=[me.x,me.y,me.z,me.yaw,me.pitch],{on,phase}=game,used=quality.level;for(const name of[...RANK.filter(n=>n!==used),used]){applyLevel(name,0,true);app.mode='game';game.show(true);if(name===used){game.on=true;game.newPoint()}step(.016);renderer.setRenderTarget(post.main);renderer.compile(vmScene,vmCam);game.on=on;game.phase=phase;game.show(false);app.mode='walk';[me.x,me.y,me.z,me.yaw,me.pitch]=m;step(.016)}quality.apply();skipUnseen(true)}
 app.ready=true;menu.ready();finishLoading();loadingScreen.hidden=true;
 if(DEBUG)window.OTB={get net(){return net},online,app,me,cam,game,scene,renderer,U,mood,menu,hero,groundY,floorAt,solids,trees,lanterns,neon,THREE,step,post,...(typeof darts!=='undefined'?{darts,drawDarts,clearDarts,dartI,WALLS,vmG,gun,stance,bunkers,fireDart,stepDarts,solve,brain,BL,DART,me,BELLS,ladderFoot,climberOf,hands,CLIMB,RING_TIME}:{}),stepOne:(d,h)=>{dartForces(d,h);d.p.addScaledVector(d.v,h)},walk,canStand,inBounds,quality,LEVELS,chipStart,fieldCull,get hz(){return hz},hold(v){hold=v}};
 requestAnimationFrame(t=>{last=t;frame(t)});
