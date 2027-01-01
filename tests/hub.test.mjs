@@ -292,6 +292,23 @@ test('lights the floor under the six paper lanterns on High only', async (t) => 
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: "a setting to toggle on and off" the falling petals, off by default on Low and Medium and on by default on High.
+test('drops petals in the courtyard on High, or wherever the player turns them on', async (t) => {
+  t.after(() => page.value('localStorage.clear()'));
+  await page.open('#debug');
+  await page.until(`!!window.HUB && ${gone}`);
+  const falling = async (level) => {
+    await click(`#graphics [data-v=${level}]`);
+    return page.value(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(!!HUB.scene.getObjectByName('Courtyard petals')?.visible))))`);
+  };
+  assert.deepEqual([await falling('low'), await falling('medium'), await falling('high')], [false, false, true]);
+  await click('#petals input'); // off, while on High
+  assert.equal(await falling('high'), false);
+  await click('#petals input');
+  assert.equal(await falling('low'), true);
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: "a chosen key works" where the game starts, and "on-screen prompts name the chosen key".
 test('walks the hub with a key chosen in its settings, and names it', async (t) => {
   t.after(() => page.value('localStorage.clear()'));

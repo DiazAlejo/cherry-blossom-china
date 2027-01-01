@@ -834,6 +834,33 @@ test('muffles a shot that cover blocks', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: "a setting to toggle on and off", off by default on Low and Medium and on by default on High, with the player's own choice kept.
+test('draws falling petals by graphics level until the player chooses, then keeps that choice', async () => {
+  await fresh();
+  await value(`OTB.menu.settings('picture')`);
+  const petals = async (level) => {
+    if (level) await click(`#graphics [data-v=${level}]`);
+    return value(`(OTB.step(1 / 60, false), [document.querySelector('#petals output').textContent, document.querySelector('#petals input').checked, fPet.visible])`);
+  };
+  const on = ['On', true, true], off = ['Off', false, false];
+  const levels = async () => [await petals('low'), await petals('medium'), await petals('high')];
+  assert.deepEqual(await levels(), [off, off, on]);
+
+  await click('#petals input'); // off, while on High
+  assert.deepEqual(await levels(), [off, off, off]);
+  await click('#petals input');
+  assert.deepEqual(await levels(), [on, on, on]);
+  await petals('low');
+  await open();
+  await until(ready);
+  assert.deepEqual(await petals(), on);
+
+  await click('#defaults');
+  assert.deepEqual(await levels(), [off, off, on]);
+  await value('localStorage.clear()');
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: "match signals get a volume of their own instead of sharing the music's", and a player who had turned both down keeps them down.
 test('gives match signals their own volume', async () => {
   await soundPage();

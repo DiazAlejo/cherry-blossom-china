@@ -30,6 +30,7 @@ function lightScene(){const m=mood;U.uSunDir.value.set(...m.dir).normalize();sky
   vmSun.color.copy(sun.color);vmSun.intensity=m.sunI*.8;U.uGlow.value=m.glow;MAT.glow.emissiveIntensity=.12+m.glow*.55;MAT.lamp.emissiveIntensity=m.glow*1.6;
   scene.environment=vmScene.environment=pmrem.fromScene(envScene,0,1,1000).texture}
 function tickWind(dt){const t=U.uTime.value,g=1+.35*sin(t*.31)+.3*sin(t*.83+1);mood.wind.set(mood.gust[0]*g,0,mood.gust[1]*g);U.uWind.value.copy(mood.wind);U.uFall.value.addScaledVector(mood.wind,dt*.95);U.uFall.value.y-=dt*(.72+.1*mood.wind.length());
+  fPet.visible=petalsFall()||!app.ready;  // the loading page draws them on every level, or turning them on later would stop the game while their shader builds
   fPet.geometry.instanceCount=min(GFX.petals,app.mode==='game'?660:PETALS)}
 
 /* ================= lake ================= */

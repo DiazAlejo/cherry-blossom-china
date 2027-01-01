@@ -94,7 +94,7 @@ function updateAir(level, view, elapsed, held) {
   const courtyard = view !== 'map' && view !== 'inside' && !held && z > MAP.north && gate > 0 && Math.abs(x) < 24 && z < MAP.south && y < 9;
   const strength = courtyard ? Math.min(1, (24 - Math.abs(x)) / 4, (MAP.south - z) / 3, (9 - y) / 3, gate / 4) : 0;
   scene.fog.color.copy(HAZE.color).lerp(warm, strength);
-  if (courtyard) {
+  if (courtyard && petalsFall()) {
     petals ??= makePetals(); petals.visible = true;
     petals.geometry.instanceCount = level === 'high' ? HIGH : LOW;
     petals.material.uniforms.elapsed.value = elapsed;

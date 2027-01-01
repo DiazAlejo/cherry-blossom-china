@@ -23,6 +23,7 @@ $('#keys').insertAdjacentHTML('beforebegin',`<section class="screen" id="setting
   </div>
   <div role="tabpanel" data-panel="picture" hidden>
 <div class="set choice" id="graphics" data-row role="group" aria-labelledby="gq"><span id="gq">Graphics quality</span><button data-v="auto">Auto</button><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button></div>
+<label class="set tick" id="petals" data-row data-help="Blossom petals drifting through the air, in the hub and in matches. Off for Low and Medium and on for High until you choose here. Your choice then holds on every level."><span>Falling petals</span><input type="checkbox"><output></output></label>
 <div class="set choice" id="speed" data-row role="group" aria-labelledby="sp"><span id="sp">Frame rate limit</span><button data-v="auto">Auto</button><button data-v="60">60</button><button data-v="120">120</button></div>
 <label class="set" data-row data-help="How wide you see. Wider shows more and makes far things smaller."><span>Field of view</span><input type="range" data-s="fov" min="60" max="100" step="1"><output></output></label>
 <label class="set tick" data-row data-help="A small frames-per-second reading in the top left corner."><span>Show frame rate</span><input type="checkbox" data-s="frameRate"><output></output></label>
@@ -48,7 +49,7 @@ $('#keys').insertAdjacentHTML('beforebegin',`<section class="screen" id="setting
   <button id="back">Back</button><button id="defaults">Restore defaults</button>
 </section>`);
 function fireHint(){const L=[];for(const c of binds.fire){if(!c||c==='Mouse0')continue;const n=bindName(c);if(!L.includes(n))L.push(n)}return L.length?L.join(' / '):''}
-const NOTE={low:'Low: the fastest. Less grass and tree detail, plainer paint and water, and no lake reflection in a match.',medium:'Medium: smoother edges, softer shadows, more grass, petals and tree detail, worn paint, and sun through grass, lanterns and shallow water.',high:'High: the sharpest, with the most grass, petals and tree detail, shaded corners, light shafts and moving light under water. For a strong graphics card.'};
+const NOTE={low:'Low: the fastest. Less grass and tree detail, plainer paint and water, and no lake reflection in a match.',medium:'Medium: smoother edges, softer shadows, more grass and tree detail, worn paint, and sun through grass, lanterns and shallow water.',high:'High: the sharpest, with the most grass and tree detail, shaded corners, light shafts and moving light under water. For a strong graphics card.'};
 const SPEED={auto:'Auto draws 60 frames a second on Low, and up to 120 on Medium and High where the screen can show it.',60:'Draws 60 frames a second, or the nearest even share of this screen’s rate.',120:'Draws 120 frames a second where the screen and computer can, or an even share of the screen’s rate near it.'};
 const named=l=>l[0].toUpperCase()+l.slice(1);
 const SHOW={look:v=>v.toFixed(2)+'×',aim:v=>v.toFixed(2)+'×',fov:v=>v+'°'};
@@ -66,6 +67,7 @@ function applySettings(){audio?.mix();if(!settings.record)record.ends();record.d
   for(const e of $$('#settings [data-s]')){const k=e.dataset.s,v=settings[k],out=e.nextElementSibling;if(e.type==='checkbox'){e.checked=v;out.textContent=v?'On':'Off'}else{e.value=v;e.style.setProperty('--p',(v-e.min)/(e.max-e.min));out.textContent=SHOW[k]?.(v)??Math.round(v*100)+'%'}}
   for(const b of $$('#graphics button'))b.setAttribute('aria-pressed',b.dataset.v===settings.graphics);$('#graphics [data-v=auto]').textContent='Auto: '+named(quality.auto);
   $('#graphics').dataset.help=(settings.graphics==='auto'?`Auto picked ${named(quality.auto)} for this computer. It lowers sharpness first when frames run late. `:'')+NOTE[quality.level]+' Players and cover are the same on every level.'+(quality.note??'');
+  {const on=petalsFall();$('#petals input').checked=on;$('#petals output').textContent=on?'On':'Off'}
   for(const b of $$('#speed button'))b.setAttribute('aria-pressed',b.dataset.v===settings.speed);$('#speed').dataset.help=SPEED[settings.speed]+(quality.speedNote??'');
   if($('#settings').contains(document.activeElement))menu.help(document.activeElement.closest('.set'));for(const b of $$('#skill button'))b.setAttribute('aria-pressed',+b.dataset.v===settings.skill);for(const b of $$('#vest button'))b.setAttribute('aria-pressed',b.dataset.v===game.vestFor(settings.vest));game.you?.wear(settings.vest);menu.hero?.wear(settings.vest);drawBinds();
   if(!document.documentElement.classList.contains('watching'))try{localStorage.setItem('park-settings',JSON.stringify(settings))}catch{}}  // a private window may refuse to keep them
@@ -79,6 +81,7 @@ for(const e of $$('#settings [data-s]')){const k=e.dataset.s;e.oninput=()=>{sett
 for(const[k,v]of Object.entries(FIG.vests)){if(game.vestFor(k)!==k)continue;const b=document.createElement('button'),i=document.createElement('i'),hex=n=>'#'+n.toString(16).padStart(6,'0');b.dataset.v=k;b.title=k[0].toUpperCase()+k.slice(1);b.setAttribute('aria-label',b.title+' vest');i.style.background=`linear-gradient(90deg,${hex(v.hex[0])} 62%,${hex(v.hex[1])} 62%)`;b.append(i);b.onclick=()=>{settings.vest=k;applySettings()};$('#vest').append(b)}
 $$('#skill button').forEach(b=>b.onclick=()=>{settings.skill=+b.dataset.v;applySettings()});
 $$('#graphics button').forEach(b=>b.onclick=()=>{settings.graphics=b.dataset.v;quality.choose();applySettings()});
+$('#petals input').oninput=e=>{settings.petals=e.target.checked?'on':'off';applySettings()};
 $$('#speed button').forEach(b=>b.onclick=()=>{settings.speed=b.dataset.v;quality.reset();applySettings()});
 $('#defaults').onclick=restoreDefaults;
 $('#recsave').onclick=()=>record.save();$('#recforget').onclick=()=>record.forget();$('#recopen').onclick=()=>$('#recin').click();
