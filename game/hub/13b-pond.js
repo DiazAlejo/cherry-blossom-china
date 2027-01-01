@@ -83,8 +83,8 @@ const water = new THREE.Mesh(plane, new THREE.ShaderMaterial({ vertexShader, uni
       vec3 mirror = textureLod(sky, vec3(reflected.x, max(reflected.y, 0.22), reflected.z), 3.0).rgb;
       float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(normal, eye), 0.0, 1.0), 5.0);
       vec3 clearWater = mix(under, vec3(0.045, 0.25, 0.20), 1.0 - exp(-waterDepth * 1.4));
-      // Below full strength, so the bright evening sky does not bleach the koi.
-      vec3 color = mix(clearWater, mirror, fresnel * mix(0.25, 0.6, shore));
+      // Held low at grazing angles too, or the bright evening sky bleaches the koi from across the yard.
+      vec3 color = mix(clearWater, mirror, min(fresnel, 0.15) * mix(0.25, 0.6, shore));
       color += vec3(0.8, 0.46, 0.18) * pow(max(dot(reflected, sun), 0.0), 55.0) * 0.38;
       float haze = length(cameraPosition - world) * fogDensity;
       gl_FragColor = vec4(mix(color, fogColor, 1.0 - exp(-haze * haze)), 1.0);
