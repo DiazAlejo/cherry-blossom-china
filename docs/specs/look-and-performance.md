@@ -90,7 +90,7 @@ The hub and match report startup stages while they load assets, build the scene 
 
 ### Hub pond life
 
-The east maple planter keeps its tree, stone kerb and collision footprint. Koi follow seeded paths around the trunk, face along their swim direction and flex their tails with visual time. They are scenery, not part of the walk or match simulation. Low and Medium draw five koi with a drifting single-channel caustic; High draws twelve with moving caustics that weaken away from the shallows. The standalone basin needs no offscreen pass. When refraction is added, the pond owns the only water surface and capture pass.
+The east maple planter keeps its tree, stone kerb and collision footprint. Koi follow seeded paths around the trunk in spaced lanes, never through the bank or one another, face along their swim direction and flex their tails with visual time. They are scenery, not part of the walk or match simulation. Low and Medium draw five koi with a drifting single-channel caustic; High draws twelve with moving caustics that weaken away from the shallows. The standalone basin needs no offscreen pass. When refraction is added, the pond owns the only water surface and capture pass.
 
 ## Speed
 

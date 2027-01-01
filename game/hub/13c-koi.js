@@ -5,11 +5,16 @@ const { x, z, w, d } = EAST_POND;
 const halfX = w / 2 - 0.30, halfZ = d / 2 - 0.30;
 const lowCount = 5, highCount = 12;
 const time = { value: 0 }, high = { value: false };
-const paths = own(1707, () => Array.from({ length: highCount }, (_, i) => ({
-  offset: (i % 5 + rr(-0.16, 0.16)) * Math.PI * 2 / 5 + (i >= 5 ? rr(0.4, 0.9) : 0),
-  speed: rr(0.34, 0.48), size: rr(0.76, 1), phase: rr(0, 6.28),
-  rx: i < 5 ? rr(1.52, 1.75) : rr(1.17, 1.49), rz: i < 5 ? rr(1.28, 1.47) : rr(1.03, 1.25),
-})));
+// Each lane shares one pace, and the drift around it is smaller than the gaps, so no koi overtakes through another.
+const paths = own(1707, () => Array.from({ length: highCount }, (_, i) => {
+  const outer = i < lowCount, lane = outer ? lowCount : highCount - lowCount;
+  return {
+    offset: ((outer ? i : i - lowCount) + rr(-0.06, 0.06)) * Math.PI * 2 / lane,
+    speed: outer ? 0.4 : 0.46, drift: outer ? 0.14 : 0.04, phase: rr(0, 6.28),
+    size: outer ? rr(0.84, 1) : rr(0.7, 0.82),
+    rx: outer ? rr(1.66, 1.8) : rr(1.08, 1.18), rz: outer ? rr(1.42, 1.5) : rr(0.98, 1.05),
+  };
+}));
 
 function fishGeometry() {
   const points = [], indices = [], sides = 8;
@@ -83,7 +88,7 @@ function animate(seconds, graphics) {
   high.value = graphics === 'high';
   fish.count = high.value ? highCount : lowCount;
   for (let i = 0; i < fish.count; i++) {
-    const p = paths[i], a = seconds * p.speed + p.offset, sin = Math.sin(a), cos = Math.cos(a);
+    const p = paths[i], a = seconds * p.speed + p.offset + p.drift * Math.sin(seconds * 0.5 + p.phase), sin = Math.sin(a), cos = Math.cos(a);
     matrix.makeRotationY(Math.atan2(-p.rx * sin, p.rz * cos)).multiplyScalar(p.size);
     matrix.elements[15] = 1;
     matrix.setPosition(p.rx * cos, 0.27 + 0.02 * Math.sin(a * 2 + p.phase), p.rz * sin);

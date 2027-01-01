@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import * as THREE from 'three';
 
 // The approved koi slice keeps both graphics levels inside the east maple bank.
-test('the seeded school swims along its heading without crossing the bank', () => {
+test('the seeded school swims along its heading without crossing the bank or another fish', () => {
   const hub = { scene: new THREE.Scene(), V3: THREE.Vector3, Q4: THREE.Quaternion, M4: THREE.Matrix4, Euler: THREE.Euler };
   const scripts = ['hub/02-shapes.js', 'hub/10-grounds.js', 'world/caustics.js', 'hub/13c-koi.js'];
   runInNewContext(scripts.map(file => readFileSync(new URL(`../game/${file}`, import.meta.url), 'utf8')).join('\n'), { hub, THREE });
@@ -26,6 +26,9 @@ test('the seeded school swims along its heading without crossing the bank', () =
         assert.ok(y - .074 > .16 && y + .074 < .41);
         return matrix;
       });
+      const spines = matrices.map(matrix => [-.4, -.3, -.2, -.1, 0, .1, .2, .29].map(along => new THREE.Vector3(0, 0, along).applyMatrix4(matrix)));
+      // A koi body is .21 m across, so closer centerlines would show one fish inside another.
+      for (let i = 0; i < count; i++) for (let j = 0; j < i; j++) for (const a of spines[i]) for (const b of spines[j]) assert.ok(a.distanceTo(b) > .21);
       hub.koi.animate(t + .01, level);
       for (let i = 0; i < count; i++) {
         start.copy(matrices[i]); school.getMatrixAt(i, next);
