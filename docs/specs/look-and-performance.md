@@ -15,8 +15,9 @@
 
 ### Courtyard cherries
 
-- Two courtyard cherries have tapered branches grown from seeded attraction points. They keep their existing trunk positions and physical posts. Trees beyond the courtyard keep their leaf cards, including the distant ring.
-- Low and Medium draw 1,060 five-petal blossoms across both cherries. High draws 1,900 blossoms with cupped petals and pollen centers. The level changes flower detail, not the branch layout or where players can walk.
+- Two courtyard cherries stand in full bloom: wide, rounded crowns where flowers hide most twigs and the main limbs show below. The lowest flowers hang about three metres up, clear of players and of the store and range fronts. Limbs reach out to ten boughs, and twigs grow from them toward seeded attraction points. The trees keep their existing trunk positions and physical posts. Trees beyond the courtyard keep their leaf cards, including the distant ring.
+- Each flower is drawn on its own, with five petals, a rose heart and pollen, in round sprays along every twig. Low and Medium draw 13,000 across both cherries, each on a folded face of two triangles. High draws 18,000, each on a five-sided cup. The level changes flower detail and number, not the branch layout or where players can walk.
+- Each tree's flowers are one instanced batch of their own, so a tree out of view is not drawn. The crowns cast shade in the hub's still shadow map.
 
 ### Movement
 
