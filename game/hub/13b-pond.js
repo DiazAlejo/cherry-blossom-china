@@ -77,11 +77,12 @@ const water = new THREE.Mesh(plane, new THREE.ShaderMaterial({ vertexShader, uni
       }
       vec3 normal = normalize(vec3(ripple.x * 0.046, 1.0, ripple.y * 0.046));
       vec3 reflected = reflect(-eye, normal);
-      // A coarse sky level: finer ones let the regular ripple stamp rows of the dark ridge line onto grazing water.
-      vec3 mirror = textureLod(sky, reflected, 6.0).rgb;
+      // The mirrored ray stays above the sky's ridge line, which the regular ripple would otherwise stamp onto the water in rows.
+      vec3 mirror = textureLod(sky, vec3(reflected.x, max(reflected.y, 0.22), reflected.z), 3.0).rgb;
       float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(normal, eye), 0.0, 1.0), 5.0);
       vec3 clearWater = mix(under, vec3(0.045, 0.25, 0.20), 1.0 - exp(-waterDepth * 1.4));
-      vec3 color = mix(clearWater, mirror, fresnel * mix(0.4, 1.0, shore));
+      // Below full strength, so the bright evening sky does not bleach the koi.
+      vec3 color = mix(clearWater, mirror, fresnel * mix(0.25, 0.6, shore));
       color += vec3(0.8, 0.46, 0.18) * pow(max(dot(reflected, sun), 0.0), 55.0) * 0.38;
       float haze = length(cameraPosition - world) * fogDensity;
       gl_FragColor = vec4(mix(color, fogColor, 1.0 - exp(-haze * haze)), 1.0);
