@@ -123,7 +123,7 @@ function walkOn(s,c,dt,vx,vz,fine){const cr=c.crouch*(1-c.air),g=s.row,sy=sin(s.
     if(f.down){f.af=damp(f.af,PLAN.f,go?40:12,dt);standBoot(s,f);continue}
     let k,rise=0,lands=false;
     if(f.mode===SWINGS){k=1-ss(0,1,f.t/clamp(.7*(1-g[AT_SPEED.duty])*g[AT_SPEED.length]/v,.12,.4));lands=PLAN.down&&f.t>.06}
-    else{const q=clamp(f.t/f.T);k=1-ss(0,1,q);if(f.mode!==HANGS){rise=sin(PI*q)*(f.mode===STEPS?.075:.09);if(q>=1){if(PLAN.down)lands=true;else liftBoot(f,SWINGS,0),f.ex=f.ey=f.ez=f.ef=f.ea=0}}}
+    else{const q=f.T?clamp(f.t/f.T):1;k=1-ss(0,1,q);if(f.mode!==HANGS){rise=sin(PI*q)*(f.mode===STEPS?.075:.09);if(q>=1){if(PLAN.down)lands=true;else liftBoot(f,SWINGS,0),f.ex=f.ey=f.ez=f.ef=f.ea=0}}}  // a gait's first picture takes no time, and 0/0 would stay in the boot for good
     const a=f.ea*k,co=cos(a),si=sin(a);f.ax=PLAN.x*co+PLAN.z*si+f.ex*k;f.az=PLAN.z*co-PLAN.x*si+f.ez*k;f.af=PLAN.f+f.ef*k-rise*(f.mode===STEPS?4:2.4);f.aw=PLAN.a+a;passBoot(s,f,dt);f.ay=max(PLAN.y+f.ey*k+rise,clearance(f.af)+(f.mode===SWINGS?PLAN.over:rise*.6));
     if(lands){if(!f.quiet&&!crawls&&!(c.slide>.5))s.steps++;f.quiet=false;plantBoot(s,f);standBoot(s,f)}}
   carriage(s,c,dt,v,cr,sy,cy)}
