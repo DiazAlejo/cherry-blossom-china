@@ -4,7 +4,7 @@ const { EAST_POND, scene, own, rr } = hub;
 const { x, z, w, d } = EAST_POND;
 const halfX = w / 2 - 0.30, halfZ = d / 2 - 0.30;
 const lowCount = 5, highCount = 12;
-const time = { value: 0 }, high = { value: false };
+const time = { value: 0 };
 // Each lane shares one pace, and the drift around it is smaller than the gaps, so no koi overtakes through another.
 const paths = own(1707, () => Array.from({ length: highCount }, (_, i) => {
   const outer = i < lowCount, lane = outer ? lowCount : highCount - lowCount;
@@ -61,32 +61,11 @@ fish.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 // The whole school stays inside this fixed bound even after a quality switch or tail flex.
 fish.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.27, 0), Math.hypot(halfX, halfZ));
 
-const bedLight = `uniform float koiTime; uniform bool koiHigh;
-  ${CAUSTIC_NET}
-  float koiCaustic(vec2 p, float depth) {
-    if (!koiHigh) return 0.24 * causticNet(p * 2.8 + koiTime * vec2(0.11, -0.08), 23.0);
-    vec2 bend = 0.18 * sin(p.yx * vec2(5.0, 7.0) + koiTime);
-    return 0.36 * exp(-depth * 3.0) * causticNet(p * 2.8 + bend, 23.0 + koiTime * 0.55);
-  }`;
-const basin = new THREE.Mesh(new THREE.PlaneGeometry(2 * halfX, 2 * halfZ).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x4b8c78 }));
-basin.name = 'eastPond.basin';
-basin.position.set(x, 0.16, z);
-basin.material.onBeforeCompile = (shader) => {
-  Object.assign(shader.uniforms, { koiTime: time, koiHigh: high });
-  shader.vertexShader = 'varying vec2 basinAt;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nbasinAt = position.xz;');
-  shader.fragmentShader = `varying vec2 basinAt;\n${bedLight}\n` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-    vec2 edge = vec2(${halfX.toFixed(3)}, ${halfZ.toFixed(3)}) - abs(basinAt);
-    float shore = smoothstep(0.0, 0.68, min(edge.x, edge.y));
-    float depth = mix(0.06, 0.27, shore);
-    diffuseColor.rgb *= mix(vec3(1.42, 1.21, 0.88), vec3(0.70, 0.91, 1.06), shore);
-    diffuseColor.rgb += vec3(koiCaustic(basinAt, depth));`);
-};
-scene.add(basin, fish);
+scene.add(fish);
 const matrix = new THREE.Matrix4();
 function animate(seconds, graphics) {
   time.value = seconds;
-  high.value = graphics === 'high';
-  fish.count = high.value ? highCount : lowCount;
+  fish.count = graphics === 'high' ? highCount : lowCount;
   for (let i = 0; i < fish.count; i++) {
     const p = paths[i], a = seconds * p.speed + p.offset + p.drift * Math.sin(seconds * 0.5 + p.phase), sin = Math.sin(a), cos = Math.cos(a);
     matrix.makeRotationY(Math.atan2(-p.rx * sin, p.rz * cos)).multiplyScalar(p.size);
@@ -97,5 +76,5 @@ function animate(seconds, graphics) {
   fish.instanceMatrix.needsUpdate = true;
 }
 animate(0, 'low');
-hub.koi = { animate };
+hub.koi = { animate, mesh: fish };
 })();
