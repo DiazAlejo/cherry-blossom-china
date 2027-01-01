@@ -309,6 +309,21 @@ test('walks the hub with a key chosen in its settings, and names it', async (t) 
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: the temple plan, "High: small crests and end detail" with the joists and brackets on every level.
+test('adds the small temple woodwork on High only, and says so beside the graphics choice', async (t) => {
+  t.after(() => page.value('localStorage.clear()'));
+  await openTitle();
+  await click('[data-open=sound]');
+  const shown = {};
+  for (const level of ['low', 'medium', 'high']) {
+    await click(`#graphics [data-v=${level}]`);
+    shown[level] = await page.value('[HUB.parts.temple.visible, HUB.parts.templeTrim.visible]');
+  }
+  assert.deepEqual(shown, { low: [true, false], medium: [true, false], high: [true, true] });
+  assert.match(await page.value(`document.querySelector('#graphics').dataset.help`), /In the hub, High adds .*temple/);
+  assert.deepEqual(page.errors, []);
+});
+
 const stand = (x, z, yaw = 0) => page.value(`Object.assign(HUB.me, { x: ${x}, z: ${z}, y: 0, vx: 0, vz: 0, yaw: ${yaw} })`);
 const matchOpens = (hash) => page.until(`location.pathname.endsWith('/index.html') && location.hash === '${hash}'`);
 
