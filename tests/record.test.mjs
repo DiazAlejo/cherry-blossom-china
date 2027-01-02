@@ -46,6 +46,8 @@ test('a recorded match round plays again to the same darts and knockouts, from a
     await page.until('!!window.saved');
     const file = JSON.parse(await page.value('window.saved'));
     assert.equal(file.rounds.length, 2);
+    // the second point is played from the other ends, and replaying it below must start there
+    assert.deepEqual(file.rounds.map((r) => r.start.game.round), [1, 2]);
     const keys = file.rounds[0].inputs.filter(([, what]) => what === 'key').map(([, , code]) => code);
     assert.ok(keys.includes('KeyC') && !keys.includes('KeyP'), 'a key the game does not use was kept');
     for (const button of [8, 16]) assert.ok(file.rounds[1].inputs.some(([, what, , mouse]) => what === 'hold' && mouse === button), `held button ${button} was not kept`);

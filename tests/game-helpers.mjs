@@ -209,4 +209,8 @@ const trustedClick = async (selector) => {
 
 const uploaded = () => value('[OTB.renderer.info.memory.geometries, OTB.renderer.info.memory.textures]');
 
-export { FIELDS, POSES, TOUCHING, WATCHING, addArmAngles, addFingerGaps, addPosed, bindForwardToI, click, down, focused, fresh,  key, match, open, openField, play, press, ready, screen, shown, still, tagged, text, trustedClick, until, up, uploaded, value };
+// Takes the graphics away as a computer does. cameBack waits for the page that a reload, or the restored context, builds.
+const loseGraphics = () => value(`window.before = true; window.graphics = OTB.renderer.getContext().getExtension('WEBGL_lose_context'); graphics.loseContext(); 0`);
+const cameBack = () => until(`!window.before && ${ready}`);
+
+export { FIELDS, POSES, TOUCHING, WATCHING, addArmAngles, addFingerGaps, addPosed, bindForwardToI, cameBack, click, down, focused, fresh,  key, loseGraphics, match, open, openField, play, press, ready, screen, shown, still, tagged, text, trustedClick, until, up, uploaded, value };

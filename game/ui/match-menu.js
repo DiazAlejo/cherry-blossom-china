@@ -19,12 +19,12 @@ Object.assign(menu,{
  pause(){if(!app.active)return;const match=app.mode==='game';$('#standing').textContent=match?standing(game.score):'Cherry Blossom China';$('#quitnote').hidden=!match;$('#lostnote').hidden=true;this.show('pause');if(document.pointerLockElement)document.exitPointerLock()},
  // The page cannot draw again without loading again. An offline match waits in the history entry, which outlives a reload even
  // where the browser refuses storage. An online place cannot be taken up again from here: its ticket is spent.
- lost(){const m=history.state?.match??(!net&&!watchRound.asked&&app.ready&&app.mode==='game'?{score:game.score,tags:game.tags,used:online.used}:null),room=!!net;
+ lost(){const m=history.state?.match??(!net&&!watchRound.asked&&app.ready&&app.mode==='game'?{score:game.score,tags:game.tags,used:online.used,round:game.phase==='won'?game.round+1:game.round}:null),room=!!net;
   online.close();if(m)history.replaceState({match:m},'');
   $('#lostmatch').textContent=m?`Your match comes back at ${standing(m.score)}.${max(...m.score)<NetShared.ROUND.points?' The point starts over.':''}`:room?'You have left the online match.':'';
   $('#loadagain').textContent=room?'Back to the hub':'Load the game again';$('#loadagain').onclick=()=>room?this.quit(true):location.reload();$('#lost .quit').hidden=room;
   this.show('lost');if(document.pointerLockElement)document.exitPointerLock()},
- comeBack({score,tags,used}){online.used=used;this.mode('game');game.start(score,tags);if(max(...score)>=NetShared.ROUND.points)return this.result();app.active=true;this.pause();$('#lostnote').hidden=false},
+ comeBack({score,tags,used,round}){online.used=used;this.mode('game');game.start(score,tags,round);if(max(...score)>=NetShared.ROUND.points)return this.result();app.active=true;this.pause();$('#lostnote').hidden=false},
  quit(onlineMatch=!!net||app.screen==='result'&&$('#again').hidden){online.close();history.replaceState(null,'');location.href=onlineMatch?'hub.html#return-match':'hub.html'},
  result(onlineMatch=false){const[a,b]=game.score;$('#again').hidden=onlineMatch;$('#again').classList.toggle('primary',!onlineMatch);$('#result .quit').classList.toggle('primary',onlineMatch);$('#verdict').textContent=game.score[game.you.team]>game.score[1-game.you.team]?'Victory':'Defeat';$('#result .final .a').textContent=a;$('#result .final .b').textContent=b;this.show('result');if(document.pointerLockElement)document.exitPointerLock()}});
 const pointsToWin=NetShared.ROUND.points;

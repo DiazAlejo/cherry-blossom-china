@@ -67,8 +67,9 @@ test('four enemy bells settle one online result on the players who finished', { 
   t.diagnostic(`Countdown: sprint, jump and climb inputs left slot ${raw.client.slot} at ${before.x}, ${before.z}`);
 
   const field = MAPS[runner.map];
-  const foot = ladderFoot(1, field.fx), start = runner.latest.get(runner.slot)!;
-  const edge = Math.sign(start.z) * (field.fz + 1.1);
+  // 1.15 m in from the end of the 120 ft tournament field, or of the 150 ft others
+  const end = field.id === 'tournament' ? 17.14 : 21.71;
+  let foot = ladderFoot(1, field.fx, 1);
   let targets: number[][] = [], holding = false;
   let last = performance.now();
   const timer = setInterval(() => {
@@ -90,7 +91,11 @@ test('four enemy bells settle one online result on the players who finished', { 
     assert.deepEqual(runner.round?.score, [0, i - 1]);
     // Leave during the last point so this result test still exercises the runner against human-controlled seats.
     if (i === 4) raw.client.close();
-    assert.ok(Math.hypot(runner.latest.get(runner.slot)!.x - start.x, runner.latest.get(runner.slot)!.z - start.z) < 0.01, 'each point starts at spawn');
+    // the Herons start at the east end in the first point, and the ends swap at every countdown
+    const start = runner.latest.get(runner.slot)!, side = i % 2 ? 1 : -1;
+    assert.ok(Math.hypot(start.x - side * end, start.z - 5.25) < 0.01, `point ${i} starts at spawn, not ${start.x}, ${start.z}`);
+    foot = ladderFoot(1, field.fx, i);
+    const edge = Math.sign(start.z) * (field.fz + 1.1);
     targets = [[start.x, edge], [foot.x, edge], [foot.x, foot.z]];
     try { await until(() => !targets.length, `the Heron to reach the enemy ladder in point ${i}`, 18_000); }
     catch (error) {

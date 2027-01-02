@@ -6,7 +6,6 @@ const { abs, atan2, cos, floor, hypot, max, min, PI, sin, sqrt } = Math;
 const clamp = (n: number, lo: number, hi: number) => max(lo, min(hi, n));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const damp = (a: number, b: number, k: number, dt: number) => mix(a, b, 1 - Math.exp(-k * dt));
-const dir = (team: number) => team === 0 ? 1 : -1;
 const angle = (a: number, b: number) => { const d = (b - a) % (2 * PI); return d > PI ? d - 2 * PI : d < -PI ? d + 2 * PI : d; };
 const toward = (a: Spot, b: Spot) => atan2(-(b.x - a.x), -(b.z - a.z));
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1];
@@ -63,7 +62,10 @@ interface BotWorld {
   skill: (p: BotPlayer) => (typeof B.levels)[number];
 }
 interface BotField {
+  /** One list per way of attacking: toward +x first, then toward -x. */
   cover: BotCover[][]; plan: readonly [number, number][]; fieldZ: number;
+  /** The way the team attacks now: 1 toward +x, -1 toward -x. The ends swap between rounds. */
+  dir: (team: number) => number;
   findPath: (a: Spot, b: Spot) => Spot[];
   random: () => number; range: (a: number, b: number) => number;
   clear: (a: Point, b: Point) => boolean; blocked: (p: Point) => boolean;
@@ -80,7 +82,8 @@ interface BotField {
 
 /** Decisions see only the current field, the public round state and visible opponents and darts. */
 export function botBrain(field: BotField) {
-  const { random, range, findPath, clear, eye, muzzle, head, body } = field;
+  const { random, range, findPath, clear, eye, muzzle, head, body, dir } = field;
+  const coverFor = (team: number) => field.cover[dir(team) > 0 ? 0 : 1];
   const speed = BLASTERS[0].v;
   const upTo = ([a, b]: readonly number[]) => a + random() * b;
   const gauss = () => { let u = 0; while (!u) u = random(); return sqrt(-2 * Math.log(u)) * cos(2 * PI * random()); };
@@ -90,7 +93,7 @@ export function botBrain(field: BotField) {
   const go = (c: BotPlayer, s: BotCover | null) => { if (s) { c.spot = s; c.path = findPath(c, s); c.mode = 'go'; c.tm = 0; } };
   const ring = (c: BotPlayer) => { c.mode = 'ring'; c.path = findPath(c, field.ladder(c.team)); };
   const advance = (w: BotWorld, c: BotPlayer, s: BotCover) => {
-    const L = field.cover[c.team].filter(p => p.depth > s.depth + .03 && p.depth < s.depth + .3 && abs(p.z - c.z) < 9 && !taken(w, c, p));
+    const L = coverFor(c.team).filter(p => p.depth > s.depth + .03 && p.depth < s.depth + .3 && abs(p.z - c.z) < 9 && !taken(w, c, p));
     if (L.length) go(c, L.sort((a, b) => hypot(a.x - c.x, a.z - c.z) - hypot(b.x - c.x, b.z - c.z))[floor(random() * min(2, L.length))]);
   };
   const see = (c: BotPlayer, players: BotWorld['players']) => {
@@ -123,7 +126,7 @@ export function botBrain(field: BotField) {
     open(c: BotPlayer) {
       const [a, z] = field.plan[c.i];
       const distance = (s: BotCover) => hypot(s.x + dir(c.team) * a, s.z - z);
-      const options = field.cover[c.team];
+      const options = coverFor(c.team);
       if (options.length) go(c, options.reduce((m, s) => distance(s) < distance(m) ? s : m));
     },
     tick(c: BotPlayer, dt: number, w: BotWorld) {

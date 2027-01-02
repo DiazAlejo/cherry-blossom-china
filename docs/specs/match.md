@@ -4,6 +4,8 @@
 
 Lantern Foxes against Stone Herons, three each; the plastic colours are in the [creative brief](../BRIEF.md#palette). A [private game](hub.md#the-six-spots) with hub players or bots has one to three on each side. A player's start is at their team's end.
 
+The first point starts the Foxes at the west end and the Herons at the east end, and the teams swap ends at every countdown, after a point nobody wins too. `backend/shared/ends.ts` gives each team's end from the point number, online and offline, and the starts and first facing, the ladder each team climbs, the bots and the cut scene all follow it. Nothing on the field says whose end is whose. The score board and the hub's field board keep the Foxes first.
+
 Every field is inside nets and built from the same Japanese cover pieces. `backend/shared/maps.ts` owns the layouts.
 
 | Field | Copies | Size (m) |
@@ -21,7 +23,7 @@ Offline, the hub's title screen picks the field. Online, new games take fields i
 
 ## A point
 
-1. Everyone returns to their start with a full blaster.
+1. The teams swap ends, except before the first point, and everyone returns to their start with a full blaster.
 2. A short countdown (the server's is 7 seconds).
 3. Play. One dart hit puts a player out. No hit counts on a teammate. There is no respawn until the next point.
 4. The point ends; the score updates.
@@ -109,7 +111,7 @@ Every number a playtest may tune has one owner, `backend/shared/config.ts`: move
 
 **Watching.** A recorded match round opens from Settings in a tab of its own and is played again by the game's own rules, forward or back one step at a time. The page first plays it through and says whether its darts and knockouts are the recorded ones; it also names each tuned number that has changed since. A round of the firing range is a log only.
 
-**Bot rounds.** `node tools/bot-rounds.mjs` plays rounds between the game's own bots on any field, with a tactic for each side and either side first in every step. It prints the win share with its 95% range, round length, darts, knockout distance and maps of where darts were fired and players fell. The same seed gives the same round. The maps reflect Herons’ events across midfield, keeping north and south fixed. `node tools/bot-rounds.mjs --balance` plays 416 seeds per field with equal Club bots in game order. It reports wins and draws separately and exits unsuccessfully if either side wins outside 45–55% of decided rounds on any field. Bots are not people, so say which a finding comes from.
+**Bot rounds.** `node tools/bot-rounds.mjs` plays rounds between the game's own bots on any field, with a tactic for each side and either side first in every step. It prints the win share with its 95% range, round length, darts, knockout distance and maps of where darts were fired and players fell. The same seed gives the same round. Each seed is played as the point of that number, so the seeds take both ends in turn. The maps reflect events across midfield so that every side attacks to the right, keeping north and south fixed. `node tools/bot-rounds.mjs --balance` plays 416 seeds per field with equal Club bots in game order. It reports wins by side and by starting end, and draws separately, and exits unsuccessfully if either side, or either end, wins outside 45–55% of decided rounds on any field. Bots are not people, so say which a finding comes from.
 
 ## Online
 

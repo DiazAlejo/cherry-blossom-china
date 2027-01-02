@@ -14,6 +14,7 @@ export {
   RELOAD, ROUND, RATES, SIGNAL_GAP_MS, SIGNALS, SPEED_JITTER, SPREAD, SWAP, TEAM_SIZE, TEAMS, TRIGGER, VESTS,
 } from './config.ts';
 export { atLadder, climbRise, ladderFoot } from './bell.ts';
+export { attackDir } from './ends.ts';
 export { PHASE, POINT_REASON } from './protocol.ts';
 export { botBrain, offlineBotPaths, botTrick } from './bots.ts';
 export { KINDS as COVER_KINDS } from './cover.ts';

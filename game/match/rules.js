@@ -3,14 +3,14 @@
 // Players on each side: three, or what a private game in the address asks for, such as #match&size=2v1. An online room always takes three.
 const SIZES=(!/[#&]room=/.test(location.hash)&&/[#&]size=([1-3])v([1-3])(?![^&])/.exec(location.hash)||[0,SIDE,SIDE]).slice(1).map(Number);
 const {ROUND:POINT}=NetShared;
-const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',t:0,clock:POINT.seconds,score:[0,0],feedN:0,
+const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',round:1,t:0,clock:POINT.seconds,score:[0,0],feedN:0,
  make(){for(let t=0;t<2;t++)for(let i=0;i<SIZES[t];i++)this.chars.push(new Char(t,i));this.you=this.chars[0];this.you.wear(settings.vest)},
  show(v){if(!v)net?.close();if(v&&!this.chars.length)this.make();if(v){this.saved={x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch};if(!this.on)this.newPoint(true)}else Object.assign(me,this.saved,{vx:0,vz:0})},
- // Every start is a new match, except the one after the graphics were lost, which takes up its score; a paused one is resumed instead
- start(score,tags=0){this.practice=!score&&!/[#&]room=/.test(location.hash)?PracticeDistance.tally():null;this.on=true;this.score=score??[0,0];this.tags=tags;this.newPoint();$('#feed').textContent='';online.join();hud()},
+ // Every start is a new match, except the one after the graphics were lost, which takes up its score and round; a paused one is resumed instead
+ start(score,tags=0,round=1){this.practice=!score&&!/[#&]room=/.test(location.hash)?PracticeDistance.tally():null;this.on=true;this.score=score??[0,0];this.tags=tags;this.round=round;this.newPoint();$('#feed').textContent='';online.join();hud()},
  end(){this.practice=null;net?.close();this.on=false;this.newPoint(true);clearTimeout(big.t);$('#feed').textContent=''},
  newPoint(demo){clearDarts();replay.reset();this.phase=demo?'idle':'count';this.t=POINT.count;this.clock=POINT.seconds;this.cleared=null;this.filmed=false;
-  for(const c of this.chars){const d=TEAM[c.team].dir;Object.assign(c,{x:-d*(FX-1.15),z:[3.4,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,dive:0,vault:0,recover:0,out:false,outT:0,ready:.2,rel:0,mag:LOAD,dartsLeft:POINT.darts,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:chance()*NetShared.BOTS.firstThink,adv:rr(...NetShared.BOTS.advance.first),leanT:0,st:'stand',react:0,duck:0,climb:null,vy:0,alarm:false,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}
+  for(const c of this.chars){const d=attacking(c.team);Object.assign(c,{x:-d*(FX-1.15),z:[3.4,-2.2,2.2][c.i],y:0,vx:0,vz:0,yaw:d>0?-PI/2:PI/2,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,dive:0,vault:0,recover:0,out:false,outT:0,ready:.2,rel:0,mag:LOAD,dartsLeft:POINT.darts,pump:0,path:null,mode:'go',tm:0,seen:null,shots:0,spot:null,cy:0,think:chance()*NetShared.BOTS.firstThink,adv:rr(...NetShared.BOTS.advance.first),leanT:0,st:'stand',react:0,duck:0,climb:null,vy:0,alarm:false,last:null,wantYaw:null,wantPitch:null});c.ghost(false)}
   const y=this.you;Object.assign(me,{x:y.x,z:y.z,y:0,vx:0,vz:0,yaw:y.yaw,pitch:0});stance.reset();this.you.ghost(!demo);this.spec=null;this.wasOut=false;this.downT=0;tip('');gun.refill(POINT.darts);$('#out').style.opacity=0;big('');this.lastN=6;hud()},
  key(k){if(this.phase==='scene'||this.you.climb!=null)return;
   if(this.you.out){if(bound('jump',k)||bound('fire',k))this.nextSpec();return}
@@ -32,7 +32,7 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
  // the winners of the field did not ring in time: the game shows one of them doing it
  cutscene(team){const c=climberOf(this.chars,team)??(this.you.team===team&&!this.you.out?this.you:this.chars.find(c=>c.team===team&&!c.out));
   if(c.climb==null){const f=ladderFoot(team);Object.assign(c,{x:f.x,z:f.z});this.climb(c)}
-  c.climb=0;this.phase='scene';this.t=POINT.scene;this.cleared=null;this.filmed=true;this.filmDir=TEAM[team].dir;this.you.ghost(false);tip('');big(`${TEAM[team].name.split(' ')[1]} ring it in`,'Time to ring ran out',true);clearTimeout(big.t);big.t=setTimeout(()=>big(''),1400);audio?.horn(.7)},
+  c.climb=0;this.phase='scene';this.t=POINT.scene;this.cleared=null;this.filmed=true;this.filmDir=attacking(team);this.you.ghost(false);tip('');big(`${TEAM[team].name.split(' ')[1]} ring it in`,'Time to ring ran out',true);clearTimeout(big.t);big.t=setTimeout(()=>big(''),1400);audio?.horn(.7)},
  hitChar(c,d){if(c.out||this.phase!=='live')return;if(c===this.you)replay.tagged(d);this.putOut(c);this.tell(c,d)},
  putOut(c){if(c.climb!=null)this.drop(c);c.out=true;if(c.vault>0)pushOut(c,.32,0);c.dive=c.vault=c.recover=0;c.mode='off';c.offT=0},
  tell(c,d){const by=d.by,dist=hypot(d.from.x-c.x,d.from.z-c.z);
@@ -52,7 +52,7 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
   this.spec=L.length?L[(L.indexOf(this.spec)+1)%L.length]:null;this.view.fresh=true},
  tick(dt){this.t-=dt;if(this.phase==='count'){const n=floor(this.t);if(n!==this.lastN){this.lastN=n;if(n>0){big(String(n),'Off the break in');audio?.ui(520,.1,.25)}}if(this.t<=1){this.go();for(const c of this.chars)if(c!==this.you)brain.open(c)}}
   else if(this.phase==='live'){this.clock-=dt;if(this.clock<=0){this.clock=0;const a=this.alive(0),b=this.alive(1);this.win(a===b?null:a>b?0:1,a===b?'Time: both sides level':'Time: more players left standing')}}
-  else if(this.phase==='won'&&this.t<=0)this.newPoint();
+  else if(this.phase==='won'&&this.t<=0){this.round++;this.newPoint()}
   else if(this.phase==='over'&&this.t<=0){this.t=1e9;menu.result();return}
   if(!this.on)return;
   if(this.phase==='live'&&this.you.climb==null&&held('climb')&&!stance.air)this.climb(this.you);
@@ -71,5 +71,5 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
   if(left)return this.cleared.team===y.team?`Ring the ${TEAM[1-y.team].name.split(' ')[1]} bell  ${left} s`:`Your side is out  ${left} s`;return climberOf(this.chars,1-y.team)?'An opponent is climbing your bell':''}};
 function separate(L,you){for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.out||b.out||a.climb!=null||b.climb!=null)continue;const dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz);if(d<.6&&d>.001){const k=(.6-d)/d*.5;if(a!==you)NetShared.walkAlong(a,-dx*k,-dz*k,ARENA);if(b!==you)NetShared.walkAlong(b,dx*k,dz*k,ARENA)}}}
 function step2(c,dt){NetShared.walkAlong(c,c.vx*dt,c.vz*dt,ARENA)}
-function walkOff(c,dt){c.offT+=dt;c.outT=damp(c.outT,c.offT<9?1:0,5,dt);c.ready=damp(c.ready,0,5,dt);c.crouch=damp(c.crouch,0,5,dt);c.kneel=damp(c.kneel,0,6,dt);c.slide=damp(c.slide,0,8,dt);c.air=damp(c.air,0,8,dt);c.prone=damp(c.prone,0,4,dt);c.lean=damp(c.lean,0,6,dt);const tz=(c.z>=0?1:-1)*(FZ+1.25),tx=-TEAM[c.team].dir*(9+c.i*1.5);if(!c.path){const e={x:clamp(c.x-TEAM[c.team].dir*2,-FX+1,FX-1),z:Math.sign(tz)*(FZ-.4)};c.path=[...findPath(c,e),{x:e.x,z:tz},{x:tx,z:tz}]}
+function walkOff(c,dt){c.offT+=dt;c.outT=damp(c.outT,c.offT<9?1:0,5,dt);c.ready=damp(c.ready,0,5,dt);c.crouch=damp(c.crouch,0,5,dt);c.kneel=damp(c.kneel,0,6,dt);c.slide=damp(c.slide,0,8,dt);c.air=damp(c.air,0,8,dt);c.prone=damp(c.prone,0,4,dt);c.lean=damp(c.lean,0,6,dt);const tz=(c.z>=0?1:-1)*(FZ+1.25),tx=-attacking(c.team)*(9+c.i*1.5);if(!c.path){const e={x:clamp(c.x-attacking(c.team)*2,-FX+1,FX-1),z:Math.sign(tz)*(FZ-.4)};c.path=[...findPath(c,e),{x:e.x,z:tz},{x:tx,z:tz}]}
   if(c.offT<.7){c.vx*=.9;c.vz*=.9;return}const g=c.path[0];if(!g){c.vx=c.vz=0;c.yaw+=angDiff(c.yaw,tz>0?0:PI)*min(1,dt*3);c.outT=damp(c.outT,0,5,dt);return}const dx=g.x-c.x,dz=g.z-c.z,d=hypot(dx,dz);if(d<.3){c.path.shift();return}c.vx=damp(c.vx,dx/d*2,6,dt);c.vz=damp(c.vz,dz/d*2,6,dt);c.yaw+=angDiff(c.yaw,atan2(-dx,-dz))*min(1,dt*6);step2(c,dt)}

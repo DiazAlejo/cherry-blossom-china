@@ -118,7 +118,7 @@ export class MatchRoom extends Room {
 
   protected override participants(): Member[] { return [...this.present(), ...this.bots.values()]; }
 
-  protected spawn(team: number, slot: number) { return matchSpawn(team, slot, this.map); }
+  protected spawn(team: number, slot: number) { return matchSpawn(team, slot, this.map, this.match.round); }
   protected override shownVest(picked: number) { return VESTS.findIndex((v) => v === matchVest(VESTS[picked])); }
   /** Only standing players block movement. */
   protected bounds(playerId: string): Bounds {

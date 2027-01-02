@@ -4,7 +4,7 @@ import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { ROUND } from '../backend/shared/config.ts';
-import { openGame, page,  key, FIELDS, POSES, TOUCHING, addArmAngles, addFingerGaps, addPosed, click, down, focused, fresh, match, open, openField, play, press, ready, screen, shown, still, text, trustedClick, until, up, uploaded, value } from './game-helpers.mjs';
+import { openGame, page,  key, FIELDS, POSES, TOUCHING, addArmAngles, addFingerGaps, addPosed, cameBack, click, down, focused, fresh, loseGraphics, match, open, openField, play, press, ready, screen, shown, still, text, trustedClick, until, up, uploaded, value } from './game-helpers.mjs';
 
 before(openGame);
 beforeEach(() => { page.errors.length = 0; });
@@ -220,9 +220,6 @@ test('keeps the score and dart panels within 2% of the screen in the windows pla
   }
   assert.deepEqual(page.errors, []);
 });
-
-const loseGraphics = () => value(`window.before = true; window.graphics = OTB.renderer.getContext().getExtension('WEBGL_lose_context'); graphics.loseContext(); 0`);
-const cameBack = () => until(`!window.before && ${ready}`);
 
 // Intent: "Show a message and a way back when the graphics context is lost": the page used to load again without a word and end the match.
 test('says the graphics stopped and brings an offline match back at its score', async () => {
