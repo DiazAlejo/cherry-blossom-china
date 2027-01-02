@@ -45,7 +45,7 @@
 | ID | Requirement | Status |
 |---|---|---|
 | GAME-01 | First person, 3v3, first to 4 points | Built offline and online |
-| GAME-02 | One hit puts you out until the next point; no respawn inside it | Built offline and online |
+| GAME-02 | One hit puts you out until the next point; no respawn inside it | Built offline and online; tagged offline bots leave by the nearer sideline |
 | GAME-03 | A point is won by ringing the bell at the other side's start, after a climb | Built offline and online |
 | GAME-04 | A cleared field gives 20 seconds to ring, then the game rings it | Built offline and online |
 | GAME-05 | After 3 minutes the side with more players standing wins; level means no point | Built offline and online |

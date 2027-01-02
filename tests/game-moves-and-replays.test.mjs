@@ -971,6 +971,27 @@ test('a replay of a tag from a start shows who fired in front of the bamboo', as
   assert.deepEqual(seen.hidden, [], 'pictures that do not show who fired');
 });
 
+test('a bot tagged mid-route walks off through the near sideline', async () => {
+  await fresh();
+  await click('#play');
+  const exit = await value(`(() => {
+    const bot = game.chars[1], by = game.chars[3], z = FZ - 1.5;
+    const tick = brain.tick;
+    brain.tick = (c, dt) => { if (c === bot) tick(c, dt); };
+    game.go();
+    Object.assign(bot, { x: -4, z, vx: 0, vz: 0, dartsLeft: 0 });
+    brain.go(bot, { x: 4, z, st: 'stand' });
+    const advance = (frames) => { for (let i = 0; i < frames; i++) OTB.step(1 / 60, false); };
+    advance(12);
+    const midRoute = bot.x > -4 && bot.path?.length > 0;
+    game.hitChar(bot, { by, from: by });
+    const taggedX = bot.x;
+    advance(300);
+    return { midRoute, out: bot.out, crossedNearSideline: bot.z > FZ, turnedBack: bot.x < taggedX };
+  })()`);
+  assert.deepEqual(exit, { midRoute: true, out: true, crossedNearSideline: true, turnedBack: true });
+});
+
 // Intent: the approved plan swaps the teams' ends at every countdown, after a point nobody wins too, offline as online, and a
 // match brought back after the graphics were lost keeps its ends.
 test('the teams change ends at every countdown, after a point nobody wins too, and lost graphics keep them', async () => {
