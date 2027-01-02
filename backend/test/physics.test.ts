@@ -69,7 +69,8 @@ test('on every field the long row stops a walker and a line at 0.9 m, lets a lin
 });
 
 test('a walker never ends a step inside cover, however they run, dive and vault about a field', () => {
-  let seed = 7;
+  // few random walks go over low cover; this one does on the tournament field
+  let seed = 3;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   for (const map of MAPS) {
     const bounds = matchBounds(map), inside = coverOf(map);
