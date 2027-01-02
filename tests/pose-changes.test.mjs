@@ -165,14 +165,14 @@ test('starts a replay without a fade and leaves the fade of the match as it was'
     const live = (dt) => { replay.time += dt; c.pose(dt); replay.record(); };
     Object.assign(c, { x: 0, z: 0, crouch: 0, prone: 0, ready: 1 }); replay.reset(); for (let i = 0; i < 40; i++) live(1 / 60);
     for (let i = 0; i < 9; i++) { c.crouch = damp(c.crouch, 1, 10, 1 / 60); c.prone = damp(c.prone, 1, 9, 1 / 60); live(1 / 60); }
-    const fade = c.fade, before = at(), t = fade.t, T = fade.T;
+    const fade = c.fade, before = at(), t = fade.t, T = fade.T, under = fading(fade);
     const by = game.chars[4]; replay.tagged({ p: game.you.eye.clone(), by, from: by.muz.clone(), t: 0.3, id: 1, team: by.team });
     // the replay opens on a standing soldier while the one in the match is halfway down
     replay.play(0); const first = c.fade, opened = { own: first !== fade, T: first.T, head: c.bones[2].position.y }; const shown = at(); c.fade = newFade(); c.pose(0); const clean = off(shown, at()); c.fade = first; replay.restore();
     const back = { same: c.fade === fade, t: c.fade.t === t, T: c.fade.T === T, off: off(before, at()) };
     // later on it fades from pose to pose itself
     let most = 0, last = null; for (let i = 0; i < 60 && replay.on; i++) { replay.play(1 / 60); if (!replay.on) break; const now = c.bones[1].quaternion.clone(); if (last) most = Math.max(most, now.angleTo(last) * 180 / PI); last = now; replay.restore(); }
-    return { fading: t < T, opened, clean, back, most }; })()`);
+    return { fading: under, opened, clean, back, most }; })()`);
   assert.equal(seen.fading, true);
   assert.ok(seen.opened.own && seen.opened.head > 1.2 && seen.clean < 0.001, JSON.stringify(seen.opened));
   assert.ok(seen.back.same && seen.back.t && seen.back.T && seen.back.off < 1e-6, JSON.stringify(seen.back));

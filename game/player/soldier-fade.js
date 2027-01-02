@@ -18,7 +18,7 @@ const THROW=88,WHIP=21;  // the hardest a fade may throw the body round, in radi
 const newFade=()=>{const turns=()=>new Float32Array(KEPT_TURNS*4),numbers=()=>new Float32Array(KEPT_NUMBERS);
   // `t` counts up to `T` while a change fades. The place of the hips fades for `hipsT`. The turns of the hips, the chest and the head have a fade of their own, from `bodyAt` on the same clock for `bodyT`. `shown` is that clock at the last picture, for a replay moves it on between two.
   // `was` and `prior` are the last two pictures, `at` the one the old pose goes on from and `vel` its speeds. Everything here is plain data: a recorded match copies it
-  return{state:-1,reloads:false,emote:-1,carried:false,stands:false,ladder:false,changed:false,untimed:false,loose:[false,false],free:[false,false],sweep:[0,0],fold:[0,0],step:[0,0],t:0,T:0,hipsT:0,bodyAt:0,bodyT:0,shown:0,dt:0,x:0,z:0,yaw:0,ground:0,from:0,
+  return{state:-1,reload:0,emote:-1,carried:false,stands:false,ladder:false,changed:false,untimed:false,loose:[false,false],free:[false,false],sweep:[0,0],fold:[0,0],step:[0,0],t:0,T:0,hipsT:0,bodyAt:0,bodyT:0,shown:0,dt:0,x:0,z:0,yaw:0,ground:0,from:0,
     spin:new Float32Array(BODY_TURNS*3),pitch:0,nod:0,kick:0,shove:0,deep:new Float32Array(KEPT_OUT*BODY_ROOM.length),grip:[0,1].map(()=>({at:[0,0,0],q:[0,0,0,1]})),limbs:[0,1,2,3].map(()=>({at:[0,0,0],speed:[0,0,0],ahead:0})),
     wasQ:turns(),wasN:numbers(),priorQ:turns(),priorN:numbers(),rawQ:new Float32Array(BODY_TURNS*4),atQ:turns(),atN:numbers(),velQ:new Float32Array(KEPT_TURNS*3),velN:numbers(),sideQ:turns()}};
 const clearFade=s=>{s.state=-1;s.t=s.T=s.hipsT=s.bodyAt=s.bodyT=s.shown=s.dt=s.nod=s.shove=0;s.changed=s.untimed=false;s.spin.fill(0)};
@@ -168,17 +168,21 @@ function startsMove(c,s,dt){const nod=(c.pitch-s.pitch)/dt,shove=(c.kick-s.kick)
   for(let i=0;i<BODY_TURNS;i++){const j=i*3,a=toAxis(turnTo(s.rawQ,nowQ,i,F.r));for(let n=0;n<3;n++)a[n]/=dt;most=max(most,hypot(a[0]-s.spin[j],a[1]-s.spin[j+1],a[2]-s.spin[j+2]));s.spin.set(a,j)}
   s.nod=nod;s.shove=shove;return s.dt>0&&most>SUDDEN*dt+aimed}
 const OFF_GROUND=[DIVING,VAULTING,ALOFT,CLIMBING,OUT];
+/* On foot every pose is worked out from the same few numbers, which a soldier eases, so one state goes on into the next by itself and nothing fades. A fade there would only hold the boots back from where the gait has them, which is where the server judges darts.
+   Two poses do stand at once: a run that starts from lying down, and a reload that is broken off. A whole one ends as it began */
+const ON_FOOT=[STANDING,MOVING,CROUCHED,KNEELING,PRONE,RELOADING],BROKEN=.1;  // the share of a reload between two pictures past which it was not carried on
+const goesOn=(c,from,to,reloaded)=>ON_FOOT.includes(from)&&ON_FOOT.includes(to)&&min(reloaded,1-reloaded)<BROKEN&&!(c.prone>.01&&(from===MOVING||to===MOVING||c.slide>.01));
 // Fades the pose the soldier's bones hold, dt seconds after the last. No time passed means the same picture again
 function fadePose(c,dt){const s=c.fade;readPose(c);if(dt>0&&s.state>=0&&!(hypot(c.x-s.x,c.z-s.z)<LEAP))clearFade(s);
   const fresh=s.state<0;if(!fresh&&!(dt>0)){if(fading(s))layFade(c,s);return}
-  const since=s.t-s.shown+dt,state=doing(c),reloads=reloadOf(c)>0,ladder=state===CLIMBING,wave=ladder?null:c.emote,emote=wave?wave.t:-1,carried=c.legs>.5;
+  const since=s.t-s.shown+dt,state=doing(c),reload=reloadOf(c),ladder=state===CLIMBING,wave=ladder?null:c.emote,emote=wave?wave.t:-1,carried=c.legs>.5;
   const free=[ladder||state===OUT||!!wave?.move.left,ladder||!!wave?.move.right],floor=mix(s.ground,s.from,leftAt(s.shown,s.T,LEFT).part);
-  s.t+=dt;s.changed=!fresh&&(state!==s.state||reloads!==s.reloads||emote<s.emote||emote>=0&&s.emote<0);if(!OFF_GROUND.includes(state))s.ground=c.y;else if(fresh)s.ground=0;
+  s.t+=dt;s.changed=!fresh&&(emote<s.emote||emote>=0&&s.emote<0||(state!==s.state||reload>0!==s.reload>0)&&!goesOn(c,s.state,state,abs(reload-s.reload)));if(!OFF_GROUND.includes(state))s.ground=c.y;else if(fresh)s.ground=0;
   if(!fresh){const sudden=startsMove(c,s,since),under=s.shown<s.T,climbed=ladder||s.state===CLIMBING;
     if(s.changed){for(let k=0;k<2;k++)s.loose[k]=free[k]||s.free[k]||under&&s.loose[k];
       if(climbed)follow(s,c);s.ladder=climbed||under&&s.ladder;s.stands=s.carried&&carried&&(s.stands||!under)&&state!==VAULTING&&s.state!==VAULTING;s.from=floor;
-      const wait=LONGER*(state!==s.state?CHANGE_TIME[s.state][state]/100:reloads!==s.reloads?CHANGE_TIME[RELOADING][state]/100:wave?EASE_IN:EASE_OUT);startFade(s,state,wait);startBody(s,wait);s.bodyAt=0;s.t=since}
+      const wait=LONGER*(state!==s.state?CHANGE_TIME[s.state][state]/100:reload>0!==s.reload>0?CHANGE_TIME[RELOADING][state]/100:wave?EASE_IN:EASE_OUT);startFade(s,state,wait);startBody(s,wait);s.bodyAt=0;s.t=since}
     else if(sudden)startBody(s,TAKE_UP);else if(s.untimed){s.untimed=false;s.bodyT=timeToTurn(s,s.bodyT)}}
   s.rawQ.set(nowQ.subarray(0,BODY_TURNS*4));s.pitch=c.pitch;s.kick=c.kick;if(fading(s)){layFade(c,s);readPose(c)}
   const Q=s.priorQ,N=s.priorN;s.priorQ=s.wasQ;s.priorN=s.wasN;s.wasQ=Q;s.wasN=N;Q.set(nowQ);N.set(nowN);
-  s.dt=fresh?0:since;s.shown=s.t;s.state=state;s.reloads=reloads;s.emote=emote;s.free=free;s.carried=carried;s.x=c.x;s.z=c.z;s.yaw=c.yaw}
+  s.dt=fresh?0:since;s.shown=s.t;s.state=state;s.reload=reload;s.emote=emote;s.free=free;s.carried=carried;s.x=c.x;s.z=c.z;s.yaw=c.yaw}
