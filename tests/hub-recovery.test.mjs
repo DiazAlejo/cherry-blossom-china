@@ -29,7 +29,7 @@ test('only High takes the hub offscreen, and releases its targets on a quality c
         draws.push({ world: world === scene, target, inputs });
         render.call(this, world, eye);
       };
-      try { globalThis.hub.renderPark(); } finally { renderer.render = render; }
+      try { hub.renderPark(); } finally { renderer.render = render; }
       const size = renderer.getDrawingBufferSize(new THREE.Vector2()).toArray();
       shots.push({ level, masksBoard, live: live.size, size, draws: draws.map(({ world, target, inputs }) => ({
         world, size: target ? [target.width, target.height] : null,
