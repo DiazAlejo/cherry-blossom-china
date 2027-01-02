@@ -16,5 +16,5 @@ export {
 export { atLadder, climbRise, ladderFoot } from './bell.ts';
 export { attackDir } from './ends.ts';
 export { PHASE, POINT_REASON } from './protocol.ts';
-export { botBrain, offlineBotPaths, botTrick } from './bots.ts';
+export { botBrain, offlineBotPaths, botTrick, pickOpening, OPENINGS } from './bots.ts';
 export { dragonZ, FLAT_HALF, KINDS as COVER_KINDS } from './cover.ts';

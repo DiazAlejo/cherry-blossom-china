@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MAPS, mapOf, placements } from '../backend/shared/maps.ts';
+import { OPENINGS } from '../backend/shared/bots.ts';
 import { KINDS } from '../backend/shared/cover.ts';
 import { attackDir } from '../backend/shared/ends.ts';
 import { openPage } from '../tests/page.mjs';
@@ -13,6 +14,14 @@ import { openPage } from '../tests/page.mjs';
 const LEVELS = ['rookie', 'club', 'pro'], SIDES = ['foxes', 'herons'], CELL = 1.5;  // metres across a square of the maps
 const BALANCE_ROUNDS = 1664, MIN_WIN_SHARE = .45, MAX_WIN_SHARE = .55;
 export const TACTICS = ['std', 'hold', 'rush', 'rush1', 'late1', 'push', 'lead', 'nododge'];
+
+const PLAN_PAIRS = OPENINGS.flatMap(a => OPENINGS.filter(b => a !== b).map(b => [a, b]));
+// A multiple of the 12 ordered pairs. Each plan then decides about 830 points, enough that four even plans on four fields stay under
+// the 55% cap in about 97 runs of 100; at a quarter of that they did in about 23.
+const STUDY_ROUNDS = 1680;
+const ADAPTIVE_ROUNDS = 420;  // the adaptive series only has to show selection share, side balance and length
+// With end swapping, an unshifted 12-round cycle would pin each ordered pair to one starting end.
+const pairAt = (i) => PLAN_PAIRS[(i + Math.floor(i / PLAN_PAIRS.length) % 2) % PLAN_PAIRS.length];
 
 const HELP = `node tools/bot-rounds.mjs [options]
   --field   ${MAPS.map((m) => m.id).join(', ')} or all (${MAPS[0].id})
@@ -27,13 +36,16 @@ const HELP = `node tools/bot-rounds.mjs [options]
   --out     a folder for the rounds, dart by dart, and two maps of each field
   --balance  play equal Club bots in game order, on all fields by default (${BALANCE_ROUNDS} seeds per field);
              exit unsuccessfully if a field has no winner in any round, or either side or either end wins outside
-             45–55% of decided rounds`;
+             45–55% of decided rounds
+  --openings  pair all four openings evenly (default ${STUDY_ROUNDS} seeds per field), then play ${ADAPTIVE_ROUNDS} adaptive rounds.
+              Checks plan wins, selection share, adaptive side balance and Tournament length. Also checks Rookie and Pro on Tournament.`;
 
 export function options(args) {
-  const balance = args.includes('--balance');
-  const o = { field: balance ? 'all' : MAPS[0].id, rounds: String(balance ? BALANCE_ROUNDS : 40), from: '1', foxes: 'std', herons: 'std', level: 'club', first: 'foxes', out: '' };
+  const balance = args.includes('--balance'), openings = args.includes('--openings');
+  if (balance && openings) throw new Error('Choose --balance or --openings');
+  const o = { field: balance || openings ? 'all' : MAPS[0].id, rounds: String(openings ? STUDY_ROUNDS : balance ? BALANCE_ROUNDS : 40), from: '1', foxes: 'std', herons: 'std', level: 'club', first: 'foxes', out: '' };
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--balance') continue;
+    if (args[i] === '--balance' || args[i] === '--openings') continue;
     const name = args[i].replace(/^--/, '');
     if (!(name in o) || args[i + 1] === undefined) throw new Error(`Unknown option ${args[i]}\n${HELP}`);
     o[name] = args[++i];
@@ -41,14 +53,16 @@ export function options(args) {
   const oneOf = (name, list) => { if (!list.includes(o[name])) throw new Error(`--${name} is one of ${list.join(', ')}`); };
   oneOf('field', [...MAPS.map((m) => m.id), 'all']); oneOf('foxes', TACTICS); oneOf('herons', TACTICS); oneOf('level', LEVELS); oneOf('first', [...SIDES, 'both']);
   const whole = (name, least) => { const n = Number(o[name]); if (!Number.isSafeInteger(n) || n < least) throw new Error(`--${name} is a whole number, ${least} or more`); return n; };
-  if (balance && (o.foxes !== 'std' || o.herons !== 'std' || o.level !== 'club' || o.first !== 'foxes')) {
-    throw new Error('--balance uses equal Club bots with their usual tactics and game order');
+  if ((balance || openings) && (o.foxes !== 'std' || o.herons !== 'std' || o.level !== 'club' || o.first !== 'foxes')) {
+    throw new Error('The study uses Club bots with their usual tactics and game order');
   }
-  return { ...o, balance, rounds: whole('rounds', balance ? 401 : 1), from: whole('from', 0), level: LEVELS.indexOf(o.level),
+  const rounds = whole('rounds', balance || openings ? 401 : 1);
+  if (openings && rounds % PLAN_PAIRS.length) throw new Error('--openings needs the same number of seeds per ordered plan pair (a multiple of 12)');
+  return { ...o, balance, openings, rounds, from: whole('from', 0), level: LEVELS.indexOf(o.level),
     fields: o.field === 'all' ? MAPS.map((m) => m.id) : [o.field], orders: o.first === 'both' ? [0, 1] : [SIDES.indexOf(o.first)] };
 }
 
-export async function playRounds(field, { rounds, from, foxes, herons, level, orders }) {
+export async function playRounds(field, { rounds, from, foxes, herons, level, orders, openings }) {
   const page = await openPage('index.html', { draws: false });
   const ready = '!!window.OTB && !document.querySelector("#play").disabled';
   try {
@@ -56,13 +70,24 @@ export async function playRounds(field, { rounds, from, foxes, herons, level, or
     await page.value(`localStorage.setItem('park-settings', '${JSON.stringify({ field })}')`);
     await page.open(); await page.until(ready); await page.value('OTB.hold(true), 0');
     await page.value(readFileSync(new URL('./bot-rounds-page.js', import.meta.url), 'utf8'));
+    const play = (seed, first, extra = {}) => page.value(`botRound(${JSON.stringify({ seed, foxes, herons, level, first, ...extra })})`);
     const played = [];
     for (let seed = from; seed < from + rounds; seed++) {
-      for (const first of orders) played.push(await page.value(`botRound(${JSON.stringify({ seed, foxes, herons, level, first })})`));
+      for (const first of orders) played.push(await play(seed, first, openings ? { plans: pairAt(seed - from) } : {}));
     }
-    if (page.errors.length) throw new Error(page.errors[0]);
+    if (openings) {
+      const adaptive = [], skills = [[], [], []];
+      for (let seed = from; seed < from + Math.min(rounds, ADAPTIVE_ROUNDS); seed++) adaptive.push(await play(seed, 0, { adaptive: true }));
+      if (field === 'tournament') for (const skill of [0, 1, 2]) {
+        for (let i = 0; i < 120; i++) skills[skill].push(await play(from + rounds + i, 0, { level: skill, plans: pairAt(i) }));
+      }
+      return { played, adaptive, skills };
+    }
     return played;
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+    if (page.errors.length) throw new Error(page.errors[0]);
+  }
 }
 
 /* ---------- the numbers ---------- */
@@ -138,12 +163,51 @@ ${mapText(s.field, s.fell)}
 `;
 }
 
+function openingReport(field, { played, adaptive, skills }) {
+  const matchup = played.filter(r => r.plans.includes('hold') && r.plans.includes('bell'));
+  const decidedMatchup = matchup.filter(r => r.winner !== null);
+  const holdWins = decidedMatchup.filter(r => r.plans[r.winner] === 'hold').length;
+  const runnersOut = matchup.filter(r => {
+    const go = r.log.find(e => e.what === 'opening');
+    return r.bellRunner != null && r.log.some(e => e.what === 'out' && e.who === r.bellRunner && e.t <= go.t + 12);
+  }).length;
+  const climbed = matchup.filter(r => r.log.some(e => e.what === 'climb' && e.who === r.bellRunner)).length;
+  console.log(`Hold vs Bell: ${holdWins}/${decidedMatchup.length} Hold wins (${matchup.length - decidedMatchup.length} draws); ${runnersOut}/${matchup.filter(r => r.bellRunner != null).length} runners out within 12 s of Go, ${climbed} started up the ladder`);
+  let pass = true;
+  const require = (ok, line) => { console.log(`${ok ? 'Pass' : 'Fail'}: ${line}`); pass &&= ok; };
+  for (const plan of OPENINGS) {
+    const trials = played.filter(r => r.plans.includes(plan)), decided = trials.filter(r => r.winner !== null);
+    const wins = decided.filter(r => r.plans[r.winner] === plan).length;
+    const picks = adaptive.flatMap(r => r.plans).filter(p => p === plan).length;
+    require(decided.length > 0 && wins / decided.length <= .55, `${plan} won ${wins}/${decided.length} decided points (${trials.length - decided.length} draws)`);
+    require(picks <= .4 * adaptive.length * 2, `${plan} picked ${picks}/${adaptive.length * 2} side openings`);
+  }
+  const s = summary(field, adaptive);
+  require(s.foxesShare !== null && s.foxesShare >= MIN_WIN_SHARE && s.foxesShare <= MAX_WIN_SHARE,
+    `adaptive side balance: ${s.foxes} Foxes, ${s.herons} Herons, ${s.nobody} draws`);
+  if (field === 'tournament') {
+    require(s.seconds.median >= 35 && s.seconds.median <= 55, `adaptive median ${s.seconds.median.toFixed(1)} s (35–55 s)`);
+    const shares = skills.map(rounds => {
+      const decided = rounds.filter(r => r.winner !== null);
+      return decided.filter(r => r.winner === 1).length / decided.length;
+    });
+    require(shares[0] < shares[1] && shares[1] < shares[2],
+      `Herons vs Club: ${LEVELS.map((name, i) => `${name} ${percent(shares[i])}`).join(', ')}`);
+  }
+  return pass;
+}
+
 async function main() {
   if (process.argv.includes('--help')) { console.log(HELP); return; }
   const o = options(process.argv.slice(2));
   if (o.out) mkdirSync(o.out, { recursive: true });
   for (const field of o.fields) {
-    const played = await playRounds(field, o), s = summary(field, played), name = mapOf(field).name;
+    const result = await playRounds(field, o), played = o.openings ? result.adaptive : result;
+    const s = summary(field, played), name = mapOf(field).name;
+    if (o.openings) {
+      console.log(`${name}: ${result.played.length} paired-plan rounds and ${played.length} adaptive rounds`);
+      if (!openingReport(field, result)) process.exitCode = 1;
+    }
     if (o.balance) {
       // the seeds take both ends in turn, so a team's share alone would even out an end that is better than the other
       const pass = [s.foxesShare, s.westShare].every((share) => share !== null && share >= MIN_WIN_SHARE && share <= MAX_WIN_SHARE);
@@ -153,7 +217,7 @@ async function main() {
     // the two rounds of one seed are not independent, so the two orders are never counted together
     for (const first of o.orders) console.log(told(summary(field, played.filter((r) => r.first === first))));
     if (!o.out) continue;
-    writeFileSync(join(o.out, `${field}.json`), JSON.stringify(played));
+    writeFileSync(join(o.out, `${field}.json`), JSON.stringify(o.openings ? result : played));
     writeFileSync(join(o.out, `${field}-darts.svg`), mapSvg(field, s.fired, `${name}: where ${s.fired.length} darts were fired from, everyone attacking to the right`));
     writeFileSync(join(o.out, `${field}-knockouts.svg`), mapSvg(field, s.fell, `${name}: where ${s.fell.length} players were knocked out, everyone attacking to the right`));
   }

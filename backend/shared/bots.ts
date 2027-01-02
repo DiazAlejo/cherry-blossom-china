@@ -53,6 +53,8 @@ export interface BotPlayer extends BotTarget {
   duck: number; dside: number; alarm: boolean; stall?: number; was?: Spot;
   wait: number; sd: number; lim: number; shots: number; cy: number; adv: number;
   diveWait?: number; vaultWait?: number;
+  /** The Bell runner, until it breaks for the ladder. */
+  holdsRun?: boolean;
   dive: number; vault: number; recover: number; wantYaw: number | null; wantPitch: number | null;
 }
 interface BotDart { live: boolean; team: number; p: Point; v: Point; dk: number }
@@ -63,7 +65,13 @@ interface BotWorld {
 }
 interface BotField {
   /** One list per way of attacking: toward +x first, then toward -x. */
-  cover: BotCover[][]; plan: readonly [number, number][]; fieldZ: number;
+  cover: BotCover[][]; plan: readonly [number, number][]; fieldZ: number; northFlankWidth?: number;
+  /** This field's own Middle opening, in place of the usual depth and width. */
+  middle?: { depth: number; width: number };
+  /** Where this field's Bell side takes cover, in place of the usual spots: a share of the way up the field, and how many times its start's distance from the center line each bot keeps. */
+  bell?: { depth: number; spread: number };
+  /** This field's own Flank opening, in place of the usual depth and width. */
+  flank?: { depth: number; width: number };
   /** The way the team attacks now: 1 toward +x, -1 toward -x. The ends swap between rounds. */
   dir: (team: number) => number;
   findPath: (a: Spot, b: Spot) => Spot[];
@@ -80,6 +88,23 @@ interface BotField {
   reload: (p: BotPlayer) => void;
 }
 
+export const OPENINGS = ['hold', 'bell', 'flank', 'middle'] as const;
+export type OpeningPlan = typeof OPENINGS[number];
+export interface OpeningResult { plan: OpeningPlan; won: boolean }
+export interface Opening { plan: OpeningPlan; flank: -1 | 1 }
+
+// Give a plan credit for winning a public point, not for guessing what the opponent was doing out of sight.
+export function pickOpening(history: readonly OpeningResult[], random: () => number): Opening {
+  const recent = history.slice(-B.opening.memory);
+  const weights = OPENINGS.map(plan => {
+    const tried = recent.filter(point => point.plan === plan);
+    return 1 + B.opening.reward * tried.filter(point => point.won).length / (1 + tried.length);
+  });
+  let draw = random() * weights.reduce((sum, w) => sum + w, 0);
+  const plan = OPENINGS[weights.findIndex(w => (draw -= w) < 0)] ?? OPENINGS.at(-1)!;
+  return { plan, flank: random() < .5 ? -1 : 1 };
+}
+
 /** Decisions see only the current field, the public round state and visible opponents and darts. */
 export function botBrain(field: BotField) {
   const { random, range, findPath, clear, eye, muzzle, head, body, dir } = field;
@@ -88,6 +113,8 @@ export function botBrain(field: BotField) {
   const upTo = ([a, b]: readonly number[]) => a + random() * b;
   const gauss = () => { let u = 0; while (!u) u = random(); return sqrt(-2 * Math.log(u)) * cos(2 * PI * random()); };
   const climber = (players: BotWorld['players'], team: number) => players.find(p => p.team === team && !p.out && p.climb != null);
+  /** Players still standing on a side, less those on the other. */
+  const ahead = (players: BotWorld['players'], team: number) => players.reduce((n, p) => p.out ? n : n + (p.team === team ? 1 : -1), 0);
   const ringing = (w: BotWorld, c: BotPlayer) => w.players.some(p => p !== c && !w.isHuman(p) && !p.out && p.team === c.team && (p.mode === 'ring' || p.climb != null));
   const taken = (w: BotWorld, c: BotPlayer, s: BotCover) => w.players.some(p => p !== c && !p.out && (w.isHuman(p) ? hypot(p.x - s.x, p.z - s.z) < 1.3 : p.spot === s));
   const go = (c: BotPlayer, s: BotCover | null) => { if (s) { c.spot = s; c.path = findPath(c, s); c.mode = 'go'; c.tm = 0; } };
@@ -128,6 +155,44 @@ export function botBrain(field: BotField) {
       const distance = (s: BotCover) => hypot(s.x + dir(c.team) * a, s.z - z);
       const options = coverFor(c.team);
       if (options.length) go(c, options.reduce((m, s) => distance(s) < distance(m) ? s : m));
+    },
+    openSide(bots: readonly BotPlayer[], opening: Opening) {
+      const ordered = [...bots].sort((a, b) => a.i - b.i), lead = ordered[0];
+      if (!lead) return;
+      const ladder = field.ladder(lead.team);
+      const runner = opening.plan === 'bell' ? ordered.reduce((a, b) => abs(a.z - ladder.z) <= abs(b.z - ladder.z) ? a : b) : null;
+      const used = new Set<BotCover>(), options = coverFor(lead.team);
+      const centre = field.middle ?? { depth: B.opening.middleDepth, width: B.opening.middleWidth };
+      const wings = field.flank ?? { depth: B.opening.flankDepth, width: B.opening.flankWidth };
+      for (const [i, c] of ordered.entries()) {
+        const [x, z] = field.plan[c.i];
+        const flank = opening.plan === 'flank', middle = opening.plan === 'middle';
+        const depth = flank ? wings.depth : centre.depth;
+        const wingWidth = opening.flank < 0 ? field.northFlankWidth ?? wings.width : wings.width;
+        const lane = field.fieldZ * (flank ? opening.flank * wingWidth : (i - (ordered.length - 1) / 2) * centre.width);
+        const rank = (s: BotCover) => flank || middle
+          ? hypot(s.depth - depth, (s.z - lane) / (2 * field.fieldZ))
+          : opening.plan === 'hold' ? hypot(s.x - c.x, s.z - c.z)
+          : field.bell ? hypot(s.depth - field.bell.depth, (s.z - c.z * field.bell.spread) / (2 * field.fieldZ))
+          : hypot(s.x + dir(c.team) * x, s.z - z);
+        const spots = options.filter(s => !used.has(s));
+        if (spots.length) {
+          const spot = spots.reduce((best, s) => rank(s) < rank(best) ? s : best);
+          used.add(spot);
+          go(c, spot);
+        }
+        c.holdsRun = c === runner;
+      }
+    },
+    finishOpening(bots: readonly BotPlayer[]) {
+      for (const c of [...bots].sort((a, b) => a.i - b.i)) {
+        // A ring, a response to a climb, and cover already reached belong to ordinary play, not the opening route.
+        if (c.out || c.climb != null || c.mode !== 'go' || c.alarm || !c.path?.length) continue;
+        const options = coverFor(c.team).filter(s => !bots.some(p => p !== c && !p.out && p.spot === s));
+        const distance = (s: BotCover) => hypot(s.x - c.x, s.z - c.z);
+        const spot = options.reduce<BotCover | null>((best, s) => !best || distance(s) < distance(best) ? s : best, null);
+        if (spot && spot !== c.spot) go(c, spot);
+      }
     },
     tick(c: BotPlayer, dt: number, w: BotWorld) {
       const { players } = w, sk = w.skill(c), d = dir(c.team);
@@ -172,6 +237,12 @@ export function botBrain(field: BotField) {
         const heard = field.heardClimber?.(thief) ?? thief;
         c.last = { x: heard.x, z: heard.z };
         if (!c.alarm && c.mode !== 'ring' && !dry) { c.alarm = true; c.mode = 'go'; c.path = findPath(c, { x: heard.x + d * 7, z: range(-2, 2) }); }
+      }
+      // A lone run at Go meets a whole side's fire.
+      if (c.holdsRun && (ahead(players, c.team) > 0 || ROUND.seconds - w.clock >= B.opening.runnerWait)) {
+        c.holdsRun = false;
+        // A fresh clock, so the runner sprints off before it turns to shoot.
+        if (!ringing(w, c)) { ring(c); c.tm = 0; }
       }
       const humanCanRing = players.some(p => p.team === c.team && !p.out && w.isHuman(p));
       const won = w.cleared?.team === c.team && !ourClimber && (!humanCanRing || w.cleared.t < ROUND.ring - B.bell.yours);
@@ -219,7 +290,7 @@ export function botBrain(field: BotField) {
         }
         c.adv -= dt;
         if (c.adv < 0 && c.mode === 'hide') {
-          const odds = players.reduce((n, p) => p.out ? n : n + (p.team === c.team ? 1 : -1), 0);
+          const odds = ahead(players, c.team);
           c.adv = range(...B.advance.again) / (1 + max(0, odds) * B.advance.ahead) / sk.agg;
           if ((odds >= 1 || w.clock < B.bell.clock) && s.depth > B.bell.depth && !ringing(w, c) && !ourClimber && random() < B.bell.chance) ring(c);
           else if (random() < B.advance.chance + B.advance.more * max(0, odds)) advance(w, c, s);

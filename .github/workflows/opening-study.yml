@@ -1,0 +1,42 @@
+name: Opening study
+# About an hour a field, so it runs when the bot code or the study itself changes, or by hand.
+# backend/shared/config.ts is not listed, since most of it is not about bots: run it by hand after
+# changing the opening numbers.
+on:
+  pull_request:
+    paths:
+      - backend/shared/bots.ts
+      - game/match/bots.js
+      - tools/bot-rounds.mjs
+      - tools/bot-rounds-page.js
+      - .github/workflows/opening-study.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: opening-study-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  openings:
+    strategy:
+      fail-fast: false
+      matrix:
+        field: [tournament, shoothouse, shipment, dallas]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npx playwright install chromium --with-deps
+      - run: node tools/bot-rounds.mjs --openings --field "${{ matrix.field }}" --from 4001 --out study
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: study-${{ matrix.field }}
+          path: study
+          if-no-files-found: ignore

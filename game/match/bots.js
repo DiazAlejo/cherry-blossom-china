@@ -9,6 +9,10 @@ const COVER=[1,-1].map(d=>{const depth=x=>(x*d+FX)/(2*FX);return bunkers.filter(
 const B=NetShared.BOTS;
 const {brain:botChoices}=NetShared.botBrain({
   cover:COVER,dir:attacking,findPath,plan:MAP.plan,fieldZ:FZ,
+  northFlankWidth:B.opening.northFlank.fields.includes(MAP.id)?B.opening.northFlank.width:undefined,
+  middle:B.opening.fieldMiddle[MAP.id],
+  bell:B.opening.fieldBell[MAP.id],
+  flank:B.opening.fieldFlank[MAP.id],
   random:()=>chance(),range:(a,b)=>rr(a,b),
   clear:segClear,blocked:p=>bunkerHit(p.x,p.y,p.z),
   head:c=>c.hd,body:c=>c.J[1],eye:c=>c.eye,muzzle:c=>c.muz,
@@ -20,6 +24,7 @@ const botWorld={get players(){return game.chars},isHuman:c=>c===game.you,
   get clock(){return game.clock},get cleared(){return game.cleared},get darts(){return darts},
   skill:c=>B.levels[c.team===0?B.mates:settings.skill]};
 const brain={
+  openSide:(bots,opening)=>botChoices.openSide(bots,opening),finishOpening:bots=>botChoices.finishOpening(bots),
   open:c=>botChoices.open(c),go:(c,s)=>botChoices.go(c,s),ring:c=>botChoices.ring(c),
   see:c=>botChoices.see(c,botWorld.players),shoot:(c,e,sk)=>botChoices.shoot(c,e,sk),
   tick(c,dt){
