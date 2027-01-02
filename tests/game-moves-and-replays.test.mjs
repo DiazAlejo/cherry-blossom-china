@@ -4,7 +4,7 @@ import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { PARTS } from '../backend/shared/soldier-shape.ts';
 import { Body } from '../backend/shared/soldier.ts';
-import { MOVE, RATES } from '../backend/shared/config.ts';
+import { RATES } from '../backend/shared/config.ts';
 import { History } from '../backend/server/history.ts';
 import { POSES, SOLDIER_POSES } from '../tools/bake-soldier-shape.mjs';
 import { openPage } from './page.mjs';
@@ -215,26 +215,40 @@ test('the server hits a soldier where the page draws one, in every pose', async 
 
 // Intent: the review of the hits part: a player who keeps running at cover or the field's edge is drawn standing there, with
 // the blaster up, while their own speed still asks for a sprint. Boots stay where they were planted, which the approved
-// part leaves to the legs part, so this compares everything above them. A slide gets a quarter of a second to be stopped.
+// part leaves to the legs part, so this compares everything above them. A slide is stopped half a metre after it began. The
+// page then takes up to a quarter of a second to bring the blaster up, which is reported apart from the pose it ends in.
 test('the server hits a player whom the field holds up where the page draws them', async (t) => {
   await match();
   await value(SOLDIER_POSES);
-  const SLIDE = { ...POSES.slide, within: { x: 1e3, z: 4 } }, STOPPING = 0.25;
+  const EASING = RATES.match.tickHz / 4;
   const held = Object.fromEntries(['walk', 'sprint', 'sneak', 'crawl'].map((name) => [name, { ...POSES[name], within: { x: 1e3, z: 0.3 } }]));
-  for (const [name, how] of Object.entries({ ...held, slide: SLIDE })) {
-    const history = new History(RATES.match.tickHz), worst = { off: 0 };
-    const frames = await value(`soldierPoses.act(${JSON.stringify(how)}, { pitch: 0.25 })`);
-    for (const [tick, { state, by, joints }] of frames.entries()) {
-      history.record(tick, state);
-      if (how.during ? by === 0 || by > MOVE.slide - STOPPING : tick < frames.length - 1) continue;
-      const body = new Body(history.latest);
-      PARTS.forEach((ends, part) => part > 6 && part < 11 || [0, 1].forEach((end) => {
-        const { x, y, z } = body.at({ part, t: end }), drawn = joints[ends[end]];
-        const off = Math.hypot(x - drawn[0], y - drawn[1], z - drawn[2]);
-        if (off > worst.off) Object.assign(worst, { off, part, end, by });
-      }));
+  for (const [name, how] of Object.entries({ ...held, slide: { ...POSES.slide, within: { x: 1e3, z: 6.5 } } })) {
+    const worst = { off: 0 };
+    let stopping = 0;
+    for (const pitch of [0.25, 1]) {
+      const frames = await value(`soldierPoses.act(${JSON.stringify(how)}, { pitch: ${pitch} })`);
+      const moves = frames.map(({ state }, i) => i > 0 && Math.hypot(state.x - frames[i - 1].state.x, state.z - frames[i - 1].state.z) > 1e-6);
+      let stop = -1, settled = frames.length - 1;
+      if (how.during) {
+        const begun = frames.findIndex(({ by }) => by > 0);
+        stop = moves.indexOf(false, begun);
+        settled = stop + EASING;
+        assert.ok(stop > begun && settled < frames.length, `${name}: under way from step ${begun}, stopped at ${stop} of ${frames.length}`);
+      }
+      const history = new History(RATES.match.tickHz);
+      for (const [tick, { state, joints }] of frames.entries()) {
+        history.record(tick, state);
+        if (tick < settled && (stop < 0 || tick < stop)) continue;
+        const body = new Body(history.latest);
+        PARTS.forEach((ends, part) => part > 6 && part < 11 || [0, 1].forEach((end) => {
+          const { x, y, z } = body.at({ part, t: end }), drawn = joints[ends[end]];
+          const off = Math.hypot(x - drawn[0], y - drawn[1], z - drawn[2]);
+          if (tick < settled) stopping = Math.max(stopping, off);
+          else if (off > worst.off) Object.assign(worst, { off, part, end, pitch, tick });
+        }));
+      }
     }
-    t.diagnostic(`${name}: ${(worst.off * 100).toFixed(1)} cm at worst`);
+    t.diagnostic(`${name}: ${(worst.off * 100).toFixed(1)} cm at worst${stopping ? `, and ${(stopping * 100).toFixed(1)} cm while it stops` : ''}`);
     assert.ok(worst.off > 0 && worst.off <= 0.05, `${name}: ${JSON.stringify(worst)}`);
   }
   assert.deepEqual(page.errors, []);
