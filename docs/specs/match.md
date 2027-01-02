@@ -95,6 +95,8 @@ Three Shrike S9, 25 darts loaded, one dart per press. `backend/shared/config.ts`
 | Carbon | 55 | 4 | 1.15 |
 | Midnight | 75 | 4 | 2.05 |
 
+A dart flies the same way offline and online, with drag, drop and curve through still air. The park's wind moves what you see and hear, never a dart.
+
 Each blaster keeps its own darts and magazines. Changing to another takes 0.5 seconds, never refills one, and cannot start during a reload.
 
 In a match, a player fires at most 60 darts in a point, one total across all three blasters, and so does a bot, offline and online. Darts left in a magazine that is changed out do not count. The count refills at each countdown, and the panel at bottom right shows what is left. Online the server counts and refuses the 61st shot, and a player who comes back during a point is shown the count, the magazines and the blaster the server holds for them. The hub's range and drill have no limit.
