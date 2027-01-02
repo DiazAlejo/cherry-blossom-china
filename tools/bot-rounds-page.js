@@ -31,10 +31,8 @@
   const openSide = brain.openSide;
   brain.openSide = (bots, opening) => {
     openSide(bots, opening);
-    if (opening.plan === 'bell') {
-      const runner = bots.find(c => c.mode === 'ring');
-      if (runner) bellRunner = seatOf(runner);
-    }
+    const runner = bots.find(c => c.holdsRun);
+    if (runner) bellRunner = seatOf(runner);
   };
   globalThis.botRound = ({ seed, foxes, herons, level, first, plans, adaptive }) => {
     game.chars = [...people]; roundState.rest(clean); roundState.dice(seed);

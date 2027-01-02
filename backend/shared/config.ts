@@ -120,8 +120,12 @@ export const BOTS = {
   /** Rookie, Club and Pro: aim error in radians, seconds to react, chance to dodge, and boldness. Bots on your side are always `mates`. */
   levels: [{ err: 0.05, react: 0.75, dodge: 0.12, agg: 0.55 }, { err: 0.03, react: 0.45, dodge: 0.34, agg: 1 }, { err: 0.017, react: 0.25, dodge: 0.62, agg: 1.35 }],
   mates: 1,
-  /** Recent points remembered, maximum extra draw weight, and opening cover targets (fractions of field dimensions). */
-  opening: { memory: 4, reward: 0.7, routeSeconds: 2.5, flankDepth: 0.30, flankWidth: 0.85, northFlank: { width: 0.55, fields: ['tournament', 'shoothouse', 'shipment'] }, middleDepth: 0.32, middleWidth: 0.30 },
+  /**
+   * Recent points remembered, maximum extra draw weight, and opening cover targets (fractions of field dimensions). An opening route lasts
+   * `routeSeconds`. The Bell runner breaks once its side is ahead, or `runnerWait` seconds after Go, by when bots have begun to move up
+   * (`advance.first`).
+   */
+  opening: { memory: 4, reward: 0.7, routeSeconds: 2.5, runnerWait: 18, flankDepth: 0.30, flankWidth: 0.85, northFlank: { width: 0.55, fields: ['tournament', 'shoothouse', 'shipment'] }, middleDepth: 0.32, middleWidth: 0.30 },
   /** The speeds of a run, a run while shooting, a drop into prone cover, and a step out of cover and back. */
   run: 5.3, shootRun: 3.6, toProne: 3.2, sidestep: 2.6, accel: 9,
   /** Reaction time is the level's times this pair. It looks around every `think`. */

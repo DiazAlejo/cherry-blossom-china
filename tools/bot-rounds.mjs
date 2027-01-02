@@ -168,7 +168,8 @@ function openingReport(field, { played, adaptive, skills }) {
     const go = r.log.find(e => e.what === 'opening');
     return r.bellRunner != null && r.log.some(e => e.what === 'out' && e.who === r.bellRunner && e.t <= go.t + 12);
   }).length;
-  console.log(`Hold vs Bell: ${holdWins}/${decidedMatchup.length} Hold wins (${matchup.length - decidedMatchup.length} draws); ${runnersOut}/${matchup.filter(r => r.bellRunner != null).length} runners out within 12 s of Go`);
+  const climbed = matchup.filter(r => r.log.some(e => e.what === 'climb' && e.who === r.bellRunner)).length;
+  console.log(`Hold vs Bell: ${holdWins}/${decidedMatchup.length} Hold wins (${matchup.length - decidedMatchup.length} draws); ${runnersOut}/${matchup.filter(r => r.bellRunner != null).length} runners out within 12 s of Go, ${climbed} started up the ladder`);
   let pass = true;
   const require = (ok, line) => { console.log(`${ok ? 'Pass' : 'Fail'}: ${line}`); pass &&= ok; };
   for (const plan of OPENINGS) {
