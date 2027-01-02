@@ -79,7 +79,7 @@ Through the scope the mouse turns at a share of its speed from the hip, in match
 
 A dive throws you about 2.5 m into prone and takes a short recovery. A vault carries you over cover up to 1.1 m tall in about half a second with the blaster down; taller cover makes the press a plain jump. No dart leaves during either or during the recovery. These distances are starting values to tune by play. `backend/shared/config.ts` owns the numbers of every move.
 
-A lean carries your eye only as far as there is room: it stops short of cover in the way, so your view and your darts stay on your side of a flat. A dart starts at the eye of your stance, in your game as on the server; your view eases from one stance to the next and bobs with your steps, and neither moves a shot.
+A lean carries your eye only as far as there is room: it stops short of cover in the way, so your view and your darts stay on your side of a flat. Online, the server's dart flies from the eye of your stance, which does not ease or bob as your view does.
 
 Standing players block each other. Online the one who moves stops or slides past, and the one who stands is not pushed; offline the bots make way for you. The page can draw a tagged player walking off; their server position does not move.
 
@@ -97,7 +97,7 @@ Each blaster keeps its own darts and magazines. Changing to another takes 0.5 se
 
 In a match, a player fires at most 60 darts in a point, one total across all three blasters, and so does a bot, offline and online. Darts left in a magazine that is changed out do not count. The count refills at each countdown, and the panel at bottom right shows what is left. Online the server counts and refuses the 61st shot. The hub's range and drill have no limit.
 
-Hip fire is the normal way to shoot, and the scope is optional. A hip shot goes toward what the dot covers, and leaves from the eye when your own cover is between the muzzle and that point. Spread is .004 from the hip and .0025 scoped. Crouch and kneel take 0.85 of it and prone 0.8. Moving adds .0015 and a jump adds .01; leaning and popping up add nothing. Midnight takes 0.6 of the total. Sprinting blocks fire. The scope has no range marks except Midnight's 30 m mark.
+Hip fire is the normal way to shoot, and the scope is optional. A hip shot goes toward what the dot covers. It leaves from the muzzle, or from the eye of your stance when cover stands in the muzzle's way or between that eye and the point, so real cover stops it. Spread is .004 from the hip and .0025 scoped. Crouch and kneel take 0.85 of it and prone 0.8. Moving adds .0015 and a jump adds .01; leaning and popping up add nothing. Midnight takes 0.6 of the total. Sprinting blocks fire. The scope has no range marks except Midnight's 30 m mark.
 
 ## Bots
 

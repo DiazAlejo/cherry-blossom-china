@@ -176,8 +176,8 @@ test('no lean carries the eye into cover or through it, on any field', () => {
   assert.ok(clear > 2000 && drawnBack > 50, `${clear} clear and ${drawnBack} drawn back say little`);
 });
 
-// Intent: cover blocks where it is drawn, and the camera and the online dart start at one spot. Beside a thin flat the
-// whole lean would cross it, so the dart leaves from the next step of the lean, short of the fabric.
+// Intent: cover blocks where it is drawn, and a lean stops at it. Beside a thin flat the whole lean would cross it, so
+// the online dart leaves from the next step of the lean, short of the fabric.
 test('a lean into a thin flat leaves the dart from the second step of the lean', () => {
   const flat = placements(MAPS[0]).find((p) => p.type === 'bamboo' && p.x > 0 && p.z < 0)!;
   // Facing north, a lean to the right goes east, into the flat 0.4 m away.

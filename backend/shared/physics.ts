@@ -133,8 +133,8 @@ export class Ground {
 
 /**
  * The eye of a lean: carried aside and down from `body`, drawn back toward it by steps where cover is in the way, and
- * all the way when no step is clear. The page's view and every dart's eye lean by this one rule, so a shot the player
- * sees clear past an edge leaves from the same place.
+ * all the way when no step is clear. The page's view, its eye of a stance and the server's darts lean by this one
+ * rule, so none of them passes cover that another stops short of.
  */
 export function leanEye(ground: Ground, body: Point, yaw: number, lean: number): Point {
   let side = lean * LEAN.side;

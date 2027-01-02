@@ -3,7 +3,7 @@
 const AIR={rho:1.225,g:9.81},DART={...NetShared.DART,len:.072,k:NetShared.DRAG}; // the numbers are backend/shared/config.ts's. Under all of true gravity a Lantern dart drops 1.1 m on its way to a target 20 m off, now 0.39 m
 const FPS=3.28084,DMAX=200,DKEEP=40,DKS=1/240,LEAN=.68; // LEAN is the sine of the flattest angle a stuck dart may make with its surface, 42.8 degrees
 const THIN=.05; // metres between the points tried along a look, and along a line or a flight in the hub
-// The match's shared colliders and where its darts start, both set by movement.js; the hub has neither. A match asks the colliders about lines and flights: one that only clips a top or an edge can be inside for less than any step
+// The match's shared colliders and the eye of your stance, both set by movement.js; the hub has neither. A match asks the colliders about lines and flights: one that only clips a top or an edge can be inside for less than any step
 let matchCover=null,matchEye=null;
 const FOAM=TEAM.map(t=>new Col(t.c).multiplyScalar(t.lift));
 // Origin at the centre of the cup's rim, body behind it on +Z. uv.x is 1 on foam, so the team colour skips the rubber and the hollow.

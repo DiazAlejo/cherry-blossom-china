@@ -49,8 +49,8 @@ export function bodyOf({ stance, vault, slide, vx, vz }: Pick<MoveState, 'stance
 }
 
 /**
- * Where a player's darts start, for the server and for the page's own aim: the eye of their stance over their hop,
- * carried by a lean. The page's camera springs, bobs and sways about it, and none of that moves a shot.
+ * The eye of a player's stance over their hop, carried by a lean. The server's darts start there; the page checks its
+ * own shot from there and falls back to it, while its camera springs, bobs and sways about it.
  */
 export function dartEye(ground: Ground, state: Pick<MoveState, 'x' | 'z' | 'hop' | 'yaw' | 'lean' | 'stance' | 'vault' | 'slide' | 'vx' | 'vz'>): Point {
   return leanEye(ground, { x: state.x, y: EYE[bodyOf(state)] + (state.hop || 0), z: state.z }, state.yaw, state.lean);

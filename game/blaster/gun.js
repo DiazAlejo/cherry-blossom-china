@@ -29,14 +29,17 @@ const gun={line:null,  // the online room that judges the shots; null offline an
  reload(){const b=BL[this.id],s=this.s;if(this.rel||s.spare<=0||s.mag+s.chamber>=LOAD||this.swapT>0)return;this.rel=1e-4;this.q=0;this.line?.reload()},
  fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+NetShared.TRIGGER.rest||this.rel||this.swapT>0||this.run>.5||stance.dive>0||stance.vault>0||stance.recover>0)return;if(this.dartsLeft<=0){this.q=0;audio?.dry();return}if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
   // a step can fire before the frame draws, and the muzzle is stored in camera space
-  cam.updateMatrixWorld(true);const mz=vmG[this.id].g.localToWorld(AT.muzzle.clone());mz.applyMatrix4(cam.matrixWorld);const eye=matchEye?matchEye():cam.position,L=mz.clone().sub(eye),D=L.length();L.divideScalar(D);
+  cam.updateMatrixWorld(true);const mz=vmG[this.id].g.localToWorld(AT.muzzle.clone());mz.applyMatrix4(cam.matrixWorld);
+  // the dot and the sights cover what the view sees. The dart is checked, and falls back, from the eye of your stance, which the view is still on its way to while you change it
+  const view=cam.position,eye=matchEye?matchEye():view,L=mz.clone().sub(eye),D=L.length();L.divideScalar(D);
   // thin cover or a hub wall can sit between the eye and a muzzle that has already poked out the far side, and a hip dart then leaves from the eye so it still follows the look. A match has one exact line for each stretch; the hub tries its walls at points along it
   let through=!!matchCover&&!segClear(eye,mz);for(let k=.1;!matchCover&&k<D;k+=THIN){_v3.copy(eye).addScaledVector(L,k);if(bunkerHit(_v3.x,_v3.y,_v3.z)){through=true;break}}
-  const dir=cam.getWorldDirection(new V3()),look=firstLook(eye,dir);
+  const dir=cam.getWorldDirection(new V3()),look=firstLook(view,dir);
   // in the hub, up close, a centimetre at a time: a longer step passes over a thin edge. It ends short of the look point, which is inside what it hit
   const far=mz.distanceTo(look),close=_v3.lerpVectors(mz,look,max(0,min(1.5,far-.1))/max(far,1e-6));
-  if(through||!segClear(mz,look)||!matchCover&&(bunkerHit(mz.x,mz.y,mz.z)||!segClear(mz,close,.01)))mz.copy(eye);
-  const aim=(this.ads>.5?eye.clone().addScaledVector(dir,b.zero):look.clone()).sub(mz).normalize(),sp=this.spread();aim.y+=this.lift(b)*hypot(aim.x,aim.z);aim.x+=gauss()*sp;aim.y+=gauss()*sp;aim.z+=gauss()*sp;aim.normalize();
+  // in a match your eye must reach the target too, or a dart from the muzzle would go round cover that eye is behind
+  if(through||!segClear(mz,look)||matchCover&&!segClear(eye,look)||!matchCover&&(bunkerHit(mz.x,mz.y,mz.z)||!segClear(mz,close,.01)))mz.copy(eye);
+  const aim=(this.ads>.5?view.clone().addScaledVector(dir,b.zero):look.clone()).sub(mz).normalize(),sp=this.spread();aim.y+=this.lift(b)*hypot(aim.x,aim.z);aim.x+=gauss()*sp;aim.y+=gauss()*sp;aim.z+=gauss()*sp;aim.normalize();
   const v=b.v*(1+gauss()*NetShared.SPEED_JITTER),dart=fireDart(mz,aim,v,game.you.team,game.you,b.stab);this.onFire?.(dart);s.chamber=false;this.dartsLeft--;this.cy=0;this.primed=false;this.pk=0;this.line?.fire(this.id,atan2(-dir.x,-dir.z),Math.asin(clamp(dir.y,-1,1)),this.ads);this.trig=1;this.kickZ=1;this.kickP=1;game.you.kick=1;audio?.fire(this.id);return true},
  tick(dt,can){const b=BL[this.id],s=this.s,P=vmG[this.id];this.cy+=dt;
   // after the shot the bolt runs back against its spring, then home with the next dart. An empty chamber is loaded by hand, with the charging handle, over the same two strokes

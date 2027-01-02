@@ -640,6 +640,58 @@ test('sends a hip dart toward the look line and past own cover', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: a hip shot goes toward what the dot covers, also while the view is still on its way to a new stance, and real
+// cover stops it.
+test('keeps aiming at the dot while your stance changes, and real cover stops it', async () => {
+  await still();
+  const seen = await value(`(() => {
+    gun.spread = () => 0; gun.lift = () => 0;
+    const settle = (x, z, yaw) => {
+      me.x = x; me.z = z; me.y = groundY(x, z); me.yaw = yaw; me.pitch = me.vx = me.vz = 0;
+      stance.reset(); gun.refill(); gun.ads = 0; gun.run = 0;
+      for (let i = 0; i < 16; i++) OTB.step(1 / 60, false);
+      gun.draw(1 / 60); cam.updateMatrixWorld(true);
+    };
+    // no step follows the change of stance, so the view is still standing
+    const crouchAndFire = () => {
+      const dot = firstLook(cam.position, cam.getWorldDirection(new V3()));
+      stance.st = 'crouch';
+      clearDarts(); gun.cy = 9; gun.fire();
+      return { dot, dart: darts.find((d) => d.st === 1) };
+    };
+    settle(-12, 5, -Math.PI / 2);
+    const far = cam.position.clone().addScaledVector(cam.getWorldDirection(new V3()), 20);
+    const foe = game.chars.find((c) => c.team !== game.you.team);
+    Object.assign(foe, { out: false, x: far.x, z: far.z, y: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, crouch: 0, kneel: 0, prone: 0, slide: 0, air: 0, lean: 0, ready: 1 });
+    foe.pose(1 / 60);
+    foe.z -= EYE.clone().applyQuaternion(foe.bones[2].quaternion).add(foe.bones[2].position).z;
+    foe.pose(1 / 60);
+    const head = crouchAndFire();
+    const reach = head.dot.distanceTo(cam.position);
+    const off = head.dart.v.angleTo(head.dot.clone().sub(head.dart.p));
+    foe.out = true;
+    // 1.1 m from a folding screen, with the standing view looking far over it
+    let clear = false;
+    search: for (const b of bunkers.filter((k) => k.type === 'byobu')) for (const side of [1, -1]) {
+      settle(b.x + 0.256 * b.c + side * 1.1 * b.s, b.z - 0.256 * b.s + side * 1.1 * b.c, Math.atan2(b.s, b.c) + (side > 0 ? 0 : Math.PI));
+      clear = firstLook(cam.position, cam.getWorldDirection(new V3())).distanceTo(cam.position) > 14;
+      if (clear) break search;
+    }
+    const over = crouchAndFire();
+    const start = over.dart.p.toArray(), eye = [me.x, me.y + 1.04, me.z];
+    for (let i = 0; i < 60 && over.dart.st === 1; i++) stepDarts(1 / 60);
+    const stuck = over.dart.who?.type;
+    clearDarts(); stance.reset();
+    return { reach, off, clear, start, eye, stuck };
+  })()`);
+  assert.ok(seen.reach > 18 && seen.reach < 21, `the dot missed the 20 m target, at ${seen.reach} m`);
+  assert.ok(seen.off < 0.001, `the hip dart left ${seen.off} rad off the dot`);
+  assert.ok(seen.clear, 'no folding screen had a long look over it');
+  for (const [i, due] of seen.eye.entries()) assert.ok(Math.abs(seen.start[i] - due) < 0.005, `the dart left from ${seen.start}, not the crouched eye`);
+  assert.equal(seen.stuck, 'byobu');
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: a shot the hip dot can see clears the shooter's own folding screen, also where the line from eye to muzzle clips
 // a leaf's top edge by only a few millimetres.
 test('keeps a hip or scoped dart behind the folding screen', async () => {
@@ -661,10 +713,9 @@ test('keeps a hip or scoped dart behind the folding screen', async () => {
       for (const axis of ['x', 'z']) for (const side of [1, -1]) for (const dist of [0.28, 0.36, 0.44, 0.52, 0.64]) {
         pose(wall, st, ads, axis, side, dist);
         const mz = vmG[gun.id].g.localToWorld(AT.muzzle.clone()); mz.applyMatrix4(cam.matrixWorld);
-        // darts start from the eye of the stance, crouched or kneeling, whatever height the view is still on its way to
+        // a dart that cannot leave the muzzle leaves from the eye of the stance, crouched or kneeling
         const eye = new V3(me.x, me.y + (st === 'crouch' ? 1.04 : 1.14), me.z), dir = cam.getWorldDirection(new V3());
-        const look = firstLook(eye, dir);
-        const lookFar = look.distanceTo(eye);
+        const look = firstLook(cam.position, dir);
         const mzHit = !!bunkerHit(mz.x, mz.y, mz.z);
         const through = !segClear(eye, mz);
         // the look point lies on what it hit, so the path stops short of it
@@ -674,11 +725,12 @@ test('keeps a hip or scoped dart behind the folding screen', async () => {
         clearDarts(); gun.refill(); gun.cy = 9; gun.fire();
         const dart = darts.find((d) => d.st === 1);
         const fromEye = dart ? dart.p.distanceTo(eye) : 99;
-        const shot = dart ? dart.v.clone().normalize() : null;
+        // a scoped dart goes to the sights' zero along the view, a hip dart to what the dot covers
+        const target = ads ? cam.position.clone().addScaledVector(dir, BL[gun.id].zero) : look;
         rows.push({
           st, ads, dist, mzHit, through, blocked, fromEye,
           past: !dart || (fromEye > 0.2 && !segClear(eye, dart.p)),
-          along: shot ? shot.dot(dir) : -1,
+          along: dart ? dart.v.clone().normalize().dot(target.clone().sub(dart.p).normalize()) : -1,
         });
       }
     }
@@ -689,7 +741,7 @@ test('keeps a hip or scoped dart behind the folding screen', async () => {
   assert.ok(seen.rows.length > 0, 'no folding-screen pose put the muzzle in or through a leaf');
   for (const row of seen.rows) {
     assert.equal(row.past, false, `${row.st} ads ${row.ads} at ${row.dist} m started past the folding screen`);
-    assert.ok(row.along > 0.9, `${row.st} ads ${row.ads} at ${row.dist} m aimed along ${row.along}`);
+    assert.ok(row.along > 0.99, `${row.st} ads ${row.ads} at ${row.dist} m aimed along ${row.along}`);
     if (row.mzHit || row.through || row.blocked) {
       assert.ok(row.fromEye < 0.2, `${row.st} ads ${row.ads} at ${row.dist} m left ${row.fromEye} m from the eye`);
     }
