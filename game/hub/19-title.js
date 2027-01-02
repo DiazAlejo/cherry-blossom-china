@@ -19,7 +19,7 @@ Object.assign(quality, {
     if (paperPools) paperPools.visible = high;
     parts.templeTrim.visible = high;
   },
-  note: ' In the hub, High adds sunbeams, lantern light, temple woodwork, deeper pond light and more blossoms and koi.',
+  note: ' In the hub, High adds sunbeams, lantern light, temple woodwork and more blossoms and koi. High shows more detail through the pond water.',
   speedNote: ' This is for matches: the hub looks the same on every choice.',
 });
 Object.assign(menu, {
@@ -89,9 +89,8 @@ function frame(now) {
   scene.fog.density = hub.view === 'map' ? 0 : HAZE.density * (hub.view === 'walk' ? 1 : min(1, 77 / camera.position.distanceTo(orbit.target))); // thinner as you zoom out past the Hub view
   if (gone > 1.23 / 60) late++; // the match's rule at 60 a second
   frames++; if (!since) since = now, frames = late = 0; else if (now - since >= 1000) { fps = round(frames * 1000 / (now - since)); showRate(fps, late, 1); pace(); frames = late = 0; since = now; } // before drawing: a new picture size clears the canvas
-  hub.koi.animate(now / 1000, quality.level);
   hub.updateAir(quality.level, hub.view, (now - clock0) / 1000, hub.held);
-  audio?.ear(); hub.renderer.render(scene, camera);
+  audio?.ear(); hub.pond.prepare(quality.level, now / 1000); hub.renderer.render(scene, camera);
   if (hub.held) { vmSun.position.copy(SUN.dir).applyQuaternion(sunTurn.copy(camera.quaternion).invert()); hub.renderer.autoClear = false; hub.renderer.clearDepth(); hub.renderer.render(vmScene, vmCam); hub.renderer.autoClear = true; }
 }
 if (hub.graphicsLost) return;
@@ -99,7 +98,7 @@ showLoading('Preparing the hub view…');
 if (VIEWER) { $('views').hidden = $('fps').hidden = false; show('hub'); } else { const first = await account.first(); if (hub.graphicsLost) return; fit(); show('walk'); menu.show(first); menu.film(0); }
 { const t = performance.now(); await hub.renderer.compileAsync(scene, camera).catch(() => {}); took.compile = round(performance.now() - t); }
 if (hub.graphicsLost) return;
-timed('firstFrame', () => { hub.renderer.render(scene, camera); stampShadows(); }); finishLoading(); requestAnimationFrame(frame); if (!VIEWER) prefetchMatch();
+timed('firstFrame', () => { hub.pond.prepare(quality.level, 0); hub.renderer.render(scene, camera); stampShadows(); }); finishLoading(); requestAnimationFrame(frame); if (!VIEWER) prefetchMatch();
 hub.renderer.compileAsync(vmScene, vmCam).catch(() => {}); // behind the open page, so the blaster does not hold it up
 if (FLAGS.includes('debug')) window.HUB = { others: hub.others, THREE, U, renderer: hub.renderer, scene, camera, orbit, hub: hubGroup, parts, me, keys, solids, decks, show, step, floorAt, zoneAt, TARGETS, SPOTS, MAP, RUNNERS, SWITCHES, PIECES, darts, gun, app, bunkers, WALLS, dartI, solve, BL, pull, putAway, shoot, inArea, fireDart, get held() { return hub.held; }, setMoving, runTargets, lookOut, took, drill, get moving() { return hub.moving; }, get fps() { return fps; }, get ratio() { return ratio; }, get share() { return share; }, total: performance.now() - clock0 };
 })();

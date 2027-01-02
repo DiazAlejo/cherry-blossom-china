@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 jobs:
-  # Pull requests run the server and the size budget, the full game suites when movement, darts, match rules, the server,
+  # Pull requests run the server, the pond graphics check and the size budget, the full game suites when movement, darts, match rules, the server,
   # sign-in or the browser test harness change, and the menu suite when game/ui or game/audio.js changes. The sign-in job
   # checks sign-in and hub graphics recovery. The slow hub, online, bell and level suites run nightly only.
   # Decides what the other jobs run. A push to main skips a job only when that same job passed, not merely the run around
@@ -147,6 +147,12 @@ jobs:
 
       - name: Hub koi paths
         run: node --test tests/koi.test.mjs
+
+      - name: Hub pond graphics check
+        run: node --test tests/hub-pond.test.mjs
+        env:
+          CI: true
+          TRACE_DIR: test-results/traces
 
       - name: Match draw and models size budget
         if: ${{ !cancelled() }}
