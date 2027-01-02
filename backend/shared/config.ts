@@ -125,7 +125,7 @@ export const BOTS = {
    * `routeSeconds`. The Bell runner breaks once its side is ahead, or `runnerWait` seconds after Go, by when bots have begun to move up
    * (`advance.first`). The Middle numbers are the ones that keep all four openings closest to even in the opening study; Dallas needs its own.
    */
-  opening: { memory: 4, reward: 0.7, routeSeconds: 2.5, runnerWait: 18, holdDepth: 0, holdSpread: 1, flankDepth: 0.30, flankWidth: 0.85, northFlank: { width: 0.55, fields: ['tournament', 'shoothouse', 'shipment'] }, middleDepth: 0.30, middleWidth: 0.40, fieldMiddle: { dallas: { depth: 0.26, width: 0.30 } } },
+  opening: { memory: 4, reward: 0.7, routeSeconds: 2.5, runnerWait: 18, holdDepth: 0, holdSpread: 1, bellDepth: 0, bellSpread: 1, flankDepth: 0.30, flankWidth: 0.85, northFlank: { width: 0.55, fields: ['tournament', 'shoothouse', 'shipment'] }, middleDepth: 0.30, middleWidth: 0.40, fieldMiddle: { dallas: { depth: 0.26, width: 0.30 } } },
   /** The speeds of a run, a run while shooting, a drop into prone cover, and a step out of cover and back. */
   run: 5.3, shootRun: 3.6, toProne: 3.2, sidestep: 2.6, accel: 9,
   /** Reaction time is the level's times this pair. It looks around every `think`. */

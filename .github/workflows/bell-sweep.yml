@@ -1,4 +1,4 @@
-name: Hold sweep
+name: Plan sweep
 on:
   push:
     branches: [tmp/bot-bell-sweep]
@@ -9,9 +9,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        setting: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        target: ['shoothouse bell', 'dallas bell', 'dallas flank']
+        shard: [0, 1, 2, 3, 4]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,10 +20,10 @@ jobs:
           node-version: '24'
       - run: npm ci
       - run: npx playwright install chromium --with-deps
-      - run: node tools/hold-sweep.mjs shoothouse ${{ matrix.setting }} sweep
+      - run: node tools/plan-sweep.mjs ${{ matrix.target }} ${{ matrix.shard }} 5 sweep
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: hold-shoothouse-${{ matrix.setting }}
+          name: plan-${{ strategy.job-index }}
           path: sweep
           if-no-files-found: ignore
