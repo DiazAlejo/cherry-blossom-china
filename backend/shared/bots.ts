@@ -70,8 +70,8 @@ interface BotField {
   middle?: { depth: number; width: number };
   /** Where this field's Bell side takes cover, in place of the usual spots: a share of the way up the field, and how many times its start's distance from the center line each bot keeps. */
   bell?: { depth: number; spread: number };
-  /** This field's own Flank width, in place of the usual one. */
-  flankWidth?: number;
+  /** This field's own Flank opening, in place of the usual depth and width. */
+  flank?: { depth: number; width: number };
   /** The way the team attacks now: 1 toward +x, -1 toward -x. The ends swap between rounds. */
   dir: (team: number) => number;
   findPath: (a: Spot, b: Spot) => Spot[];
@@ -163,12 +163,12 @@ export function botBrain(field: BotField) {
       const runner = opening.plan === 'bell' ? ordered.reduce((a, b) => abs(a.z - ladder.z) <= abs(b.z - ladder.z) ? a : b) : null;
       const used = new Set<BotCover>(), options = coverFor(lead.team);
       const centre = field.middle ?? { depth: B.opening.middleDepth, width: B.opening.middleWidth };
+      const wings = field.flank ?? { depth: B.opening.flankDepth, width: B.opening.flankWidth };
       for (const [i, c] of ordered.entries()) {
         const [x, z] = field.plan[c.i];
         const flank = opening.plan === 'flank', middle = opening.plan === 'middle';
-        const depth = flank ? B.opening.flankDepth : centre.depth;
-        const usualWidth = field.flankWidth ?? B.opening.flankWidth;
-        const wingWidth = opening.flank < 0 ? field.northFlankWidth ?? usualWidth : usualWidth;
+        const depth = flank ? wings.depth : centre.depth;
+        const wingWidth = opening.flank < 0 ? field.northFlankWidth ?? wings.width : wings.width;
         const lane = field.fieldZ * (flank ? opening.flank * wingWidth : (i - (ordered.length - 1) / 2) * centre.width);
         const rank = (s: BotCover) => flank || middle
           ? hypot(s.depth - depth, (s.z - lane) / (2 * field.fieldZ))

@@ -12,7 +12,7 @@ const {brain:botChoices}=NetShared.botBrain({
   northFlankWidth:B.opening.northFlank.fields.includes(MAP.id)?B.opening.northFlank.width:undefined,
   middle:B.opening.fieldMiddle[MAP.id],
   bell:B.opening.fieldBell[MAP.id],
-  flankWidth:B.opening.fieldFlankWidth[MAP.id],
+  flank:B.opening.fieldFlank[MAP.id],
   random:()=>chance(),range:(a,b)=>rr(a,b),
   clear:segClear,blocked:p=>bunkerHit(p.x,p.y,p.z),
   head:c=>c.hd,body:c=>c.J[1],eye:c=>c.eye,muzzle:c=>c.muz,
