@@ -45,16 +45,16 @@ export const POSES = {
  * Defined in the page. `soldierPoses.parts()` is the soldier's own list of hit parts, as the two joints each runs between
  * and its radius. `soldierPoses.act(how, look, stride)` plays one pose through the server's movement step and the page's
  * drawing of an online player, and gives every frame of it: the server's state, the number `by`, and where each joint is
- * drawn. `soldierPoses.read(how, look)` averages that over the strides, with the player moved to the middle of the field.
+ * drawn. With `how.within` the field is that big and every frame from the first is given, for a player its edge holds up.
+ * `soldierPoses.read(how, look)` averages that over the strides, with the player moved to the middle of the field.
  */
 export const SOLDIER_POSES = `(() => {
   const { BUTTON, PHASE, ROUND, climbRise, emptyMove, step } = NetShared, DT = 1 / 60, SETTLE = 60;
-  const bounds = { x: 1e3, z: 1e3 };
   const c = new Char(0, 1), joints = [...new Set(c.hit.flatMap(([a, b]) => [a, b]))];
   const fresh = Object.fromEntries(Object.entries(c).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean'));
   c.show(false);
   const act = (how, { lean = 0, pitch = 0, yaw = 0 } = {}, stride = 0) => {
-    const frames = [];
+    const frames = [], bounds = how.within ?? { x: 1e3, z: 1e3 };
     Object.assign(c, fresh, { climb: null, gait: newGait(0), fade: newFade() });
     const input = ({ forward = 0, right = 0, keys = [] } = {}) => ({ seq: 0, forward, right, yaw, pitch, buttons: keys.reduce((all, key) => all | BUTTON[key], 0) });
     let s = emptyMove();
@@ -68,9 +68,9 @@ export const SOLDIER_POSES = `(() => {
     GFX.charNear = Infinity; // wherever the camera is, the legs are posed as up close
     net = { round: {}, phase: PHASE.live };
     try {
-      for (let i = 0; i < SETTLE; i++) go(input(how.hold));
+      for (let i = 0; i < SETTLE; i++) { go(input(how.hold)); if (how.within) keep(0); }
       if (how.strides) for (const from = c.gait.ph; Math.abs(c.gait.ph - from) < stride / how.strides;) go(input(how.hold));
-      if (!how.during) keep(0);
+      if (!how.during) { if (!how.within) keep(0); }
       else {
         Object.assign(s, how.set);
         if (how.speed) Object.assign(s, { vx: -Math.sin(yaw) * how.speed, vz: -Math.cos(yaw) * how.speed });

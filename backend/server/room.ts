@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { BURST_SECONDS, FIRST_VEST, HISTORY_SECONDS, RATES, type RoomKind } from '../shared/config.ts';
+import { BURST_SECONDS, FIRST_VEST, RATES, type RoomKind } from '../shared/config.ts';
 import type { Bounds, MoveState } from '../shared/movement.ts';
 import type { RoomStatus } from '../shared/status.ts';
 import { decodeClient, encodeServer, type ClientMessage, type ServerMessage, type SnapshotPlayer } from '../shared/protocol.ts';
@@ -186,7 +186,7 @@ export abstract class Room extends DurableObject<Env> {
     return {
       playerId, name, team, slot, vest: FIRST_VEST,
       authority: new Authority(this.spawn(team, slot), inputHz, this.bounds(playerId), inputHz / sendHz, this.kind),
-      history: new History(tickHz * HISTORY_SECONDS), out: null, socket: null, allowance: 0, allowanceAt: 0,
+      history: new History(tickHz), out: null, socket: null, allowance: 0, allowanceAt: 0,
     };
   }
 

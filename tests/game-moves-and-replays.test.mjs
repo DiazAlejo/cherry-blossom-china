@@ -4,6 +4,8 @@ import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { PARTS } from '../backend/shared/soldier-shape.ts';
 import { Body } from '../backend/shared/soldier.ts';
+import { MOVE, RATES } from '../backend/shared/config.ts';
+import { History } from '../backend/server/history.ts';
 import { POSES, SOLDIER_POSES } from '../tools/bake-soldier-shape.mjs';
 import { openPage } from './page.mjs';
 import { openGame, page,  key, WATCHING, bindForwardToI, click, down, fresh, match, open, play, press, ready, screen, shown, still, tagged, text, until, up, value } from './game-helpers.mjs';
@@ -204,6 +206,33 @@ test('the server hits a soldier where the page draws one, in every pose', async 
           if (off > worst.off) Object.assign(worst, { off, part, end, by, ...look });
         }));
       }
+    }
+    t.diagnostic(`${name}: ${(worst.off * 100).toFixed(1)} cm at worst`);
+    assert.ok(worst.off > 0 && worst.off <= 0.05, `${name}: ${JSON.stringify(worst)}`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the review of the hits part: a player who keeps running at cover or the field's edge is drawn standing there, with
+// the blaster up, while their own speed still asks for a sprint. Boots stay where they were planted, which the approved
+// part leaves to the legs part, so this compares everything above them. A slide gets a quarter of a second to be stopped.
+test('the server hits a player whom the field holds up where the page draws them', async (t) => {
+  await match();
+  await value(SOLDIER_POSES);
+  const SLIDE = { ...POSES.slide, within: { x: 1e3, z: 4 } }, STOPPING = 0.25;
+  const held = Object.fromEntries(['walk', 'sprint', 'sneak', 'crawl'].map((name) => [name, { ...POSES[name], within: { x: 1e3, z: 0.3 } }]));
+  for (const [name, how] of Object.entries({ ...held, slide: SLIDE })) {
+    const history = new History(RATES.match.tickHz), worst = { off: 0 };
+    const frames = await value(`soldierPoses.act(${JSON.stringify(how)}, { pitch: 0.25 })`);
+    for (const [tick, { state, by, joints }] of frames.entries()) {
+      history.record(tick, state);
+      if (how.during ? by === 0 || by > MOVE.slide - STOPPING : tick < frames.length - 1) continue;
+      const body = new Body(history.latest);
+      PARTS.forEach((ends, part) => part > 6 && part < 11 || [0, 1].forEach((end) => {
+        const { x, y, z } = body.at({ part, t: end }), drawn = joints[ends[end]];
+        const off = Math.hypot(x - drawn[0], y - drawn[1], z - drawn[2]);
+        if (off > worst.off) Object.assign(worst, { off, part, end, by });
+      }));
     }
     t.diagnostic(`${name}: ${(worst.off * 100).toFixed(1)} cm at worst`);
     assert.ok(worst.off > 0 && worst.off <= 0.05, `${name}: ${JSON.stringify(worst)}`);

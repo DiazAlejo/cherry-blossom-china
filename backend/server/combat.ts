@@ -15,7 +15,7 @@ import type { MapData } from '../shared/maps.ts';
 import type { MoveState } from '../shared/movement.ts';
 import { groundOf, type Ground } from '../shared/physics.ts';
 import { newSecret, shotRng } from '../shared/rng.ts';
-import { Body, type Doing } from '../shared/soldier.ts';
+import { Body, type Doing, type Place } from '../shared/soldier.ts';
 import type { History } from './history.ts';
 
 export interface Target { slot: number; team: number; state: Doing; history: History }
@@ -81,10 +81,9 @@ export function rewindSteps(now: number, viewTick: number, tickHz: number): numb
 
 /**
  * Whether cover now stands between the muzzle and where the target has since got to. The dart's own path, bent to
- * end on the same part of the present body, keeps its arc, so a target that has not moved is never refused.
+ * end at the same place on the present body, keeps its arc, so a target that has not moved is never refused.
  */
-function coveredSince(path: Vec[], seen: Body, present: Body, ground: Ground): boolean {
-  const struck = seen.meets(path.at(-1)!)!;
+function coveredSince(path: Vec[], struck: Place, seen: Body, present: Body, ground: Ground): boolean {
   const was = seen.at(struck), is = present.at(struck);
   const dx = is.x - was.x, dy = is.y - was.y, dz = is.z - was.z;
   const lengths = path.map((p, i) => (i ? Math.hypot(p.x - path[i - 1].x, p.y - path[i - 1].y, p.z - path[i - 1].z) : 0));
@@ -317,10 +316,13 @@ export class Combat {
       const near = enemies.filter((enemy) => enemy.seen.near(from, to));
       const stopped = along(from, to, (p, t) => {
         if (p.y < 0 || Math.abs(p.x) > this.field.x || Math.abs(p.z) > this.field.z || t >= cover) return true;
-        const found = near.find((enemy) => enemy.seen.meets(p));
-        if (!found) return false;
-        if (!coveredSince([...dart.path, p], found.seen, new Body(found.target.state), this.ground)) hits.push({ by: dart.by, slot: found.target.slot, ...p });
-        return true;
+        for (const { target, seen } of near) {
+          const struck = seen.meets(p);
+          if (!struck) continue;
+          if (!coveredSince([...dart.path, p], struck, seen, new Body(target.state), this.ground)) hits.push({ by: dart.by, slot: target.slot, ...p });
+          return true;
+        }
+        return false;
       });
       if (stopped) return false;
       dart.path.push({ ...to });

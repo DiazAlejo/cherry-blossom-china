@@ -22,15 +22,15 @@ test('a position between two ticks is blended, turning the short way', () => {
   assert.ok(Math.abs(Math.abs(half.yaw) - Math.PI) < 1e-9);
 });
 
-// Intent: the approved hits part, "Online, a dart hits what is drawn": the page blends aim and climb between two updates.
-// A vault's timer jumps up from nothing when it begins, and halfway up it is the middle of a vault nobody was in.
-test('aim and a climb are blended between two ticks, and a move begun between them starts whole', () => {
+// Intent: the approved hits part, "Online, a dart hits what is drawn": the page blends aim, a climb and a move's timer
+// between two updates, even across the start of a move (Interpolator.sample).
+test('aim, a climb and a move are blended between two ticks as the page blends them', () => {
   const history = new History(60);
   history.record(7, { ...at(1), pitch: 0.2, climb: 1 });
   history.record(8, { ...at(1), pitch: 0.4, climb: 1.2, vault: 0.5 });
   const early = history.at(7.25)!, late = history.at(7.75)!;
   assert.deepEqual([early.pitch, late.pitch, early.climb, late.climb].map((v) => Math.round(v! * 1e6) / 1e6), [0.25, 0.35, 1.05, 1.15]);
-  assert.deepEqual([early.vault, late.vault], [0, 0.5]);
+  assert.deepEqual([early.vault, late.vault], [0.125, 0.375]);
   history.record(9, at(1));
   assert.equal(history.at(8.25)!.climb, 1.2);
   assert.equal(history.at(8.75)!.climb, undefined);

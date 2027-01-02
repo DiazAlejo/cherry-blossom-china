@@ -54,7 +54,10 @@ export class MatchBots {
     const ground = this.ground = groundOf(map), blocked = coverOf(map);
     this.bounds = matchBounds(map);
     const eye = (p: BotTarget) => combat.eyeOf(this.observers.get(p)!.authority.state);
-    const on = (place: Place) => (p: BotTarget) => new Body({ ...this.observers.get(p)!.authority.state, climb: p.climb ?? undefined }).at(place);
+    const on = (place: Place) => (p: BotTarget) => {
+      const { history, authority } = this.observers.get(p)!;
+      return new Body(history.latest ?? authority.state).at(place);
+    };
     this.brain = botBrain({ ...nav, plan: map.plan, fieldZ: map.fz, random,
       range: (a, b) => a + (b - a) * random(),
       clear: (a, b) => ground.meets(a, b) > 1, blocked: p => blocked(p.x, p.y, p.z),

@@ -198,7 +198,6 @@ export class MatchRoom extends Room {
   }
 
   private recordStep(): void {
-    // Each is a copy: older poses must stay unchanged for rewound tags.
     for (const member of this.participants()) member.history.record(this.tickCount, this.doing(member));
   }
 
@@ -252,7 +251,7 @@ export class MatchRoom extends Room {
     if (match.phase === PHASE.live) {
       stepClimbs(match, standing(), this.map.fx, HZ);
       this.recordStep();
-      const targets = present.filter((m) => !m.out).map((m) => ({ slot: m.slot, team: m.team, state: this.doing(m), history: m.history }));
+      const targets = present.filter((m) => !m.out).map((m) => ({ slot: m.slot, team: m.team, state: m.history.latest!, history: m.history }));
       for (const hit of this.combat.step(tick, targets)) {
         const member = present.find((m) => m.slot === hit.slot)!;
         const by = present.find(m => m.slot === hit.by) ?? [...this.members.values()].find(m => m.slot === hit.by && !m.pending);

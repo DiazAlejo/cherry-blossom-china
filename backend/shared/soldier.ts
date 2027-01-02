@@ -1,6 +1,6 @@
 // Where the soldier other players see is, for the server's hits. The page draws that soldier and tools/bake-soldier-shape.mjs
 // reads it from there, so no place on it is typed here. Left out of browser.ts: a page already has the soldier itself.
-import { CARRY_FROM, DART, KNEE_DOWN } from './config.ts';
+import { CARRY_FROM, DART, KNEE_DOWN, MOVE } from './config.ts';
 import type { Vec } from './darts.ts';
 import type { MoveState } from './movement.ts';
 import { PARTS, POSES } from './soldier-shape.ts';
@@ -11,14 +11,17 @@ import { PARTS, POSES } from './soldier-shape.ts';
  */
 export interface Readings { at: number[]; leans: number[]; pitches: number[]; rows: number[][] }
 
-/** What a player is doing, as others are told: `climb` is the seconds a climb of the bell has run. */
+/**
+ * What a player is doing, as others see it: `vx` and `vz` are how fast they get anywhere, which History works out, and
+ * `climb` is the seconds a climb of the bell has run.
+ */
 export type Doing = MoveState & { climb?: number };
 
 /** A place on a soldier: which of the twelve parts, and how far along it from 0 to 1. */
 export interface Place { part: number; t: number }
 
 /** Parts 0 and 1, what a bot aims at: the middle of the head, and the chest. */
-export const HEAD: Place = { part: 0, t: 0 }, CHEST: Place = { part: 1, t: 1 };
+export const HEAD: Place = { part: 0, t: 0.5 }, CHEST: Place = { part: 1, t: 1 };
 
 /** From this speed, metres a second, the drawn legs step: gait.js. */
 const STEPS_FROM = 0.45;
@@ -78,14 +81,21 @@ function pose({ at, leans, pitches, rows }: Readings): Pose {
 
 const READ = Object.fromEntries(Object.entries(POSES).map(([name, readings]) => [name, pose(readings)])) as Record<keyof typeof POSES, Pose>;
 
+/**
+ * The seconds left in a free slide once it has slowed to `speed`. The blaster comes up as a slide slows, so one that cover
+ * stops early is already posed like the end of a free one.
+ */
+const slowedTo = (speed: number) => MOVE.slide - Math.log(MOVE.slideSpeed / speed) / MOVE.slideDrag;
+
 /** The pose the page draws, and how far into it: in seconds left of a move, in a climb's seconds, or in a jump's speed upward. */
 function poseOf(s: Doing): [Pose, number] {
   if (s.climb !== undefined) return [READ.climb, s.climb];
   if (s.vault > 0) return [READ.vault, s.vault];
   if (s.dive > 0) return [READ.dive, s.dive];
   if (s.recover > 0) return [READ.recover, s.recover];
-  if (s.slide > 0) return [READ.slide, s.slide];
-  const speed = hypot(s.vx, s.vz), steps = speed > STEPS_FROM;
+  const speed = hypot(s.vx, s.vz);
+  if (s.slide > 0) return [READ.slide, speed > CARRY_FROM ? s.slide : min(s.slide, slowedTo(speed))];
+  const steps = speed > STEPS_FROM;
   if (s.stance === 2) return [steps ? READ.crawl : READ.prone, 0];
   if (s.hop > 0) return [speed > CARRY_FROM ? READ.leap : READ.hop, s.vy];
   if (s.stance === 3 && speed <= KNEE_DOWN) return [READ.kneel, 0];

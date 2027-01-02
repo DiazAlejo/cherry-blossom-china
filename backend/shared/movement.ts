@@ -263,6 +263,17 @@ function matchStep(state: MoveState, input: Input, dt: number, bounds: Bounds, o
 }
 
 /**
+ * Eases `who`'s speed toward what a move of `dx`, `dz` metres in `dt` seconds shows. The page poses other players by this
+ * speed and the server hits them by it, because cover can hold someone whose own `vx`, `vz` still ask for a full sprint.
+ * A metre or more at once is a new place rather than travel.
+ */
+export function travel(who: { vx: number; vz: number }, dx: number, dz: number, dt: number): void {
+  const per = dx * dx + dz * dz < 1 ? 1 / Math.max(dt, 1e-3) : 0, blend = 1 - Math.exp(-14 * dt);
+  who.vx += (dx * per - who.vx) * blend;
+  who.vz += (dz * per - who.vz) * blend;
+}
+
+/**
  * The one movement function: the server decides with it and the browser predicts with it. `out` lets a prediction
  * reuse one object, and may be `state` itself; the server must not pass it, because its history keeps each state.
  * The hub has a plain walk between its walls and over its floors. A match uses the game's pace, jump, slide, kneel, lean, cover, dive and vault.
