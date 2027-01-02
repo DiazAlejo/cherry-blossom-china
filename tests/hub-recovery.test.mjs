@@ -9,7 +9,7 @@ test('only High takes the hub offscreen, and releases its targets on a quality c
   // The overhead view is outside the courtyard mist, so it isolates the finish.
   await hub.open('#debug&views');
   await hub.until('!!window.HUB');
-  const pictures = await hub.page.evaluate(() => {
+  const pictures = await hub.page.evaluate(async () => {
     const { renderer, scene } = HUB, render = renderer.render, gl = renderer.getContext();
     const shots = [], live = new Set();
     // On the direct canvas the lettering mask let the page background show through the board.
@@ -29,7 +29,8 @@ test('only High takes the hub offscreen, and releases its targets on a quality c
         draws.push({ world: world === scene, target, inputs });
         render.call(this, world, eye);
       };
-      try { hub.renderPark(); } finally { renderer.render = render; }
+      await new Promise(done => requestAnimationFrame(done));
+      renderer.render = render;
       const size = renderer.getDrawingBufferSize(new THREE.Vector2()).toArray();
       shots.push({ level, masksBoard, live: live.size, size, draws: draws.map(({ world, target, inputs }) => ({
         world, size: target ? [target.width, target.height] : null,
