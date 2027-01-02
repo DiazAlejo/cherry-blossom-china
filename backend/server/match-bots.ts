@@ -4,9 +4,10 @@ import { BOTS, LOAD, MOVE, ROUND } from '../shared/config.ts';
 import { coverOf, dragonZ, KINDS } from '../shared/cover.ts';
 import { placements, type MapData } from '../shared/maps.ts';
 import { BUTTON, matchBounds, type Input } from '../shared/movement.ts';
-import { groundOf, vaultAhead, type Ground, type Point } from '../shared/physics.ts';
+import { groundOf, vaultAhead, type Ground } from '../shared/physics.ts';
 import type { ClientMessage } from '../shared/protocol.ts';
-import { BODY, bodyOf, type Combat } from './combat.ts';
+import { Body, CHEST, HEAD, type Place } from '../shared/soldier.ts';
+import type { Combat } from './combat.ts';
 import type { MatchState } from './match-rules.ts';
 import type { Member } from './room.ts';
 
@@ -53,16 +54,11 @@ export class MatchBots {
     const ground = this.ground = groundOf(map), blocked = coverOf(map);
     this.bounds = matchBounds(map);
     const eye = (p: BotTarget) => combat.eyeOf(this.observers.get(p)!.authority.state);
-    const bodyPart = (p: BotTarget, part: number): Point => {
-      const state = this.observers.get(p)!.authority.state;
-      const { a, b } = BODY[bodyOf(state)][part];
-      const f = (a[0] + b[0]) / 2, r = (a[2] + b[2]) / 2 * state.lean;
-      return { x: p.x - sin(p.yaw) * f + cos(p.yaw) * r, y: state.hop + (a[1] + b[1]) / 2, z: p.z - cos(p.yaw) * f - sin(p.yaw) * r };
-    };
+    const on = (place: Place) => (p: BotTarget) => new Body({ ...this.observers.get(p)!.authority.state, climb: p.climb ?? undefined }).at(place);
     this.brain = botBrain({ ...nav, plan: map.plan, fieldZ: map.fz, random,
       range: (a, b) => a + (b - a) * random(),
       clear: (a, b) => ground.meets(a, b) > 1, blocked: p => blocked(p.x, p.y, p.z),
-      head: p => bodyPart(p, 0), body: p => bodyPart(p, 1), eye, muzzle: eye,
+      head: on(HEAD), body: on(CHEST), eye, muzzle: eye,
       ladder: team => ladderFoot(team, map.fx), atLadder: p => atLadder(p, map.fx),
       dartInSight: (p, dart) => ground.meets(eye(p), dart.p) > 1,
       heardClimber: p => ladderFoot(p.team, map.fx), restrictToLastLook: true,
@@ -90,8 +86,9 @@ export class MatchBots {
         this.players.set(m, p);
         this.observers.set(p, m);
       }
+      const climb = match.climbs.get(m.slot);
       // The room counts the darts, and refuses some shots a bot asks for.
-      Object.assign(p, m.authority.state, { climb: match.climbs.get(m.slot) ?? null, out: m.out, dartsLeft: this.combat.dartsLeft(m.slot) });
+      Object.assign(p, m.authority.state, { climb: climb === undefined ? null : climb / hz, out: m.out, dartsLeft: this.combat.dartsLeft(m.slot) });
       if (opening && m.bot) this.brain.open(p);
       return p;
     });

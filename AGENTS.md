@@ -16,6 +16,7 @@
 - character.html and blaster.html are the source of the models. After changing either, run tools/bake-models.mjs and commit models.js and models.bin with it. Never edit either by hand.
 - Run the bake and browser tests with Playwright's Chromium, not the installed Google Chrome. The bake finds it in Playwright's cache by itself.
 - After moving, adding or removing a wall or floor in game/hub/, run tools/bake-hub-shape.mjs and commit backend/shared/hub-shape.ts: the server walks that shape.
+- After changing how a soldier is posed in game/player/ or game/online.js, run tools/bake-soldier-shape.mjs and commit backend/shared/soldier-shape.ts: online darts hit that shape.
 - All pages use one Three.js version, from the root package.json. Upgrade them together.
 - The game's plain scripts are listed in each page's HTML, in load order. Add a new file there, after the files it needs.
 - Draw repeated things with instancing or merged geometry.

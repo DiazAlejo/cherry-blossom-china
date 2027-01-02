@@ -2,6 +2,7 @@ import { JOIN_DEADLINE_MS, LOBBY_RETRY_MS, RATES, RECONNECT_MS, ROUND, TEAM_SIZE
 import { MAPS, mapOf } from '../shared/maps.ts';
 import { BUTTON, matchBounds, type Bounds } from '../shared/movement.ts';
 import { PHASE, POINT_REASON, quantizeInput, type ClientMessage, type FieldView } from '../shared/protocol.ts';
+import type { Doing } from '../shared/soldier.ts';
 import { Combat } from './combat.ts';
 import { MatchBots } from './match-bots.ts';
 import { decidePoint, matchSpawn, newMatch, phaseDue, remaining, roundStatus, startCountdown, stepClimbs } from './match-rules.ts';
@@ -174,8 +175,13 @@ export class MatchRoom extends Room {
   }
 
   protected override snapshot(member: Member) {
+    return { ...super.snapshot(member), climb: this.doing(member).climb };
+  }
+
+  /** What a player is doing now, a climb of the bell included, which changes the pose without movement input. */
+  private doing(member: Member): Doing {
     const climb = this.match.climbs.get(member.slot);
-    return { ...super.snapshot(member), climb: climb === undefined ? undefined : climb / HZ };
+    return { ...member.authority.state, climb: climb === undefined ? undefined : climb / HZ };
   }
 
   protected override shouldTick(): boolean {
@@ -192,10 +198,8 @@ export class MatchRoom extends Room {
   }
 
   private recordStep(): void {
-    for (const member of this.participants()) {
-      // A climb changes the pose without movement input. Older poses must stay unchanged for rewound tags.
-      member.history.record(this.tickCount, { ...member.authority.state });
-    }
+    // Each is a copy: older poses must stay unchanged for rewound tags.
+    for (const member of this.participants()) member.history.record(this.tickCount, this.doing(member));
   }
 
   private tellPhase(): void { this.broadcast({ type: 'phase', ...this.phase() }); }
@@ -248,7 +252,7 @@ export class MatchRoom extends Room {
     if (match.phase === PHASE.live) {
       stepClimbs(match, standing(), this.map.fx, HZ);
       this.recordStep();
-      const targets = present.filter((m) => !m.out).map((m) => ({ slot: m.slot, team: m.team, state: m.authority.state, history: m.history }));
+      const targets = present.filter((m) => !m.out).map((m) => ({ slot: m.slot, team: m.team, state: this.doing(m), history: m.history }));
       for (const hit of this.combat.step(tick, targets)) {
         const member = present.find((m) => m.slot === hit.slot)!;
         const by = present.find(m => m.slot === hit.by) ?? [...this.members.values()].find(m => m.slot === hit.by && !m.pending);

@@ -65,7 +65,7 @@
 
 | ID | Requirement | Status |
 |---|---|---|
-| NET-01 | The server decides movement, shots, hits, objectives, time and score | Built |
+| NET-01 | The server decides movement, shots, hits, objectives, time and score | Built: a dart hits the soldier where others see it, with moving legs held in the middle of their step |
 | NET-02 | Predict your own movement; show others slightly in the past | Built: one physics engine puts page and server in identical places, and standing players block each other. Late players are drawn moving on for at most 0.1 s, never through cover |
 | NET-03 | A dropped player can return within 20 seconds, still out if they return to the same point and were out | Built; if a bot holds their place, the handoff is between points |
 | NET-04 | Matchmaking and match rooms in US East; delay, tick rate and ping measured on Cloudflare | Partly: placement hint in place; nothing measured on Cloudflare yet |
