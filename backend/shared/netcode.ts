@@ -244,6 +244,7 @@ export class RoomClient {
   onField: (view: Extract<ServerMessage, { type: 'field' }>['view']) => void = () => {};
   onFired: (message: Extract<ServerMessage, { type: 'fired' }>) => void = () => {};
   onHit: (message: Extract<ServerMessage, { type: 'hit' }>) => void = () => {};
+  onBlasters: (message: Extract<ServerMessage, { type: 'blasters' }>) => void = () => {};
   onSignal: (message: Extract<ServerMessage, { type: 'signalled' }>) => void = () => {};
   private interpolator = new Interpolator();
   onReady: () => void = () => {};
@@ -440,6 +441,7 @@ export class RoomClient {
         break;
       case 'field': if (this.kind === 'hub') this.onField(message.view); break;
       case 'fired': this.onFired(message); break;
+      case 'blasters': this.onBlasters(message); break;
       case 'signalled': this.onSignal(message); break;
       case 'hit':
         if (message.slot === this.slot) this.unsent.length = 0;

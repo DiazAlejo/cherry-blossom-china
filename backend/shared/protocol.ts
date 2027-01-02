@@ -1,9 +1,10 @@
-import { BLASTERS, MAX_INPUTS_PER_MESSAGE, SIGNALS, TEAM_SIZE, TEAMS, VESTS } from './config.ts';
+import { BLASTERS, LOAD, MAX_INPUTS_PER_MESSAGE, SIGNALS, TEAM_SIZE, TEAMS, VESTS } from './config.ts';
+import type { Ammo } from './darts.ts';
 import type { Input, MoveState } from './movement.ts';
 import type { Step } from './walker.ts';
 
 /** Bump whenever a layout below or a movement rule changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 18;
+export const PROTOCOL_VERSION = 19;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5, ring: 6 } as const;
 
@@ -37,6 +38,9 @@ export interface RoundStatus {
 
 export interface SnapshotPlayer extends MoveState { slot: number; climb?: number; step?: Step }
 
+/** What a player's blasters hold: the one in hand, how far its magazine change is (0 when none is under way) and the darts the point still allows. */
+export interface Blasters { held: number; reload: number; dartsLeft: number; ammo: Ammo[] }
+
 export interface FieldView {
   map: number;
   round: number;
@@ -58,10 +62,12 @@ export type ServerMessage =
   | { type: 'fired'; slot: number; blaster: number; x: number; y: number; z: number; yaw: number; pitch: number }
   /** `slot` was tagged by `by` and is out; also sent to whoever joins later. */
   | { type: 'hit'; by: number; slot: number; x: number; y: number; z: number }
+  /** To a player who comes back to a place that has already used its blasters. */
+  | ({ type: 'blasters' } & Blasters)
   /** The player in `slot` said a preset line or made an emote; also sent to that player. */
   | { type: 'signalled'; slot: number; signal: number };
 
-const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, wear: 5, swap: 6, signal: 7, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17, signalled: 18, nextPoint: 19, field: 20 } as const;
+const TYPE = { input: 1, ping: 2, shot: 3, reload: 4, wear: 5, swap: 6, signal: 7, welcome: 10, snapshot: 11, joined: 12, left: 13, phase: 14, pong: 15, fired: 16, hit: 17, signalled: 18, nextPoint: 19, field: 20, blasters: 21 } as const;
 const HEADER = 2;
 const PLAYER_BYTES = 53;
 const INPUT_BYTES = 7;
@@ -71,6 +77,7 @@ const ANGLE = 32767 / Math.PI;
 // at most half a turn here, in one byte.
 const STEPPED = 1, GOING = 2, FLYING = 4;
 const STEP_BYTES = 31;
+const BLASTERS_BYTES = 6 + BLASTERS.length * 3;
 const COARSE = 127 / Math.PI;
 const millimetres = (v: number) => Math.max(-32767, Math.min(32767, Math.round(v * 1000)));
 const coarse = (radians: number) => Math.round(Math.atan2(Math.sin(radians), Math.cos(radians)) * COARSE);
@@ -300,6 +307,14 @@ export function encodeServer(message: ServerMessage): Uint8Array {
       view.setFloat32(12, message.z);
       return bytes;
     }
+    case 'blasters': {
+      const [bytes, view] = frame(TYPE.blasters, BLASTERS_BYTES);
+      view.setUint8(2, message.held);
+      view.setFloat32(3, message.reload);
+      view.setUint8(7, message.dartsLeft);
+      message.ammo.forEach(({ mag, chamber, spare }, i) => bytes.set([mag, chamber ? 1 : 0, spare], 8 + i * 3));
+      return bytes;
+    }
     case 'signalled': {
       const [bytes, view] = frame(TYPE.signalled, 2);
       view.setUint8(2, message.slot);
@@ -464,6 +479,13 @@ export function decodeServer(bytes: Uint8Array): ServerMessage {
     case TYPE.hit:
       exact(view, 14);
       return { type: 'hit', by: view.getUint8(2), slot: view.getUint8(3), x: view.getFloat32(4), y: view.getFloat32(8), z: view.getFloat32(12) };
+    case TYPE.blasters: {
+      exact(view, BLASTERS_BYTES);
+      const held = view.getUint8(2), reload = view.getFloat32(3);
+      const ammo = BLASTERS.map((_, i) => ({ mag: view.getUint8(8 + i * 3), chamber: view.getUint8(9 + i * 3), spare: view.getUint8(10 + i * 3) }));
+      if (held >= BLASTERS.length || !(reload >= 0 && reload <= 1) || ammo.some((a) => a.mag > LOAD || a.chamber > 1)) throw new Error('bad blasters');
+      return { type: 'blasters', held, reload, dartsLeft: view.getUint8(7), ammo: ammo.map((a) => ({ ...a, chamber: !!a.chamber })) };
+    }
     case TYPE.signalled:
       exact(view, 2);
       return { type: 'signalled', slot: view.getUint8(2), signal: readSignal(view, 3) };

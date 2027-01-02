@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { ladderFoot } from '../shared/bell.ts';
 import { RoomClient } from '../shared/netcode.ts';
 import { decodeServer, encodeClient, encodeServer, PHASE, type ServerMessage } from '../shared/protocol.ts';
-import { BLASTERS, LOAD, ROUND, TRIGGER } from '../shared/config.ts';
+import { BLASTERS, LOAD, ROUND, SWAP, TRIGGER } from '../shared/config.ts';
 import { MAPS } from '../shared/maps.ts';
 import { BUTTON } from '../shared/movement.ts';
 import '../tools/rapier.ts';
@@ -307,6 +307,37 @@ test('a player changes blaster before the match is live and shoots with it once 
   startLive();
   shooter.shoot(TARGET, 0, 1);
   assert.equal(fired(), 1);
+});
+
+// Intent: a page that came back during a point showed full blasters and a full count while the room kept the real ones.
+test('a player who drops and returns during a point is told, after the phase, what their blasters still hold', async (t) => {
+  const { shooter, run } = await duel(t);
+  const cycle = (blaster: number) => Math.ceil((TRIGGER.rest + BLASTERS[blaster].back + BLASTERS[blaster].fwd) * 60) + 1;
+  const kept = () => shooter.got.filter((m) => m.type === 'blasters');
+  assert.equal(kept().length, 0, 'a place that has touched no blaster is told nothing');
+  // Two darts from the first blaster, one from the second, then a magazine change that is half done as the player returns.
+  for (let i = 0; i < 2; i++) { shooter.shoot(ASIDE); run(cycle(0)); }
+  shooter.swap(1);
+  run(SWAP * 60 + 1);
+  shooter.shoot(ASIDE, 0, 1);
+  run(cycle(1));
+  shooter.reload();
+  run(30);
+  await shooter.reconnect();
+
+  assert.deepEqual(shooter.got.slice(-2).map((m) => m.type), ['phase', 'blasters']);
+  const [{ reload, ...said }] = kept();
+  assert.deepEqual(said, {
+    type: 'blasters', held: 1, dartsLeft: ROUND.darts - 3,
+    ammo: [
+      { mag: LOAD - 3, chamber: true, spare: BLASTERS[0].mags },
+      // The old magazine is out and the new one not yet home.
+      { mag: 0, chamber: true, spare: BLASTERS[1].mags },
+      { mag: LOAD - 1, chamber: true, spare: BLASTERS[2].mags },
+    ],
+  });
+  const halfSecond = 0.5 / BLASTERS[1].reload;
+  assert.ok(Math.abs(reload - halfSecond) < 0.05, `magazine change ${reload}, not ${halfSecond}`);
 });
 
 test('everyone is told that a leaning player’s dart left from the leaning eye, and from the crouched one as soon as they crouch', async (t) => {
