@@ -167,7 +167,7 @@ export function botBrain(field: BotField) {
         const lane = field.fieldZ * (flank ? opening.flank * wingWidth : (i - (ordered.length - 1) / 2) * centre.width);
         const rank = (s: BotCover) => flank || middle
           ? hypot(s.depth - depth, (s.z - lane) / (2 * field.fieldZ))
-          : opening.plan === 'hold' ? hypot(s.x - c.x, s.z - c.z) : hypot(s.x + dir(c.team) * x, s.z - z);
+          : opening.plan === 'hold' ? (B.opening.holdDepth ? hypot(s.depth - B.opening.holdDepth, (s.z - c.z * B.opening.holdSpread) / (2 * field.fieldZ)) : hypot(s.x - c.x, s.z - c.z)) : hypot(s.x + dir(c.team) * x, s.z - z);
         const spots = options.filter(s => !used.has(s));
         if (spots.length) {
           const spot = spots.reduce((best, s) => rank(s) < rank(best) ? s : best);
