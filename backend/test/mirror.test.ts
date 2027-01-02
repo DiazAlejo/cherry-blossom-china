@@ -80,7 +80,7 @@ test('the page lifts its sights and its eyes as the server does', () => {
 });
 
 test('aim spread is the spec’s, on the server and the page', () => {
-  const spread = between('spread(){', ' refill(){');
+  const spread = between('spread(){', ' refill(');
   const read = (ads: number, stance: string, speed: number, id: number, air = false) => run(
     { NetShared, hypot: Math.hypot, stance: { st: stance, air }, me: { vx: speed, vz: 0 } },
     `const gun={ads:${ads},id:${id},${spread}}; return gun.spread()`,
