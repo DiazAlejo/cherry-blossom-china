@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { Interpolator, Predictor, RoomClient } from '../shared/netcode.ts';
 import { decodeClient, encodeServer } from '../shared/protocol.ts';
 import { faultyTransport } from '../shared/transport.ts';
+import { Walker } from '../shared/walker.ts';
 import type { Transport } from '../shared/transport.ts';
 import { MAPS } from '../shared/maps.ts';
 import '../tools/rapier.ts';
@@ -66,6 +67,19 @@ test('in a match a player whose next snapshot is late moves on for a tenth of a 
   assert.ok(Math.abs(x(1.4) - 0.6) < 0.01, 'no jump when the next one comes');
   assert.ok(x(1.45) > 0.2 && x(1.45) < 0.4);
   assert.ok(Math.abs(x(1.9)) < 0.01);
+});
+
+// Intent: the server keeps each soldier's step so hits match the drawn legs of a moving soldier, and the match spec: a
+// player moved on past a late snapshot is walked by the page, not slid along in their last step.
+test('a player moved on past a late snapshot is left to the page to walk, and one who stood still keeps their step', () => {
+  const step = new Walker().walk({ ...rest, z: 12, vx: 6, vz: 0 }, 1 / 60)!.step;
+  const others = new Interpolator(matchBounds(MAPS[0]));
+  others.push(1, { ...rest, time: 1, x: 0, z: 12, vx: 6, vz: 0, step });
+  others.push(1, { ...rest, time: 1.1, x: 0.6, z: 12, vx: 6, vz: 0, step });
+  others.push(2, { ...rest, time: 1.1, x: 3, z: 12, vx: 0, vz: 0, step });
+  assert.equal(others.sample(1, 1.05)!.step?.feet[0].az, step.feet[0].az);
+  assert.equal(others.sample(1, 1.15)!.step, undefined);
+  assert.equal(others.sample(2, 1.15)!.step?.feet[0].az, step.feet[0].az);
 });
 
 test('a player drawn moving on stops at cover', () => {

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { History } from '../server/history.ts';
+import { BUTTON, emptyMove, step } from '../shared/movement.ts';
 import { decodeServer, encodeClient, PHASE } from '../shared/protocol.ts';
 import '../tools/rapier.ts';
 import { lobbyNamespace, roomContext } from './workers-stand-in.ts';
@@ -36,29 +37,57 @@ test('aim, a climb and a move are blended between two ticks as the page blends t
   assert.equal(history.at(8.75)!.climb, undefined);
 });
 
+// Intent: the server keeps each soldier's step, and a shot is judged against the step its shooter saw, between two ticks
+// as the page blends it. Nobody walks on the ladder, and a new point starts from rest.
+test('a walk is kept tick by tick and blended between them, and stops on the ladder and at a new point', () => {
+  const history = new History(60);
+  let state = emptyMove();
+  for (let tick = 0; tick < 40; tick++) {
+    state = step(state, { seq: tick, forward: 127, right: 0, yaw: 0, pitch: 0, buttons: 0 }, 1 / 60, { x: 100, z: 100 });
+    history.record(tick, state);
+  }
+  const before = history.at(38)!.stride!, after = history.at(39)!.stride!, half = history.at(38.5)!.stride!;
+  assert.ok(before.step.go && after.step.go, 'walking');
+  const moved = after.step.feet[0].az - before.step.feet[0].az;
+  assert.ok(Math.abs(moved) > 0.001, 'the left boot moves between the two ticks');
+  assert.ok(Math.abs(half.step.feet[0].az - before.step.feet[0].az - moved / 2) < 1e-9);
+  history.record(40, { ...state, climb: 0.5 });
+  assert.equal(history.latest!.stride, undefined);
+  history.clear();
+  history.record(41, { ...state, vx: 0, vz: 0 });
+  assert.equal(history.latest!.stride!.step.go, false);
+});
+
 test('a match room holds every step of the last second and nothing older', async (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
   const context = roomContext();
   const match = new MatchRoom(context.ctx, { LOBBY: lobbyNamespace([]).namespace });
   const listeners: Record<string, (event: { data: ArrayBuffer }) => void> = {};
   let rates: unknown;
+  // What the first player's page was last told of the second player, and in the countdown.
+  let told: { step?: { go: boolean }; hop: number } | undefined, countdown: typeof told;
   const room = 'match-history';
   const players = Array.from({ length: 6 }, (_, slot) => ({ room, playerId: `p${slot + 1}`, name: `p${slot + 1}`, team: slot % 2 }));
+  let jumper: (typeof listeners)[string] | undefined;
   await match.open(room, players.map(p => p.playerId), 'tournament');
   for (const [i, player] of players.entries()) {
     assert.equal(await match.admit(player), true);
     match.join(player, {
-      addEventListener: (name: string, listener: (typeof listeners)[string]) => { if (!i) listeners[name] = listener; },
+      addEventListener: (name: string, listener: (typeof listeners)[string]) => {
+        if (!i) listeners[name] = listener;
+        if (i === 1 && name === 'message') jumper = listener;
+      },
       send: (bytes: Uint8Array) => {
         const message = decodeServer(bytes);
         if (!i && message.type === 'welcome') rates = [message.tickHz, message.snapshotHz, message.inputHz, message.sendHz];
+        if (!i && message.type === 'snapshot') told = message.players.find((p: { slot: number }) => p.slot === match.members.get('p2').slot);
       },
       close: () => {},
     });
   }
   assert.deepEqual(rates, [60, 60, 60, 30]);
   await context.settled();
-  while (match.status().phase === PHASE.countdown) t.mock.timers.tick(1);
+  while (match.status().phase === PHASE.countdown) { t.mock.timers.tick(1); countdown ??= told; }
   assert.equal(match.status().phase, PHASE.live);
   const start = match.status().tick;
 
@@ -80,6 +109,16 @@ test('a match room holds every step of the last second and nothing older', async
   assert.equal(zs.at(-1), match.status().players[0].z);
   // Walking forward without a pause, so two equal neighbours would mean a message was spent in a single step.
   assert.ok(zs.slice(1).every((z, i) => z < zs[i]), 'moved on every step');
+  // Every page is told how each soldier stands, before the point too, so that it draws them as the room judges them.
+  assert.equal(countdown?.step?.go, false);
+  assert.equal(told?.step?.go, false, 'the second player, who has not moved');
   assert.equal(history.at(now - 61), null);
   assert.equal(history.at(now + 1), null);
+
+  // A move that hits do not judge by the step is said without one, so that a page draws it as the room judges it.
+  const jump = { forward: 0, right: 0, yaw: 0, pitch: 0, buttons: BUTTON.jump };
+  jumper!({ data: encodeClient({ type: 'input', inputs: [{ ...jump, seq: 1 }, { ...jump, seq: 2 }] }).slice().buffer });
+  for (let ms = 0; ms < 100; ms++) t.mock.timers.tick(1);
+  assert.ok(told!.hop > 0, 'in the air');
+  assert.equal(told!.step, undefined);
 });

@@ -2,7 +2,7 @@ import { JOIN_DEADLINE_MS, LOBBY_RETRY_MS, RATES, RECONNECT_MS, ROUND, TEAM_SIZE
 import { MAPS, mapOf } from '../shared/maps.ts';
 import { BUTTON, matchBounds, type Bounds } from '../shared/movement.ts';
 import { PHASE, POINT_REASON, quantizeInput, type ClientMessage, type FieldView } from '../shared/protocol.ts';
-import type { Doing } from '../shared/soldier.ts';
+import { saidStep, type Doing } from '../shared/soldier.ts';
 import { Combat } from './combat.ts';
 import { MatchBots } from './match-bots.ts';
 import { decidePoint, matchSpawn, newMatch, phaseDue, remaining, roundStatus, startCountdown, stepClimbs } from './match-rules.ts';
@@ -175,7 +175,8 @@ export class MatchRoom extends Room {
   }
 
   protected override snapshot(member: Member) {
-    return { ...super.snapshot(member), climb: this.doing(member).climb };
+    const { latest } = member.history;
+    return { ...super.snapshot(member), climb: this.doing(member).climb, step: latest ? saidStep(latest) : undefined };
   }
 
   /** What a player is doing now, a climb of the bell included, which changes the pose without movement input. */
@@ -234,6 +235,8 @@ export class MatchRoom extends Room {
 
   protected override afterStep(): void {
     const { match, tickCount: tick } = this;
+    // The pages draw every soldier from the step kept here, between points too, so no walk stops in the middle of a step.
+    if (match.phase !== PHASE.live) this.recordStep();
     if (match.phase === PHASE.roundEnd && match.score.includes(ROUND.points) && !this.resultReady) return;
     if (phaseDue(match, tick, HZ)) {
       if (match.phase === PHASE.countdown) this.resetPoint();

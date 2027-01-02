@@ -3,8 +3,11 @@
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { PARTS } from '../backend/shared/soldier-shape.ts';
-import { Body } from '../backend/shared/soldier.ts';
+import { Body, saidStep } from '../backend/shared/soldier.ts';
 import { RATES } from '../backend/shared/config.ts';
+import { BUTTON, emptyMove, step } from '../backend/shared/movement.ts';
+import { Interpolator } from '../backend/shared/netcode.ts';
+import { decodeServer, encodeServer } from '../backend/shared/protocol.ts';
 import { History } from '../backend/server/history.ts';
 import { POSES, SOLDIER_POSES } from '../tools/bake-soldier-shape.mjs';
 import { openPage } from './page.mjs';
@@ -185,10 +188,18 @@ test('binds an action to the wheel and a side button', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// A state as a match room holds it once a soldier has been in it for a second: with the walk the room kept on the way.
+function inRoom(state) {
+  const history = new History(RATES.match.tickHz);
+  for (let tick = 0; tick < RATES.match.tickHz; tick++) history.record(tick, state);
+  return history.latest;
+}
+
 // Intent: the approved hits part, "Online, a dart hits what is drawn", and its bar: every still pose has each of the twelve
-// parts within 5 cm of where the page draws it. Before it, the technical audit asked that the hit body lean, and the hits
-// part that kneeling and sliding players have their own. Legs in motion are held in the middle of their step for now, so a
-// pose on the move is compared with its mean over a stride. The looks lie between the ones the file was read at.
+// parts within 5 cm of where the page draws it, which settled poses keep now that the room walks every soldier. Before it,
+// the technical audit asked that the hit body lean, and the hits part that kneeling and sliding players have their own.
+// A reading holds legs in motion in the middle of their step, so a pose on the move is compared with its mean over a stride;
+// the walk test below holds a room to the walking legs. The looks lie between the ones the file was read at.
 test('the server hits a soldier where the page draws one, in every pose', async (t) => {
   await match();
   await value(SOLDIER_POSES);
@@ -199,10 +210,11 @@ test('the server hits a soldier where the page draws one, in every pose', async 
     const worst = { off: 0 };
     for (const look of how.during === 'climb' ? climbing : how.strides ? moving : still) {
       for (const { state, by, joints } of await value(`soldierPoses.read(${JSON.stringify(how)}, ${JSON.stringify(look)})`)) {
-        const body = new Body(state);
-        PARTS.forEach((ends, part) => [0, 1].forEach((end) => {
+        const bodies = [new Body(state), ...(how.strides || how.during ? [] : [new Body(inRoom(state))])];
+        for (const body of bodies) PARTS.forEach((ends, part) => [0, 1].forEach((end) => {
           const { x, y, z } = body.at({ part, t: end }), drawn = joints[ends[end]];
           const off = Math.hypot(x - drawn[0], y - drawn[1], z - drawn[2]);
+          assert.ok(Number.isFinite(off), `${name}: part ${part}, end ${end}`);
           if (off > worst.off) Object.assign(worst, { off, part, end, by, ...look });
         }));
       }
@@ -214,9 +226,9 @@ test('the server hits a soldier where the page draws one, in every pose', async 
 });
 
 // Intent: the review of the hits part: a player who keeps running at cover or the field's edge is drawn standing there, with
-// the blaster up, while their own speed still asks for a sprint. Boots stay where they were planted, which the approved
-// part leaves to the legs part, so this compares everything above them. A slide is stopped half a metre after it began. The
-// page then takes up to a quarter of a second to bring the blaster up, which is reported apart from the pose it ends in.
+// the blaster up, while their own speed still asks for a sprint. The page's own soldier, drawn here, plants its boots by
+// its own step, where others see them in the room's, so this compares everything above the legs; the walk test below holds
+// a held-up player's legs. A slide is stopped half a metre after it began. The page then takes up to a quarter of a second to bring the blaster up, which is reported apart from the pose it ends in.
 test('the server hits a player whom the field holds up where the page draws them', async (t) => {
   await match();
   await value(SOLDIER_POSES);
@@ -243,6 +255,7 @@ test('the server hits a player whom the field holds up where the page draws them
         PARTS.forEach((ends, part) => part > 6 && part < 11 || [0, 1].forEach((end) => {
           const { x, y, z } = body.at({ part, t: end }), drawn = joints[ends[end]];
           const off = Math.hypot(x - drawn[0], y - drawn[1], z - drawn[2]);
+          assert.ok(Number.isFinite(off), `${name}: part ${part}, end ${end}, step ${tick}`);
           if (tick < settled) stopping = Math.max(stopping, off);
           else if (off > worst.off) Object.assign(worst, { off, part, end, pitch, tick });
         }));
@@ -251,6 +264,94 @@ test('the server hits a player whom the field holds up where the page draws them
     t.diagnostic(`${name}: ${(worst.off * 100).toFixed(1)} cm at worst${stopping ? `, and ${(stopping * 100).toFixed(1)} cm while it stops` : ''}`);
     assert.ok(worst.off > 0 && worst.off <= 0.05, `${name}: ${JSON.stringify(worst)}`);
   }
+  assert.deepEqual(page.errors, []);
+});
+
+// One player as a match room has them: moved by the server's movement step, kept in its history, and said to the pages in a
+// snapshot. Each segment holds its keys for so many ticks, and turns by `turn` over the first fifth of a second. With
+// `changes`, the ticks in which the soldier is still going from one pose to the next are marked. `between` is the same
+// player part of the way from the tick before: what the room would judge a shot by, and what a page then draws.
+function played(segments, { lean = 0, pitch = 0, yaw: facing = 2, within = { x: 1e3, z: 1e3 } } = {}) {
+  const { tickHz } = RATES.match, history = new History(tickHz), others = new Interpolator(), ticks = [];
+  let state = emptyMove(), yaw = facing;
+  for (const [count, { forward = 0, right = 0, keys = [], turn = 0, changes = false }] of segments) {
+    const from = yaw, buttons = keys.reduce((all, name) => all | BUTTON[name], 0);
+    for (let i = 0; i < count; i++) {
+      yaw = from + turn * Math.min(1, (i + 1) / 12);
+      state = { ...step(state, { seq: 0, forward, right, yaw, pitch, buttons }, 1 / tickHz, within), lean };
+      history.record(ticks.length, state);
+      const kept = history.latest;
+      const players = [{ slot: 1, ...kept, step: saidStep(kept) }];
+      const said = decodeServer(encodeServer({ type: 'snapshot', tick: ticks.length, ackSeq: 0, players })).players[0];
+      others.push(1, { time: ticks.length / tickHz, ...said });
+      const view = Math.max(0, ticks.length - 0.4);
+      const between = { kept: history.at(view), said: others.sample(1, view / tickHz) };
+      ticks.push({ kept, said, between, changing: changes && i < 0.7 * tickHz });
+    }
+  }
+  return ticks;
+}
+
+// Intent: the server keeps each soldier's step, so hits match the drawn legs of a moving soldier: walking forward, back,
+// sideways and diagonally, standing and crouched, and with boots that stay planted after a turn on the spot or a stop.
+// The bar is the settled poses': each of the twelve parts within 5 cm of where the page draws it, here at every tick and
+// part of the way between each two, where a shooter's view falls.
+// The 0.7 s in which a soldier goes from one pose to the next, lying down or into and out of a sprint, is left out and
+// reported: the server does not ease between poses yet.
+test('the server hits a walking soldier where the page draws one, at every step', async (t) => {
+  await match();
+  await value(SOLDIER_POSES);
+  const FULL = 127, ways = {
+    forward: { forward: FULL }, back: { forward: -FULL }, right: { right: FULL }, left: { right: -FULL },
+    'forward and right': { forward: FULL, right: FULL }, 'back and left': { forward: -FULL, right: -FULL },
+  };
+  const walks = [];
+  for (const [stance, keys] of [['standing', []], ['crouched', ['crouch']]]) {
+    const ready = [45, { keys, changes: true }];
+    for (const [way, hold] of Object.entries(ways)) {
+      walks.push([`${stance}, walking ${way} and stopping`, [ready, [90, { ...hold, keys }], [60, { keys }]]]);
+    }
+    for (const degrees of [25, 45, 90, 200]) {
+      walks.push([`${stance}, turning ${degrees} degrees on the spot`, [ready, [90, { keys, turn: degrees * Math.PI / 180 }]]]);
+    }
+    for (const [lean, pitch] of [[-1, -0.8], [0.5, 1]]) {
+      walks.push([`${stance}, leaning ${lean} and looking ${pitch}`, [ready, [90, { forward: FULL, keys }], [90, { right: FULL, keys }]], { lean, pitch }]);
+    }
+  }
+  walks.push(['changing direction', [[30, {}], [60, ways.forward], [60, ways.right], [60, ways.back], [60, ways.left]]]);
+  walks.push(['sprinting, and out of it', [[30, {}], [120, { forward: FULL, keys: ['sprint'], changes: true }], [90, { ...ways.forward, changes: true }], [60, {}]]]);
+  walks.push(['crawling', [[60, { keys: ['prone'], changes: true }], [120, { forward: FULL, keys: ['prone'] }], [60, { keys: ['prone'] }]]]);
+  walks.push(['kneeling out of a walk', [[30, {}], [60, ways.forward], [90, { keys: ['kneel'] }]]]);
+  // Facing the edge squarely, so that a held key takes them nowhere once they are at it.
+  const cover = { yaw: 0, within: { x: 1e3, z: 0.3 } };
+  walks.push(['walking into cover', [[30, {}], [90, ways.forward]], cover]);
+  walks.push(['sprinting into cover', [[30, {}], [90, { forward: FULL, keys: ['sprint'], changes: true }]], cover]);
+  const over = [];
+  for (const [name, segments, look] of walks) {
+    const ticks = played(segments, look);
+    if (look?.within) {
+      const [then, now] = [ticks.at(-31).kept, ticks.at(-1).kept];
+      assert.deepEqual([now.x, now.z], [then.x, then.z], `${name}: stopped, with the key still held`);
+    }
+    const worst = { off: 0 };
+    let easing = 0;
+    for (const [when, moments] of [['at a tick', ticks], ['between ticks', ticks.map(({ between }) => between)]]) {
+      const drawn = await value(`soldierPoses.draw(${JSON.stringify(moments.map(({ said }) => said))})`);
+      moments.forEach(({ kept }, tick) => {
+        const body = new Body(kept);
+        PARTS.forEach((ends, part) => [0, 1].forEach((end) => {
+          const { x, y, z } = body.at({ part, t: end }), seen = drawn[tick][ends[end]];
+          const off = Math.hypot(x - seen[0], y - seen[1], z - seen[2]);
+          assert.ok(Number.isFinite(off), `${name}, ${when}: part ${part}, end ${end}, step ${tick}`);
+          if (ticks[tick].changing) easing = Math.max(easing, off);
+          else if (off > worst.off) Object.assign(worst, { off, part, end, tick, when });
+        }));
+      });
+    }
+    t.diagnostic(`${name}: ${(worst.off * 100).toFixed(1)} cm at worst${easing ? `, and ${(easing * 100).toFixed(1)} cm while it changes pose` : ''}`);
+    if (!(worst.off > 0 && worst.off <= 0.05)) over.push({ name, ...worst });
+  }
+  assert.deepEqual(over, []);
   assert.deepEqual(page.errors, []);
 });
 

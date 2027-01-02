@@ -5,7 +5,7 @@
 // in backend/shared/soldier.ts.
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { between, placed, turned } from '../backend/shared/soldier.ts';
+import { between, CHEST_MARKS, placed, turned } from '../backend/shared/soldier.ts';
 import { openPage } from '../tests/page.mjs';
 
 const OUT = fileURLToPath(new URL('../backend/shared/soldier-shape.ts', import.meta.url));
@@ -45,17 +45,32 @@ export const POSES = {
  * Defined in the page. `soldierPoses.parts()` is the soldier's own list of hit parts, as the two joints each runs between
  * and its radius. `soldierPoses.act(how, look, stride)` plays one pose through the server's movement step and the page's
  * drawing of an online player, and gives every frame of it: the server's state, the number `by`, and where each joint is
- * drawn. With `how.within` the field is that big and every frame from the first is given, for a player its edge holds up.
+ * drawn, followed by the two CHEST_MARKS. With `how.within` the field is that big and every frame from the first is given, for a player its edge holds up.
  * `soldierPoses.read(how, look)` averages that over the strides, with the player moved to the middle of the field.
+ * `soldierPoses.draw(said)` is the page alone: it follows an online player through what a room said of them, one picture
+ * each, and gives where each joint was drawn.
  */
 export const SOLDIER_POSES = `(() => {
   const { BUTTON, PHASE, ROUND, climbRise, emptyMove, step } = NetShared, DT = 1 / 60, SETTLE = 60;
   const c = new Char(0, 1), joints = [...new Set(c.hit.flatMap(([a, b]) => [a, b]))];
   const fresh = Object.fromEntries(Object.entries(c).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean'));
   c.show(false);
+  const marks = () => ${JSON.stringify(CHEST_MARKS)}.map(([x, y, z]) => {
+    const chest = c.bones[1], p = new THREE.Vector3(x, y, z).applyQuaternion(chest.quaternion).add(chest.position), s = Math.sin(c.yaw), k = Math.cos(c.yaw);
+    return { x: c.x + p.x * k + p.z * s, y: c.y + p.y, z: c.z - p.x * s + p.z * k };
+  });
+  const drawn = () => [...joints, ...marks()].map((v) => [v.x, v.y, v.z]);
+  const restart = (at) => Object.assign(c, fresh, { climb: null, gait: newGait(0), fade: newFade() }, at);
+  // Posed as up close wherever the camera is, in a match that is live.
+  const matched = (play) => {
+    const near = GFX.charNear;
+    GFX.charNear = Infinity;
+    net = { round: {}, phase: PHASE.live };
+    try { return play(); } finally { net = null; GFX.charNear = near; }
+  };
   const act = (how, { lean = 0, pitch = 0, yaw = 0 } = {}, stride = 0) => {
     const frames = [], bounds = how.within ?? { x: 1e3, z: 1e3 };
-    Object.assign(c, fresh, { climb: null, gait: newGait(0), fade: newFade() });
+    restart();
     const input = ({ forward = 0, right = 0, keys = [] } = {}) => ({ seq: 0, forward, right, yaw, pitch, buttons: keys.reduce((all, key) => all | BUTTON[key], 0) });
     let s = emptyMove();
     const go = (held) => {
@@ -63,11 +78,8 @@ export const SOLDIER_POSES = `(() => {
       s.lean = lean;
       online.follow(c, s, DT);
     };
-    const keep = (by) => frames.push({ state: { ...s }, by, joints: joints.map((v) => [v.x, v.y, v.z]) });
-    const near = GFX.charNear;
-    GFX.charNear = Infinity; // wherever the camera is, the legs are posed as up close
-    net = { round: {}, phase: PHASE.live };
-    try {
+    const keep = (by) => frames.push({ state: { ...s }, by, joints: drawn() });
+    return matched(() => {
       for (let i = 0; i < SETTLE; i++) { go(input(how.hold)); if (how.within) keep(0); }
       if (how.strides) for (const from = c.gait.ph; Math.abs(c.gait.ph - from) < stride / how.strides;) go(input(how.hold));
       if (!how.during) { if (!how.within) keep(0); }
@@ -77,11 +89,15 @@ export const SOLDIER_POSES = `(() => {
         const runs = () => s[how.during] > 0 && !(s.climb > ROUND.climb);
         do { go(input(how.press)); if (runs()) keep(s[how.by]); } while (runs() || (how.during === 'recover' && s.dive > 0));
       }
-    } finally { net = null; GFX.charNear = near; }
-    return frames;
+      return frames;
+    });
   };
   window.soldierPoses = {
     act,
+    draw: (said) => matched(() => {
+      restart({ x: said[0].x, z: said[0].z, yaw: said[0].yaw });
+      return said.map((o) => { online.follow(c, o, DT); return drawn(); });
+    }),
     parts: () => c.hit.map(([a, b, r]) => [joints.indexOf(a), joints.indexOf(b), r]),
     read: (how, look) => {
       const all = Array.from({ length: how.strides ?? 1 }, (_, stride) => act(how, look, stride));

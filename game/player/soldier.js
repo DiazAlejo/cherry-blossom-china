@@ -20,7 +20,7 @@ const SIDE=NetShared.TEAM_SIZE,ROSTER=[[['You','07','orange','lantern'],['Ines',
 const J=()=>new V3();
 // metres from the hips that hold every drawn point of a body in any pose: the farthest is the tip of a straight arm overhead, 1.3 m away
 const BODY_REACH=1.35;
-class Char{constructor(team,i,palette=TEAM[team]){const[name,num,vest,way]=ROSTER[team][i];Object.assign(this,{team,i,name,num,x:0,y:0,z:0,vx:0,vz:0,yaw:0,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,dive:0,vault:0,recover:0,climb:null,emote:null,ph:Math.random()*6,out:false,outT:0,ready:1,rel:0,kick:0,spd:0,near:true});
+class Char{constructor(team,i,palette=TEAM[team]){const[name,num,vest,way]=ROSTER[team][i];Object.assign(this,{team,i,name,num,x:0,y:0,z:0,vx:0,vz:0,yaw:0,pitch:0,crouch:0,kneel:0,prone:0,slide:0,air:0,lean:0,dive:0,vault:0,recover:0,climb:null,emote:null,ph:Math.random()*6,out:false,outT:0,ready:1,rel:0,kick:0,spd:0,near:true,step:null});
     this.gait=newGait(this.ph/TAU);this.fade=newFade();
     this.root=new THREE.Group();this.bones=BIND.map(b=>{const o=new THREE.Bone();o.position.set(...b);this.root.add(o);return o});this.fingers={L:fingerBones('L',this.bones[5]),R:fingerBones('R',this.bones[8])};const roll=()=>[0,1].map(()=>{const o=new THREE.Bone();this.root.add(o);return o});this.sleeves={'-1':roll(),1:roll()};const[l,r]=roll();this.shoulders={'-1':l,1:r};this.bones.push(...this.fingers.L,...this.fingers.R,...this.sleeves[-1],...this.sleeves[1],l,r);this.skel=new THREE.Skeleton(this.bones,INV);
     const p=this.paint=newPaint();this.ink=new Col();FIG.slots.forEach((s,i)=>dab(p,i,s.color,s));FIG.bodySlots.forEach((s,i)=>dab(p,s,FIG.teams[palette.plastic][i],FIG.slots[s]));const foam=FIG.slots.findIndex(s=>s.name==='dartFoam');dab(p,foam,new Col(palette.c).toArray(),FIG.slots[foam]);this.wear(vest);
@@ -45,17 +45,16 @@ class Char{constructor(team,i,palette=TEAM[team]){const[name,num,vest,way]=ROSTE
 const K={pp:J(),cp:J(),hp:J(),a:J(),b:J(),d:J(),e:J(),f:J(),h:J(),x:J(),y:J(),z:J(),t:J(),g:J(),w:J(),pole:J(),swap:J(),free:J(),qP:new Q4(),qS:new Q4(),qG:new Q4(),qT:new Q4(),qH:new Q4(),qC:new Q4(),m:new M4()};
 function aimBone(b,pos,dir,front){K.y.copy(dir).negate();K.z.copy(front).addScaledVector(K.y,-front.dot(K.y)).normalize().negate();K.x.crossVectors(K.y,K.z);K.m.makeBasis(K.x,K.y,K.z);b.position.copy(pos);b.quaternion.setFromRotationMatrix(K.m)}
 // A toy joint is a hinge: both bones turn so their front lies in the plane of the bend. bend is -1 for an elbow, which points back, and 1 for a knee
-function ik(b1,b2,root,target,l1,l2,pole,bend){K.d.copy(target).sub(root);let L=K.d.length();const m=(l1+l2)*.999;if(L>m){target.copy(root).addScaledVector(K.d,m/L);L=m}K.d.normalize();const a=clamp((l1*l1+L*L-l2*l2)/(2*l1*L),-1,1),h=l1*sqrt(1-a*a);K.e.copy(pole).addScaledVector(K.d,-pole.dot(K.d)).normalize();K.f.copy(root).addScaledVector(K.d,l1*a).addScaledVector(K.e,h);K.h.crossVectors(K.d,K.e).multiplyScalar(bend);
+function ik(b1,b2,root,target,l1,l2,pole,bend){NetShared.joint(root,target,l1,l2,pole,K.f,K.e,K.d);K.h.crossVectors(K.d,K.e).multiplyScalar(bend);
   hinged(b1,root,K.t.copy(K.f).sub(root).normalize());hinged(b2,K.f,K.t.copy(target).sub(K.f).normalize())}
 // a bone's front is a quarter turn from its length about the hinge, K.h. Taken from the way the joint points, it would turn over in a limb folded so far that the lower bone passes that line
 function hinged(b,at,way){aimBone(b,at,way,K.e.crossVectors(K.h,way))}
 const AX=new V3(1,0,0),AZ=new V3(0,0,1),rE=new Euler();
-// How the blaster is held, in metres and radians on the chest. Shouldered: where the butt sits, `blade`, how far the chest turns side-on, and `follow`, how much of that it gives back when the hips turn the other way.
-// The chest follows the aim by the share `up` or `down`, less `over` and, in a slide, `slide`, and never bends further than `stoop` from upright. A wrist cannot follow a barrel below `steep`
+// How the blaster is held, in metres and radians on the chest. How the chest stands behind it is in CHEST_HOLD, backend/shared/figure.ts, which the server reads too.
 // Low ready and sprinting: where the pistol grip is and how the blaster lies. `fore` is how far each shoulder, right then left, comes round the chest toward its hand.
 // Off the blaster by more than the share `free`, a hand turns with its arm, and its elbow falls behind the back and `wing` outward
 const lie=(x,y,z)=>new Q4().setFromEuler(new Euler(x,y,z,'YXZ'));
-const HOLD={blade:-.441,follow:.26,up:.45,down:.85,over:.07,slide:.25,stoop:1.45,steep:1.1,wing:.5,free:.7,proneTl:.9,pocket:new V3(.041,.161,-.13),pronePocket:.19,nod:.36,tilt:.24,neck:.04,eyeZ:.16,
+const HOLD={...NetShared.CHEST_HOLD,wing:.5,free:.7,pocket:new V3(...NetShared.CHEST_HOLD.pocket),nod:.36,tilt:.24,neck:.04,eyeZ:.16,
   aim:{fore:[-.012,.02]},low:{at:new V3(.074,-.08,-.29),q:lie(-.42,.547,-.327),fore:[-.01,.018]},run:{at:new V3(.078,-.006,-.262),q:lie(.337,.75,.077),fore:[0,.021]},reload:lie(.22,.12,-.3)};
 const EYE=new V3(0,.15,-.1),QPOUCH=handQ([.8,-.3,-.35],[0,1,0]),QUP=handQ([.05,1,0],[1,0,.15]);  // the left hand off the blaster: at the pouch, and raised, palm forward, by a player who is out
 // The shoulder sits on the chest, bone 1, which is posed first. The elbow swings to where the wrist is straightest, inside `swing`, or without one goes out toward K.pole.
@@ -69,16 +68,13 @@ function reach(B,sd,c,at,turn,up,rc,wide,fw,free){const left=sd<0,i=left?1:0,f=m
 // Turns a boot toward `to` by the share k, always toe down when the two are far apart: near half a turn the short way round changes sides from one picture to the next, and would take the toe up through the shin
 function pointToe(q,to,k){const t=to.premultiply(K.qH.copy(q).invert()),way=t.w<0?-1:1,far=abs(t.w)<.5&&t.x*way>0?-way:way,l=hypot(t.x,t.y,t.z);if(l<1e-6)return;
   const a=atan2(l,t.w*far)*k,n=sin(a)*far/l;q.multiply(t.set(t.x*n,t.y*n,t.z*n,cos(a)))}
-function poseChar(c,dt){const B=c.bones,G=c.gait;c.spd=damp(c.spd,hypot(c.vx,c.vz),10,dt);stepGait(G,c,dt,c.near);c.ph=G.ph*TAU;
-  const s=c.spd,state=doing(c),sl=state===SLIDING?1:0,air=c.vault>0||c.dive>0?0:c.air,cr=c.crouch*(1-air),pr=c.dive>0||c.recover>0?1:c.vault>0||sl||state===MOVING?0:mix(c.prone,state===PRONE?1:0,ss(0,.1,c.slide)),crawl=min(1,s/.7)*pr,kn=c.kneel*cr*(1-pr)*(1-G.w);  // a slide, a vault, a dive, a raised hand and getting up into a run are whole at once, and the fade between states takes the body there
-  const run=ss(2.2,5.5,s)*(1-cr)*(1-pr),legs=c.legs=(1-pr)*(1-sl)*(1-kn);  // legs: how far the gait carries the body, which lying down, sliding and kneeling do not use
-  K.pp.set(c.lean*.2+G.side*legs,mix(mix(mix(G.height,.55,kn),.34,sl),.155,pr),mix(mix(.04*cr,G.fore,legs),.35,pr));const tl=mix(mix(mix(G.lean,.12,kn),-.3,sl),1.32,pr),roll=G.roll*legs;
+function poseChar(c,dt){const B=c.bones,G=c.gait;NetShared.paced(c,dt,c.near);
+  // the trunk and legs stand as backend/shared/figure.ts has them, which is also where the server places its hit parts
+  const state=doing(c),T=NetShared.trunk(c,G,{sliding:state===SLIDING,moving:state===MOVING,prone:state===PRONE,out:state===OUT}),{pr,up,rc,pt}=T;c.legs=T.legs;
   // blaster state: up 0 carried .. 1 shouldered, rc cross-body run carry, rl reload
-  const out=state===OUT?1:0,up=ss(.15,.85,c.ready)*(1-out),rc=run*(1-up),R=reloadOf(c),rl=ss(0,.15,R)*(1-ss(.78,1,R)),kk=c.kick*up,pt=max(c.pitch*.9,-HOLD.steep);
-  K.qS.setFromAxisAngle(AZ,-c.lean*.42-roll).multiply(K.qT.setFromAxisAngle(AX,-mix(tl,mix(1.05,HOLD.proneTl,up),pr)));K.qP.setFromAxisAngle(AZ,-c.lean*.16-roll*.6+sin(c.ph)*.04*crawl).multiply(K.qT.setFromAxisAngle(AX,-tl*mix(.55,1,pr)));
-  // the chest and the waist stand on the lean of the hips; their turn and list stay below the waist, which bends half way
-  K.cp.set(0,.305,0).applyQuaternion(K.qP).add(K.pp);B[15].position.set(0,.1,0).applyQuaternion(K.qP).add(K.pp);K.qP.multiply(K.qT.setFromAxisAngle(UP,G.turn*legs)).multiply(K.qT.setFromAxisAngle(AZ,G.list*legs));B[0].position.copy(K.pp);B[0].quaternion.copy(K.qP);B[1].position.copy(K.cp);B[1].quaternion.copy(K.qS).multiply(K.qT.setFromAxisAngle(UP,mix(-.12,HOLD.blade+HOLD.follow*ss(.1,.7,G.hip)*legs,up)-.04*kk+G.counter*mix(.35,.75,rc)*(1-.5*up)*legs));K.qC.copy(B[1].quaternion);B[1].quaternion.premultiply(K.qT.setFromAxisAngle(AX,max((pt*(pt<0?HOLD.down:HOLD.up)-HOLD.over*(1-pr)-HOLD.slide*sl)*up,min(0,tl-HOLD.stoop)*(1-pr)-pr)+.04*kk));
-  B[15].quaternion.copy(K.qP).slerp(B[1].quaternion,.5);K.hp.set(0,.202,0).applyQuaternion(B[1].quaternion).add(K.cp);
+  const out=state===OUT?1:0,R=reloadOf(c),rl=ss(0,.15,R)*(1-ss(.78,1,R)),kk=c.kick*up;
+  K.pp.copy(T.pp);K.cp.copy(T.cp);K.qP.copy(T.hips);K.qC.copy(T.square);K.hp.copy(T.neck);
+  B[0].position.copy(K.pp);B[0].quaternion.copy(K.qP);B[1].position.copy(K.cp);B[1].quaternion.copy(T.chest);B[15].position.copy(T.waist);B[15].quaternion.copy(K.qP).slerp(B[1].quaternion,.5);
   // blaster attitude: low ready -> run carry -> aimed; hung at the side when out; rolled over to show the magazine well in a reload
   // carried, it rides on the chest as it was before it followed the aim, or half raised it would point past where you look; lying down, it stays level over the ground
   K.qG.copy(HOLD.low.q).slerp(HOLD.run.q,rc).premultiply(K.qC);if(pr>0)K.qG.slerp(K.qT.setFromEuler(rE.set(-.05,.6,-.2,'YXZ')),pr);
@@ -97,13 +93,8 @@ function poseChar(c,dt){const B=c.bones,G=c.gait;c.spd=damp(c.spd,hypot(c.vx,c.v
   if(out>.01)F.set(-.24,K.cp.y+.66,-.04);reach(B,-1,c,K.swap,K.qS,up,rc,pr*rl,fw,F);
   // the magazine sits in the blaster, or goes with the left hand, which brings a full one back
   if(R>MAG.out&&R<MAG.home)carryMag(B[5].position,B[5].quaternion,c.magazine.position,c.magazine.quaternion);else{c.magazine.quaternion.copy(K.qG);c.magazine.position.copy(MAGC).applyQuaternion(K.qG).add(K.g)}
-  for(const sd of[-1,1]){const b=sd<0?9:12,f=G.feet[sd<0?0:1],R0=sd>0;K.a.set(sd*HIP,-.04,0).applyQuaternion(K.qP).add(K.pp);K.b.set(f.ax,FOOT+f.ay,f.az);let toe=f.af,out=f.aw;
-    if(kn>0){K.t.set(sd*.13,R0?.245:FOOT,R0?.38:-.4);K.b.lerp(K.t,kn);toe=mix(toe,R0?-1.25:0,kn);out=mix(out,sd*-.12,kn)}  // right knee and toes down, left foot planted
-    if(sl>0){K.t.set(sd*.12,R0?FOOT:.155,R0?-.42:-.72);K.b.lerp(K.t,sl);toe=mix(toe,R0?0:.5,sl);out=mix(out,sd*-.12,sl)}  // right knee up over a flat boot, left leg out ahead
-    const pull=pr>0?max(0,sin(c.ph+(R0?PI:0)))*crawl:0;if(pr>.01){K.t.set(sd*(.17+.1*pull),.08,K.pp.z+.78-.22*pull);K.b.lerp(K.t,pr);out=mix(out,sd*-.12,pr)}
-    // a knee points where its boot does, and outward lying down. The pole is made from the hinge's own axis: a pole held still would pass through the line of a leg swung out ahead, and the knee would turn over
-    K.t.set(mix(cos(out)+sd*.1*sin(out),.3-.15*pull,pr),sd*1.2*pr,(sd*.1*cos(out)-sin(out))*(1-pr));K.pole.crossVectors(K.t,K.d.copy(K.b).sub(K.a));ik(B[b],B[b+1],K.a,K.b,LEG[0],LEG[1],K.pole,1);  // lying down, a boot points back along its shin and lies on its inner side
-    B[b+2].position.copy(K.b);B[b+2].quaternion.setFromEuler(rE.set(toe,out,0,'YXZ'));if(pr>0)pointToe(B[b+2].quaternion,K.qT.copy(B[b+1].quaternion).multiply(K.qH.setFromAxisAngle(AX,-.6)),pr);const cap=B[R0?17:16];cap.position.copy(B[b+1].position);cap.quaternion.copy(B[b].quaternion).slerp(B[b+1].quaternion,.5)}
+  for(const sd of[-1,1]){const b=sd<0?9:12,L=NetShared.leg(sd,T,c,G.feet[sd<0?0:1]);K.a.copy(L.hip);K.b.copy(L.ankle);K.pole.copy(L.pole);ik(B[b],B[b+1],K.a,K.b,LEG[0],LEG[1],K.pole,1);  // lying down, a boot points back along its shin and lies on its inner side
+    B[b+2].position.copy(K.b);B[b+2].quaternion.setFromEuler(rE.set(L.toe,L.out,0,'YXZ'));if(pr>0)pointToe(B[b+2].quaternion,K.qT.copy(B[b+1].quaternion).multiply(K.qH.setFromAxisAngle(AX,-.6)),pr);const cap=B[sd>0?17:16];cap.position.copy(B[b+1].position);cap.quaternion.copy(B[b].quaternion).slerp(B[b+1].quaternion,.5)}
   c.kick=damp(c.kick,0,14,dt)}
 // the posed bones in the world, for hits, sight and the camera; reads the head, blaster and facing the pose left in K
 function settle(c){const B=c.bones,sy=sin(c.yaw),cy=cos(c.yaw);

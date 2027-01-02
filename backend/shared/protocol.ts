@@ -1,8 +1,9 @@
 import { BLASTERS, MAX_INPUTS_PER_MESSAGE, SIGNALS, TEAM_SIZE, TEAMS, VESTS } from './config.ts';
 import type { Input, MoveState } from './movement.ts';
+import type { Step } from './walker.ts';
 
 /** Bump whenever a layout below or a movement rule changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 17;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5, ring: 6 } as const;
 
@@ -34,7 +35,7 @@ export interface RoundStatus {
   clearedMs: number;
 }
 
-export interface SnapshotPlayer extends MoveState { slot: number; climb?: number }
+export interface SnapshotPlayer extends MoveState { slot: number; climb?: number; step?: Step }
 
 export interface FieldView {
   map: number;
@@ -65,6 +66,14 @@ const HEADER = 2;
 const PLAYER_BYTES = 53;
 const INPUT_BYTES = 7;
 const ANGLE = 32767 / Math.PI;
+// In a snapshot each player is followed by these flags, and then by their step if they have one: each boot's ankle in
+// millimetres and its pitch and turn, then the body over them. A metre goes as a whole millimetre, and a radian, which is
+// at most half a turn here, in one byte.
+const STEPPED = 1, GOING = 2, FLYING = 4;
+const STEP_BYTES = 31;
+const COARSE = 127 / Math.PI;
+const millimetres = (v: number) => Math.max(-32767, Math.min(32767, Math.round(v * 1000)));
+const coarse = (radians: number) => Math.round(Math.atan2(Math.sin(radians), Math.cos(radians)) * COARSE);
 
 const packAngle = (radians: number) => Math.round(Math.atan2(Math.sin(radians), Math.cos(radians)) * ANGLE);
 const axis = (v: number) => Math.max(-127, Math.min(127, Math.round(v)));
@@ -169,6 +178,34 @@ function readPlayer(view: DataView, at: number): SnapshotPlayer {
   };
 }
 
+function writeStep(view: DataView, at: number, step: Step): void {
+  step.feet.forEach((boot, i) => {
+    const b = at + i * 8;
+    view.setInt16(b, millimetres(boot.ax));
+    view.setInt16(b + 2, millimetres(boot.ay));
+    view.setInt16(b + 4, millimetres(boot.az));
+    view.setInt8(b + 6, coarse(boot.af));
+    view.setInt8(b + 7, coarse(boot.aw));
+  });
+  view.setInt16(at + 16, millimetres(step.side));
+  view.setInt16(at + 18, millimetres(step.fore));
+  view.setInt16(at + 20, millimetres(step.height));
+  [step.lean, step.roll, step.hip, step.turn, step.list, step.counter].forEach((v, i) => view.setInt8(at + 22 + i, coarse(v)));
+  view.setUint8(at + 28, Math.round(Math.max(0, Math.min(1, step.w)) * 255));
+  view.setUint8(at + 29, Math.round((step.ph - Math.floor(step.ph)) * 256) & 255);
+  view.setUint8(at + 30, step.steps & 255);
+}
+
+function readStep(view: DataView, at: number, flags: number): Step {
+  const mm = (i: number) => view.getInt16(at + i) / 1000, angle = (i: number) => view.getInt8(at + i) / COARSE;
+  return {
+    feet: [0, 8].map((b) => ({ ax: mm(b), ay: mm(b + 2), az: mm(b + 4), af: angle(b + 6), aw: angle(b + 7) })),
+    side: mm(16), fore: mm(18), height: mm(20),
+    lean: angle(22), roll: angle(23), hip: angle(24), turn: angle(25), list: angle(26), counter: angle(27),
+    w: view.getUint8(at + 28) / 255, ph: view.getUint8(at + 29) / 256, steps: view.getUint8(at + 30), go: !!(flags & GOING), flying: !!(flags & FLYING),
+  };
+}
+
 export function encodeServer(message: ServerMessage): Uint8Array {
   switch (message.type) {
     case 'field': {
@@ -193,7 +230,8 @@ export function encodeServer(message: ServerMessage): Uint8Array {
       return bytes;
     }
     case 'snapshot': {
-      const [bytes, view] = frame(TYPE.snapshot, 9 + message.players.length * PLAYER_BYTES);
+      const stepped = message.players.filter((p) => p.step).length;
+      const [bytes, view] = frame(TYPE.snapshot, 9 + message.players.length * (PLAYER_BYTES + 1) + stepped * STEP_BYTES);
       view.setUint32(2, message.tick);
       view.setUint32(6, message.ackSeq);
       view.setUint8(10, message.players.length);
@@ -201,6 +239,11 @@ export function encodeServer(message: ServerMessage): Uint8Array {
       for (const p of message.players) {
         writePlayer(view, at, p);
         at += PLAYER_BYTES;
+        const step = p.step;
+        view.setUint8(at++, step ? STEPPED | (step.go ? GOING : 0) | (step.flying ? FLYING : 0) : 0);
+        if (!step) continue;
+        writeStep(view, at, step);
+        at += STEP_BYTES;
       }
       return bytes;
     }
@@ -366,11 +409,21 @@ export function decodeServer(bytes: Uint8Array): ServerMessage {
     }
     case TYPE.snapshot: {
       const count = view.getUint8(10);
-      exact(view, 9 + count * PLAYER_BYTES);
       const players: SnapshotPlayer[] = [];
-      for (let i = 0, at = 11; i < count; i++, at += PLAYER_BYTES) {
-        players.push(readPlayer(view, at));
+      // A message cut short fails on a read past its end, and one with anything more fails the length check after the players.
+      let at = 11;
+      for (let i = 0; i < count; i++) {
+        const player = readPlayer(view, at);
+        const flags = view.getUint8(at + PLAYER_BYTES);
+        at += PLAYER_BYTES + 1;
+        if (flags) {
+          if (!(flags & STEPPED) || flags > (STEPPED | GOING | FLYING)) throw new Error('bad step flags');
+          player.step = readStep(view, at, flags);
+          at += STEP_BYTES;
+        }
+        players.push(player);
       }
+      exact(view, at - HEADER);
       return { type: 'snapshot', tick: view.getUint32(2), ackSeq: view.getUint32(6), players };
     }
     case TYPE.joined: {
