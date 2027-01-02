@@ -17,6 +17,8 @@ export const TACTICS = ['std', 'hold', 'rush', 'rush1', 'late1', 'push', 'lead',
 
 const PLAN_PAIRS = OPENINGS.flatMap(a => OPENINGS.filter(b => a !== b).map(b => [a, b]));
 const STUDY_ROUNDS = 420; // a multiple of the 12 ordered pairs
+// With end swapping, an unshifted 12-round cycle would pin each ordered pair to one starting end.
+const pairAt = (i) => PLAN_PAIRS[(i + Math.floor(i / PLAN_PAIRS.length) % 2) % PLAN_PAIRS.length];
 
 const HELP = `node tools/bot-rounds.mjs [options]
   --field   ${MAPS.map((m) => m.id).join(', ')} or all (${MAPS[0].id})
@@ -52,7 +54,7 @@ export function options(args) {
     throw new Error('The study uses Club bots with their usual tactics and game order');
   }
   const rounds = whole('rounds', balance || openings ? 401 : 1);
-  if (openings && rounds % PLAN_PAIRS.length) throw new Error('--openings needs an even number of seeds per ordered plan pair (a multiple of 12)');
+  if (openings && rounds % PLAN_PAIRS.length) throw new Error('--openings needs the same number of seeds per ordered plan pair (a multiple of 12)');
   return { ...o, balance, openings, rounds, from: whole('from', 0), level: LEVELS.indexOf(o.level),
     fields: o.field === 'all' ? MAPS.map((m) => m.id) : [o.field], orders: o.first === 'both' ? [0, 1] : [SIDES.indexOf(o.first)] };
 }
@@ -68,13 +70,13 @@ export async function playRounds(field, { rounds, from, foxes, herons, level, or
     const play = (seed, first, extra = {}) => page.value(`botRound(${JSON.stringify({ seed, foxes, herons, level, first, ...extra })})`);
     const played = [];
     for (let seed = from; seed < from + rounds; seed++) {
-      for (const first of orders) played.push(await play(seed, first, openings ? { plans: PLAN_PAIRS[(seed - from) % PLAN_PAIRS.length] } : {}));
+      for (const first of orders) played.push(await play(seed, first, openings ? { plans: pairAt(seed - from) } : {}));
     }
     if (openings) {
       const adaptive = [], skills = [[], [], []];
       for (let seed = from; seed < from + rounds; seed++) adaptive.push(await play(seed, 0, { adaptive: true }));
       if (field === 'tournament') for (const skill of [0, 1, 2]) {
-        for (let i = 0; i < 120; i++) skills[skill].push(await play(from + rounds + i, 0, { level: skill, plans: PLAN_PAIRS[i % PLAN_PAIRS.length] }));
+        for (let i = 0; i < 120; i++) skills[skill].push(await play(from + rounds + i, 0, { level: skill, plans: pairAt(i) }));
       }
       return { played, adaptive, skills };
     }
@@ -159,6 +161,14 @@ ${mapText(s.field, s.fell)}
 }
 
 function openingReport(field, { played, adaptive, skills }) {
+  const matchup = played.filter(r => r.plans.includes('hold') && r.plans.includes('bell'));
+  const decidedMatchup = matchup.filter(r => r.winner !== null);
+  const holdWins = decidedMatchup.filter(r => r.plans[r.winner] === 'hold').length;
+  const runnersOut = matchup.filter(r => {
+    const go = r.log.find(e => e.what === 'opening');
+    return r.bellRunner != null && r.log.some(e => e.what === 'out' && e.who === r.bellRunner && e.t <= go.t + 12);
+  }).length;
+  console.log(`Hold vs Bell: ${holdWins}/${decidedMatchup.length} Hold wins (${matchup.length - decidedMatchup.length} draws); ${runnersOut}/${matchup.filter(r => r.bellRunner != null).length} runners out within 12 s of Go`);
   let pass = true;
   const require = (ok, line) => { console.log(`${ok ? 'Pass' : 'Fail'}: ${line}`); pass &&= ok; };
   for (const plan of OPENINGS) {

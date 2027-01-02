@@ -57,7 +57,7 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
   if(t!==null)this.score[t]++;
   if(this.openings)this.openingHistory=this.openingHistory.map((past,side)=>{
     const opening=this.openings[side];return opening?[...past,{plan:opening.plan,won:t===side}].slice(-NetShared.BOTS.opening.memory):past});
-    this.pointBanner(t,why,this.chars.some(c=>c.climb!=null));
+  this.pointBanner(t,why,this.chars.some(c=>c.climb!=null));
   if(this.phase==='over'){if(this.practice)PracticeDistance.finish(this.practice);this.practice=null}
   this.t=this.phase==='over'?POINT.over:POINT.won;hud()},
  pointBanner(t,why,low=false){const final=t!==null&&this.score[t]>=POINT.points;this.phase=final?'over':'won';clearTimeout(big.t);audio?.horn(1.1);
