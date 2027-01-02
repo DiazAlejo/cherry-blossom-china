@@ -1,12 +1,13 @@
-// Where the soldier other players see is, for the server's hits. The page draws that soldier and tools/bake-soldier-shape.mjs
-// reads it from there, so no place on it is typed here. Left out of browser.ts: a page already has the soldier itself.
-import { CARRY_FROM, DART, KNEE_DOWN, MOVE } from './config.ts';
+// Where the soldier other players see is, for the server's hits. Grounded poses follow the page's eased inputs;
+// the readings in soldier-shape.ts capture the moves the page draws without a gait step.
+import { CARRY_FROM, DART, KNEE_DOWN, MOVE, RATES } from './config.ts';
 import type { Vec } from './darts.ts';
-import { CHEST_HOLD, joint, leg, trunk, turnedBy, type V } from './figure.ts';
-import { LEG } from './gait.ts';
-import type { MoveState } from './movement.ts';
+import { joint, leg, trunk, type V } from './figure.ts';
+import { LEG, TAU } from './gait.ts';
+import { BUTTON, emptyMove, step, type MoveState } from './movement.ts';
 import { PARTS, POSES } from './soldier-shape.ts';
-import type { Step, Stride } from './walker.ts';
+import { blendStride, Walker, type Step, type Stride } from './walker.ts';
+import { upperPose, type UpperFollower, type UpperLag } from './upper-pose.ts';
 
 /**
  * One pose at some moments, leans and pitches. A row holds every joint's x, y and z in millimetres from where the player
@@ -18,7 +19,7 @@ export interface Readings { at: number[]; leans: number[]; pitches: number[]; ro
  * What a player is doing, as others see it: `vx` and `vz` are how fast they get anywhere, which History works out,
  * `climb` is the seconds a climb of the bell has run, and `stride` how their walk has come on.
  */
-export type Doing = MoveState & { climb?: number; stride?: Stride };
+export type Doing = MoveState & { climb?: number; stride?: Stride; upperLag?: UpperLag; upperReady?: number };
 
 /** A place on a soldier: which of the twelve parts, and how far along it from 0 to 1. */
 export interface Place { part: number; t: number }
@@ -39,11 +40,9 @@ const ARMS = [3, 5].map((part) => [PARTS[part][0], PARTS[part][1], PARTS[part + 
 const LEGS = [7, 9].map((part) => [PARTS[part][0], PARTS[part][1], PARTS[part + 1][1]]);
 /** After the joints, a row holds two points 0.2 m from the chest, to its right and ahead of it, which say how it is turned. */
 export const CHEST_MARKS: [number, number, number][] = [[0.2, 0, 0], [0, 0, -0.2]];
-const [ASIDE, AHEAD] = [1, 2].map((i) => max(...PARTS.flatMap(([a, b]) => [a, b])) + i);
+const JOINTS = max(...PARTS.flatMap(([a, b]) => [a, b])) + 1;
 /** How much farther than its reading a walked soldier's boot or hand may be, in metres. */
 const STRIDE_REACH = 0.5;
-/** Where an elbow falls, before it swings out: down and a little back, as arms.js has it. */
-const HANG: V = { x: 0, y: -1 / Math.hypot(1, 0.4), z: 0.4 / Math.hypot(1, 0.4) };
 
 /**
  * A row as each joint's [aside, reach, angle] about the chest, in metres and radians, then the chest's height and depth.
@@ -100,8 +99,41 @@ const READ = Object.fromEntries(Object.entries(POSES).map(([name, readings]) => 
 
 /** The poses that stand on the gait's boots. Thrown, airborne and climbing soldiers are as their readings have them. */
 const ON_FOOT = new Set([READ.stand, READ.walk, READ.sprint, READ.crouch, READ.sneak, READ.kneel, READ.prone, READ.crawl]);
-/** The poses that pass into the run carry and back, where the blaster comes down off the shoulder. */
-const UPRIGHT = new Set([READ.stand, READ.walk, READ.sprint]);
+/** The unblocked slide that the bake sampled, before any cover shortened its travel. */
+function freeSlide() {
+  const { tickHz } = RATES.match, walker = new Walker(), dt = 1 / tickHz;
+  const field = { x: 1000, z: 1000 }, input = { seq: 0, forward: 127, right: 0, yaw: 0, pitch: 0, buttons: BUTTON.sprint };
+  let state = emptyMove();
+  for (let i = 0; i < tickHz; i++) {
+    state = step(state, input, dt, field);
+    walker.walk(state, dt);
+  }
+  const frames = [walker.walk(state, 0)!];
+  const crouch = { ...input, forward: 0, buttons: BUTTON.crouch };
+  while (frames.length <= Math.ceil(MOVE.slide * tickHz)) {
+    state = step(state, crouch, dt, field);
+    frames.push(walker.walk(state, dt)!);
+  }
+  return frames;
+}
+
+const FREE_SLIDE = freeSlide();
+
+function figure(s: Doing, stride: Stride) {
+  const { step, ...eased } = stride;
+  const held = { ...eased, lean: s.lean, pitch: s.pitch, vault: s.vault, dive: s.dive, recover: s.recover, kick: 0, ph: step.ph * TAU };
+  const afoot = !(s.dive > 0 || s.recover > 0 || s.vault > 0 || step.flying), sliding = afoot && held.slide > 0.5, lying = afoot && !sliding && held.prone > 0.5;
+  const moving = afoot && !sliding && !lying && !(held.crouch > 0.5) && step.go;
+  return { held, trunk: trunk(held, step, { sliding, moving, prone: lying, out: false }) };
+}
+
+function upperJoints(pose: ReturnType<typeof upperPose>): [number, V][] {
+  return [
+    [NECK, pose.neck], [HEAD_ENDS[0], pose.head[0]], [HEAD_ENDS[1], pose.head[1]],
+    [GUN[0], pose.blaster[0]], [GUN[1], pose.blaster[1]],
+    ...ARMS.flatMap((arm, i) => arm.map((j, k): [number, V] => [j, pose.arms[i][k]])),
+  ];
+}
 
 /**
  * The seconds left in a free slide once it has slowed to `speed`. The blaster comes up as a slide slows, so one that cover
@@ -133,6 +165,13 @@ function find(keys: number[], v: number): [number, number] {
   return [i, min(1, (v - keys[i]) / (keys[i + 1] - keys[i]))];
 }
 
+/** Rewind keeps the upper turn lag at the tick that produced it, not the lag of the latest pose. */
+export function followUpper(state: Doing, follower: UpperFollower, dt: number): UpperLag | undefined {
+  if (!state.stride || !ON_FOOT.has(poseOf(state)[0])) { follower.reset(); return undefined; }
+  const { trunk, held } = figure(state, state.stride);
+  return follower.follow(trunk, held, state.yaw, dt);
+}
+
 /**
  * The step a snapshot says of `state`. Only a pose that stands on the gait's boots has one, so a page draws every other
  * move as it would with nothing said, which is how the readings that judge it were taken.
@@ -158,7 +197,8 @@ export class Body {
   near(from: Vec, to: Vec): boolean {
     const { x, z } = this.state, dx = to.x - from.x, dz = to.z - from.z;
     const t = max(0, min(1, ((x - from.x) * dx + (z - from.z) * dz) / (dx * dx + dz * dz || 1)));
-    return hypot(from.x + dx * t - x, from.z + dz * t - z) <= this.pose.reach + (this.stride ? STRIDE_REACH : 0);
+    const eased = this.stride || (this.pose === READ.slide && this.state.stride);
+    return hypot(from.x + dx * t - x, from.z + dz * t - z) <= this.pose.reach + (eased ? STRIDE_REACH : 0);
   }
 
   /** The first part a dart at `p` touches, head first, or null. */
@@ -180,8 +220,8 @@ export class Body {
   }
 
   /** A pose's joints at this lean and pitch, from where the player stands, for a soldier facing -z. */
-  private read({ at, leans, pitches, rows }: Pose): Float64Array {
-    const [m, mt] = find(at, this.moment), [l, lt] = find(leans, this.state.lean), [p, pt] = find(pitches, this.state.pitch);
+  private read({ at, leans, pitches, rows }: Pose, time = this.moment): Float64Array {
+    const [m, mt] = find(at, time), [l, lt] = find(leans, this.state.lean), [p, pt] = find(pitches, this.state.pitch);
     const aimed = (moment: number, lean: number) => {
       const i = (moment * leans.length + lean) * pitches.length + p;
       return pt ? between(rows[i], rows[i + 1], pt) : rows[i];
@@ -190,61 +230,17 @@ export class Body {
     return placed(mt ? between(leaned(m), leaned(m + 1), mt) : leaned(m));
   }
 
-  /**
-   * The soldier as they have walked: the trunk and legs stand as the page stands them, and the head, arms and blaster of
-   * the reading are carried over onto that chest. The blaster moves with the shoulder it rests on, and turns with the
-   * chest only as far as it is carried.
-   */
-  private walked({ step, ...eased }: Stride): Float64Array {
-    const s = this.state;
-    const held = { ...eased, lean: s.lean, pitch: s.pitch, vault: s.vault, dive: s.dive, recover: s.recover, kick: 0, ph: step.ph * 2 * PI };
-    // The state the page would name, in its order (soldier-state.js), as far as the trunk minds.
-    const afoot = !(s.dive > 0 || s.recover > 0 || s.vault > 0 || step.flying), sliding = afoot && held.slide > 0.5, lying = afoot && !sliding && held.prone > 0.5;
-    const moving = afoot && !sliding && !lying && !(held.crouch > 0.5) && step.go;
-    const T = trunk(held, step, { sliding, moving, prone: lying, out: false });
-    let q: Float64Array;
-    if (UPRIGHT.has(this.pose)) {
-      const aimed = this.read(hypot(s.vx, s.vz) > STEPS_FROM ? READ.walk : READ.stand), carried = T.up < 1 ? this.read(READ.sprint) : aimed;
-      q = aimed.map((v, i) => carried[i] + (v - carried[i]) * T.up);
-    } else q = this.read(this.pose);
-
-    const joint0 = (j: number): V => ({ x: q[j * 3], y: q[j * 3 + 1], z: q[j * 3 + 2] });
-    const less = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
-    const plus = (a: V, b: V): V => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
-    const dot = (a: V, b: V) => a.x * b.x + a.y * b.y + a.z * b.z;
-    const scaled = (a: V, k: number): V => ({ x: a.x * k, y: a.y * k, z: a.z * k });
-    const cross = (a: V, b: V): V => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
-    const unit = (a: V): V => { const n = hypot(a.x, a.y, a.z) || 1; return { x: a.x / n, y: a.y / n, z: a.z / n }; };
-    // How the reading's chest is turned, and how this one is.
-    const cp = joint0(CHEST_JOINT), right = unit(less(joint0(ASIDE), cp)), back = less(cp, joint0(AHEAD));
-    const lean = dot(back, right), behind = unit(less(back, { x: right.x * lean, y: right.y * lean, z: right.z * lean }));
-    const over = cross(behind, right);
-    const onChest = (p: V): V => { const d = less(p, cp); return plus(T.cp, turnedBy(T.chest, dot(d, right), dot(d, over), dot(d, behind))); };
-    const [px, py, pz] = CHEST_HOLD.pocket, pocket = { x: px, y: py + (CHEST_HOLD.pronePocket - py) * T.pr, z: pz };
-    const slid = less(plus(T.cp, turnedBy(T.chest, pocket.x, pocket.y, pocket.z)),
-      plus(cp, { x: right.x * pocket.x + over.x * pocket.y + behind.x * pocket.z, y: right.y * pocket.x + over.y * pocket.y + behind.y * pocket.z, z: right.z * pocket.x + over.z * pocket.y + behind.z * pocket.z }));
-    // On the blaster: with the shoulder it rests on when shouldered, and round with the chest when carried.
-    const onGun = (p: V): V => { const a = onChest(p), b = plus(p, slid); return { x: a.x + (b.x - a.x) * T.up, y: a.y + (b.y - a.y) * T.up, z: a.z + (b.z - a.z) * T.up }; };
-    const out = q.slice(), put = (j: number, p: V) => { out[j * 3] = p.x; out[j * 3 + 1] = p.y; out[j * 3 + 2] = p.z; };
-    const raised = less(T.neck, plus(cp, { x: over.x * 0.202, y: over.y * 0.202, z: over.z * 0.202 }));
-    for (const j of [...HEAD_ENDS.slice(0, 2), NECK]) put(j, plus(joint0(j), raised));
+  /** The trunk and legs have the gait's step; the head, arms and blaster use the same eased inputs. */
+  private walked(stride: Stride): Float64Array {
+    const { held, trunk: T } = figure(this.state, stride), { step } = stride;
+    const out = new Float64Array(JOINTS * 3);
+    const put = (j: number, p: V) => { out[j * 3] = p.x; out[j * 3 + 1] = p.y; out[j * 3 + 2] = p.z; };
+    const ready = this.state.upperReady;
+    const upper = ready === undefined ? { trunk: T, held } : figure(this.state, { ...stride, ready });
+    for (const [j, p] of upperJoints(upperPose(upper.trunk, upper.held, this.state.upperLag))) put(j, p);
     put(PELVIS, T.pp);
     put(CHEST_JOINT, T.cp);
-    for (const j of GUN.slice(0, 2)) put(j, onGun(joint0(j)));
     const side = { x: 0, y: 0, z: 0 }, way = { x: 0, y: 0, z: 0 };
-    ARMS.forEach(([shoulder, elbow, wrist], i) => {
-      const a = joint0(shoulder), e = joint0(elbow), w = joint0(wrist), top = onChest(a), hand = onGun(w), bend = { x: 0, y: 0, z: 0 };
-      // An elbow keeps the swing it has in the reading, round the line to its hand from where it would fall.
-      const round = (from: V, to: V): [V, V] => {
-        const line = unit(less(to, from)), down = unit(less(HANG, scaled(line, dot(HANG, line))));
-        return [down, scaled(cross(line, down), i ? -1 : 1)];
-      };
-      const [down, out1] = round(a, w), [nowDown, nowOut] = round(top, hand), off = less(e, a), swing = atan2(dot(off, out1), dot(off, down));
-      joint(top, hand, hypot(off.x, off.y, off.z), hypot(w.x - e.x, w.y - e.y, w.z - e.z), plus(scaled(nowDown, cos(swing)), scaled(nowOut, sin(swing))), bend, side, way);
-      put(shoulder, top);
-      put(elbow, bend);
-      put(wrist, hand);
-    });
     LEGS.forEach(([hip, knee, ankle], i) => {
       const L = leg(i ? 1 : -1, T, held, step.feet[i]), bend = { x: 0, y: 0, z: 0 };
       joint(L.hip, L.ankle, LEG[0], LEG[1], L.pole, bend, side, way);
@@ -255,11 +251,29 @@ export class Body {
     return out;
   }
 
+  private sliding(out: Float64Array, stride: Stride): void {
+    const s = this.state;
+    // The reading already includes the page's slide-entry fade. Keep it on the true slide clock and add only the
+    // change in upper pose due to travel. Jumping to a later reading would skip both the fade and the blaster's lift.
+    const u = max(0, min(FREE_SLIDE.length - 1, (MOVE.slide - s.slide) * RATES.match.tickHz));
+    const i = Math.floor(u), free = i + 1 < FREE_SLIDE.length ? blendStride(FREE_SLIDE[i], FREE_SLIDE[i + 1], u - i) : FREE_SLIDE[i];
+    const raw = this.read(READ.slide, s.slide), base = figure(s, free), actual = figure(s, stride);
+    // The two poses must use the same phase of the fade, including before the seated slide has taken over from the run.
+    const eased = upperJoints(upperPose(actual.trunk, actual.held)), nominal = upperJoints(upperPose(base.trunk, base.held));
+    for (const [i, [j, p]] of eased.entries()) {
+      const q = nominal[i][1], k = j * 3;
+      out[k] = raw[k] + p.x - q.x;
+      out[k + 1] = raw[k + 1] + p.y - q.y;
+      out[k + 2] = raw[k + 2] + p.z - q.z;
+    }
+  }
+
   /** The joints in the world. */
   private built(): Float64Array {
     if (this.joints) return this.joints;
     const { x, z, yaw, hop, climb } = this.state;
     const q = this.stride ? this.walked(this.stride) : this.read(this.pose);
+    if (this.pose === READ.slide && this.state.stride) this.sliding(q, this.state.stride);
     // The readings of a climb already rise up the ladder, which a climber's hop says again.
     const lift = climb === undefined ? hop : 0, c = cos(yaw), s = sin(yaw);
     for (let i = 0; i < q.length; i += 3) {

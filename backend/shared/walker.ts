@@ -52,6 +52,8 @@ export interface Followed extends Walking {
   pitch: number; dive: number; recover: number; kneel: number; ready: number;
 }
 
+export const EASE_READY = 8;
+
 /** Brings `c` to where `o` says the soldier is, `dt` seconds after the last look. A stance is eased into, so it takes a moment. */
 export function followed(c: Followed, o: Pose, dt: number): void {
   travel(c, o.x - c.x, o.z - c.z, dt);
@@ -62,7 +64,7 @@ export function followed(c: Followed, o: Pose, dt: number): void {
   c.prone = down ? 1 : damp(c.prone, o.stance === 2 ? 1 : 0, 9, dt);
   c.slide = damp(c.slide, o.slide > 0 ? 1 : 0, 14, dt);
   c.air = damp(c.air, o.vault > 0 || o.dive > 0 ? 0 : o.hop > 0 ? 1 : 0, 12, dt);
-  c.ready = damp(c.ready, o.vault > 0 || down || speed > CARRY_FROM ? 0 : 1, 8, dt);
+  c.ready = damp(c.ready, o.vault > 0 || down || speed > CARRY_FROM ? 0 : 1, EASE_READY, dt);
 }
 
 export interface Paced extends Walking {
