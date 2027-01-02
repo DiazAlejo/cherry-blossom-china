@@ -68,6 +68,10 @@ interface BotField {
   cover: BotCover[][]; plan: readonly [number, number][]; fieldZ: number; northFlankWidth?: number;
   /** This field's own Middle opening, in place of the usual depth and width. */
   middle?: { depth: number; width: number };
+  /** Where this field's Bell side takes cover, in place of the usual spots: a share of the way up the field, and how many times its start's distance from the center line each bot keeps. */
+  bell?: { depth: number; spread: number };
+  /** This field's own Flank width, in place of the usual one. */
+  flankWidth?: number;
   /** The way the team attacks now: 1 toward +x, -1 toward -x. The ends swap between rounds. */
   dir: (team: number) => number;
   findPath: (a: Spot, b: Spot) => Spot[];
@@ -163,11 +167,14 @@ export function botBrain(field: BotField) {
         const [x, z] = field.plan[c.i];
         const flank = opening.plan === 'flank', middle = opening.plan === 'middle';
         const depth = flank ? B.opening.flankDepth : centre.depth;
-        const wingWidth = opening.flank < 0 ? field.northFlankWidth ?? B.opening.flankWidth : B.opening.flankWidth;
+        const usualWidth = field.flankWidth ?? B.opening.flankWidth;
+        const wingWidth = opening.flank < 0 ? field.northFlankWidth ?? usualWidth : usualWidth;
         const lane = field.fieldZ * (flank ? opening.flank * wingWidth : (i - (ordered.length - 1) / 2) * centre.width);
         const rank = (s: BotCover) => flank || middle
           ? hypot(s.depth - depth, (s.z - lane) / (2 * field.fieldZ))
-          : opening.plan === 'hold' ? hypot(s.x - c.x, s.z - c.z) : hypot(s.x + dir(c.team) * x, s.z - z);
+          : opening.plan === 'hold' ? hypot(s.x - c.x, s.z - c.z)
+          : field.bell ? hypot(s.depth - field.bell.depth, (s.z - c.z * field.bell.spread) / (2 * field.fieldZ))
+          : hypot(s.x + dir(c.team) * x, s.z - z);
         const spots = options.filter(s => !used.has(s));
         if (spots.length) {
           const spot = spots.reduce((best, s) => rank(s) < rank(best) ? s : best);
