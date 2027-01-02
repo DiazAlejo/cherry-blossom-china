@@ -11,7 +11,7 @@ import { attackDir } from '../backend/shared/ends.ts';
 import { openPage } from '../tests/page.mjs';
 
 const LEVELS = ['rookie', 'club', 'pro'], SIDES = ['foxes', 'herons'], CELL = 1.5;  // metres across a square of the maps
-const BALANCE_ROUNDS = 416, MIN_WIN_SHARE = .45, MAX_WIN_SHARE = .55;
+const BALANCE_ROUNDS = 1664, MIN_WIN_SHARE = .45, MAX_WIN_SHARE = .55;
 export const TACTICS = ['std', 'hold', 'rush', 'rush1', 'late1', 'push', 'lead', 'nododge'];
 
 const HELP = `node tools/bot-rounds.mjs [options]
