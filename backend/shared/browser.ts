@@ -2,12 +2,12 @@
 export { Interpolator, RoomClient } from './netcode.ts';
 export { webSocketTransport, faultyTransport } from './transport.ts';
 export { MAPS, mapOf, placements, ticketMap } from './maps.ts';
-export { BUTTON, emptyMove, giveWay, matchBounds, runDown, step, walkAlong } from './movement.ts';
+export { BUTTON, emptyMove, giveWay, matchBounds, runDown, step, travel, walkAlong } from './movement.ts';
 export { useRapier, vaultAhead } from './physics.ts';
 export { atHubArena, floorAt, HUB_ARENA, HUB_BOUNDS, HUB_MOVE, HUB_SPOTS, hubGround, hubSpotAt } from './hub.ts';
 export { aimSpread, DRAG, launch, rollDart, solveDartAim as solve } from './darts.ts';
 export {
-  BLASTERS, BOTS, CHAT_LINES, DART, EMOTES, EYES, HOOK, HUB_CAPACITY, KNEE_DOWN, LEAN, LOAD, matchVest, MOVE, NO_TEAM,
+  BLASTERS, BOTS, CARRY_FROM, CHAT_LINES, DART, EMOTES, EYES, HOOK, HUB_CAPACITY, KNEE_DOWN, LEAN, LOAD, matchVest, MOVE, NO_TEAM,
   RELOAD, ROUND, RATES, SIGNAL_GAP_MS, SIGNALS, SPEED_JITTER, SPREAD, SWAP, TEAM_SIZE, TEAMS, TRIGGER, VESTS,
 } from './config.ts';
 export { atLadder, climbRise, ladderFoot } from './bell.ts';

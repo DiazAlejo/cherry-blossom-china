@@ -17,6 +17,8 @@ export const REWIND_MS = 150;
 
 /** Faster than this, metres a second, a kneeling player is up off the knee: drawn, and hit, crouched. */
 export const KNEE_DOWN = 0.5;
+/** Faster than this, metres a second, a soldier carries the blaster across the body instead of at the shoulder: drawn, and hit, so. */
+export const CARRY_FROM = 4.5;
 
 export const HUB_CAPACITY = 15;
 /** The game's vests, in the order messages number them. */

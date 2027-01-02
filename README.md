@@ -22,7 +22,7 @@ With the server running, the game first asks you to sign in with Google or conti
 | `game/hub/` | The hub's scripts, one per section, loaded in order by `hub.html` |
 | `backend/` | The server: `server/` (the Worker and its rooms), `shared/` (rules the game also uses), `migrations/` (database changes), `tools/` and `test/` |
 | `tests/` | Browser and online tests for the game and the hub |
-| `tools/` | Model baking, hub shape baking, the frame measuring command, the size budget check, bot rounds (`node tools/bot-rounds.mjs --help`) and the Chromium launchers |
+| `tools/` | Model baking, hub and soldier shape baking, the frame measuring command, the size budget check, bot rounds (`node tools/bot-rounds.mjs --help`) and the Chromium launchers |
 | `ci/` | The size budget limits |
 | `docs/` | What the game is for, what it must do and how it is built and launched |
 | `.github/workflows/` | The GitHub checks run on pushes and pull requests |

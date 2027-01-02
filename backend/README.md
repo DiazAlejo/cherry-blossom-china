@@ -41,6 +41,7 @@ Add `#debug&lag=80&jitter=10&hold=200` before `&room=` to add that many millisec
 
 After moving, adding or removing a wall or floor in `game/hub/`, run `node tools/bake-hub-shape.mjs` from the repository root and commit `shared/hub-shape.ts`: it is what the server walks.
 
+After changing how a soldier is posed, in `game/player/` or `game/online.js`, run `node tools/bake-soldier-shape.mjs` and commit `shared/soldier-shape.ts`: it is what darts hit online.
 
 ## Check it
 

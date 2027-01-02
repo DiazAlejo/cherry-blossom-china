@@ -2,7 +2,7 @@ import { BLASTERS, MAX_INPUTS_PER_MESSAGE, SIGNALS, TEAM_SIZE, TEAMS, VESTS } fr
 import type { Input, MoveState } from './movement.ts';
 
 /** Bump whenever a layout below or a movement rule changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 15;
+export const PROTOCOL_VERSION = 16;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5, ring: 6 } as const;
 

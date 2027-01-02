@@ -2,14 +2,18 @@
 // the pose, including hop and the vault's crouched body.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Combat, inBody } from '../server/combat.ts';
+import { Combat } from '../server/combat.ts';
 import { History } from '../server/history.ts';
 import { MAPS } from '../shared/maps.ts';
+import type { Vec } from '../shared/darts.ts';
 import { emptyMove } from '../shared/movement.ts';
+import { Body, type Doing } from '../shared/soldier.ts';
 import '../tools/rapier.ts';
 import { STEADY } from './steady-darts.ts';
 
 const shot = { blaster: 0, yaw: 0, pitch: 0, viewTick: 1, ads: 1 };
+
+const inBody = (state: Doing, p: Vec) => new Body(state).meets(p) !== null;
 
 test('a dive, a vault and the recovery refuse a shot', () => {
   const combat = new Combat(60, MAPS[0]);

@@ -136,12 +136,12 @@ test('a shot’s draws are ChaCha20 under the match’s secret, which seen darts
 const EAST = -Math.PI / 2, WEST = Math.PI / 2;
 
 /** Whether one dart east from `from` tags someone last seen as `seen` who is now as `present`. */
-function tags(from: MoveState, seen: MoveState, present = seen): boolean {
+function tags(from: MoveState, seen: MoveState, present = seen, pitch = 0): boolean {
   const combat = new Combat(HZ, MAPS[0], STEADY);
   const history = new History(HZ);
   for (let tick = 0; tick <= 100; tick++) history.record(tick, tick <= 64 ? seen : present);
   const now = 61;
-  assert.equal(combat.fire({ slot: 0, team: 0, state: from }, shot(0, now - 9, EAST), now), true);
+  assert.equal(combat.fire({ slot: 0, team: 0, state: from }, shot(0, now - 9, EAST, pitch), now), true);
   let hits = 0;
   // Judged nine steps back, so all twelve steps of the flight meet the target as seen.
   for (let tick = now; tick < now + 12; tick++) hits += combat.step(tick, [{ slot: 1, team: 1, state: present, history }]).length;
@@ -179,7 +179,7 @@ test('no lean carries the eye into cover or through it, on any field', () => {
 test('a leaning body is hit where it leans, not where it would stand upright', () => {
   // Facing west, a lean to the right goes toward -z. A lane whose shots pass over the log at z -5.75.
   const leaning = stand(0, -5.75, { yaw: WEST, lean: 1 });
-  assert.equal(tags(stand(-8, -6.085), leaning), true, 'the head, a third of a metre aside');
+  assert.equal(tags(stand(-8, -6.16), leaning), true, 'the head, 41 cm aside');
   assert.equal(tags(stand(-8, -5.75), leaning), false, 'where the head would be upright');
   assert.equal(tags(stand(-8, -5.75), { ...leaning, lean: 0 }), true);
 });
@@ -189,4 +189,20 @@ test('a hit on someone who has since leaned back behind cover is refused', () =>
   const out = stand(16, 0.55, { yaw: WEST, lean: -1 });
   assert.equal(tags(stand(7, 0.885), out), true);
   assert.equal(tags(stand(7, 0.885), out, { ...out, lean: 0 }), false);
+});
+
+// Intent: the approved hits part, "Online, a dart hits what is drawn". Three thick bodies let a dart through the drawn
+// blaster and arms, and stopped it in the air between the legs.
+test('a dart tags the blaster, a forearm and each shin, and passes where nothing is drawn', () => {
+  // Seen from the side, in metres from the heels: the soldier faces -z, a shooter three metres off looks along x.
+  // No cover stands between x -20 and -15 at z 10.
+  const target = stand(-15.5, 10);
+  const at = (height: number, along: number) => tags(stand(-18.5, 10 + along), target, target, Math.atan2(height - EYE[0], 3));
+  assert.equal(at(1.42, -0.6), true, 'the barrel');
+  assert.equal(at(1.25, -0.42), true, 'the forearm under it');
+  assert.equal(at(0.25, -0.14), true, 'the shin ahead');
+  assert.equal(at(0.25, 0.1), true, 'the shin behind');
+  assert.equal(at(1.52, -0.6), false, 'over the barrel');
+  assert.equal(at(1.05, -0.42), false, 'under the arms');
+  assert.equal(at(0.25, -0.02), false, 'between the shins');
 });
