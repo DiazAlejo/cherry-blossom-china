@@ -79,7 +79,7 @@ Through the scope the mouse turns at a share of its speed from the hip, in match
 
 A dive throws you about 2.5 m into prone and takes a short recovery. A vault carries you over cover up to 1.1 m tall in about half a second with the blaster down; taller cover makes the press a plain jump. No dart leaves during either or during the recovery. These distances are starting values to tune by play. `backend/shared/config.ts` owns the numbers of every move.
 
-A lean carries your eye only as far as there is room: it stops short of cover in the way, so your view and your darts stay on your side of a flat.
+A lean carries your eye only as far as there is room: it stops short of cover in the way, so your view and your darts stay on your side of a flat. A dart starts at the eye of your stance, in your game as on the server; your view eases from one stance to the next and bobs with your steps, and neither moves a shot.
 
 Standing players block each other. Online the one who moves stops or slides past, and the one who stands is not pushed; offline the bots make way for you. The page can draw a tagged player walking off; their server position does not move.
 

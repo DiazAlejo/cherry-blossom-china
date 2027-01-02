@@ -7,6 +7,8 @@ const ARENA=NetShared.matchBounds(MAP);
 matchCover=ARENA.ground;
 // A vault crosses cover without colliding, and the shared walk can hold a body that starts inside a collider: every end of a vault, early or not, needs pushOut.
 const vaultAhead=(x,z,dx,dz)=>NetShared.vaultAhead(ARENA.ground,ARENA,x,z,dx,dz);
+// where your aim and your darts start, by the server's rule for its own darts
+matchEye=()=>{const e=NetShared.dartEye(ARENA.ground,{x:me.x,z:me.z,hop:me.y+stance.hop,yaw:me.yaw,lean:stance.lean,stance:['stand','crouch','prone','kneel'].indexOf(stance.st),vault:stance.vault,slide:stance.slide,vx:me.vx,vz:me.vz});return new V3(e.x,e.y,e.z)};
 // the one test for a press that dives, a run that sprints and what the server is told
 function sprintWanted(){return held('sprint')&&wishDir()[2]>.3&&!gun.rel&&!held('aim')}
 // which way a dive or vault goes: the keys, else the run already under way, else where you look

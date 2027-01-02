@@ -2,7 +2,7 @@
 export { Interpolator, RoomClient } from './netcode.ts';
 export { webSocketTransport, faultyTransport } from './transport.ts';
 export { MAPS, mapOf, placements, ticketMap } from './maps.ts';
-export { BUTTON, emptyMove, giveWay, matchBounds, runDown, step, travel, walkAlong } from './movement.ts';
+export { BUTTON, dartEye, emptyMove, giveWay, matchBounds, runDown, step, travel, walkAlong } from './movement.ts';
 export { leanEye, useRapier, vaultAhead } from './physics.ts';
 export { CHEST_HOLD, joint, leg, trunk } from './figure.ts';
 export { BALL, FOOT, HEEL, HIP, LEG, newGait, restGait, stepGait } from './gait.ts';

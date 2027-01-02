@@ -309,7 +309,7 @@ test('a player changes blaster before the match is live and shoots with it once 
   assert.equal(fired(), 1);
 });
 
-test('everyone is told that a leaning player’s dart left from the leaning eye', async (t) => {
+test('everyone is told that a leaning player’s dart left from the leaning eye, and from the crouched one as soon as they crouch', async (t) => {
   const { players: [shooter, other], run } = await setUp(t);
   shooter.stand(SHOOTER);
   run(10);
@@ -319,6 +319,13 @@ test('everyone is told that a leaning player’s dart left from the leaning eye'
   // Facing +x, the right is +z.
   const at = [told.x, told.y, told.z], eye = [SHOOTER[0], 1.6 - 0.07, SHOOTER[1] + 0.46];
   for (const i of [0, 1, 2]) assert.ok(Math.abs(at[i] - eye[i]) < 1e-5, `${at} is not ${eye}`);
+  run(40);
+  shooter.input({ buttons: BUTTON.crouch | BUTTON.leanRight });
+  shooter.shoot(TARGET);
+  run(3);
+  const low = other.got.filter((m) => m.type === 'fired')[1]!, under = [SHOOTER[0], 1.04 - 0.07, SHOOTER[1] + 0.46];
+  // the yaw now comes from an input, which rounds it
+  for (const [i, is] of [low.x, low.y, low.z].entries()) assert.ok(Math.abs(is - under[i]) < 1e-4, `${[low.x, low.y, low.z]} is not ${under}`);
 });
 
 // Intent: the review's finding that a shot overtook the inputs sent before it, so a walking player's dart left from behind them.

@@ -4,12 +4,12 @@
 import assert from 'node:assert/strict';
 import { createCipheriv } from 'node:crypto';
 import { test } from 'node:test';
-import { Combat, EYE } from '../server/combat.ts';
+import { Combat } from '../server/combat.ts';
 import { History } from '../server/history.ts';
 import { LEAN, RATES } from '../shared/config.ts';
 import { coverOf } from '../shared/cover.ts';
 import { MAPS, placements } from '../shared/maps.ts';
-import { emptyMove, matchBounds, type MoveState } from '../shared/movement.ts';
+import { emptyMove, EYE, matchBounds, type MoveState } from '../shared/movement.ts';
 import { shotRng } from '../shared/rng.ts';
 import '../tools/rapier.ts';
 import { STEADY } from './steady-darts.ts';

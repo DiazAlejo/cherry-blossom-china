@@ -36,7 +36,7 @@ test('draws every flat and tent where it blocks darts, and nowhere else', async 
   await match();
   const seen = await value(`(() => {
     const outside = [], unseen = [], darted = [], edges = [];
-    const skin = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), ray = new THREE.Raycaster();
+    const ray = new THREE.Raycaster();
     // metres from a point on a piece to one of the shapes that block there
     const away = (p, x, y, z) => {
       if (p.b) {
@@ -56,8 +56,10 @@ test('draws every flat and tent where it blocks darts, and nowhere else', async 
     for (const [type, kind] of kinds) {
       if (type === 'bell') continue;
       const shapes = BK[type].hit, at = kind.geo.attributes.position;
-      // the page lets go of every other attribute once it has reached the graphics card
-      const mesh = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', at).setIndex(kind.geo.index), skin);
+      // the page lets go of every other attribute once it has reached the graphics card. The real materials keep a face wound the wrong way unseen, as it is on screen
+      const solid = new THREE.BufferGeometry().setAttribute('position', at).setIndex(kind.geo.index);
+      solid.groups = kind.geo.groups;
+      const mesh = new THREE.Mesh(solid, kind.mats);
       let worst = 0;
       for (let i = 0; i < at.count; i++) {
         const y = at.getY(i);
@@ -112,10 +114,13 @@ test('draws every flat and tent where it blocks darts, and nowhere else', async 
       };
       const top = Math.max(...shapes.map((p) => p.b ? p.b[1] + p.b[4] : p.p[1]));
       darted.push({ type, at: shoot(x, hy, z), over: shoot(x, top + 0.07, z) });
-      // a piece of one flat is open at both sides: just inside each edge a dart sticks, just past it one flies on
+      // a piece of one flat is open at both sides: just inside each edge a dart sticks, just past an open one it flies on.
+      // The two start flats stand end to end, so only their outer ends are open
       if (shapes.length === 1) for (const end of [-1, 1]) {
         const edge = (past) => shoot(cx + c * end * (hx + past) + side * s * (hz + 0.3), hy, cz - s * end * (hx + past) + side * c * (hz + 0.3));
-        edges.push({ type, inside: edge(-0.015), past: edge(0.03) });
+        const ex = cx + c * end * hx, ez = cz - s * end * hx, tip = { x: piece.x + ex * piece.c + ez * piece.s, z: piece.z - ex * piece.s + ez * piece.c };
+        const open = !kind.list.some((other) => other !== piece && Math.hypot(other.x - tip.x, other.z - tip.z) < hx + 0.1);
+        edges.push({ type, inside: edge(-0.015), past: open ? edge(0.03) : null });
       }
     }
     clearDarts();
@@ -129,9 +134,10 @@ test('draws every flat and tent where it blocks darts, and nowhere else', async 
     assert.ok(over.went > 0.6, `a dart over the ${type} stopped after ${over.went} m`);
   }
   assert.deepEqual(seen.edges.map((e) => e.type).sort(), ['bamboo', 'bamboo', 'barrel', 'barrel']);
+  assert.deepEqual(seen.edges.filter((e) => e.past).map((e) => e.type).sort(), ['bamboo', 'barrel', 'barrel'], 'the open ends');
   for (const { type, inside, past } of seen.edges) {
     assert.equal(inside.who, type, `a dart just inside the ${type}'s edge stuck to ${inside.who}`);
-    assert.ok(past.went > 0.6, `a dart just past the ${type}'s edge stopped after ${past.went} m`);
+    if (past) assert.ok(past.went > 0.6, `a dart just past the ${type}'s edge stopped after ${past.went} m`);
   }
   assert.deepEqual(page.errors, []);
 });
@@ -141,13 +147,14 @@ test('draws every flat and tent where it blocks darts, and nowhere else', async 
 test('leaning into a flat keeps the edges of your view and your dart on your own side of it', async () => {
   await match();
   const seen = await value(`(() => {
-    // the tall flats behind a start lie along z; you stand 0.4 m from their middle line and lean at it from each side
+    // the tall flats behind a start lie along z; you stand 0.4 m from their middle line and lean at it from each side,
+    // far enough from their end that the muzzle stays alongside the fabric
     const flat = bunkers.find((b) => b.type === 'bamboo' && b.x > 0 && b.z < 0);
     const kept = { fov: settings.fov, aspect: cam.aspect };
     const views = [[kept.fov, kept.aspect], [100, 32 / 9]];
     const rows = views.flatMap(([fov, aspect]) => [[-1, 'KeyE'], [1, 'KeyQ']].map(([side, key]) => {
       settings.fov = fov; cam.aspect = aspect; cam.updateProjectionMatrix();
-      me.x = flat.x + side * 0.4; me.z = flat.z - 0.66; me.y = groundY(me.x, me.z); me.yaw = me.pitch = me.vx = me.vz = 0;
+      me.x = flat.x + side * 0.4; me.z = flat.z + 0.3; me.y = groundY(me.x, me.z); me.yaw = me.pitch = me.vx = me.vz = 0;
       stance.reset(); gun.refill(); gun.ads = 0; gun.run = 0;
       app.keys = { [key]: true };
       for (let i = 0; i < 60; i++) OTB.step(1 / 60, false);
@@ -177,30 +184,53 @@ test('leaning into a flat keeps the edges of your view and your dart on your own
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: cover blocks darts where it is drawn. Online the server's ray counts a clip of a flat's top however short, so the
+// Intent: cover blocks darts where it is drawn. Online the server's ray counts a touch of a flat's top however short, so the
 // page's dart, its line of sight and its hip dot must too.
-test('a dart that clips the top of a flat by a few millimetres sticks, and the line of sight stops there', async () => {
+test('a dart that only grazes the top edge of a flat sticks, and the line of sight stops there', async () => {
   await match();
   const seen = await value(`(() => {
     const flat = bunkers.find((b) => b.type === 'bamboo' && b.x > 0 && b.z < 0), z = flat.z - 0.66;
-    // a line falling 6 cm a metre across the flat, which is under its top only for the last 6 mm of its thickness
-    const along = (rise) => [new V3(flat.x - 0.3, flat.h + 0.01956 + rise, z), new V3(flat.x + 0.3, flat.h - 0.01644 + rise, z)];
+    // falling at 45 degrees through the far top edge of the fabric, 0.05 mm under it: 0.07 mm of the line is inside
     const shoot = (rise) => {
-      const [from, to] = along(rise), way = to.clone().sub(from).normalize();
+      const from = new V3(flat.x + 0.032 - 0.002, flat.h - 0.00005 + 0.002 + rise, z), way = new V3(1, -1, 0).normalize();
       clearDarts();
       const dart = fireDart(from, way, 80, 0, game.you);
       for (let i = 0; i < 6 && dart.st === 1; i++) stepDarts(1 / 120);
-      return { clear: segClear(from, to), look: firstLook(from, way).distanceTo(from), who: dart.who?.type ?? 'nothing', went: dart.p.distanceTo(from) };
+      return { clear: segClear(from, from.clone().addScaledVector(way, 0.6)), look: firstLook(from, way).distanceTo(from), who: dart.who?.type ?? 'nothing', went: dart.p.distanceTo(from) };
     };
-    const rows = { clip: shoot(0), over: shoot(0.01) };
+    const rows = { graze: shoot(0), over: shoot(0.01) };
     clearDarts();
     return rows;
   })()`);
-  assert.equal(seen.clip.clear, false, 'the line of sight passes the clip');
-  assert.ok(seen.clip.look < 0.4, `the hip dot looks ${seen.clip.look} m, past the clip`);
-  assert.equal(seen.clip.who, 'bamboo', `the dart stuck to ${seen.clip.who}`);
+  assert.equal(seen.graze.clear, false, 'the line of sight passes the graze');
+  assert.ok(seen.graze.look < 0.01, `the hip dot looks ${seen.graze.look} m, past the graze`);
+  assert.equal(seen.graze.who, 'bamboo', `the dart stuck to ${seen.graze.who}`);
   assert.equal(seen.over.clear, true, 'a line a centimetre higher is stopped');
   assert.ok(seen.over.went > 0.6, `a dart a centimetre higher stopped after ${seen.over.went} m`);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: cover blocks you from opponents, and a shot leaves from where the server starts it. The view rises and falls on a
+// spring behind your stance, and a dart does not wait for it.
+test('a crouching, leaning dart starts from that eye while the view is still standing', async () => {
+  await match();
+  const seen = await value(`(() => {
+    const flat = bunkers.find((b) => b.type === 'bamboo' && b.x > 0 && b.z < 0);
+    // facing the flat from 0.3 m, the muzzle is through it, so the dart leaves from the eye
+    me.x = flat.x - 0.3; me.z = flat.z - 0.66; me.y = groundY(me.x, me.z); me.yaw = -Math.PI / 2; me.pitch = me.vx = me.vz = 0;
+    stance.reset(); gun.refill(); gun.ads = 0; gun.run = 0;
+    for (let i = 0; i < 30; i++) OTB.step(1 / 60, false);
+    stance.st = 'crouch'; stance.lean = 1;
+    clearDarts(); gun.cy = 9; gun.fire();
+    const dart = darts.find((d) => d.st === 1);
+    const out = { at: dart.p.toArray(), view: cam.position.y, body: [me.x, me.y, me.z] };
+    clearDarts(); stance.reset();
+    return out;
+  })()`);
+  const [x, y, z] = seen.body;
+  assert.ok(seen.view > y + 1.5, `the view had already come down, to ${seen.view}`);
+  // crouched eyes 1.04 m up, and a full lean 0.46 m aside and 0.07 m down; facing +x, the right is +z
+  for (const [i, due] of [x, y + 1.04 - 0.07, z + 0.46].entries()) assert.ok(Math.abs(seen.at[i] - due) < 0.005, `the dart left from ${seen.at}`);
   assert.deepEqual(page.errors, []);
 });
 
@@ -623,17 +653,16 @@ test('keeps a hip or scoped dart behind the folding screen', async () => {
       me.y = groundY(me.x, me.z); me.vx = me.vz = 0; me.pitch = 0;
       stance.reset(); stance.set(st);
       gun.refill(); gun.id = 0; gun.ads = ads; gun.run = 0; gun.cy = 9; app.mouse = ads ? 4 : 0;
+      // a pose nearer than you can stand is pushed out by the walk, and is taken where it leaves you
       for (let i = 0; i < 16; i++) OTB.step(1 / 60, false);
-      if (axis === 'x') { me.x = wall.x + side * dist; me.z = wall.z; }
-      else { me.x = wall.x; me.z = wall.z + side * dist; }
-      me.y = groundY(me.x, me.z);
       gun.draw(1 / 60); cam.updateMatrixWorld(true);
     };
     for (const wall of screens) for (const st of ['crouch', 'kneel']) for (const ads of [0, 1]) {
       for (const axis of ['x', 'z']) for (const side of [1, -1]) for (const dist of [0.28, 0.36, 0.44, 0.52, 0.64]) {
         pose(wall, st, ads, axis, side, dist);
         const mz = vmG[gun.id].g.localToWorld(AT.muzzle.clone()); mz.applyMatrix4(cam.matrixWorld);
-        const eye = cam.position.clone(), dir = cam.getWorldDirection(new V3());
+        // darts start from the eye of the stance, crouched or kneeling, whatever height the view is still on its way to
+        const eye = new V3(me.x, me.y + (st === 'crouch' ? 1.04 : 1.14), me.z), dir = cam.getWorldDirection(new V3());
         const look = firstLook(eye, dir);
         const lookFar = look.distanceTo(eye);
         const mzHit = !!bunkerHit(mz.x, mz.y, mz.z);
@@ -1123,7 +1152,8 @@ test('bots sometimes dive and sometimes vault, without doing either constantly',
 // Intent: the ask that players move with one physics engine on the page and the server, whose places must be identical.
 // Runs in the page and in Node: two players who keep into each other and into low cover, on every field and in the hub.
 const wander = (net) => {
-  let seed = 7;
+  // not every seed's walk goes over cover; this one does on the tournament field
+  let seed = 10;
   const roll = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor((seed / 4294967296) * n); };
   const { emptyMove, step } = net, places = {};
   const run = (name, bounds, kind, spots, cover) => {

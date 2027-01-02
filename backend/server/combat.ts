@@ -1,6 +1,6 @@
 // Who a dart tags. Free of Cloudflare imports, like the rest of the match's rules; time is the room's step number.
 import {
-  BLASTERS, DART, EYES, HISTORY_SECONDS, KNEE_DOWN, LOAD, RELOAD, REWIND_MS, ROUND, SWAP, TRIGGER,
+  BLASTERS, DART, HISTORY_SECONDS, LOAD, RELOAD, REWIND_MS, ROUND, SWAP, TRIGGER,
 } from '../shared/config.ts';
 import {
   newAmmo,
@@ -12,8 +12,8 @@ import {
   type Vec,
 } from '../shared/darts.ts';
 import type { MapData } from '../shared/maps.ts';
-import type { MoveState } from '../shared/movement.ts';
-import { groundOf, leanEye, type Ground } from '../shared/physics.ts';
+import { dartEye, type MoveState } from '../shared/movement.ts';
+import { groundOf, type Ground } from '../shared/physics.ts';
 import { newSecret, shotRng } from '../shared/rng.ts';
 import { Body, type Doing, type Place } from '../shared/soldier.ts';
 import type { History } from './history.ts';
@@ -23,16 +23,6 @@ export interface Target { slot: number; team: number; state: Doing; history: His
 export interface Shot { blaster: number; yaw: number; pitch: number; viewTick: number; ads?: number }
 
 export interface Hit extends Vec { by: number; slot: number }
-
-/** Eye height standing, crouched, prone, kneeling and sliding; a dart leaves from there. */
-export const EYE = [EYES.stand, EYES.crouch, EYES.prone, EYES.kneel, EYES.slide];
-
-/** Which entry of EYE a player is in. A vault uses the crouched one. */
-export function bodyOf({ stance, vault, slide, vx, vz }: Pick<MoveState, 'stance' | 'vault' | 'slide' | 'vx' | 'vz'>): number {
-  if (vault > 0) return 1;
-  if (slide > 0) return 4;
-  return stance === 3 && Math.hypot(vx, vz) > KNEE_DOWN ? 1 : stance;
-}
 
 const SUBSTEPS = 4;
 /** How finely a flight is tested against bodies, whose thinnest part, the blaster, is 6 cm through with a dart's own width. */
@@ -171,9 +161,9 @@ export class Combat {
     return true;
   }
 
-  /** Where a dart leaves from: the eye, carried aside by a lean as the game page's camera is. */
+  /** Where a dart leaves from. */
   eyeOf(state: MoveState): Vec {
-    return leanEye(this.ground, { x: state.x, y: EYE[bodyOf(state)] + (state.hop || 0), z: state.z }, state.yaw, state.lean);
+    return dartEye(this.ground, state);
   }
 
   /**

@@ -3,13 +3,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bodyOf, EYE, fieldOf } from '../server/combat.ts';
+import { fieldOf } from '../server/combat.ts';
 import { BOT_CELL_METERS, offlineBotPaths } from '../shared/bots.ts';
 import { BLASTERS, DART, MOVE, SWAP } from '../shared/config.ts';
 import { coverOf, KINDS } from '../shared/cover.ts';
 import * as NetShared from '../shared/browser.ts';
 import { MAPS, placements } from '../shared/maps.ts';
-import { emptyMove, matchBounds } from '../shared/movement.ts';
+import { bodyOf, emptyMove, EYE, matchBounds } from '../shared/movement.ts';
 import { groundOf } from '../shared/physics.ts';
 import '../tools/rapier.ts';
 import { aimSpread, fly, launch, stepDart } from '../shared/darts.ts';

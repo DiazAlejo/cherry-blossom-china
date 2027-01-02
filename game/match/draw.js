@@ -17,7 +17,7 @@ game.frame=function(dt){const live=app.active&&this.on;if(live){replay.time+=dt;
   if(!this.on)return fieldView(4,null,1);  // only while the shaders are built: a menu covers every other time
   this.camera(dt);return fieldView(8,!this.you.out&&this.phase!=='idle'&&!this.filmed?vmCam:null,this.you.out&&!this.filmed?.75:1)};
 game.camera=function(dt){const y=this.you;if(this.filmed){replay.stop();return this.film()}if(y.climb!=null)return this.climbView(dt);if(!y.out||this.downT>0){if(y.out)this.downT-=dt;const h=stance.h-(y.out?.25*ss(1.7,1.2,this.downT):0);
-   // The eye is where the server's darts start. The walk's sway is for the look of it only, so it never carries the eye into cover
+   // The view leans as a dart's eye does, over a sprung and bobbing height; darts start at matchEye. The walk's sway is for the look of it only, so it never carries the view into cover
    const eye=NetShared.leanEye(ARENA.ground,{x:me.x,y:me.y+stance.lift+h+stance.rise,z:me.z},me.yaw,stance.lean),a=me.bob*PI,sway=cos(a)*.016*me.bobA;
    const at={x:eye.x+cos(me.yaw)*sway,y:eye.y,z:eye.z-sin(me.yaw)*sway};cam.position.copy(ARENA.ground.meets(eye,at)>1?at:eye);cam.rotation.set(clamp(me.pitch+gun.kickP*.02,-1.5,1.5),me.yaw,-stance.lean*.16+cos(a)*.003*me.bobA+(y.out?-.18*ss(1.7,1,this.downT):0));setFov(mix(settings.fov+4*gun.run,BL[gun.id].ads,ss(0,1,gun.ads)))}
   else if(replay.play(dt))tip(this.bellTip());
