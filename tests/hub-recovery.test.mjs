@@ -2,6 +2,85 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openPage } from './page.mjs';
 
+// The approved golden-hour finish shares one High picture with quarter-size bloom. Lowering quality must free both.
+test('only High takes the hub offscreen, and releases its targets on a quality change', async (t) => {
+  const hub = await openPage('hub.html', { draws: false, viewport: { width: 1280, height: 600 } });
+  t.after(() => hub.close());
+  // The overhead view is outside the courtyard mist, so it isolates the finish.
+  await hub.open('#debug&views');
+  await hub.until('!!window.HUB');
+  const pictures = await hub.page.evaluate(async () => {
+    const { renderer, scene } = HUB, render = renderer.render, gl = renderer.getContext();
+    const shots = [], live = new Set();
+    // On the direct canvas the lettering mask let the page background show through the board.
+    const board = scene.getObjectByName('Arena scoreboard');
+    for (const level of ['low', 'high', 'medium', 'high', 'low']) {
+      document.querySelector(`#graphics [data-v=${level}]`).click();
+      const draws = [];
+      let masksBoard;
+      board.onAfterRender = () => { masksBoard = gl.isEnabled(gl.BLEND) && gl.getParameter(gl.BLEND_SRC_ALPHA) === gl.ZERO; };
+      renderer.render = function (world, eye) {
+        const target = this.getRenderTarget();
+        if (target && !live.has(target)) {
+          live.add(target);
+          target.addEventListener('dispose', () => live.delete(target));
+        }
+        const inputs = Object.values(world.children[0]?.material?.uniforms ?? {}).map(u => u.value);
+        draws.push({ world: world === scene, target, inputs });
+        render.call(this, world, eye);
+      };
+      await new Promise(done => requestAnimationFrame(done));
+      renderer.render = render;
+      const { width, height } = renderer.domElement;
+      shots.push({ level, masksBoard, live: live.size, draws: draws.map(({ world, target, inputs }) => ({
+        world, size: target ? [target.width / width, target.height / height] : null,
+        reads: draws.flatMap((d, i) => d.target && inputs.includes(d.target.texture) ? [i] : []),
+      })) });
+    }
+    return shots;
+  });
+  for (const { level, masksBoard, live, draws } of pictures) {
+    assert.equal(masksBoard, level === 'high', `lettering mask on ${level}`);
+    if (level === 'high') {
+      assert.deepEqual(draws, [
+        { world: true, size: [1, 1], reads: [] },
+        { world: false, size: [.25, .25], reads: [0] },
+        { world: false, size: null, reads: [0, 1] },
+      ]);
+      assert.equal(live, 2);
+    } else {
+      assert.deepEqual(draws, [{ world: true, size: null, reads: [] }]);
+      assert.equal(live, 0);
+    }
+  }
+  assert.deepEqual(hub.errors, []);
+});
+
+// The High finish mistook partial flower and leaf coverage for lettering and left those edges ungraded.
+test('High keeps foliage coverage out of the lettering mask', async (t) => {
+  const game = await openPage('hub.html', { draws: false });
+  t.after(() => game.close());
+  await game.open('#debug&views');
+  await game.until('!!window.HUB');
+  const { seen, leaks } = await game.page.evaluate(() => {
+    document.querySelector('#graphics [data-v=high]').click();
+    const gl = HUB.renderer.getContext(), seen = new Set(), leaks = new Set();
+    for (const mesh of HUB.parts.trees.children) {
+      if (!mesh.material.alphaToCoverage) continue;
+      mesh.onAfterRender = () => {
+        seen.add(mesh.name);
+        if (!gl.isEnabled(gl.SAMPLE_ALPHA_TO_COVERAGE) || !gl.isEnabled(gl.BLEND) ||
+            gl.getParameter(gl.BLEND_SRC_ALPHA) !== gl.ZERO || gl.getParameter(gl.BLEND_DST_ALPHA) !== gl.ONE) leaks.add(mesh.name);
+      };
+    }
+    hub.renderPark();
+    return { seen: [...seen], leaks: [...leaks] };
+  });
+  assert.ok(seen.includes('hero.blossoms') && seen.some(n => n.endsWith('.leaves')) && seen.includes('ring.woods'));
+  assert.deepEqual(leaks, []);
+  assert.deepEqual(game.errors, []);
+});
+
 // Intent: tell a hub player when graphics stop, and let them reload into a working hub.
 test('shows why the hub stopped drawing and reloads from the recovery button', async (t) => {
   const hub = await openPage('hub.html', { draws: false });

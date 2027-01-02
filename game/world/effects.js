@@ -1,10 +1,6 @@
 'use strict';
 /* ================= the screen effects, as passes of the postprocessing library ================= */
 // Every level runs these passes in this order. view: what renderFrame was asked to draw.
-// No pass swaps the composer's two pictures: the world is drawn into the first, each effect keeps targets of its own, and
-// the last pass joins them on the screen. The second picture is therefore never drawn to and takes no memory on the chip.
-class GamePass extends Pass{constructor(name){super(name,null,null);this.needsSwap=false;this.view=null}}
-
 class WorldPass extends GamePass{
   setSize(W,H){refl.rt.setSize(max(2,floor(W*GFX.mirror)),max(2,floor(H*GFX.mirror)));if(post.main.depthTexture)deep.size(W,H)}
   render(renderer,main){const o=this.view;

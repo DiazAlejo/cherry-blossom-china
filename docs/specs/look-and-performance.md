@@ -67,12 +67,16 @@
 | Warm interior gradient in hub lantern paper, with baked lamp light nearby | Yes | Yes | Yes |
 | Sun through hub lantern paper and a single batch of up to eight warm floor pools | No | No | Yes |
 | Light on the bed of shallow water | No | Still | Moves with the waves |
-| Glow round bright things, sun streaks, tone, colour and a darker rim | Yes | Yes | Yes |
+| In a match: glow round bright things, sun streaks, tone, colour and a darker rim | Yes | Yes | Yes |
+| In the hub: golden-hour exposure and warm courtyard air | Yes | Yes | Yes |
+| In the hub: soft glow round highlights, a colour grade and a faint darker rim | No | No | Yes |
 | Smoother edges | A filter | 2 samples a pixel and the filter | 4 samples a pixel |
 | Strong sharpening | Yes | No | No |
 | Shade in corners, worked out each frame at half size | No | No | Yes |
 | Light shafts read from the shadow map at quarter size | No | No | Yes |
 
+- The hub keeps one time of day and the same view on every level. Low and Medium use the existing exposure and fog and draw straight to the screen. High draws the world once into a shared colour and depth buffer. The match’s highlight filter picks up bright colours, including red lanterns, at a quarter of the drawing width and height. The final pass adds their glow, warms the light, cools the shade and darkens the edges slightly. Only the glow spreads; the view stays sharp and fills the window.
+- Keep the sheen of green plastic, lantern shadows on roofs and paving, the red gate, green spots, names and signs clear. The range blaster and the on-screen controls are drawn outside the grade.
 - Hub lantern caps and tassels stay opaque and do not glow. The pools use existing paper lamp anchors and add no shadowed point lights. The red gate and name tags stay readable.
 - Falling petals have a switch in Settings, under Picture, for the hub and matches alike. Until the player uses it, High has them and Low and Medium do not. The player's choice then holds on every level, until Restore defaults. Petals lying on the ground in a match always stay.
 - In the hub courtyard, falling petals are seeded, time-driven and drawn in one draw, round the two courtyard cherries, in the temple hall and over the east pond: 40 on Low and Medium and 120 on High. Every level warms the existing fog without adding a pass. High also marches the existing sun shadow map at a quarter of the drawing width and height for short, low sunbeams and distant mist.

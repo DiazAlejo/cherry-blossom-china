@@ -13,7 +13,7 @@ const pictures = [], picture = (line) => pictures[line] ??= (() => {
   x.fillStyle = '#2a1a1f'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(CHAT_LINES[line], 256, 52, 460); return canvasTex(c);
 })();
 function say(c, line) {
-  if (!c.bubble) { c.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false })); c.bubble.center.set(0.5, 0); c.bubble.renderOrder = 3; scene.add(c.bubble); }
+  if (!c.bubble) { c.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false, ...hub.labelInk })); c.bubble.center.set(0.5, 0); c.bubble.renderOrder = 3; scene.add(c.bubble); }
   c.bubble.material.map = picture(line); c.bubble.material.needsUpdate = true; c.bubble.visible = false; c.saying = SHOWN;
 }
 function signalled(c, signal) {

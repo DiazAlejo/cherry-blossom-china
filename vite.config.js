@@ -21,7 +21,7 @@ const __debugValue = (name, value) => { if (location.hash.includes('debug')) Obj
 `;
 const PRELUDE = {
   'index.html': "import * as THREE from 'three';\nimport { EffectComposer, Pass } from 'postprocessing';\nimport * as Rapier from '@dimforge/rapier3d';\nimport * as NetShared from '/backend/shared/browser.ts';\nimport { MeshoptDecoder } from 'meshoptimizer/decoder';\nimport modelsFile from '/models.bin?url';\nNetShared.useRapier(Rapier);\nglobalThis.THREE = THREE;\n__debugName('NetShared', () => NetShared);\n",
-  'hub.html': "import * as THREE from 'three';\nimport * as Rapier from '@dimforge/rapier3d';\nimport * as NetShared from '/backend/shared/browser.ts';\nimport { MeshoptDecoder } from 'meshoptimizer/decoder';\nimport modelsFile from '/models.bin?url';\nNetShared.useRapier(Rapier);\nimport { OrbitControls } from 'three/addons/controls/OrbitControls.js';\nglobalThis.THREE = THREE;\nhub.OrbitControls = OrbitControls;\n__debugName('NetShared', () => NetShared);\n",
+  'hub.html': "import * as THREE from 'three';\nimport { EffectComposer, Pass } from 'postprocessing';\nimport * as Rapier from '@dimforge/rapier3d';\nimport * as NetShared from '/backend/shared/browser.ts';\nimport { MeshoptDecoder } from 'meshoptimizer/decoder';\nimport modelsFile from '/models.bin?url';\nNetShared.useRapier(Rapier);\nimport { OrbitControls } from 'three/addons/controls/OrbitControls.js';\nglobalThis.THREE = THREE;\nhub.OrbitControls = OrbitControls;\n__debugName('NetShared', () => NetShared);\n",
 };
 
 const SCRIPT_TAG = /<script src="([^"]+)"><\/script>\n?/g;

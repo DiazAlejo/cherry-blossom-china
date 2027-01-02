@@ -16,7 +16,7 @@ canvas.addEventListener('webglcontextlost', () => {
   hub.graphicsLost = true;
   bootFailed('The hub’s graphics stopped.', true);
 });
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.97;
 renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, 0.08, 900);
 camera.rotation.order = 'YXZ';

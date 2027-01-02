@@ -5,7 +5,7 @@ const { camera, draw, HAZE, MAP, QUAD, renderer, rng, scene, sun, SUN, TREES } =
 const LOW = 40, HIGH = 120, START = 12;
 // Where wind carries petals away from the cherries: both sides of the temple hall, from under its ceiling, and the east pond. x, highest point, z.
 const BLOWN = [[-2.6, 4.2, -3], [4.8, 4.2, 3.4], [14.6, 4.5, -11.6]];
-const size = new THREE.Vector2(), warm = HAZE.color.clone().lerp(new THREE.Color(0.94, 0.73, 0.58), 0.20);
+const size = new THREE.Vector2(), warm = HAZE.color.clone().lerp(new THREE.Color(1, 0.73, 0.50), 0.32);
 let petals, shafts;
 
 function makePetals() {

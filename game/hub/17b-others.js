@@ -16,7 +16,7 @@ const at = {}, still = { seq: 0, forward: 0, right: 0, buttons: 0 };
 function nameTag(name) {
   const [c, x] = cv(512, 72); x.font = `700 46px ${COND}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 9; x.lineJoin = 'round'; x.strokeStyle = 'rgba(20,12,16,.8)'; x.fillStyle = '#fff6f2';
   x.strokeText(name, 256, 38, 490); x.fillText(name, 256, 38, 490);
-  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(c), transparent: true, depthWrite: false, fog: false, toneMapped: false })); tag.scale.set(1.42, 0.2, 1); scene.add(tag); return tag;
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(c), transparent: true, depthWrite: false, fog: false, ...hub.labelInk })); tag.scale.set(1.42, 0.2, 1); scene.add(tag); return tag;
 }
 
 // The hub's shadows are drawn once, so each soldier gets a soft shade underfoot instead.
