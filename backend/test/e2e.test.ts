@@ -96,10 +96,12 @@ describe('darts', () => {
     const arrived = (s: typeof shooter) => !s.path.length && Math.hypot(s.client.predictor!.state!.x - s.goal![0], s.client.predictor!.state!.z - s.goal![1]) < 0.3;
     await until(() => arrived(shooter) && arrived(target) && shooter.client.phase === PHASE.live, 15_000, 'both to be in place in a live match');
     await wait(500);
+    // At the chest, 0.35 m below the eye. A soldier holds their head ahead of their feet, so darts level with the eye mostly pass behind it.
     const aim = () => {
       const from = shooter.client.predictor!.state!;
       const to = shooter.client.remote(target.client.slot)!;
-      shooter.client.fire(0, Math.atan2(from.x - to.x, from.z - to.z), 0, 1);
+      const x = from.x - to.x, z = from.z - to.z;
+      shooter.client.fire(0, Math.atan2(x, z), -Math.atan2(0.35, Math.hypot(x, z)), 1);
     };
     let tries = 0;
     await until(() => {
