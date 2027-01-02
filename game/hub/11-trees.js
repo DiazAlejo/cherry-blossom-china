@@ -40,13 +40,15 @@ function limb(wood, a, b, r0, r1, seg, start, end, capped = false) {
     const A = o + i, B = A + seg + 1;
     wood.i.push(A, A + 1, B, A + 1, B + 1, B);
   }
-  if (capped) for (let i = 1, B = o + seg + 1; i < seg - 1; i++) wood.i.push(B, B + i, B + i + 1);
+  if (capped) for (let i = 1, B = o + seg + 1; i < seg - 1; i++) {
+    wood.i.push(o, o + i + 1, o + i, B, B + i, B + i + 1);
+  }
 }
 function treeGeometry(s, shade) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(s.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(s.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(s.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(shade.flatMap((v) => [v, v, v]), 3)); g.setIndex(s.i); return g; }
 function growTree(kind, seed) {
   const keep = hub.R; hub.R = rng(seed); const wood = shape(), leaves = shape(), deep = [], tips = [], cherry = kind === 'cherry', big = kind === 'woods';
   const grow = (p, dir, len, r, level) => { // each limb bends, then splits
-    let d = dir, q = p; for (let i = 0; i < (level ? 2 : 1); i++) { d = unit([d[0] + rr(-0.2, 0.2), d[1] + rr(-0.06, cherry ? 0.16 : 0.22), d[2] + rr(-0.2, 0.2)]); const n = q.map((v, j) => v + d[j] * len / 2), r1 = r * (i ? 0.62 : 0.8); limb(wood, q, n, r * (i ? 0.8 : 1), r1, [3, 4, 6, 8][level]); q = n; } if (level < 2) tips.push([q, level]);
+    let d = dir, q = p; for (let i = 0; i < (level ? 2 : 1); i++) { d = unit([d[0] + rr(-0.2, 0.2), d[1] + rr(-0.06, cherry ? 0.16 : 0.22), d[2] + rr(-0.2, 0.2)]); const n = q.map((v, j) => v + d[j] * len / 2), r1 = r * (i ? 0.62 : 0.8); limb(wood, q, n, r * (i ? 0.8 : 1), r1, [3, 4, 6, 8][level], undefined, undefined, kind === 'maple'); q = n; } if (level < 2) tips.push([q, level]);
     if (level) for (let i = 0, n = level > 2 ? 5 : 3, a0 = hub.R() * 6.28; i < n; i++) { const a = a0 + i / n * PI * 2 + rr(-0.35, 0.35), out = level > 2 ? rr(0.8, 1.15) : rr(0.55, 0.9), X = unit(cross(d, [0.31, 0.2, 0.93])), Z = cross(d, X); grow(q, unit(d.map((v, j) => v * 0.75 + (X[j] * cos(a) + Z[j] * sin(a)) * out)), len * rr(0.6, 0.8), r * 0.56, level - 1); }
   };
   grow([0, -0.1, 0], [0.05, 1, 0.03], 1.75, 0.2, 3);
