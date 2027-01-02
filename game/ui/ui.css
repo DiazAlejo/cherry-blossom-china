@@ -25,7 +25,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 #hitm{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px;opacity:0}
 #gun{position:absolute;right:28px;bottom:24px;display:flex;align-items:baseline;justify-content:flex-end;gap:8px;min-width:150px;padding:8px 22px 6px 28px;background:rgba(36,25,30,.84);border-bottom:3px solid var(--fox-lit);clip-path:polygon(14px 0,100% 0,100% 100%,0 100%);font-variant-numeric:tabular-nums}
 #gun.b{border-bottom-color:var(--heron-lit)}
-#gun b{font-size:52px;line-height:1}#gun small{font-size:24px}
+#gun b{font-size:52px;line-height:1}#gun small{font-size:24px}#gun span{display:grid;align-self:center;line-height:1.15}#gun i{font-style:normal;font-size:20px;opacity:.85}
 #stall{position:absolute;top:76px;left:50%;transform:translateX(-50%);padding:3px 14px;background:rgba(36,25,30,.78);font-size:18px;white-space:nowrap}
 #feed{position:absolute;right:24px;top:18px;display:grid;gap:4px;justify-items:end;font-size:20px;font-weight:700}
 #feed div{padding:3px 12px;background:rgba(36,25,30,.7);animation:tag 4.5s forwards}#feed .f{color:var(--fox-lit)}#feed .h{color:var(--heron-lit)}

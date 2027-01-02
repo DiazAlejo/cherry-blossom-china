@@ -50,7 +50,7 @@ export interface BotTarget extends Spot {
 }
 export interface BotPlayer extends BotTarget {
   mode: string; spot: BotCover | null; path: Spot[] | null; tm: number; seen: BotTarget | null;
-  last: Spot | null; think: number; react: number; aimP: number; mag: number; pump: number; rel: number;
+  last: Spot | null; think: number; react: number; aimP: number; mag: number; dartsLeft: number; pump: number; rel: number;
   duck: number; dside: number; alarm: boolean; stall?: number; was?: Spot;
   wait: number; sd: number; lim: number; shots: number; cy: number; adv: number;
   diveWait?: number; vaultWait?: number;
@@ -115,7 +115,7 @@ export function botBrain(field: BotField) {
     const y = yaw + gauss() * sk.err * move, p = pitch + gauss() * sk.err * B.shot.tilt * move;
     if (c.dive > 0 || c.vault > 0 || c.recover > 0) return;
     field.shot(c, y, p, v);
-    c.mag--; c.pump = upTo(B.shot.pause); c.wantYaw = yaw; c.wantPitch = pitch;
+    c.mag--; c.dartsLeft--; c.pump = upTo(B.shot.pause); c.wantYaw = yaw; c.wantPitch = pitch;
   };
   const elapse = (c: BotPlayer, dt: number) => { c.pump -= dt; c.tm += dt; c.duck -= dt; };
   return { brain: {
@@ -152,10 +152,10 @@ export function botBrain(field: BotField) {
       }
       c.react -= dt;
       if (c.rel > 0 && (c.rel -= dt / B.reload) <= 0) { c.rel = 0; c.mag = LOAD; }
-      const s = c.spot;
+      const s = c.spot, dry = c.dartsLeft <= 0;
       const shootNow = () => {
         const e = c.seen;
-        if (!e || (field.restrictToLastLook && e.out) || c.react >= 0 || c.pump >= 0 || c.mag <= 0 || c.rel || abs(angle(c.yaw, toward(c, e))) >= B.shot.facing) return;
+        if (!e || (field.restrictToLastLook && e.out) || c.react >= 0 || c.pump >= 0 || c.mag <= 0 || c.dartsLeft <= 0 || c.rel || abs(angle(c.yaw, toward(c, e))) >= B.shot.facing) return;
         const from = muzzle(c);
         // A muzzle poking through a thin piece cannot fire from its far side.
         if (!field.blocked(from) && clear(eye(c), from) && (clear(from, body(e)) || clear(from, head(e)))) { shoot(c, e, sk); c.shots++; }
@@ -168,7 +168,7 @@ export function botBrain(field: BotField) {
       } else if (!c.seen) {
         const heard = field.heardClimber?.(thief) ?? thief;
         c.last = { x: heard.x, z: heard.z };
-        if (!c.alarm && c.mode !== 'ring') { c.alarm = true; c.mode = 'go'; c.path = findPath(c, { x: heard.x + d * 7, z: range(-2, 2) }); }
+        if (!c.alarm && c.mode !== 'ring' && !dry) { c.alarm = true; c.mode = 'go'; c.path = findPath(c, { x: heard.x + d * 7, z: range(-2, 2) }); }
       }
       const humanCanRing = players.some(p => p.team === c.team && !p.out && w.isHuman(p));
       const won = w.cleared?.team === c.team && !ourClimber && (!humanCanRing || w.cleared.t < ROUND.ring - B.bell.yours);
@@ -191,7 +191,7 @@ export function botBrain(field: BotField) {
           sp = B.run; mx = dx / l; mz = dz / l;
           const near = c.path.length === 1 && l < 2.2;
           if (near && s?.st === 'prone') { cr = 1; pr = l < 1 ? 1 : 0; sp = B.toProne; } else if (near) cr = .4;
-          if (!c.seen || c.react > 0 || sp > 4 && c.tm < 1.1) { wy = atan2(-mx, -mz); rd = .12; wp = 0; }
+          if (!c.seen || c.react > 0 || dry || sp > 4 && c.tm < 1.1) { wy = atan2(-mx, -mz); rd = .12; wp = 0; }
           else { sp = B.shootRun; shootNow(); }
         }
       } else if (s) {
@@ -200,7 +200,7 @@ export function botBrain(field: BotField) {
         cr = s.st === 'stand' ? 0 : 1; pr = s.st === 'prone' ? 1 : 0;
         let hx = s.x, hz = s.z;
         if (c.mag <= 0 && !c.rel) { c.rel = 1; c.mode = 'hide'; c.tm = 0; field.reload(c); }
-        if (c.mode === 'hide' && c.tm > c.wait && !c.rel) {
+        if (c.mode === 'hide' && c.tm > c.wait && !c.rel && !dry) {
           c.mode = 'peek'; c.tm = 0; c.shots = 0; c.lim = 1 + floor(random() * B.cover.shots);
           const ez = c.last?.z ?? s.z + (random() - .5) * 8;
           c.sd = random() < B.cover.sameSide ? (ez > s.z ? 1 : -1) : (ez > s.z ? -1 : 1);
@@ -210,7 +210,7 @@ export function botBrain(field: BotField) {
           if (s.up) { pr = 0; cr = .92; }
           else { hz = s.z + c.sd * s.side! * .82; ln = c.sd * d * .9; cr = s.st === 'stand' ? .1 : .8; }
           if (c.tm > B.cover.settle) shootNow();
-          if (c.shots >= c.lim || c.tm > B.cover.look || c.duck > 0) {
+          if (c.shots >= c.lim || c.tm > B.cover.look || c.duck > 0 || dry) {
             c.mode = 'hide'; c.tm = 0; c.wait = upTo(B.cover.wait) / sk.agg; c.cy++;
           }
         }

@@ -1,6 +1,6 @@
 // Who a dart tags. Free of Cloudflare imports, like the rest of the match's rules; time is the room's step number.
 import {
-  BLASTERS, DART, EYES, HISTORY_SECONDS, KNEE_DOWN, LEAN, LOAD, RELOAD, REWIND_MS, SWAP, TRIGGER,
+  BLASTERS, DART, EYES, HISTORY_SECONDS, KNEE_DOWN, LEAN, LOAD, RELOAD, REWIND_MS, ROUND, SWAP, TRIGGER,
 } from '../shared/config.ts';
 import {
   newAmmo,
@@ -66,6 +66,8 @@ interface Shooter {
   /** The step when the open bolt finishes seating the next dart, or 0 when idle. */
   boltEndsAt: number;
   shots: number;
+  /** Darts this player may still fire in the point under way. */
+  dartsLeft: number;
 }
 
 /** Whether `meets` holds anywhere from just past `from` to `to`, looked at finely enough that no body slips between. */
@@ -183,6 +185,8 @@ export class Combat {
 
   forget(slot: number): void { this.shooters.delete(slot); }
 
+  dartsLeft(slot: number): number { return this.shooters.get(slot)?.dartsLeft ?? ROUND.darts; }
+
   /** Starts a magazine change like the game page's reload key. */
   reload(slot: number, now: number): boolean {
     const shooter = this.shooter(slot);
@@ -236,7 +240,7 @@ export class Combat {
     if (gun.rel > 0 || this.swapping(gun, now)) return false;
     if (!this.boltOver(gun, now)) return false;
     this.closeBolt(ammo);
-    if (!ammo.chamber) return false;
+    if (!ammo.chamber || !gun.dartsLeft) return false;
     if (shooter.state.dive > 0 || shooter.state.vault > 0 || shooter.state.recover > 0) return false;
 
     const { back, fwd, stab } = BLASTERS[shot.blaster];
@@ -250,6 +254,7 @@ export class Combat {
     ammo.chamber = false;
     gun.boltEndsAt = Math.max(gun.boltEndsAt, now) + (TRIGGER.rest + back + fwd) * this.tickHz;
     gun.shots++;
+    gun.dartsLeft--;
 
     const position = this.eyeOf(shooter.state);
     this.darts.push({
@@ -273,7 +278,7 @@ export class Combat {
   private shooter(slot: number): Shooter {
     let shooter = this.shooters.get(slot);
     if (!shooter) {
-      shooter = { held: 0, next: 0, swapEndsAt: 0, ammo: newAmmo(), rel: 0, boltEndsAt: 0, shots: 0 };
+      shooter = { held: 0, next: 0, swapEndsAt: 0, ammo: newAmmo(), rel: 0, boltEndsAt: 0, shots: 0, dartsLeft: ROUND.darts };
       this.shooters.set(slot, shooter);
     }
     return shooter;

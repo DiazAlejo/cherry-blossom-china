@@ -83,14 +83,15 @@ export class MatchBots {
         const { team, slot } = m, r = this.random;
         p = {
           ...m.authority.state, i: slot >> 1, team, climb: null, out: m.out, mode: 'go', spot: null, path: null,
-          tm: 0, seen: null, last: null, pump: 0, rel: 0, mag: LOAD, think: r() * BOTS.firstThink,
+          tm: 0, seen: null, last: null, pump: 0, rel: 0, mag: LOAD, dartsLeft: ROUND.darts, think: r() * BOTS.firstThink,
           react: 0, aimP: 0, duck: 0, dside: 0, alarm: false, wait: 0, sd: 0, lim: 0, shots: 0, cy: 0,
           adv: BOTS.advance.first[0] + r() * (BOTS.advance.first[1] - BOTS.advance.first[0]), wantYaw: null, wantPitch: null,
         };
         this.players.set(m, p);
         this.observers.set(p, m);
       }
-      Object.assign(p, m.authority.state, { climb: match.climbs.get(m.slot) ?? null, out: m.out });
+      // The room counts the darts, and refuses some shots a bot asks for.
+      Object.assign(p, m.authority.state, { climb: match.climbs.get(m.slot) ?? null, out: m.out, dartsLeft: this.combat.dartsLeft(m.slot) });
       if (opening && m.bot) this.brain.open(p);
       return p;
     });

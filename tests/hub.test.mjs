@@ -62,6 +62,24 @@ test('lets the blaster out only inside the shooting area', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: the ask that the hub's range stays unlimited while a match allows each player a point's darts.
+test('keeps firing on the range past the darts a match point allows', async () => {
+  await page.open();
+  await page.until('!!window.HUB');
+  const fired = await page.value(`(() => {
+    window.requestAnimationFrame = () => 0; HUB.show('walk');
+    const { me, gun, shoot } = HUB, press = (code) => dispatchEvent(new KeyboardEvent('keydown', { code })), play = (seconds) => { for (let i = 0; i < seconds * 60; i++) shoot(1 / 60); };
+    Object.assign(me, { x: 29, z: 14.7 }); press('KeyG'); play(1);
+    let fired = 0; gun.onFire = () => fired++;
+    // Three full magazines, more than a match point allows.
+    for (const darts of [25, 25, 25]) { for (let i = 0; i < darts; i++) { press('Enter'); play(0.7); } press('KeyR'); play(3); }
+    gun.onFire = null;
+    return fired;
+  })()`);
+  assert.equal(fired, 75);
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: "Scope stays hold right click": the hub's controls are fixed, whatever aim key the park saved.
 test('scopes with a held right button when the park saved another aim key', async (t) => {
   await page.open();
