@@ -173,6 +173,7 @@ test('leaves 1.2 m clear round the spot 1.7 m in from each end of every field', 
   }
 });
 
+// Intent: offline darts fly as the server's do, so the page's park wind, blowing here, must not push them.
 test('the field’s limits and a dart’s flight are the game page’s', () => {
   const [, margin] = /NX=FX\+([\d.]+),NZ=FZ\+\1,/.exec(page)!;
   for (const map of MAPS) {
@@ -181,7 +182,7 @@ test('the field’s limits and a dart’s flight are the game page’s', () => {
   }
 
   const theirs = pageDart(NetShared);
-  const dartForces = run({ ...math, min: Math.min, DART: theirs, mood: { wind: { x: 0, z: 0 } } },
+  const dartForces = run({ ...math, min: Math.min, DART: theirs, mood: { wind: { x: 0.6, z: -0.4 } } },
     `${between('function dartForces(d,h){', 'function bunkerHit')}return dartForces`);
   const h = 1 / 240;
   const position = { x: 0, y: 1.6, z: 0 }, velocity = { x: 30, y: 2, z: -20 };

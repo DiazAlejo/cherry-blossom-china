@@ -33,8 +33,9 @@ function fireDart(p,dir,v0,team,by,stab=1){let d=null,old=darts[0];for(let i=0;i
   d.v.copy(dir).multiplyScalar(v0);d.p.copy(p);if(p.y<NH){d.p.x=clamp(p.x,.07-NX,NX-.07);d.p.z=clamp(p.z,.07-NZ,NZ-.07)}d.from.copy(d.p); // a muzzle poked through the net still fires into it
   if(!d.id||d.team!==team){FOAM[team].toArray(dartI.instanceColor.array,d.i*3);sentC(d.i)}d.id=++dSeq;d.st=1;d.live=true;d.team=team;d.by=by;d.v0=v0;d.t=0;d.dk=0;d.wz=false;tiltCup(d,0,0);return d}
 const _l=new V3(),_n=new V3(),_a=new V3();
-function dartForces(d,h){ // one step of flight: quadratic drag against the moving air, gravity, and an off-axis lift that makes some darts hook
-  const wx=mood.wind.x*.5,wz=mood.wind.z*.5,rx=d.v.x-wx,ry=d.v.y,rz=d.v.z-wz,s=hypot(rx,ry,rz),k=DART.k*s;let ax=-k*rx,ay=-k*ry-DART.g,az=-k*rz;
+function dartForces(d,h){ // one step of flight: quadratic drag through still air, gravity, and an off-axis lift that makes some darts hook
+  // the park's wind stays out: the server flies darts without it, and it favoured one end of every field
+  const rx=d.v.x,ry=d.v.y,rz=d.v.z,s=hypot(rx,ry,rz),k=DART.k*s;let ax=-k*rx,ay=-k*ry-DART.g,az=-k*rz;
   if(d.live&&s>3){d.a+=d.sp*h;const l=hypot(rx,rz)||1,ux=-rz/l,uz=rx/l,vx=-ry*rx/(s*l),vy=l/s,vz=-ry*rz/(s*l),L=d.c*s*s*min(1,d.t*5),ca=cos(d.a),sa=sin(d.a);ax+=L*(ux*ca+vx*sa);ay+=L*vy*sa;az+=L*(uz*ca+vz*sa)}
   d.v.x+=ax*h;d.v.y+=ay*h;d.v.z+=az*h}
 function bunkerHit(x,y,z){if(y>2.8)return null;for(const b of bunkers){const dx=x-b.x,dz=z-b.z;if(dx*dx+dz*dz>b.rad*b.rad*1.1||y>b.h+.05)continue;const n=b.inside(dx*b.c-dz*b.s,y,dx*b.s+dz*b.c);if(n)return[b,n[0]*b.c+n[2]*b.s,n[1],-n[0]*b.s+n[2]*b.c]}return null}
@@ -136,5 +137,5 @@ function drawDarts(){uDp.value=3/(DART.r*innerHeight);let m=0;
     if(st===1)m=inFlight(d,d.p,d.v,d.t,d.q,m);else atRest(d);
     d.put=false;putDart(i)}
   dartI.count=dTop;trailI.count=m}
-// firing solution without wind or curve: launch pitch and flight time to a point r metres away and dy above the muzzle
+// firing solution without curve: launch pitch and flight time to a point r metres away and dy above the muzzle
 const {solve}=NetShared;
