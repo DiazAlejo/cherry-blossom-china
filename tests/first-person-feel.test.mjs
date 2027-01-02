@@ -322,8 +322,24 @@ test('queued maneuvers win in press order and fractional rendering does not move
     // The Tournament screen at (8.31, -2.44) obstructs the muzzle from its east side.
     place(8.59, -2.44, Math.PI / 2);
     const cover = shot();
+    const flat = bunkers.find((b) => b.type === 'bamboo' && b.x > 0 && b.z < 0);
+    place(flat.x + 0.4, flat.z + 0.3, 0);
+    key('keydown', 'KeyQ');
+    for (let i = 0; i < 60; i++) OTB.step(1 / 60, false);
+    const completed = { near: cam.near, projection: cam.projectionMatrix.toArray() };
+    const draw = renderFrame;
+    let preview;
+    renderFrame = () => {
+      cam.updateMatrixWorld(true);
+      const corners = [-1, 1].flatMap((u) => [-1, 1].map((v) =>
+        new V3(u, v, -1).applyMatrix4(cam.projectionMatrixInverse).applyMatrix4(cam.matrixWorld).x - flat.x));
+      preview = { near: cam.near, nearestCorner: Math.min(...corners) };
+    };
+    key('keydown', 'KeyA');
+    try { OTB.step(1 / 120, true); } finally { renderFrame = draw; }
+    const restored = { near: cam.near, projection: cam.projectionMatrix.toArray() };
     app.keys = {};
-    return { orders, open, cover };
+    return { orders, open, cover, clip: { completed, preview, restored } };
   })()`);
   t.diagnostic(JSON.stringify(seen));
   assert.deepEqual(seen.orders, [
@@ -332,6 +348,11 @@ test('queued maneuvers win in press order and fractional rendering does not move
   ]);
   assert.ok(seen.open.preview > 0.002 && seen.open.fromMuzzle < 1e-5, 'the open shot uses the step muzzle, not the drawn muzzle');
   assert.ok(seen.cover.preview > 0.002 && seen.cover.fromEye < 1e-5 && seen.cover.fromView > 0.001 && seen.cover.fromMuzzle > 0.2, 'near the folding screen the dart starts at the completed stance eye, not the camera');
+  const { completed, preview, restored } = seen.clip;
+  assert.ok(preview.near < completed.near - 0.001, 'the fractional view approaching a flat pulls in the near plane');
+  assert.ok(preview.nearestCorner > 0.032, 'every drawn near-plane corner stays on the player’s side of the flat');
+  assert.ok(Math.abs(restored.near - completed.near) < 1e-5, 'restores the completed step’s near distance');
+  assert.ok(restored.projection.every((n, i) => Math.abs(n - completed.projection[i]) < 1e-5), 'restores the actual projection as well');
   assert.deepEqual(page.errors, []);
 });
 

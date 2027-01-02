@@ -25,7 +25,7 @@ function playerEye(at,lift,h,a,to){
 }
 function drawMatchFrame(o){
   if(!game.drawEye){renderFrame(o);return}
-  // The preview needs its own near plane, but firing and cover checks use the completed-step camera.
+  // Fit the preview to cover only for drawing. Aim and muzzle use the completed camera; cover and fallback use the stance eye.
   const near=cam.near;stepEye.copy(cam.position);cam.position.copy(drawEye);
   try{fitNear();renderFrame(o)}finally{
     if(cam.near!==near){cam.near=near;cam.updateProjectionMatrix()}
