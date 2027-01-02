@@ -290,7 +290,9 @@ test('matches take the fields in turn, and each window builds the one its room p
       // The other window draws this player where the server has them. The largest correction would not do: a dropped
       // frame makes one of a few steps with page and server in full agreement.
       const [sx, sz] = await windows[1 - k].value(`(c => [c.x, c.z])(OTB.online.seats[${slots[k]}])`);
-      const [wall, edge] = named === 'tournament' ? [17.33, 16.33] : [21.9, 19.99];
+      // the face of the wall behind the start, read off the shared cover, less the walker's half width; z = 1.6 misses the bell's posts
+      const from = fx - 2, wall = from + 2 * groundOf(MAPS.find((m) => m.id === named)).meets({ x: from, y: 1, z: 1.6 }, { x: fx, y: 1, z: 1.6 }) - RADIUS;
+      const edge = named === 'tournament' ? 16.33 : 19.99;
       assert.ok(Math.abs(backed[k] - wall) < 0.05, `${named}: ${w.name} backed to ${backed[k]}, the wall stops at ${wall}`);
       assert.ok(Math.abs(Math.abs(z) - edge) < 0.05, `${named}: ${w.name} walked sideways to ${Math.abs(z)}, the field ends at ${edge}`);
       assert.ok(Math.hypot(sx - x, sz - z) < 0.05, `${named}: the server has ${w.name} at ${sx}, ${sz}, the page at ${x}, ${z}`);
