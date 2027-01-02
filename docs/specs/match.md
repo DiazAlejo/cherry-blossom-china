@@ -6,7 +6,7 @@ Lantern Foxes against Stone Herons, three each; the plastic colours are in the [
 
 The first point starts the Foxes at the west end and the Herons at the east end, and the teams swap ends at every countdown, after a point nobody wins too. `backend/shared/ends.ts` gives each team's end from the point number, online and offline, and the starts and first facing, the ladder each team climbs, the bots and the cut scene all follow it. Nothing on the field says whose end is whose. The score board and the hub's field board keep the Foxes first.
 
-Every field is inside nets and built from the same cover: flats and pop-up tents of fabric on white pipe, in lacquer red, ink and cream with large cherry blossoms, and the bell over its ladder. A flat is thin, and blocks darts and players where it is drawn. The long row on the tournament field stands 0.95 m and cannot be vaulted. `backend/shared/maps.ts` owns the layouts.
+Every field is inside nets and built from the same cover: flats and pop-up tents of fabric on white pipe, in lacquer red, ink and cream with large cherry blossoms, and the bell over its ladder. A flat is thin, and blocks darts and players where it is drawn. Each field has one long row, which stands 0.95 m and cannot be vaulted. `backend/shared/maps.ts` owns the layouts.
 
 | Field | Copies | Size (m) |
 |---|---|---|
