@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openPage } from './page.mjs';
 
-// The approved golden-hour finish shares one High picture with quarter-size bloom. Lowering quality must free both.
+// The approved golden-hour finish and temple shadows share one High picture. Lowering quality must free the effect targets.
 test('only High takes the hub offscreen, and releases its targets on a quality change', async (t) => {
   const hub = await openPage('hub.html', { draws: false, viewport: { width: 1280, height: 600 } });
   t.after(() => hub.close());
   // The overhead view is outside the courtyard mist, so it isolates the finish.
   await hub.open('#debug&views');
   await hub.until('!!window.HUB');
-  const pictures = await hub.page.evaluate(async () => {
+  const pictures = await hub.page.evaluate(() => {
     const { renderer, scene } = HUB, render = renderer.render, gl = renderer.getContext();
     const shots = [], live = new Set();
     // On the direct canvas the lettering mask let the page background show through the board.
@@ -29,25 +29,26 @@ test('only High takes the hub offscreen, and releases its targets on a quality c
         draws.push({ world: world === scene, target, inputs });
         render.call(this, world, eye);
       };
-      await new Promise(done => requestAnimationFrame(done));
-      renderer.render = render;
-      const { width, height } = renderer.domElement;
-      shots.push({ level, masksBoard, live: live.size, draws: draws.map(({ world, target, inputs }) => ({
-        world, size: target ? [target.width / width, target.height / height] : null,
-        reads: draws.flatMap((d, i) => d.target && inputs.includes(d.target.texture) ? [i] : []),
+      try { globalThis.hub.renderPark(); } finally { renderer.render = render; }
+      const size = renderer.getDrawingBufferSize(new THREE.Vector2()).toArray();
+      shots.push({ level, masksBoard, live: live.size, size, draws: draws.map(({ world, target, inputs }) => ({
+        world, size: target ? [target.width, target.height] : null,
+        reads: draws.flatMap((d, i) => d.target && (inputs.includes(d.target.texture) ||
+          (d.target.depthTexture && inputs.includes(d.target.depthTexture))) ? [i] : []),
       })) });
     }
     return shots;
   });
-  for (const { level, masksBoard, live, draws } of pictures) {
+  for (const { level, masksBoard, live, size, draws } of pictures) {
     assert.equal(masksBoard, level === 'high', `lettering mask on ${level}`);
     if (level === 'high') {
       assert.deepEqual(draws, [
-        { world: true, size: [1, 1], reads: [] },
-        { world: false, size: [.25, .25], reads: [0] },
-        { world: false, size: null, reads: [0, 1] },
+        { world: true, size, reads: [] },
+        { world: false, size: size.map(n => n >> 1), reads: [0] },
+        { world: false, size: size.map(n => n >> 2), reads: [0] },
+        { world: false, size: null, reads: [0, 1, 2] },
       ]);
-      assert.equal(live, 2);
+      assert.equal(live, 3);
     } else {
       assert.deepEqual(draws, [{ world: true, size: null, reads: [] }]);
       assert.equal(live, 0);

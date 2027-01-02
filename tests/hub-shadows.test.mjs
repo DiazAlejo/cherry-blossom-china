@@ -42,7 +42,8 @@ test('the temple samples the High world depth once without adding a Low shadow p
       };
       try {
         hub.renderPark();
-        return { world: world.map(target => target ? [target.width, target.height] : null), shade };
+        const size = renderer.getDrawingBufferSize(new THREE.Vector2()).toArray();
+        return { size, world: world.map(target => target ? [target.width, target.height] : null), shade };
       } finally {
         renderer.render = render;
         renderer.renderBufferDirect = renderBufferDirect;
@@ -53,21 +54,24 @@ test('the temple samples the High world depth once without adding a Low shadow p
   });
 
   const read = () => b.value('shadowFrame()');
-  const low = { world: [null], shade: [] };
-  assert.deepEqual(await read(), low);
+  const checkLow = async () => {
+    const { world, shade } = await read();
+    assert.deepEqual({ world, shade }, { world: [null], shade: [] });
+  };
+  await checkLow();
   await b.value(`document.querySelector('#graphics [data-v=high]').click()`);
   const checkHigh = async () => {
-    const size = await b.value('HUB.renderer.getDrawingBufferSize(new THREE.Vector2()).toArray()');
+    const { size, world, shade } = await read();
     const half = size.map(n => Math.floor(n / 2));
-    assert.deepEqual(await read(), { world: [size], shade: [{ size: half, samplesWorld: true }] });
+    assert.deepEqual({ world, shade }, { world: [size], shade: [{ size: half, samplesWorld: true }] });
     return size;
   };
   const first = await checkHigh();
-  await b.viewport({ width: 800, height: 500 });
+  await b.viewport({ width: 800, height: 480 });
   await b.value('hub.fit()');
   assert.notDeepEqual(await checkHigh(), first);
   await b.value(`observeShadowDisposal(); document.querySelector('#graphics [data-v=low]').click();`);
   assert.equal(await b.value('shadowDisposals'), 1);
-  assert.deepEqual(await read(), low);
+  await checkLow();
   assert.deepEqual(b.errors, []);
 });
