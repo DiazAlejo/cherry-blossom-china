@@ -51,7 +51,7 @@
 | GAME-06 | Reset, spawn, countdown, play, record, next point or end | Built offline and online; playtest recording remains offline |
 | GAME-07 | Out players watch a living teammate and can switch; they cannot act | Built offline and online |
 | GAME-08 | Offline matches against bots at three skill levels | Built |
-| GAME-09 | Four fields in the same Japanese cover (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the hub's title screen; new online matches rotate fields, while a held court keeps its field |
+| GAME-09 | Four fields in the same cover, flats and pop-up tents of fabric on white pipe (tournament, Shoot House, Shipment, PSP Dallas), one chosen at match start | Built: offline picked on the hub's title screen; new online matches rotate fields, while a held court keeps its field |
 | GAME-10 | Raw mouse on by default, with a fallback lock if the browser refuses it, and rebindable keys, mouse buttons and the wheel in the park and the offline match. Hip look matches between a match and the hub range with the pointer held or dragged | Built |
 | GAME-11 | Run-and-gun hip fire that follows the dot and clears your own cover, an optional scope, and faster darts | Built offline and online; the server uses the same speeds and spread |
 | GAME-12 | A tagged player sees the last four seconds again from behind the shooter, can skip it and can turn it off | Built offline |

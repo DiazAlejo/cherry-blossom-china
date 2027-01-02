@@ -1,6 +1,6 @@
 (function () {
 'use strict';
-const { MAP: { field }, scene, camera, canvasTex, cv, COND, LIT_MAX, Kit, box, cyl, face, lathe, shape, unit } = hub;
+const { MAP: { field }, scene, camera, canvasTex, cv, COND, LIT_MAX, Kit, box, face, shape, unit } = hub;
 const { atHubArena, COVER_KINDS, MAPS, ROUND, TEAM_SIZE, TEAMS, VESTS, Interpolator, climbRise, placements } = NetShared;
 const FRESH = 1.5, HOLD_FINAL = 8, DELAY = 0.24; // seconds; draw behind the 5 Hz feed without predicting through cover
 const cx = (field.x0 + field.x1) / 2, cz = (field.z0 + field.z1) / 2;
@@ -34,22 +34,17 @@ function paintScore(score) {
 }
 paintScore(null);
 
-const tints = { bamboo: 0x527255, bell: 0xb65133, dragon: 0x478176, casks: 0xc2a477, barrel: 0xc2a477, fuji: 0xaa7055, fujiS: 0xaa7055, keep: 0x8b8272, shrine: 0xa34e36, byobu: 0xa34e36 };
+// The cover's own red, ink and cream; the bell keeps its timber red
+const tints = { bell: 0xb65133, keep: 0x2c2830, bamboo: 0x2c2830, log: 0xeee6d2 };
 // Use the actual match's cover silhouettes, merged into a single mesh and fitted inside the hub's smaller net.
 function court(map) {
   const kit = new Kit('Field cover');
   for (const { type, x, z, r } of placements(map)) kit.within(x, 0, z, r, () => {
-    const ink = tints[type] ?? 0x996d48;
+    const ink = tints[type] ?? 0xc8312b;
     for (const part of COVER_KINDS[type].hit) {
       if ('b' in part) {
         const [x, y, z, hx, hy, hz, ry = 0] = part.b;
         kit.add('paint', box(hx * 2, hy * 2, hz * 2), x, y, z, ink, 0, ry);
-      } else if ('l' in part) {
-        const rings = part.l.map(([y, r]) => [r, y]);
-        kit.add('paint', lathe([[0, rings[0][1]], ...rings, [0, rings.at(-1)[1]]], 10), 0, 0, 0, ink);
-      } else if ('d' in part) {
-        const [r, half, y] = part.d;
-        kit.add('paint', cyl(r, r, half * 2, 10), 0, y, 0, ink, 0, 0, Math.PI / 2);
       } else {
         const [bottom, top, scale, ...ring] = part.p, g = shape();
         const foot = [], crown = [];

@@ -2,7 +2,7 @@
 // and the tests each load Rapier in their own way and hand it over with `useRapier`, so nothing here imports it.
 // Metres, x east, y up, z south.
 import type * as RapierModule from '@dimforge/rapier3d';
-import { MOVE } from './config.ts';
+import { LEAN, MOVE } from './config.ts';
 import { KINDS, type Shape } from './cover.ts';
 import { placements, type MapData } from './maps.ts';
 
@@ -10,7 +10,7 @@ type Rapier = typeof RapierModule;
 export interface Spot { x: number; z: number }
 export interface Point extends Spot { y: number }
 
-const { PI, SQRT1_2, abs, cos, hypot, max, sin } = Math;
+const { abs, cos, hypot, max, sin } = Math;
 
 let rapier: Rapier | null = null;
 /** Call once with a loaded Rapier, before anyone walks or shoots. */
@@ -27,8 +27,6 @@ const TALL = 1.75;
 /** Clear of the floor by more than GAP, or the floor underfoot would count as something walked into. */
 const LIFT = 0.05;
 const MIDDLE = (TALL + LIFT) / 2;
-/** Sides given to a round piece whose radius changes with height; it then lies within 5 mm of the true circle. */
-const SIDES = 24;
 
 // Rapier's collision groups: what a collider is in the upper half, what it may meet in the lower.
 const WALLS = 0x0001ffff, FLOORS = 0x0002ffff, WALKER = 0x0004ffff;
@@ -46,6 +44,7 @@ export class Ground {
   private controller!: RapierModule.KinematicCharacterController;
   private probe!: RapierModule.Shape;
   private tops = new Map<number, number>();
+  private pieces = new Map<number, number>();
 
   /** `build` adds the colliders. It waits for the first question asked, by when Rapier is loaded. */
   constructor(radius: number, build: (ground: Ground) => void) {
@@ -70,10 +69,11 @@ export class Ground {
     return this.world;
   }
 
-  /** A wall or a piece of cover. `top` is the height of the whole piece it belongs to, for a vault. */
-  solid(desc: RapierModule.ColliderDesc, at: Point, turn: Turn, top: number): void {
+  /** A wall or a piece of cover. `top` is the height of the whole piece it belongs to, for a vault; `piece` is that piece's place in `placements`, for a hit. */
+  solid(desc: RapierModule.ColliderDesc, at: Point, turn: Turn, top: number, piece = -1): void {
     const { handle } = this.world!.createCollider(desc.setTranslation(at.x, at.y, at.z).setRotation(turn).setCollisionGroups(WALLS));
     this.tops.set(handle, top);
+    this.pieces.set(handle, piece);
   }
 
   /** A raised floor, thin so that a look down from inside a step does not find its underside. */
@@ -115,6 +115,34 @@ export class Ground {
     if (!way.x && !way.y && !way.z) return Infinity;
     return this.ready().castRay(new (loaded().Ray)(from, way), 1, true, undefined, MEETS_WALLS)?.timeOfImpact ?? Infinity;
   }
+
+  /** What `meets` finds, with the piece and the way its face looks, all from one ray: a second look past the contact misses a graze. */
+  hit(from: Point, to: Point): { t: number; piece: number; normal: Point } | null {
+    const way = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+    if (!way.x && !way.y && !way.z) return null;
+    const met = this.ready().castRayAndGetNormal(new (loaded().Ray)(from, way), 1, true, undefined, MEETS_WALLS);
+    return met && { t: met.timeOfImpact, piece: this.pieces.get(met.collider.handle)!, normal: met.normal };
+  }
+
+  /** Metres from `at` to the nearest solid, 0 inside one; Infinity where nothing stands. */
+  clearance(at: Point): number {
+    const near = this.ready().projectPoint(at, true, undefined, MEETS_WALLS);
+    return near ? hypot(near.point.x - at.x, near.point.y - at.y, near.point.z - at.z) : Infinity;
+  }
+}
+
+/**
+ * The eye of a lean: carried aside and down from `body`, drawn back toward it by steps where cover is in the way, and
+ * all the way when no step is clear. The page's view, its eye of a stance and the server's darts lean by this one
+ * rule, each from its own `body`: where their heights differ, low cover can draw back one lean and not another.
+ */
+export function leanEye(ground: Ground, body: Point, yaw: number, lean: number): Point {
+  let side = lean * LEAN.side;
+  for (let k = 0; k <= 6; k++, side *= 0.7) {
+    const eye = { x: body.x + cos(yaw) * side, y: body.y - abs(lean) * LEAN.drop, z: body.z - sin(yaw) * side };
+    if (ground.meets(body, eye) > 1) return eye;
+  }
+  return body;
 }
 
 /** The collider for one shape of a piece, where it stands on that piece, and how it is turned there. */
@@ -124,18 +152,9 @@ function colliderOf(shape: Shape, r: number): { desc: RapierModule.ColliderDesc;
     const [x, y, z, hx, hy, hz, turn = 0] = shape.b;
     return { desc: ColliderDesc.cuboid(hx, hy, hz), x, y, z, turn: turned(r + turn) };
   }
-  if ('d' in shape) {
-    // Rapier's cylinder stands upright; this one is laid along x and then turned with its piece.
-    const [radius, half, y] = shape.d, { y: s, w: c } = turned(r);
-    return { desc: ColliderDesc.cylinder(half, radius), x: 0, y, z: 0, turn: { x: s * SQRT1_2, y: s * SQRT1_2, z: c * SQRT1_2, w: c * SQRT1_2 } };
-  }
   const points: number[] = [];
-  if ('p' in shape) {
-    const [y0, y1, top, ...ring] = shape.p;
-    for (let i = 0; i < ring.length; i += 2) points.push(ring[i], y0, ring[i + 1], ring[i] * top, y1, ring[i + 1] * top);
-  } else {
-    for (const [y, radius] of shape.l) for (let i = 0; i < SIDES; i++) points.push(radius * cos((2 * PI * i) / SIDES), y, radius * sin((2 * PI * i) / SIDES));
-  }
+  const [y0, y1, top, ...ring] = shape.p;
+  for (let i = 0; i < ring.length; i += 2) points.push(ring[i], y0, ring[i + 1], ring[i] * top, y1, ring[i + 1] * top);
   return { desc: ColliderDesc.convexHull(new Float32Array(points))!, x: 0, y: 0, z: 0, turn: turned(r) };
 }
 
@@ -146,11 +165,11 @@ const grounds = new Map<MapData, Ground>();
 export function groundOf(map: MapData): Ground {
   let ground = grounds.get(map);
   if (!ground) grounds.set(map, (ground = new Ground(RADIUS, (g) => {
-    for (const piece of placements(map)) {
+    for (const [i, piece] of placements(map).entries()) {
       const c = cos(piece.r), s = sin(piece.r), { h, hit } = KINDS[piece.type];
       for (const shape of hit) {
         const { desc, x, y, z, turn } = colliderOf(shape, piece.r);
-        g.solid(desc, { x: piece.x + x * c + z * s, y, z: piece.z - x * s + z * c }, turn, h);
+        g.solid(desc, { x: piece.x + x * c + z * s, y, z: piece.z - x * s + z * c }, turn, h, i);
       }
     }
   })));

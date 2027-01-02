@@ -99,8 +99,8 @@ test('lean follows the lean keys and drops while sprinting', () => {
 test('a match player is pushed out of the planter and cannot stand inside it', () => {
   let state = { ...emptyMove(), x: 5.12, z: -15 };
   for (let i = 0; i < 90; i++) state = step(state, press({ yaw: Math.PI }), 1 / 30, field, undefined, 'match');
-  // walking into the notch between two arms, which stops a walker more than a metre short of the middle
-  assert.ok(state.z > -15 && Math.hypot(state.x - 5.12, state.z + 12.2) > 1, `still at ${state.x}, ${state.z}`);
+  // two thin flats cross at 45 degrees to this walk, so the notch stops a 0.32 m walker about half a metre short of the middle
+  assert.ok(state.z > -15 && state.z < -12.2 && Math.hypot(state.x - 5.12, state.z + 12.2) > 0.45, `still at ${state.x}, ${state.z}`);
   assert.equal(clear({ x: 5.12, z: -12.2 }), false);
 });
 

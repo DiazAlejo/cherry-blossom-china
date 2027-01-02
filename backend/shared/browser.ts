@@ -2,8 +2,8 @@
 export { Interpolator, RoomClient } from './netcode.ts';
 export { webSocketTransport, faultyTransport } from './transport.ts';
 export { MAPS, mapOf, placements, ticketMap } from './maps.ts';
-export { BUTTON, emptyMove, giveWay, matchBounds, runDown, step, travel, walkAlong } from './movement.ts';
-export { useRapier, vaultAhead } from './physics.ts';
+export { BUTTON, dartEye, emptyMove, giveWay, matchBounds, runDown, step, travel, walkAlong } from './movement.ts';
+export { leanEye, useRapier, vaultAhead } from './physics.ts';
 export { CHEST_HOLD, joint, leg, trunk } from './figure.ts';
 export { BALL, FOOT, HEEL, HIP, LEG, newGait, restGait, stepGait } from './gait.ts';
 export { followed, paced } from './walker.ts';
@@ -17,4 +17,4 @@ export { atLadder, climbRise, ladderFoot } from './bell.ts';
 export { attackDir } from './ends.ts';
 export { PHASE, POINT_REASON } from './protocol.ts';
 export { botBrain, offlineBotPaths, botTrick } from './bots.ts';
-export { KINDS as COVER_KINDS } from './cover.ts';
+export { dragonZ, FLAT_HALF, KINDS as COVER_KINDS } from './cover.ts';

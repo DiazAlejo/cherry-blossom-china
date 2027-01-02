@@ -1,6 +1,6 @@
 // Who a dart tags. Free of Cloudflare imports, like the rest of the match's rules; time is the room's step number.
 import {
-  BLASTERS, DART, EYES, HISTORY_SECONDS, KNEE_DOWN, LEAN, LOAD, RELOAD, REWIND_MS, ROUND, SWAP, TRIGGER,
+  BLASTERS, DART, HISTORY_SECONDS, LOAD, RELOAD, REWIND_MS, ROUND, SWAP, TRIGGER,
 } from '../shared/config.ts';
 import {
   newAmmo,
@@ -12,7 +12,7 @@ import {
   type Vec,
 } from '../shared/darts.ts';
 import type { MapData } from '../shared/maps.ts';
-import type { MoveState } from '../shared/movement.ts';
+import { dartEye, type MoveState } from '../shared/movement.ts';
 import { groundOf, type Ground } from '../shared/physics.ts';
 import { newSecret, shotRng } from '../shared/rng.ts';
 import { Body, type Doing, type Place } from '../shared/soldier.ts';
@@ -23,16 +23,6 @@ export interface Target { slot: number; team: number; state: Doing; history: His
 export interface Shot { blaster: number; yaw: number; pitch: number; viewTick: number; ads?: number }
 
 export interface Hit extends Vec { by: number; slot: number }
-
-/** Eye height standing, crouched, prone, kneeling and sliding; a dart leaves from there. */
-export const EYE = [EYES.stand, EYES.crouch, EYES.prone, EYES.kneel, EYES.slide];
-
-/** Which entry of EYE a player is in. A vault uses the crouched one. */
-export function bodyOf({ stance, vault, slide, vx, vz }: Pick<MoveState, 'stance' | 'vault' | 'slide' | 'vx' | 'vz'>): number {
-  if (vault > 0) return 1;
-  if (slide > 0) return 4;
-  return stance === 3 && Math.hypot(vx, vz) > KNEE_DOWN ? 1 : stance;
-}
 
 const SUBSTEPS = 4;
 /** How finely a flight is tested against bodies, whose thinnest part, the blaster, is 6 cm through with a dart's own width. */
@@ -171,19 +161,9 @@ export class Combat {
     return true;
   }
 
-  /**
-   * Where a dart leaves from: the eye, carried aside by a lean. Where cover is in the way the eye is drawn back toward
-   * the body by the same steps as the game page's camera, and all the way when none of them is clear.
-   */
+  /** Where a dart leaves from. */
   eyeOf(state: MoveState): Vec {
-    const y = EYE[bodyOf(state)] + (state.hop || 0);
-    const body = { x: state.x, y, z: state.z };
-    let side = state.lean * LEAN.side;
-    for (let k = 0; k <= 6; k++, side *= 0.7) {
-      const eye = { x: state.x + Math.cos(state.yaw) * side, y: y - Math.abs(state.lean) * LEAN.drop, z: state.z - Math.sin(state.yaw) * side };
-      if (this.ground.meets(body, eye) > 1) return eye;
-    }
-    return body;
+    return dartEye(this.ground, state);
   }
 
   /**

@@ -24,9 +24,9 @@ export interface MapData {
 export interface Placement { type: string; x: number; z: number; r: number }
 
 const PI = Math.PI, Q = PI / 2;
-// A container: a chest (tansu) either side of a castle keep. Along lies down the field, across lies over it.
-// From a keep's middle to its chest's. The keep's upper wall is only 0.39 to a side and the chest 0.73, so past 1.12
-// a dart passes between them, under the keep's top roof.
+// A container: a chest (tansu) tent either side of a keep tent. Along lies down the field, across lies over it.
+// From a keep's middle to its chest's. The tents are 0.72 and 0.73 to a side, so at this distance their walls overlap:
+// a dart passes between two of them only above the walls, between the roofs.
 const JOIN = 1.09;
 const along = (a: number, z: number): Row[] => [['tansu', a - JOIN, z], ['keep', a, z], ['tansu', a + JOIN, z]];
 const across = (a: number, z: number): Row[] => [['tansu', a, z - JOIN, Q], ['keep', a, z], ['tansu', a, z + JOIN, Q]];
@@ -106,7 +106,7 @@ export function placements(map: MapData): Placement[] {
     ...map.once.map((row) => at(row)),
     ...[1, -1].flatMap((s) => [
       ...map.half.map((row) => at(row, s)),
-      // Two bamboo walls end to end behind each start.
+      // Two flats end to end behind each start, in the spot the layout calls bamboo.
       ...[-1.04, 1.04].map((z) => at(['bamboo', s * (map.fx - 0.35), z])),
       // The bell to ring, over its ladder, in front of them.
       at(['bell', s * (map.fx - ROUND.bellInset), 0, -s * Q]),

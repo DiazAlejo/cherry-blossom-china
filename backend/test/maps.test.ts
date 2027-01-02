@@ -8,6 +8,7 @@ import { mapOf } from '../shared/maps.ts';
 const { PI, cos, sin } = Math;
 // Above this the keep's roof slopes away from the chests, and a dart passes over the container, not through it.
 const TOP = 1.68;
+const HEIGHTS = [...Array.from({ length: 27 }, (_, i) => 0.1 + i * 0.06), TOP];
 const DEGREE = PI / 180;
 
 /**
@@ -17,7 +18,7 @@ const DEGREE = PI / 180;
  */
 function through(field: string, [x, z, turn]: number[], half: number, reach: number, steepest: number): string[] {
   const inCover = coverOf(mapOf(field)), clear: string[] = [];
-  for (let across = -half; across <= half; across += 0.04) for (let y = 0.1; y <= TOP; y += 0.06) for (let angle = -steepest; angle <= steepest; angle += steepest / 4) {
+  for (let across = -half; across <= half; across += 0.04) for (const y of HEIGHTS) for (let angle = -steepest; angle <= steepest; angle += steepest / 4) {
     const a = turn + angle * DEGREE, far = reach / cos(angle * DEGREE);
     let met = false;
     for (let s = -far; s <= far && !met; s += 0.025) met = inCover(x + across * cos(turn) + s * sin(a), y, z - across * sin(turn) + s * cos(a));

@@ -6,7 +6,7 @@ Lantern Foxes against Stone Herons, three each; the plastic colours are in the [
 
 The first point starts the Foxes at the west end and the Herons at the east end, and the teams swap ends at every countdown, after a point nobody wins too. `backend/shared/ends.ts` gives each team's end from the point number, online and offline, and the starts and first facing, the ladder each team climbs, the bots and the cut scene all follow it. Nothing on the field says whose end is whose. The score board and the hub's field board keep the Foxes first.
 
-Every field is inside nets and built from the same Japanese cover pieces. `backend/shared/maps.ts` owns the layouts.
+Every field is inside nets and built from the same cover: flats and pop-up tents of fabric on white pipe, in lacquer red, ink and cream with large cherry blossoms, and the bell over its ladder. A flat is thin, and blocks darts and players where it is drawn. Each field has one long row, which stands 0.95 m and cannot be vaulted. `backend/shared/maps.ts` owns the layouts.
 
 | Field | Copies | Size (m) |
 |---|---|---|
@@ -36,7 +36,7 @@ The bell is the only objective; there is no flag. The server decides the bell, c
 - A bell hangs over a three-step ladder at each start. You ring the other side's.
 - Hold F to climb, about 4 seconds, blaster away. Letting go or being tagged drops you and resets the climb. One climber per ladder.
 - The bell, its clapper and its rope are moved by Rapier, in `game/match/bell-swing.js`. The ringing hand draws the rope three times. Each strike of the clapper on the bell is one sound, louder for a harder strike. The swing decides nothing: the point is won when the climb ends.
-- From the last step your view looks up at the bell, over the bamboo.
+- From the last step your view looks up at the bell, over the tall flats.
 - If one side is all out, the other has 20 seconds to ring; then a short scene rings it for them.
 
 After 3 minutes the side with more players standing wins the point; level sides, or everyone out together, score nothing.
@@ -49,7 +49,7 @@ A bot replaces a player who is still disconnected when the next point starts. A 
 
 ## Out players
 
-The camera follows a living teammate; click or Space moves to the next. When your side has nobody left, it follows an opponent. Out players cannot move, fire or use objectives. When cover comes between the camera and the player it shows, such as the bamboo behind each start, the camera goes round the player to a clear view. A replay's camera does the same.
+The camera follows a living teammate; click or Space moves to the next. When your side has nobody left, it follows an opponent. Out players cannot move, fire or use objectives. When cover comes between the camera and the player it shows, such as the tall flats behind each start, the camera goes round the player to a clear view. A replay's camera does the same.
 
 Before that, an offline match replays your own tag: the last four seconds, seen from behind whoever hit you, with the dart's path marked. It starts 1.7 seconds after the hit. Any key or click ends it, and Replay your tag in Settings turns it off. The match runs on underneath, so the ring scene or the next point cuts the replay short. It draws on the last five seconds of all six players and the darts, sampled 30 times a second into a fixed buffer under 1 MB.
 
@@ -79,6 +79,8 @@ Through the scope the mouse turns at a share of its speed from the hip, in match
 
 A dive throws you about 2.5 m into prone and takes a short recovery. A vault carries you over cover up to 1.1 m tall in about half a second with the blaster down; taller cover makes the press a plain jump. No dart leaves during either or during the recovery. These distances are starting values to tune by play. `backend/shared/config.ts` owns the numbers of every move.
 
+A lean carries your eye only as far as there is room: it stops short of cover in the way, so your view and your darts stay on your side of a flat. Online, the server's dart flies from the eye of your stance, which does not ease or bob as your view does.
+
 Standing players block each other. Online the one who moves stops or slides past, and the one who stands is not pushed; offline the bots make way for you. The page can draw a tagged player walking off; their server position does not move.
 
 ## Blasters
@@ -95,7 +97,7 @@ Each blaster keeps its own darts and magazines. Changing to another takes 0.5 se
 
 In a match, a player fires at most 60 darts in a point, one total across all three blasters, and so does a bot, offline and online. Darts left in a magazine that is changed out do not count. The count refills at each countdown, and the panel at bottom right shows what is left. Online the server counts and refuses the 61st shot. The hub's range and drill have no limit.
 
-Hip fire is the normal way to shoot, and the scope is optional. A hip shot goes toward what the dot covers, and leaves from the eye when your own cover is between the muzzle and that point. Spread is .004 from the hip and .0025 scoped. Crouch and kneel take 0.85 of it and prone 0.8. Moving adds .0015 and a jump adds .01; leaning and popping up add nothing. Midnight takes 0.6 of the total. Sprinting blocks fire. The scope has no range marks except Midnight's 30 m mark.
+Hip fire is the normal way to shoot, and the scope is optional. In your own game, a hip shot goes toward what the dot covers. It leaves from the muzzle, or from the eye of your stance when cover stands in the muzzle's way or between that eye and the point, so real cover stops it. Online the server's dart, which decides hits, flies along your view from that eye. Spread is .004 from the hip and .0025 scoped. Crouch and kneel take 0.85 of it and prone 0.8. Moving adds .0015 and a jump adds .01; leaning and popping up add nothing. Midnight takes 0.6 of the total. Sprinting blocks fire. The scope has no range marks except Midnight's 30 m mark.
 
 ## Bots
 

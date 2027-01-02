@@ -1,7 +1,7 @@
-import { MOVE, type RoomKind } from './config.ts';
+import { EYES, KNEE_DOWN, MOVE, type RoomKind } from './config.ts';
 import { floorAt } from './hub.ts';
 import type { MapData } from './maps.ts';
-import { groundOf, vaultAhead, type Ground, type Spot } from './physics.ts';
+import { groundOf, leanEye, vaultAhead, type Ground, type Point, type Spot } from './physics.ts';
 
 export { RADIUS } from './physics.ts';
 
@@ -37,6 +37,24 @@ export const emptyMove = (): MoveState => ({
   x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, stance: 0, hop: 0, vy: 0, slide: 0, lean: 0, held: 0,
   dive: 0, vault: 0, recover: 0,
 });
+
+/** Eye height standing, crouched, prone, kneeling and sliding. */
+export const EYE = [EYES.stand, EYES.crouch, EYES.prone, EYES.kneel, EYES.slide];
+
+/** Which entry of EYE a player is in. A vault uses the crouched one. */
+export function bodyOf({ stance, vault, slide, vx, vz }: Pick<MoveState, 'stance' | 'vault' | 'slide' | 'vx' | 'vz'>): number {
+  if (vault > 0) return 1;
+  if (slide > 0) return 4;
+  return stance === 3 && Math.hypot(vx, vz) > KNEE_DOWN ? 1 : stance;
+}
+
+/**
+ * The eye of a player's stance over their hop, carried by a lean. The server's darts start there; the page checks its
+ * own shot from there and falls back to it, while its camera springs, bobs and sways about it.
+ */
+export function dartEye(ground: Ground, state: Pick<MoveState, 'x' | 'z' | 'hop' | 'yaw' | 'lean' | 'stance' | 'vault' | 'slide' | 'vx' | 'vz'>): Point {
+  return leanEye(ground, { x: state.x, y: EYE[bodyOf(state)] + (state.hop || 0), z: state.z }, state.yaw, state.lean);
+}
 
 const SUBSTEP = 1 / 60;
 const GRAVITY = 9.81;

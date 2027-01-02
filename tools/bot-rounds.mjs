@@ -114,7 +114,6 @@ function mapSvg(field, places, title) {
       let ring = [];
       if ('b' in h) { const [x, , z, hx, , hz, t = 0] = h.b, a = Math.cos(t), b = Math.sin(t); ring = box(hx, hz).map(([u, w]) => [x + u * a + w * b, z - u * b + w * a]); }
       else if ('p' in h) for (let i = 3; i < h.p.length; i += 2) ring.push([h.p[i], h.p[i + 1]]);
-      else if ('d' in h) ring = box(h.d[1], h.d[0]);
       return ring.length ? `<polygon points="${ring.map(at).join(' ')}" fill="#444"/>` : '';
     });
   });

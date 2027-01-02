@@ -4,12 +4,12 @@
 import assert from 'node:assert/strict';
 import { createCipheriv } from 'node:crypto';
 import { test } from 'node:test';
-import { Combat, EYE } from '../server/combat.ts';
+import { Combat } from '../server/combat.ts';
 import { History } from '../server/history.ts';
-import { RATES } from '../shared/config.ts';
+import { LEAN, RATES } from '../shared/config.ts';
 import { coverOf } from '../shared/cover.ts';
-import { MAPS } from '../shared/maps.ts';
-import { emptyMove, matchBounds, type MoveState } from '../shared/movement.ts';
+import { MAPS, placements } from '../shared/maps.ts';
+import { emptyMove, EYE, matchBounds, type MoveState } from '../shared/movement.ts';
 import { shotRng } from '../shared/rng.ts';
 import '../tools/rapier.ts';
 import { STEADY } from './steady-darts.ts';
@@ -174,6 +174,15 @@ test('no lean carries the eye into cover or through it, on any field', () => {
     }
   }
   assert.ok(clear > 2000 && drawnBack > 50, `${clear} clear and ${drawnBack} drawn back say little`);
+});
+
+// Intent: cover blocks where it is drawn, and a lean stops at it. Beside a thin flat the whole lean would cross it, so
+// the online dart leaves from the next step of the lean, short of the fabric.
+test('a lean into a thin flat leaves the dart from the second step of the lean', () => {
+  const flat = placements(MAPS[0]).find((p) => p.type === 'bamboo' && p.x > 0 && p.z < 0)!;
+  // Facing north, a lean to the right goes east, into the flat 0.4 m away.
+  const eye = new Combat(HZ, MAPS[0]).eyeOf(stand(flat.x - 0.4, flat.z - 0.66, { lean: 1 }));
+  assert.ok(Math.abs(flat.x - eye.x - (0.4 - LEAN.side * 0.7)) < 1e-9, `the eye is ${flat.x - eye.x} m from the flat's middle line`);
 });
 
 test('a leaning body is hit where it leans, not where it would stand upright', () => {
