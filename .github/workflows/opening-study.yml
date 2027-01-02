@@ -1,5 +1,14 @@
 name: Opening study
-on: pull_request
+# About an hour a field, so it runs when the bots' decisions or the study itself change, or by hand.
+on:
+  pull_request:
+    paths:
+      - backend/shared/bots.ts
+      - game/match/bots.js
+      - tools/bot-rounds.mjs
+      - tools/bot-rounds-page.js
+      - .github/workflows/opening-study.yml
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -9,11 +18,11 @@ jobs:
       matrix:
         field: [tournament, shoothouse, shipment, dallas]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'

@@ -16,7 +16,10 @@ const BALANCE_ROUNDS = 1664, MIN_WIN_SHARE = .45, MAX_WIN_SHARE = .55;
 export const TACTICS = ['std', 'hold', 'rush', 'rush1', 'late1', 'push', 'lead', 'nododge'];
 
 const PLAN_PAIRS = OPENINGS.flatMap(a => OPENINGS.filter(b => a !== b).map(b => [a, b]));
-const STUDY_ROUNDS = 420; // a multiple of the 12 ordered pairs
+// A multiple of the 12 ordered pairs. Each plan then decides about 830 points, enough that four even plans on four fields stay under
+// the 55% cap in about 97 runs of 100; at a quarter of that they did in about 23.
+const STUDY_ROUNDS = 1680;
+const ADAPTIVE_ROUNDS = 420;  // the adaptive series only has to show selection share, side balance and length
 // With end swapping, an unshifted 12-round cycle would pin each ordered pair to one starting end.
 const pairAt = (i) => PLAN_PAIRS[(i + Math.floor(i / PLAN_PAIRS.length) % 2) % PLAN_PAIRS.length];
 
@@ -34,7 +37,7 @@ const HELP = `node tools/bot-rounds.mjs [options]
   --balance  play equal Club bots in game order, on all fields by default (${BALANCE_ROUNDS} seeds per field);
              exit unsuccessfully if a field has no winner in any round, or either side or either end wins outside
              45–55% of decided rounds
-  --openings  pair all four openings evenly, then play an adaptive series; default ${STUDY_ROUNDS} seeds per field.
+  --openings  pair all four openings evenly (default ${STUDY_ROUNDS} seeds per field), then play ${ADAPTIVE_ROUNDS} adaptive rounds.
               Checks plan wins, selection share, adaptive side balance and Tournament length. Also checks Rookie and Pro on Tournament.`;
 
 export function options(args) {
@@ -74,7 +77,7 @@ export async function playRounds(field, { rounds, from, foxes, herons, level, or
     }
     if (openings) {
       const adaptive = [], skills = [[], [], []];
-      for (let seed = from; seed < from + rounds; seed++) adaptive.push(await play(seed, 0, { adaptive: true }));
+      for (let seed = from; seed < from + Math.min(rounds, ADAPTIVE_ROUNDS); seed++) adaptive.push(await play(seed, 0, { adaptive: true }));
       if (field === 'tournament') for (const skill of [0, 1, 2]) {
         for (let i = 0; i < 120; i++) skills[skill].push(await play(from + rounds + i, 0, { level: skill, plans: pairAt(i) }));
       }
