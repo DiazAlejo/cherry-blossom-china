@@ -53,6 +53,8 @@ export interface BotPlayer extends BotTarget {
   duck: number; dside: number; alarm: boolean; stall?: number; was?: Spot;
   wait: number; sd: number; lim: number; shots: number; cy: number; adv: number;
   diveWait?: number; vaultWait?: number;
+  /** The Bell runner, until it breaks for the ladder. */
+  holdsRun?: boolean;
   dive: number; vault: number; recover: number; wantYaw: number | null; wantPitch: number | null;
 }
 interface BotDart { live: boolean; team: number; p: Point; v: Point; dk: number }
@@ -105,6 +107,8 @@ export function botBrain(field: BotField) {
   const upTo = ([a, b]: readonly number[]) => a + random() * b;
   const gauss = () => { let u = 0; while (!u) u = random(); return sqrt(-2 * Math.log(u)) * cos(2 * PI * random()); };
   const climber = (players: BotWorld['players'], team: number) => players.find(p => p.team === team && !p.out && p.climb != null);
+  /** Players still standing on a side, less those on the other. */
+  const ahead = (players: BotWorld['players'], team: number) => players.reduce((n, p) => p.out ? n : n + (p.team === team ? 1 : -1), 0);
   const ringing = (w: BotWorld, c: BotPlayer) => w.players.some(p => p !== c && !w.isHuman(p) && !p.out && p.team === c.team && (p.mode === 'ring' || p.climb != null));
   const taken = (w: BotWorld, c: BotPlayer, s: BotCover) => w.players.some(p => p !== c && !p.out && (w.isHuman(p) ? hypot(p.x - s.x, p.z - s.z) < 1.3 : p.spot === s));
   const go = (c: BotPlayer, s: BotCover | null) => { if (s) { c.spot = s; c.path = findPath(c, s); c.mode = 'go'; c.tm = 0; } };
@@ -167,7 +171,7 @@ export function botBrain(field: BotField) {
           used.add(spot);
           go(c, spot);
         }
-        if (c === runner) ring(c);
+        c.holdsRun = c === runner;
       }
     },
     finishOpening(bots: readonly BotPlayer[]) {
@@ -224,6 +228,12 @@ export function botBrain(field: BotField) {
         c.last = { x: heard.x, z: heard.z };
         if (!c.alarm && c.mode !== 'ring' && !dry) { c.alarm = true; c.mode = 'go'; c.path = findPath(c, { x: heard.x + d * 7, z: range(-2, 2) }); }
       }
+      // A lone run at Go meets a whole side's fire.
+      if (c.holdsRun && (ahead(players, c.team) > 0 || ROUND.seconds - w.clock >= B.opening.runnerWait)) {
+        c.holdsRun = false;
+        // A fresh clock, so the runner sprints off before it turns to shoot.
+        if (!ringing(w, c)) { ring(c); c.tm = 0; }
+      }
       const humanCanRing = players.some(p => p.team === c.team && !p.out && w.isHuman(p));
       const won = w.cleared?.team === c.team && !ourClimber && (!humanCanRing || w.cleared.t < ROUND.ring - B.bell.yours);
       if (won && c.mode !== 'ring' && !ringing(w, c)) ring(c);
@@ -270,7 +280,7 @@ export function botBrain(field: BotField) {
         }
         c.adv -= dt;
         if (c.adv < 0 && c.mode === 'hide') {
-          const odds = players.reduce((n, p) => p.out ? n : n + (p.team === c.team ? 1 : -1), 0);
+          const odds = ahead(players, c.team);
           c.adv = range(...B.advance.again) / (1 + max(0, odds) * B.advance.ahead) / sk.agg;
           if ((odds >= 1 || w.clock < B.bell.clock) && s.depth > B.bell.depth && !ringing(w, c) && !ourClimber && random() < B.bell.chance) ring(c);
           else if (random() < B.advance.chance + B.advance.more * max(0, odds)) advance(w, c, s);
