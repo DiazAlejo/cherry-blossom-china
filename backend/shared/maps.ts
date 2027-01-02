@@ -25,8 +25,8 @@ export interface Placement { type: string; x: number; z: number; r: number }
 
 const PI = Math.PI, Q = PI / 2;
 // A container: a chest (tansu) tent either side of a keep tent. Along lies down the field, across lies over it.
-// From a keep's middle to its chest's. The tents are 0.72 and 0.73 to a side, so at this distance they overlap and
-// no dart passes between them.
+// From a keep's middle to its chest's. The tents are 0.72 and 0.73 to a side, so at this distance their walls overlap:
+// a dart passes between two of them only above the walls, between the roofs.
 const JOIN = 1.09;
 const along = (a: number, z: number): Row[] => [['tansu', a - JOIN, z], ['keep', a, z], ['tansu', a + JOIN, z]];
 const across = (a: number, z: number): Row[] => [['tansu', a, z - JOIN, Q], ['keep', a, z], ['tansu', a, z + JOIN, Q]];
