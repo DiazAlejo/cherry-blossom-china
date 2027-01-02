@@ -3,7 +3,8 @@
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { ROUND } from '../backend/shared/config.ts';
+import { FIRST_VEST, NO_TEAM, RATES, ROUND } from '../backend/shared/config.ts';
+import { encodeServer, NO_SLOT, PHASE } from '../backend/shared/protocol.ts';
 import { openGame, page,  key, FIELDS, POSES, TOUCHING, addArmAngles, addFingerGaps, addPosed, cameBack, click, down, focused, fresh, loseGraphics, match, open, openField, play, press, ready, screen, shown, still, text, trustedClick, until, up, uploaded, value } from './game-helpers.mjs';
 
 before(openGame);
@@ -162,6 +163,40 @@ test('shows only the score and the darts during a match', async () => {
   await press('KeyR');
   await play(0.3);
   assert.deepEqual(await bullets(), ['swapping', `${ROUND.darts - 1} left`]);
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: a page that came back during a point showed full blasters and a full count while the room kept the real ones.
+test('shows what the room says your blasters still hold when you come back during a point', async (t) => {
+  // A room that takes the connection and never answers; the test says for it what a match room says to a returning player.
+  const sockets = [];
+  const room = createServer().on('upgrade', (request, socket) => sockets.push(socket));
+  await new Promise((ok) => room.listen(0, '127.0.0.1', ok));
+  t.after(() => { sockets.forEach((socket) => socket.destroy()); room.close(); });
+  await value('localStorage.clear()').catch(() => {});
+  await open(`#debug&room=ws://127.0.0.1:${room.address().port}`);
+  await until(ready);
+  await click('#play');
+  const say = (...messages) => value(`for (const bytes of ${JSON.stringify(messages.map((m) => [...encodeServer(m)]))}) OTB.net.transport.onMessage(Uint8Array.from(bytes))`);
+  const bullets = () => value(`[...document.querySelectorAll('#gun b, #gun small, #gun i')].map((e) => e.textContent)`);
+  const full = { mag: 24, chamber: true, spare: 4 };
+  await say(
+    { type: 'welcome', slot: 0, team: 0, map: 0, ...RATES.match },
+    { type: 'joined', slot: 0, team: 0, vest: FIRST_VEST, name: 'You' },
+    { type: 'phase', phase: PHASE.live, remainingMs: 150_000, match: { round: 1, score: [0, 0], pointTeam: NO_TEAM, reason: 0, ringer: NO_SLOT, clearedTeam: NO_TEAM, clearedMs: 0 } },
+    { type: 'blasters', held: 1, reload: 0, dartsLeft: 57, ammo: [{ mag: 22, chamber: true, spare: 5 }, { mag: 23, chamber: true, spare: 4 }, full] },
+  );
+  assert.deepEqual(await bullets(), ['24', '/ 4', '57 left']);
+  await press('Digit1');
+  await play(1);
+  assert.deepEqual(await bullets(), ['23', '/ 5', '57 left']);
+
+  // A magazine change still under way finishes on the page as it does in the room.
+  await say({ type: 'blasters', held: 0, reload: 0.5, dartsLeft: 57, ammo: [{ mag: 0, chamber: true, spare: 5 }, full, full] });
+  await play(0.1);
+  assert.deepEqual(await bullets(), ['swapping', '57 left']);
+  await play(1.2);
+  assert.deepEqual(await bullets(), ['25', '/ 4', '57 left']);
   assert.deepEqual(page.errors, []);
 });
 

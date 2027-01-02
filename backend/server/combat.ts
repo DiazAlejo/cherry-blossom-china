@@ -14,6 +14,7 @@ import {
 import type { MapData } from '../shared/maps.ts';
 import { dartEye, type MoveState } from '../shared/movement.ts';
 import { groundOf, type Ground } from '../shared/physics.ts';
+import type { Blasters } from '../shared/protocol.ts';
 import { newSecret, shotRng } from '../shared/rng.ts';
 import { Body, type Doing, type Place } from '../shared/soldier.ts';
 import type { History } from './history.ts';
@@ -138,6 +139,13 @@ export class Combat {
   forget(slot: number): void { this.shooters.delete(slot); }
 
   dartsLeft(slot: number): number { return this.shooters.get(slot)?.dartsLeft ?? ROUND.darts; }
+
+  /** Null where the slot has not touched a blaster, so holds what a new page starts with. */
+  blasters(slot: number): Blasters | null {
+    const shooter = this.shooters.get(slot);
+    // The one a change is bringing up: the room takes shots from no other.
+    return shooter ? { held: shooter.next, reload: shooter.rel, dartsLeft: shooter.dartsLeft, ammo: shooter.ammo } : null;
+  }
 
   /** Starts a magazine change like the game page's reload key. */
   reload(slot: number, now: number): boolean {

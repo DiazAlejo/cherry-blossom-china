@@ -135,6 +135,13 @@ export class MatchRoom extends Room {
     this.botPlay = null;
   }
 
+  protected override activate(member: Member): void {
+    super.activate(member);
+    // After the phase: a page that hears of a countdown starts the point by filling its blasters.
+    const kept = this.combat.blasters(member.slot);
+    if (kept) this.broadcast({ type: 'blasters', ...kept }, [member]);
+  }
+
   protected connected(member: Member): void {
     const { playerId: id, team } = member;
     if (!this.totals.has(id)) this.totals.set(id, { id, team, tags: 0, bells: 0 });

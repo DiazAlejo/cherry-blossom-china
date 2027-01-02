@@ -23,6 +23,8 @@ const gun={line:null,  // the online room that judges the shots; null offline an
  // `darts` is what a point allows; the hub's range has no limit
  refill(darts=Infinity){this.dartsLeft=darts;this.state=BL.map(b=>({mag:LOAD-1,spare:b.mags,chamber:true}));this.rel=this.swapT=this.q=this.rack=0;this.cy=9;this.lower=this.stow=0;this.primed=true;this.kickZ=this.kickP=0},
  get s(){return this.state[this.id]},
+ // what the room kept for you while you were away. A blaster you picked while joining stays in hand: the room has been told of it
+ resume({held,reload,dartsLeft,ammo}){this.state=ammo;this.dartsLeft=dartsLeft;if(!this.id&&!this.swapT)this.id=held;this.rel=this.id===held?reload:0;this.primed=this.s.chamber||!this.s.mag;this.cy=this.primed?9:NetShared.TRIGGER.rest;this.pk=0},
  // a press asks for one dart. It waits a moment, TRIGGER.press, for the blaster to be ready, and holding the button asks for nothing more
  press(){if(app.active&&app.mode==='game'&&!game.you.out&&game.you.climb==null&&(game.phase==='live'||!this.line&&game.phase==='won'))this.q=NetShared.TRIGGER.press},
  swap(i){if(i===this.id||this.swapT>0||this.rel)return;this.next=i;this.q=0;this.swapT=NetShared.SWAP;this.swapped=false;audio?.mag(2);this.line?.swap(i)},
