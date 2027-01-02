@@ -10,11 +10,15 @@ test('only High takes the hub offscreen, and releases its targets on a quality c
   await hub.open('#debug&views');
   await hub.until('!!window.HUB');
   const pictures = await hub.page.evaluate(async () => {
-    const { renderer, scene } = HUB, render = renderer.render;
+    const { renderer, scene } = HUB, render = renderer.render, gl = renderer.getContext();
     const shots = [], live = new Set();
+    // On the direct canvas the lettering mask let the page background show through the board.
+    const board = scene.getObjectByName('Arena scoreboard');
     for (const level of ['low', 'high', 'medium', 'high', 'low']) {
       document.querySelector(`#graphics [data-v=${level}]`).click();
       const draws = [];
+      let masksBoard;
+      board.onAfterRender = () => { masksBoard = gl.isEnabled(gl.BLEND) && gl.getParameter(gl.BLEND_SRC_ALPHA) === gl.ZERO; };
       renderer.render = function (world, eye) {
         const target = this.getRenderTarget();
         if (target && !live.has(target)) {
@@ -28,14 +32,15 @@ test('only High takes the hub offscreen, and releases its targets on a quality c
       await new Promise(done => requestAnimationFrame(done));
       renderer.render = render;
       const { width, height } = renderer.domElement;
-      shots.push({ level, live: live.size, draws: draws.map(({ world, target, inputs }) => ({
+      shots.push({ level, masksBoard, live: live.size, draws: draws.map(({ world, target, inputs }) => ({
         world, size: target ? [target.width / width, target.height / height] : null,
         reads: draws.flatMap((d, i) => d.target && inputs.includes(d.target.texture) ? [i] : []),
       })) });
     }
     return shots;
   });
-  for (const { level, live, draws } of pictures) {
+  for (const { level, masksBoard, live, draws } of pictures) {
+    assert.equal(masksBoard, level === 'high', `lettering mask on ${level}`);
     if (level === 'high') {
       assert.deepEqual(draws, [
         { world: true, size: [1, 1], reads: [] },

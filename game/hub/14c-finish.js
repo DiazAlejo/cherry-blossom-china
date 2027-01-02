@@ -3,10 +3,14 @@
 const { renderer, scene, camera, quadCam } = hub;
 let composer;
 
-// Leave RGB blending and depth tests intact. The spare alpha channel records how much of the world
-// is still visible through the lettering, so even antialiased strokes can bypass the finish.
-hub.labelInk = { toneMapped: false, blending: THREE.CustomBlending,
-  blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
+// Only the High world picture can use alpha as a lettering mask. On the canvas the same blend
+// would let the page background show through. Tags and bubbles can outlive a quality change.
+hub.labelInk = {
+  toneMapped: false, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+  onBeforeRender(renderer) {
+    this.blending = renderer.getRenderTarget() === composer?.inputBuffer ? THREE.CustomBlending : THREE.NormalBlending;
+  },
+};
 
 class ParkPass extends GamePass {
   render(renderer, main) {
