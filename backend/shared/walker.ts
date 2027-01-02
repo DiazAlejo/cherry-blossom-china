@@ -14,6 +14,8 @@ export interface Step {
   side: number; fore: number; height: number; lean: number; roll: number; hip: number; turn: number; list: number; counter: number; w: number;
   /** How many cycles the legs have walked. Only the part of a cycle matters. */
   ph: number;
+  /** Boots put down, as the gait counts them. A page hears one at each change. */
+  steps: number;
   go: boolean; flying: boolean;
 }
 
@@ -21,14 +23,15 @@ const BODY = ['side', 'fore', 'height', 'lean', 'roll', 'hip', 'turn', 'list', '
 
 export function stepOf(G: Gait): Step {
   const feet = G.feet.map(({ ax, ay, az, af, aw }) => ({ ax, ay, az, af, aw }));
-  const { side, fore, height, lean, roll, hip, turn, list, counter, w, ph, flying } = G;
-  return { feet, side, fore, height, lean, roll, hip, turn, list, counter, w, ph, go: !!G.go, flying };
+  const { side, fore, height, lean, roll, hip, turn, list, counter, w, ph, steps, flying } = G;
+  return { feet, side, fore, height, lean, roll, hip, turn, list, counter, w, ph, steps, go: !!G.go, flying };
 }
 
 /** Puts a step into a gait, which then stands as the one that took it did. */
 function wear(G: Gait, step: Step): void {
   step.feet.forEach((boot, i) => Object.assign(G.feet[i], boot));
   for (const key of BODY) G[key] = step[key];
+  G.steps = step.steps;
   G.go = step.go;
   G.flying = step.flying;
 }

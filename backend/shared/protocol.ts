@@ -70,7 +70,7 @@ const ANGLE = 32767 / Math.PI;
 // millimetres and its pitch and turn, then the body over them. A metre goes as a whole millimetre, and a radian, which is
 // at most half a turn here, in one byte.
 const STEPPED = 1, GOING = 2, FLYING = 4;
-const STEP_BYTES = 30;
+const STEP_BYTES = 31;
 const COARSE = 127 / Math.PI;
 const millimetres = (v: number) => Math.max(-32767, Math.min(32767, Math.round(v * 1000)));
 const coarse = (radians: number) => Math.round(Math.atan2(Math.sin(radians), Math.cos(radians)) * COARSE);
@@ -193,6 +193,7 @@ function writeStep(view: DataView, at: number, step: Step): void {
   [step.lean, step.roll, step.hip, step.turn, step.list, step.counter].forEach((v, i) => view.setInt8(at + 22 + i, coarse(v)));
   view.setUint8(at + 28, Math.round(Math.max(0, Math.min(1, step.w)) * 255));
   view.setUint8(at + 29, Math.round((step.ph - Math.floor(step.ph)) * 256) & 255);
+  view.setUint8(at + 30, step.steps & 255);
 }
 
 function readStep(view: DataView, at: number, flags: number): Step {
@@ -201,7 +202,7 @@ function readStep(view: DataView, at: number, flags: number): Step {
     feet: [0, 8].map((b) => ({ ax: mm(b), ay: mm(b + 2), az: mm(b + 4), af: angle(b + 6), aw: angle(b + 7) })),
     side: mm(16), fore: mm(18), height: mm(20),
     lean: angle(22), roll: angle(23), hip: angle(24), turn: angle(25), list: angle(26), counter: angle(27),
-    w: view.getUint8(at + 28) / 255, ph: view.getUint8(at + 29) / 256, go: !!(flags & GOING), flying: !!(flags & FLYING),
+    w: view.getUint8(at + 28) / 255, ph: view.getUint8(at + 29) / 256, steps: view.getUint8(at + 30), go: !!(flags & GOING), flying: !!(flags & FLYING),
   };
 }
 

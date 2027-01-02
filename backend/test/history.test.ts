@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { History } from '../server/history.ts';
-import { emptyMove, step } from '../shared/movement.ts';
+import { BUTTON, emptyMove, step } from '../shared/movement.ts';
 import { decodeServer, encodeClient, PHASE } from '../shared/protocol.ts';
 import '../tools/rapier.ts';
 import { lobbyNamespace, roomContext } from './workers-stand-in.ts';
@@ -65,14 +65,18 @@ test('a match room holds every step of the last second and nothing older', async
   const listeners: Record<string, (event: { data: ArrayBuffer }) => void> = {};
   let rates: unknown;
   // What the first player's page was last told of the second player, and in the countdown.
-  let told: { step?: { go: boolean } } | undefined, countdown: typeof told;
+  let told: { step?: { go: boolean }; hop: number } | undefined, countdown: typeof told;
   const room = 'match-history';
   const players = Array.from({ length: 6 }, (_, slot) => ({ room, playerId: `p${slot + 1}`, name: `p${slot + 1}`, team: slot % 2 }));
+  let jumper: (typeof listeners)[string] | undefined;
   await match.open(room, players.map(p => p.playerId), 'tournament');
   for (const [i, player] of players.entries()) {
     assert.equal(await match.admit(player), true);
     match.join(player, {
-      addEventListener: (name: string, listener: (typeof listeners)[string]) => { if (!i) listeners[name] = listener; },
+      addEventListener: (name: string, listener: (typeof listeners)[string]) => {
+        if (!i) listeners[name] = listener;
+        if (i === 1 && name === 'message') jumper = listener;
+      },
       send: (bytes: Uint8Array) => {
         const message = decodeServer(bytes);
         if (!i && message.type === 'welcome') rates = [message.tickHz, message.snapshotHz, message.inputHz, message.sendHz];
@@ -110,4 +114,11 @@ test('a match room holds every step of the last second and nothing older', async
   assert.equal(told?.step?.go, false, 'the second player, who has not moved');
   assert.equal(history.at(now - 61), null);
   assert.equal(history.at(now + 1), null);
+
+  // A move that hits do not judge by the step is said without one, so that a page draws it as the room judges it.
+  const jump = { forward: 0, right: 0, yaw: 0, pitch: 0, buttons: BUTTON.jump };
+  jumper!({ data: encodeClient({ type: 'input', inputs: [{ ...jump, seq: 1 }, { ...jump, seq: 2 }] }).slice().buffer });
+  for (let ms = 0; ms < 100; ms++) t.mock.timers.tick(1);
+  assert.ok(told!.hop > 0, 'in the air');
+  assert.equal(told!.step, undefined);
 });

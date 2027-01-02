@@ -61,6 +61,6 @@ const online={seats:Array(6).fill(null),told:new Set(),used:'',round:0,frozen:0,
   this.frozen=net.stalled?this.frozen+dt:0;$('#stall').hidden=this.frozen<.5;
   this.climb(game.you,net.latest.get(net.slot));if(game.you.climb!=null){Object.assign(this.say,{forward:0,right:0,yaw:me.yaw,pitch:me.pitch,buttons:held('climb')?NetShared.BUTTON.climb:0});net.frame(dt,this.say)}
   player(dt);const o=this.at;for(let i=0;i<6&&net;i++){const c=this.seats[i];if(!c||i===net.slot)continue;if(c.out){c.vy-=AIR.g*dt;c.y=max(0,c.y+c.vy*dt);walkOff(c,dt);c.pose(dt);continue}if(net.remote(i,o))this.follow(c,o,dt)}},
- // another player's soldier, posed from what the room says of them, their boots as the room's step has them, which is where
- // the room judges a dart. tools/bake-soldier-shape.mjs reads the server's hit shape through this
+ // another player's soldier, posed from what the room says of them. Where that holds a step, their boots are as it has them,
+ // which is where the room judges a dart; without one the page walks them. tools/bake-soldier-shape.mjs reads the server's hit shape through this
  follow(c,o,dt){this.climb(c,o);if(c.climb!=null){c.pose(dt);return}NetShared.followed(c,o,dt);c.step=o.step;c.pose(dt);c.step=null}};

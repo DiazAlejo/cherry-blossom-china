@@ -6,7 +6,7 @@ import { CHEST_HOLD, joint, leg, trunk, turnedBy, type V } from './figure.ts';
 import { LEG } from './gait.ts';
 import type { MoveState } from './movement.ts';
 import { PARTS, POSES } from './soldier-shape.ts';
-import type { Stride } from './walker.ts';
+import type { Step, Stride } from './walker.ts';
 
 /**
  * One pose at some moments, leans and pitches. A row holds every joint's x, y and z in millimetres from where the player
@@ -132,6 +132,12 @@ function find(keys: number[], v: number): [number, number] {
   while (i < keys.length - 2 && v > keys[i + 1]) i++;
   return [i, min(1, (v - keys[i]) / (keys[i + 1] - keys[i]))];
 }
+
+/**
+ * The step a snapshot says of `state`. Only a pose that stands on the gait's boots has one, so a page draws every other
+ * move as it would with nothing said, which is how the readings that judge it were taken.
+ */
+export const saidStep = (state: Doing): Step | undefined => ON_FOOT.has(poseOf(state)[0]) ? state.stride?.step : undefined;
 
 /** One player's twelve hit parts at one moment, built the first time a dart comes near. */
 export class Body {

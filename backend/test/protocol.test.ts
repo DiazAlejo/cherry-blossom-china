@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { emptyMove, step } from '../shared/movement.ts';
 import { decodeClient, decodeServer, encodeClient, encodeServer } from '../shared/protocol.ts';
-import { Walker } from '../shared/walker.ts';
+import { newGait } from '../shared/gait.ts';
+import { paced, Walker } from '../shared/walker.ts';
 
 const input = { seq: 70000, forward: -127, right: 64, yaw: 1.5, pitch: -0.5, buttons: 5 };
 
@@ -62,6 +63,11 @@ test('a walking soldier\'s step arrives in a snapshot, beside a player who has n
   }
   assert.ok(Math.abs(got.height - walked!.height) <= 0.0005 && Math.abs(got.lean - walked!.lean) < 0.013);
   assert.ok(Math.abs(got.ph - (walked!.ph - Math.floor(walked!.ph))) <= 1 / 256);
+  // What a page hears is its gait's count of boots put down, which standing in the step makes the room's.
+  assert.ok(walked!.steps > 0);
+  const drawn = { x: 0, z: 0, y: 0, yaw: 0, vx: 0, vz: 0, air: 0, vault: 0, crouch: 0, prone: 0, slide: 0, lean: 0, spd: 0, ph: 0, gait: newGait(), step: got };
+  paced(drawn, 1 / 60, true);
+  assert.equal(drawn.gait.steps, walked!.steps);
   // The first player's flags follow their 53 bytes, which start after the 11 of the header, tick, answer and count.
   assert.throws(() => decodeServer(Uint8Array.from(sent, (byte, i) => (i === 64 ? 8 : byte))), /step/);
   assert.throws(() => decodeServer(sent.slice(0, -1)));

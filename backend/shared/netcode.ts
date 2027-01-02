@@ -190,8 +190,12 @@ export class Interpolator {
   private moveOn(player: Seen, newest: Sample, time: number, bounds: Bounds, out: Pose): void {
     const late = Math.min(AHEAD, time - newest.time);
     const ahead = late > 0;
-    // A vault's way leads over cover, where a guess would be stopped.
-    if (ahead && out.vault <= 0 && (newest.vx || newest.vz)) walkAlong(out, newest.vx * late, newest.vz * late, bounds, out.hop);
+    if (ahead && (newest.vx || newest.vz)) {
+      // The last step holds the boots where they were, so the page walks them itself while it guesses where the player is.
+      out.step = undefined;
+      // A vault's way leads over cover, where a guess would be stopped.
+      if (out.vault <= 0) walkAlong(out, newest.vx * late, newest.vz * late, bounds, out.hop);
+    }
     if (player.ahead && player.upTo !== player.count) {
       player.dx = player.x - out.x;
       player.dz = player.z - out.z;
