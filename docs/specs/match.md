@@ -81,6 +81,8 @@ A dive throws you about 2.5 m into prone and takes a short recovery. A vault car
 
 A lean carries your eye only as far as there is room: it stops short of cover in the way, so your view and your darts stay on your side of a flat. Online, the server's dart flies from the eye of your stance, which does not ease or bob as your view does.
 
+The offline player walks, jumps, dives and vaults using the shared movement rules in 1/60-second steps. The first-person view follows motion between steps and takes mouse look directly from input. Dart origins and cover checks use the completed movement steps, not the view between steps. Shots, points, the bell and bots still run on the existing match clock.
+
 Standing players block each other. Online the one who moves stops or slides past, and the one who stands is not pushed; offline the bots make way for you. The page can draw a tagged player walking off; their server position does not move.
 
 ## Blasters

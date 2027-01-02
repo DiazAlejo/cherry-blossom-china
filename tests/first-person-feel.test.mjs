@@ -175,3 +175,221 @@ test('moves the view and the blaster the same at 30, 60 and 120 pictures a secon
   for (const [i, [view, ...blaster]] of seen.entries()) assert.ok(view < 16 && Math.max(...blaster) < 15, `at ${RATES[i]}, mm off the path at 60 for the view's height and the blaster's place: ${JSON.stringify(seen)}`);
   assert.deepEqual(page.errors, []);
 });
+
+// Intent: the approved technical audit's movement slice asks for equal movement at 30, 60 and 120 Hz without delaying mouse look.
+test('shares offline walk and jump results across draw cadences and shows look on the first frame', async (t) => {
+  const readings = await value(`${JSON.stringify(RATES)}.map((hz) => {
+    const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
+    const frame = () => OTB.step(1 / hz, false);
+    const picture = () => {
+      let view; const draw = renderFrame;
+      renderFrame = () => { view = { x: cam.position.x, y: cam.position.y, z: cam.position.z, yaw: cam.rotation.y }; };
+      try { OTB.step(1 / hz, true); } finally { renderFrame = draw; }
+      return view;
+    };
+    run(hz, []);
+    const x = me.x, z = me.z, yaw = me.yaw, startX = cam.position.x, startZ = cam.position.z;
+    app.locked = false; app.drag = true;
+    dispatchEvent(new MouseEvent('mousemove', { movementX: 12 }));
+    const inputYaw = me.yaw - yaw;
+    app.drag = false;
+    key('keydown', 'KeyW'); const view = picture();
+    const first = { yaw: view.yaw - yaw, metres: Math.hypot(view.x - startX, view.z - startZ) };
+    for (let i = 1; i < hz / 2; i++) frame();
+    key('keyup', 'KeyW');
+    const walk = [me.x - x, me.z - z, me.vx, me.vz];
+
+    // Tap between updates, then sample the same simulated times at each cadence.
+    key('keydown', 'Space'); key('keyup', 'Space');
+    const jump = [], jumpStart = cam.position.y;
+    const firstLift = picture().y - jumpStart;
+    for (let i = 1; i <= hz; i++) {
+      if (i > 1) frame();
+      if (i % (hz / 30) === 0) jump.push(stance.hop);
+    }
+    run(hz, []);
+    const scopedFrom = [me.x, me.z];
+    app.mouse = 4; key('keydown', 'KeyW');
+    const scoped = [];
+    for (let i = 1; i <= hz / 2; i++) {
+      frame(); if (i % (hz / 30) === 0) scoped.push([me.x - scopedFrom[0], me.z - scopedFrom[1], me.vx, me.vz]);
+    }
+    app.mouse = 0; key('keyup', 'KeyW');
+    return { hz, inputYaw, first, firstLift, walk, jump, scoped };
+  })`);
+  const walk60 = readings[1].walk;
+  for (const { hz, inputYaw, first, firstLift, walk, jump, scoped } of readings) {
+    const peak = Math.max(...jump), distance = Math.hypot(...walk.slice(0, 2));
+    t.diagnostic(`${hz} Hz: walk ${distance.toFixed(6)} m; jump peak ${peak.toFixed(6)} m; first camera move ${first.metres.toFixed(6)} m; first yaw ${first.yaw.toFixed(6)} rad; first jump lift ${firstLift.toFixed(6)} m`);
+    assert.ok(Math.abs(inputYaw + 0.0504) < 1e-9, 'the input event turns the view by the baseline angle');
+    assert.equal(first.yaw, inputYaw);
+    assert.ok(first.metres > 0, 'the first camera update moves even between simulation steps');
+    assert.ok(firstLift > 0.015 && firstLift < 0.12, 'the first drawn jump already lifts the eye');
+    assert.ok(scoped.at(-1)[0] > 0.9 && scoped.at(-1)[0] < 1.3, 'the same walk is slower when aiming');
+    assert.deepEqual(scoped, readings[1].scoped);
+    assert.ok(distance > 1.7 && distance < 1.9, 'half a second of unobstructed walking');
+    assert.ok(peak > 0.47 && peak < 0.51 && jump.at(-1) === 0, 'a released jump press is consumed and lands');
+    assert.deepEqual(walk, walk60);
+    assert.deepEqual(jump, readings[1].jump);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the approved movement slice keeps cover, dive, vault and lean behavior independent of the draw cadence.
+test('shares offline collision and movement maneuvers across draw cadences', async (t) => {
+  const readings = await value(`${JSON.stringify(RATES)}.map((hz) => {
+    const frame = (dt = 1 / hz) => OTB.step(dt, false);
+    const playFor = (time) => { for (let i = 0; i < Math.round(time * hz); i++) frame(); };
+    const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
+    const tap = (code) => { key('keydown', code); key('keyup', code); };
+    const place = (x, z, yaw) => {
+      app.keys = {}; Object.assign(me, { x, z, yaw, pitch: 0, vx: 0, vz: 0 }); stance.reset(); gun.refill();
+    };
+    const state = () => [me.x, me.z, stance.hop, stance.lean, stance.dive, stance.recover, stance.vault, stance.st];
+
+    place(-14, 16, Math.PI);
+    key('keydown', 'KeyW'); playFor(0.5);
+    const blocked = state();
+
+    place(7.34, -5.2, Math.PI);
+    key('keydown', 'KeyW'); playFor(0.1);
+    tap('Space'); playFor(0.2);
+    const vault = state();
+    playFor(0.5);
+    const landed = state();
+
+    place(-20, 16, -Math.PI / 2);
+    key('keydown', 'KeyW'); key('keydown', 'ShiftLeft'); playFor(0.8);
+    tap('KeyZ'); frame(0.1); playFor(0.1);
+    const dive = state();
+    playFor(0.3);
+    const recovered = state();
+
+    place(-14, 0, -Math.PI / 2);
+    tap('KeyC'); key('keydown', 'KeyE'); playFor(0.2);
+    const lean = state();
+    app.keys = {};
+    return { hz, blocked, vault, landed, dive, recovered, lean };
+  })`);
+  const [, { hz: referenceHz, ...reference }] = readings;
+  for (const { hz, ...run } of readings) {
+    const { blocked, vault, landed, dive, recovered, lean } = run;
+    t.diagnostic(`${hz} Hz: stopped at z=${blocked[1].toFixed(3)}; vault height ${vault[2].toFixed(3)} m; dive height ${dive[2].toFixed(3)} m; crouched lean ${lean[3].toFixed(3)}`);
+    assert.ok(blocked[1] >= 16 && blocked[1] <= 16.33 + 1e-5, 'walking stops at the Tournament net');
+    assert.ok(vault[2] > 0.5 && vault[6] > 0, 'jumping toward the log vaults');
+    assert.ok(landed[1] > -4.22 && landed[2] === 0, 'the vault lands beyond the log');
+    assert.ok(dive[4] > 0 && recovered[4] === 0 && recovered[5] > 0, 'a sprint dive goes into recovery');
+    assert.ok(lean[3] > 0.8 && lean[7] === 'crouch', 'the lean works from a crouch');
+    assert.deepEqual(run, reference, `matched movement at ${hz} and ${referenceHz} Hz`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the match spec forbids fire during a dive or vault, and the movement migration leaves dart origins and cover checks alone.
+test('queued maneuvers win in press order and fractional rendering does not move shots', async (t) => {
+  const seen = await value(`(() => {
+    const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
+    const tap = (code) => { key('keydown', code); key('keyup', code); };
+    const place = (x, z, yaw) => {
+      app.keys = {}; app.mouse = 0;
+      Object.assign(me, { x, z, yaw, pitch: 0, vx: 0, vz: 0 }); stance.reset(); gun.refill(); gun.ads = gun.run = 0;
+      for (let i = 0; i < 10; i++) OTB.step(1 / 60, false);
+      clearDarts();
+    };
+    const orders = [['Space', 'KeyZ'], ['KeyZ', 'Space']].map((order) => {
+      place(7.34, -5.2, Math.PI);
+      key('keydown', 'KeyW'); key('keydown', 'ShiftLeft');
+      for (const code of order) tap(code);
+      tap('Enter'); OTB.step(1 / 120, false);
+      const before = [stance.vault, stance.dive, darts.some((d) => d.st === 1), gun.s.chamber];
+      OTB.step(1 / 120, false);
+      return { before, after: [stance.vault > 0, stance.dive > 0, darts.some((d) => d.st === 1)] };
+    });
+    const shot = () => {
+      let drawn; const draw = renderFrame;
+      renderFrame = () => { drawn = cam.position.clone(); };
+      key('keydown', 'KeyD');
+      try { OTB.step(1 / 120, true); } finally { renderFrame = draw; }
+      const view = cam.position.clone(), eye = new V3(me.x, me.y + NetShared.EYES.stand, me.z);
+      cam.updateMatrixWorld(true);
+      const muzzle = vmG[gun.id].g.localToWorld(AT.muzzle.clone()).applyMatrix4(cam.matrixWorld);
+      gun.fire();
+      const dart = darts.find((d) => d.st === 1);
+      return { preview: drawn?.distanceTo(view), fromEye: dart?.p.distanceTo(eye), fromView: dart?.p.distanceTo(view), fromMuzzle: dart?.p.distanceTo(muzzle) };
+    };
+    place(-14, 0, -Math.PI / 2);
+    const open = shot();
+    // The Tournament screen at (8.31, -2.44) obstructs the muzzle from its east side.
+    place(8.59, -2.44, Math.PI / 2);
+    const cover = shot();
+    const flat = bunkers.find((b) => b.type === 'bamboo' && b.x > 0 && b.z < 0);
+    place(flat.x + 0.4, flat.z + 0.3, 0);
+    key('keydown', 'KeyQ');
+    for (let i = 0; i < 60; i++) OTB.step(1 / 60, false);
+    const completed = { near: cam.near, projection: cam.projectionMatrix.toArray() };
+    const draw = renderFrame;
+    let preview;
+    renderFrame = () => {
+      cam.updateMatrixWorld(true);
+      const corners = [-1, 1].flatMap((u) => [-1, 1].map((v) =>
+        new V3(u, v, -1).applyMatrix4(cam.projectionMatrixInverse).applyMatrix4(cam.matrixWorld).x - flat.x));
+      preview = { near: cam.near, nearestCorner: Math.min(...corners) };
+    };
+    key('keydown', 'KeyA');
+    try { OTB.step(1 / 120, true); } finally { renderFrame = draw; }
+    const restored = { near: cam.near, projection: cam.projectionMatrix.toArray() };
+    app.keys = {};
+    return { orders, open, cover, clip: { completed, preview, restored } };
+  })()`);
+  t.diagnostic(JSON.stringify(seen));
+  assert.deepEqual(seen.orders, [
+    { before: [0, 0, false, true], after: [true, false, false] },
+    { before: [0, 0, false, true], after: [false, true, false] },
+  ]);
+  assert.ok(seen.open.preview > 0.002 && seen.open.fromMuzzle < 1e-5, 'the open shot uses the step muzzle, not the drawn muzzle');
+  assert.ok(seen.cover.preview > 0.002 && seen.cover.fromEye < 1e-5 && seen.cover.fromView > 0.001 && seen.cover.fromMuzzle > 0.2, 'near the folding screen the dart starts at the completed stance eye, not the camera');
+  const { completed, preview, restored } = seen.clip;
+  assert.ok(preview.near < completed.near - 0.001, 'the fractional view approaching a flat pulls in the near plane');
+  assert.ok(preview.nearestCorner > 0.032, 'every drawn near-plane corner stays on the player’s side of the flat');
+  assert.ok(Math.abs(restored.near - completed.near) < 1e-5, 'restores the completed step’s near distance');
+  assert.ok(restored.projection.every((n, i) => Math.abs(n - completed.projection[i]) < 1e-5), 'restores the actual projection as well');
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: the approved cadence comparison includes scope and sprint transitions when a reload or swap finishes.
+test('scoped walks and held sprints agree across cadences through weapon readiness', async (t) => {
+  const seen = await value(`${JSON.stringify(RATES)}.map((hz) => {
+    const frame = () => OTB.step(1 / hz, false);
+    const keys = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
+    const trace = (kind, sprint = false) => {
+      run(hz, []); gun.run = 0;
+      if (kind === 'reload') { gun.fire(); clearDarts(); }
+      const code = kind === 'reload' ? 'KeyR' : 'Digit2';
+      keys('keydown', code); keys('keyup', code);
+      const working = kind === 'reload' ? gun.rel > 0 : gun.swapT > 0;
+      if (sprint) keys('keydown', 'ShiftLeft'); else app.mouse = 4;
+      const warm = kind === 'reload' ? 1.5 : 0.2;
+      for (let i = 0; i < Math.round(warm * hz); i++) frame();
+      keys('keydown', 'KeyW');
+      const speeds = [];
+      for (let i = 1; i <= hz; i++) {
+        frame(); if (i % (hz / 30) === 0) speeds.push(me.vx);
+      }
+      keys('keyup', 'KeyW'); keys('keyup', 'ShiftLeft'); app.mouse = 0;
+      return { working, speeds };
+    };
+    return { hz, reload: trace('reload'), swap: trace('swap'), sprint: trace('reload', true) };
+  })`);
+  for (const { hz, reload, swap, sprint } of seen) {
+    for (const [kind, { working, speeds }] of Object.entries({ reload, swap })) {
+      assert.ok(working, `${kind} was started`);
+      assert.ok(Math.max(...speeds) > 3.8 && Math.abs(speeds.at(-1) - 2.2) < 0.01, `${kind} slows walking to scoped pace`);
+      assert.deepEqual(speeds, seen[1][kind].speeds, `${kind} at ${hz} Hz agrees with 60 Hz`);
+    }
+    assert.ok(sprint.working && Math.abs(sprint.speeds[6] - 3.9) < 0.03, 'held sprint still walks just before reload completion');
+    assert.ok(Math.abs(sprint.speeds.at(-1) - 6.1) < 0.01, 'held sprint reaches sprint pace after the reload');
+    assert.deepEqual(sprint.speeds, seen[1].sprint.speeds, `held sprint at ${hz} Hz agrees with 60 Hz`);
+  }
+  t.diagnostic('Reload and swap traces match, including held sprint from walking to 6.1 m/s.');
+  assert.deepEqual(page.errors, []);
+});

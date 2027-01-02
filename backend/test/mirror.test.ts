@@ -53,17 +53,26 @@ test('the page’s darts, blasters and moves follow the settings file', () => {
     for (const [key, value] of Object.entries(blaster)) assert.equal(blasters[i][key], value * 1.25, `${key} of blaster ${i}`);
   });
 
-  const moves = run({ NetShared: TUNED }, `${between('const {jump:JUMP', '// the netted field')}return {jump:JUMP,dive:DIVE,diveTime:DIVETIME,diveHop:DIVEHOP,vault:VAULT,vaultMax:VAULTMAX,recover:RECOVER,vaultClear:VAULTCLEAR}`);
+  const moves = run({ NetShared: TUNED }, `${between('const {jump:JUMP', 'const ARENA=')}return {jump:JUMP,dive:DIVE,diveTime:DIVETIME,diveHop:DIVEHOP,vault:VAULT,vaultMax:VAULTMAX,recover:RECOVER,vaultClear:VAULTCLEAR}`);
   for (const [key, value] of Object.entries(moves)) assert.equal(value, MOVE[key as keyof typeof MOVE] * 1.25, key);
-
-  // A run into a crouch slides for the settings' time at their speed.
-  const me = { vx: MOVE.sprint * 1.25, vz: 0 };
-  const slid = run({ hypot, me, net: null, audio: null, NetShared: TUNED }, `const stance={st:'stand',dive:0,vault:0,slide:0,${between('crouch(){', ' diveStart(){')}};stance.crouch();return stance.slide`);
-  assert.equal(slid, MOVE.slide * 1.25);
-  assert.ok(Math.abs(me.vx - MOVE.slideSpeed * 1.25) < 1e-9);
 
   const swapping = run({ audio: null, NetShared: TUNED }, `const gun={id:0,swapT:0,rel:0,${between('swap(i){', ' reload(){')}};gun.swap(1);return gun.swapT`);
   assert.equal(swapping, SWAP * 1.25);
+});
+
+// Intent: the planned offline movement cutover keeps the shared sprint-to-crouch slide, including its first step of drag.
+test('the offline player starts its slide at the shared pace and duration', () => {
+  const map = NetShared.mapOf('tournament');
+  const me = { x: -14, z: 0, yaw: -PI / 2, pitch: 0, vx: MOVE.sprint, vz: 0 };
+  const dt = 1 / 60;
+  const movement = readFileSync(new URL('../../game/player/movement.js', import.meta.url), 'utf8');
+  const { slide, velocity } = run({ ...math, min: Math.min, MAP: map, me, game: { phase: 'live' }, audio: null,
+    matchCover: null, matchEye: null, held: () => false, BL: BLASTERS,
+    damp: (a: number, b: number, k: number, h: number) => mix(a, b, 1 - Math.exp(-k * h)), dt },
+  `${movement}\nconst gun={rel:0,swapT:0,${between('reloadReadyAt(', ' tick(dt,can)')}};
+    stance.crouch(); advanceOfflineMove(dt,1,0,false,true,false); return { slide: stance.slide, velocity: me.vx };`);
+  assert.ok(Math.abs(slide - (MOVE.slide - dt)) < 1e-6, 'the first shared step uses one tick of slide duration');
+  assert.ok(Math.abs(velocity - MOVE.slideSpeed * Math.exp(-MOVE.slideDrag * dt)) < 1e-6, 'the first shared step boosts and then drags the slide');
 });
 
 test('the page lifts its sights and its eyes as the server does', () => {
