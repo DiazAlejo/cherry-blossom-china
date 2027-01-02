@@ -23,8 +23,8 @@ permissions:
   contents: read
 
 jobs:
-  # Pull requests run the server, the hub graphics checks and the size budget, the full game suites when movement, darts, match rules, the server,
-  # sign-in or the browser test harness change, and the menu suite when game/ui or game/audio.js changes. The sign-in job
+  # Pull requests run the server and game-graphics jobs, the full game suites when movement, darts, match rules, the
+  # server, sign-in or the browser test harness change, and the menu suite when game/ui or game/audio.js changes. The sign-in job
   # checks sign-in and hub graphics recovery. The slow hub, online, bell and level suites run nightly only.
   # Decides what the other jobs run. A push to main skips a job only when that same job passed, not merely the run around
   # it, in a green run of the same files, documents aside. Comparing with what passed, not with the previous push, keeps
@@ -68,7 +68,7 @@ jobs:
               there=$(files "$sha") || continue
               [ "$there" = "$here" ] || continue
               jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "success") | .name') || continue
-              for job in server game-menus game-moves sign-in; do
+              for job in server game-graphics game-menus game-moves sign-in; do
                 if grep -qx "$job" <<< "$jobs" && [[ "$passed" != *",$job,"* ]]; then
                   echo "$job passed on these files in run $run"
                   passed="$passed$job,"
@@ -107,12 +107,6 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
-      - name: Game dependencies
-        run: npm ci
-
-      - name: Install Playwright Chromium
-        run: npx playwright install chromium --with-deps
-
       - name: Backend install
         working-directory: backend
         run: npm ci
@@ -145,6 +139,25 @@ jobs:
         working-directory: backend
         run: node --test test/e2e.test.ts
 
+  game-graphics:
+    needs: plan
+    if: ${{ !contains(needs.plan.outputs.passed, ',game-graphics,') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Game dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium --with-deps
+
       - name: Hub koi paths
         run: node --test tests/koi.test.mjs
 
@@ -165,7 +178,7 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4
         with:
-          name: browser-traces-server
+          name: browser-traces-game-graphics
           path: test-results/traces
           if-no-files-found: ignore
           retention-days: 7
