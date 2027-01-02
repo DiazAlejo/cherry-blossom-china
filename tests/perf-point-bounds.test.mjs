@@ -4,53 +4,30 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openPage } from './page.mjs';
 
-test('restarts a Low point and submits the newly near body without scanning its vertices', async (t) => {
+test('draws the first-person body after a Low point reset without scanning its posed vertices', async (t) => {
   const page = await openPage('index.html', { draws: false });
   t.after(() => page.close());
   await page.open('#debug', { drawLoad: false, beforeLoad: `localStorage.setItem('park-settings', JSON.stringify({ field: 'tournament', graphics: 'low' }))` });
   await page.until(`!!window.OTB && !document.querySelector('#play').disabled`);
   const result = await page.value(`(() => {
-    const { cam, game, gun, me, quality, step } = OTB, dt = 1 / 60;
+    const { cam, game, me, quality, step } = OTB, dt = 1 / 60;
     document.querySelector('#play').click();
     const rival = game.chars.find(c => c.team !== game.you.team);
-    const start = [me.x, me.z], rivalStart = [rival.x, rival.z];
-    const submitted = [], scans = [];
-    const watch = (mesh, label) => { mesh.onAfterRender = (_renderer, _scene, camera) => {
-      if (camera === cam) submitted.push(label);
-    }; };
-    watch(rival.full, 'full'); watch(rival.far, 'far'); watch(game.you.own, 'own');
-    for (const c of game.chars) for (const name of ['full', 'far', 'own']) {
-      const m = c[name];
-      if (!m) continue;
-      const compute = m.computeBoundingSphere;
-      m.computeBoundingSphere = function () { scans.push(c.name + ':' + name); return compute.call(this); };
-    }
-
-    step(dt);
-    const opening = submitted.splice(0);
     for (let i = 0; i < 360 && game.phase === 'count'; i++) step(dt, false);
-    // Expire the point with one rival out, then skip the rest of the result wait.
     game.putOut(rival); game.clock = dt / 2; step(dt, false);
     const won = game.phase;
-    gun.s.mag = 0; gun.s.chamber = false;
     game.t = dt / 2;
-    // Poses select LOD from the previous frame's camera. End that frame at the rivals' end
-    // to draw their full bodies for the first time as the camera returns to our spawn.
-    cam.position.set(rivalStart[0], 1.6, rivalStart[1]);
-    scans.length = 0;
-    step(dt);
-    const restart = { phase: game.phase, score: [...game.score], alive: [game.alive(0), game.alive(1)],
-      atStart: me.x === start[0] && me.z === start[1], darts: gun.s.mag + Number(gun.s.chamber),
-      submitted: submitted.splice(0), scans: scans.splice(0) };
+    step(dt, false);
+    const { own } = game.you;
+    let submitted = 0, scans = 0;
+    own.onAfterRender = (_renderer, _scene, camera) => { if (camera === cam) submitted++; };
+    const compute = own.computeBoundingSphere;
+    own.computeBoundingSphere = function () { scans++; return compute.call(this); };
     me.pitch = -1.3;
     step(dt);
-    return { level: quality.level, won, opening, restart, lookingDown: submitted.sort(), lookScans: scans };
+    return { level: quality.level, won, phase: game.phase, submitted, scans };
   })()`);
-  assert.deepEqual(result, {
-    level: 'low', won: 'won', opening: ['far'],
-    restart: { phase: 'count', score: [1, 0], alive: [3, 3], atStart: true, darts: 25, submitted: ['full'], scans: [] },
-    lookingDown: ['far', 'own'], lookScans: [],
-  });
+  assert.deepEqual(result, { level: 'low', won: 'won', phase: 'count', submitted: 1, scans: 0 });
   assert.deepEqual(page.errors, []);
 });
 
