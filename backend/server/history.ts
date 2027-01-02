@@ -1,12 +1,14 @@
 import { HISTORY_SECONDS } from '../shared/config.ts';
 import { travel } from '../shared/movement.ts';
 import type { Doing } from '../shared/soldier.ts';
+import { blendStride, Walker } from '../shared/walker.ts';
 
 /** Where one player was at each recent tick, so a shot can later be judged against what its shooter saw. */
 export class History {
   private entries: { tick: number; state: Doing }[] = [];
   private size: number;
   private tickHz: number;
+  private walker = new Walker();
   /** The newest record. */
   latest: Doing | null = null;
 
@@ -18,14 +20,15 @@ export class History {
 
   clear(): void { this.entries = []; this.latest = null; }
 
-  /** Keeps a copy of `state`, with the speed the page sees the player go at since the tick before. */
+  /** Keeps a copy of `state`, with the speed the page sees the player go at since the tick before, and how their walk has come on. */
   record(tick: number, state: Doing): void {
     const last = this.entry(tick - 1), seen = { ...state };
     if (last) {
       seen.vx = last.vx;
       seen.vz = last.vz;
       travel(seen, state.x - last.x, state.z - last.z, 1 / this.tickHz);
-    }
+    } else this.walker = new Walker();
+    seen.stride = this.walker.walk(seen, 1 / this.tickHz);
     this.entries[tick % this.size] = { tick, state: this.latest = seen };
   }
 
@@ -50,6 +53,7 @@ export class History {
       vault: blend(before.vault, after.vault),
       recover: blend(before.recover, after.recover),
       climb: before.climb !== undefined && after.climb !== undefined ? blend(before.climb, after.climb) : (t < 0.5 ? before : after).climb,
+      stride: before.stride && after.stride ? blendStride(before.stride, after.stride, t) : (t < 0.5 ? before : after).stride,
     };
   }
 

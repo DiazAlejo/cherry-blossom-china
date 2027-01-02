@@ -175,7 +175,7 @@ export class MatchRoom extends Room {
   }
 
   protected override snapshot(member: Member) {
-    return { ...super.snapshot(member), climb: this.doing(member).climb };
+    return { ...super.snapshot(member), climb: this.doing(member).climb, step: member.history.latest?.stride?.step };
   }
 
   /** What a player is doing now, a climb of the bell included, which changes the pose without movement input. */
@@ -234,6 +234,8 @@ export class MatchRoom extends Room {
 
   protected override afterStep(): void {
     const { match, tickCount: tick } = this;
+    // The pages draw every soldier from the step kept here, between points too, so no walk stops in the middle of a step.
+    if (match.phase !== PHASE.live) this.recordStep();
     if (match.phase === PHASE.roundEnd && match.score.includes(ROUND.points) && !this.resultReady) return;
     if (phaseDue(match, tick, HZ)) {
       if (match.phase === PHASE.countdown) this.resetPoint();

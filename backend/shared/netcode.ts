@@ -4,6 +4,7 @@ import { MAPS } from './maps.ts';
 import { BUTTON, emptyMove, matchBounds, step, walkAlong, type Bounds, type Input, type MoveState } from './movement.ts';
 import { decodeServer, encodeClient, quantizeInput, PHASE, type RoundStatus, type ServerMessage, type SnapshotPlayer } from './protocol.ts';
 import type { Transport } from './transport.ts';
+import { blendStep, type Step } from './walker.ts';
 
 export type Control = Omit<Input, 'seq'>;
 
@@ -114,7 +115,7 @@ export class Predictor {
   }
 }
 
-export interface Pose { climb?: number; x: number; z: number; yaw: number; pitch: number; stance: number; hop: number; slide: number; lean: number; dive: number; vault: number; recover: number }
+export interface Pose { climb?: number; x: number; z: number; yaw: number; pitch: number; stance: number; hop: number; slide: number; lean: number; dive: number; vault: number; recover: number; step?: Step }
 export interface Sample extends Pose { time: number; vx: number; vz: number }
 
 /** Snapshots kept for each player: half a second of a match. */
@@ -151,7 +152,7 @@ export class Interpolator {
     kept.vx = sample.vx; kept.vz = sample.vz;
     kept.yaw = sample.yaw; kept.pitch = sample.pitch; kept.stance = sample.stance;
     kept.hop = sample.hop; kept.climb = sample.climb; kept.slide = sample.slide; kept.lean = sample.lean;
-    kept.dive = sample.dive; kept.vault = sample.vault; kept.recover = sample.recover;
+    kept.dive = sample.dive; kept.vault = sample.vault; kept.recover = sample.recover; kept.step = sample.step;
   }
 
   remove(slot: number): void { this.players.delete(slot); }
@@ -180,6 +181,7 @@ export class Interpolator {
     out.dive = from.dive + (to.dive - from.dive) * t;
     out.vault = from.vault + (to.vault - from.vault) * t;
     out.recover = from.recover + (to.recover - from.recover) * t;
+    out.step = from.step && to.step ? blendStep(from.step, to.step, t) : (t < 0.5 ? from : to).step;
     if (this.bounds) this.moveOn(player, to, time, this.bounds, out);
     return out;
   }

@@ -60,7 +60,10 @@ test('four enemy bells settle one online result on the players who finished', { 
   };
   raw.link.send(encodeClient({ type: 'input', inputs: [input, { ...input, seq: 2 }] }));
   await until(() => discardedAt > 0 && observedAt >= discardedAt, 'the countdown inputs to be discarded');
-  assert.deepEqual(observer.latest.get(raw.client.slot), before);
+  const { step, ...after } = observer.latest.get(raw.client.slot)!, { step: stood, ...was } = before;
+  assert.deepEqual(after, was);
+  // A soldier standing still breathes and settles, so of their step only the boots have to be where they were.
+  assert.deepEqual([step!.go, step!.feet], [false, stood!.feet]);
   t.diagnostic(`Countdown: sprint, jump and climb inputs left slot ${raw.client.slot} at ${before.x}, ${before.z}`);
 
   const field = MAPS[runner.map];
