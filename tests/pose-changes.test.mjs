@@ -164,7 +164,7 @@ test('starts a replay without a fade and leaves the fade of the match as it was'
   const seen = await value(`(() => { const c = game.chars[1], at = () => c.bones.slice(0, 18).map((b) => b.position.clone()), off = (a, b) => Math.max(...a.map((p, i) => p.distanceTo(b[i])));
     const live = (dt) => { replay.time += dt; c.pose(dt); replay.record(); };
     Object.assign(c, { x: 0, z: 0, crouch: 0, prone: 0, ready: 1 }); replay.reset(); for (let i = 0; i < 40; i++) live(1 / 60);
-    for (let i = 0; i < 9; i++) { c.crouch = damp(c.crouch, 1, 10, 1 / 60); c.prone = damp(c.prone, 1, 9, 1 / 60); live(1 / 60); }
+    for (let i = 0; i < 6; i++) { c.crouch = damp(c.crouch, 1, 10, 1 / 60); c.prone = damp(c.prone, 1, 9, 1 / 60); live(1 / 60); }
     const fade = c.fade, before = at(), t = fade.t, T = fade.T, under = fading(fade);
     const by = game.chars[4]; replay.tagged({ p: game.you.eye.clone(), by, from: by.muz.clone(), t: 0.3, id: 1, team: by.team });
     // the replay opens on a standing soldier while the one in the match is halfway down

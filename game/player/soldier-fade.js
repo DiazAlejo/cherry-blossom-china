@@ -11,17 +11,16 @@ const LEAP=1.2;  // metres between two pictures past which a soldier was put som
 const SWEEP=.9;  // radians a leg swings out on its way from ahead of low hips to behind them. Straight under them, it would go through the ground
 const STEP_OVER=.06;  // metres a boot is lifted when it has to come down somewhere else
 const LONGER=1.35;  // times the seconds of CHANGE_TIME: a fade that starts at the old speed needs them to slow down in
-const TAKE_UP=.27;  // seconds the body takes up a move that starts inside a state, such as the crouch under a change to lying down
-const SUDDEN=90;  // radians a second, each second: hips, a chest or a head that change their speed faster have started such a move. A sprint's own swing reaches 24
+const HEAVE=105,CATCH_UP=50;  // radians a second, each second: the most the hips, the chest or the head change their speed of turning by, which a sprint's own swing keeps well under, and how hard they slow down as they catch up with a pose that got ahead of them
 const SWING_ON=6,TURN_ON=9,MOVE_ON=3;  // the most speed the old pose goes on with: radians a second for a limb and for the body, and metres a second. A whole stride's swing would take a leg far past where it is going
 const THROW=88,WHIP=21;  // the hardest a fade may throw the body round, in radians a second each second, and the fastest it may swing a limb, in radians a second. A change that asks for more takes longer
 const newFade=()=>{const turns=()=>new Float32Array(KEPT_TURNS*4),numbers=()=>new Float32Array(KEPT_NUMBERS);
-  // `t` counts up to `T` while a change fades. The place of the hips fades for `hipsT`. The turns of the hips, the chest and the head have a fade of their own, from `bodyAt` on the same clock for `bodyT`. `shown` is that clock at the last picture, for a replay moves it on between two.
+  // `t` counts up to `T` while a change fades. The place of the hips fades for `hipsT`. The turns of the hips, the chest and the head fade for `bodyT`, and `lag` is how far behind their pose each of them is, `goal` being that pose. `shown` is that clock at the last picture, for a replay moves it on between two.
   // `was` and `prior` are the last two pictures, `at` the one the old pose goes on from and `vel` its speeds. Everything here is plain data: a recorded match copies it
-  return{state:-1,reload:0,emote:-1,carried:false,stands:false,ladder:false,changed:false,untimed:false,loose:[false,false],free:[false,false],sweep:[0,0],fold:[0,0],step:[0,0],t:0,T:0,hipsT:0,bodyAt:0,bodyT:0,shown:0,dt:0,x:0,z:0,yaw:0,ground:0,from:0,
+  return{state:-1,reload:0,emote:-1,carried:false,stands:false,ladder:false,changed:false,untimed:false,lags:false,loose:[false,false],free:[false,false],sweep:[0,0],fold:[0,0],step:[0,0],t:0,T:0,hipsT:0,bodyT:0,shown:0,dt:0,x:0,z:0,yaw:0,ground:0,from:0,
     spin:new Float32Array(BODY_TURNS*3),pitch:0,nod:0,kick:0,shove:0,deep:new Float32Array(KEPT_OUT*BODY_ROOM.length),grip:[0,1].map(()=>({at:[0,0,0],q:[0,0,0,1]})),limbs:[0,1,2,3].map(()=>({at:[0,0,0],speed:[0,0,0],ahead:0})),
-    wasQ:turns(),wasN:numbers(),priorQ:turns(),priorN:numbers(),rawQ:new Float32Array(BODY_TURNS*4),atQ:turns(),atN:numbers(),velQ:new Float32Array(KEPT_TURNS*3),velN:numbers(),sideQ:turns()}};
-const clearFade=s=>{s.state=-1;s.t=s.T=s.hipsT=s.bodyAt=s.bodyT=s.shown=s.dt=s.nod=s.shove=0;s.changed=s.untimed=false;s.spin.fill(0)};
+    wasQ:turns(),wasN:numbers(),priorQ:turns(),priorN:numbers(),rawQ:new Float32Array(BODY_TURNS*4),goalQ:new Float32Array(BODY_TURNS*4),lagQ:new Float32Array(BODY_TURNS*4),atQ:turns(),atN:numbers(),velQ:new Float32Array(KEPT_TURNS*3),velN:numbers(),sideQ:turns()}};
+const clearFade=s=>{s.state=-1;s.t=s.T=s.hipsT=s.bodyT=s.shown=s.dt=s.nod=s.shove=0;s.changed=s.untimed=s.lags=false;s.spin.fill(0)};
 const nowQ=new Float32Array(KEPT_TURNS*4),nowN=new Float32Array(KEPT_NUMBERS),NO_TURN=new Q4();
 const F={v:J(),w:J(),hips:J(),shoulder:J(),wrist:J(),boot:J(),out:J(),push:J(),point:J(),q:new Q4(),r:new Q4(),p:new Q4(),qGun:new Q4(),qHand:new Q4(),qLimb:new Q4()};
 const putQ=(A,i,q)=>{i*=4;A[i]=q.x;A[i+1]=q.y;A[i+2]=q.z;A[i+3]=q.w},getQ=(A,i,q)=>q.set(A[i*4],A[i*4+1],A[i*4+2],A[i*4+3]);
@@ -67,7 +66,7 @@ const PULLS=[.15,.25,.35,.45,.55,.65,.75,.85].map(u=>{const p=u*(-60+u*(180-120*
 function timeToTurn(s,T){for(let i=0;i<BODY_TURNS;i++){const a=toAxis(turnTo(nowQ,s.atQ,i,F.r)),V=s.velQ,W=s.spin,j=i*3;
   for(let n=0;n<16&&PULLS.some(([way,old,own])=>{const pull=k=>a[k]*way/T+V[j+k]*old+W[j+k]*own;return hypot(pull(0),pull(1),pull(2))>THROW*T});n++)T*=1.05}return T}
 // The old pose goes on from the last picture, so the clocks start there. How fast the new one moves shows in the next, and only then is it known how long the body needs
-function startBody(s,T){startTurns(s,0,BODY_TURNS);s.bodyT=max(s.bodyAt+s.bodyT-s.shown,T);s.bodyAt=s.shown;s.untimed=true}
+function startBody(s,T){startTurns(s,0,BODY_TURNS);s.bodyT=max(s.bodyT-s.shown,T);s.untimed=true}
 const foldFor=span=>2*Math.acos(min(1,span/(LEG[0]+LEG[1])));  // how far a knee bends for a leg that long, roughly
 function startFade(s,state,T){const{wasQ,wasN,priorN,atN,velN}=s,back=s.dt;startTurns(s,BODY_TURNS,KEPT_TURNS);
   for(let i=0;i<KEPT_NUMBERS;i++){const most=i<BEND?MOVE_ON:SWING_ON;atN[i]=wasN[i];velN[i]=back?clamp((wasN[i]-priorN[i])/back,-most,most):0}
@@ -92,7 +91,7 @@ function follow(s,c){F.qHand.setFromAxisAngle(UP,s.yaw-c.yaw);F.w.set(s.x-c.x,0,
   for(const[Q,N]of[[s.wasQ,s.wasN],[s.priorQ,s.priorN]]){for(const i of SEEN)putQ(Q,i,getQ(Q,i,F.r).premultiply(F.qHand));putP(N,P_HIPS,getP(N,P_HIPS,F.v).applyQuaternion(F.qHand).add(F.w));N[P_GUN*3]=nearTurn(N[P_GUN*3]-s.yaw+c.yaw,0)}}
 /* ---------- the two mixed ----------
    `part` is the share the old pose still has, and `coast` how many seconds' worth of its speed it has gone on for. Their mix starts at the old speed and ends at the new pose's own, with no extra push at either end */
-const LEFT={part:0,coast:0},LEFT_BODY={part:0,coast:0},LEFT_HIPS={part:0,coast:0},fading=s=>s.t<max(s.T,s.bodyAt+s.bodyT);
+const LEFT={part:0,coast:0},LEFT_BODY={part:0,coast:0},LEFT_HIPS={part:0,coast:0},fading=s=>s.lags||s.t<max(s.T,s.bodyT);
 function leftAt(t,T,to){if(!(t<T)){to.part=to.coast=0;return to}const u=t/T,k=1+3*u+6*u*u;to.part=(1-u)**3*k;to.coast=T*u*(1+3*u)/k;return to}
 const mixed=(s,i,left=LEFT)=>nowN[i]+(s.atN[i]+s.velN[i]*left.coast-nowN[i])*left.part,bent=(s,i)=>clamp(mixed(s,BEND+i),0,FOLD),placed=(s,i,v,left)=>v.set(mixed(s,i*3,left),mixed(s,i*3+1,left),mixed(s,i*3+2,left));
 function turned(s,i,q){const{part,coast}=i<BODY_TURNS?LEFT_BODY:LEFT,V=s.velQ,j=i*3;getQ(nowQ,i,q);if(!part)return q;
@@ -100,6 +99,21 @@ function turned(s,i,q){const{part,coast}=i<BODY_TURNS?LEFT_BODY:LEFT,V=s.velQ,j=
   // a new pose that moves on may pass the far side of the old one: the way round stays the one it set out on
   if(way.dot(getQ(s.sideQ,i,F.p))<0)way.set(-way.x,-way.y,-way.z,-way.w);putQ(s.sideQ,i,way);
   const[x,y,z]=toAxis(way);return q.premultiply(fromAxis(F.p,x*part,y*part,z*part))}
+/* A body has weight. Where the pose turns the hips, the chest or the head faster than HEAVE lets them change their speed, as at the start of a crouch, they stay behind it for a moment and then catch up, and everything that hangs on them comes along.
+   `spare` is what the aim and the kick of a shot ask for on top, which nothing may hold back */
+const NEED=[0,0,0],POSED=[0,0,0],HAD=[0,0,0],speedGap=(a,b)=>hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+function bearBody(s,dt,spare){s.lags=false;leftAt(s.t,s.bodyT,LEFT_BODY);const most=HEAVE*dt+spare;
+  for(let i=0;i<BODY_TURNS;i++){const goal=turned(s,i,F.qGun),lag=F.qHand.identity();
+    if(s.dt){toAxis(shortWay(F.r.copy(goal).multiply(getQ(s.wasQ,i,F.q).conjugate())),NEED);toAxis(turnTo(s.priorQ,s.wasQ,i,F.r),HAD);
+      // how the pose itself moves. A change of state sets it out anew from the last picture
+      if(s.changed)POSED.splice(0,3,...NEED);else toAxis(shortWay(F.r.copy(goal).multiply(getQ(s.goalQ,i,F.q).conjugate())),POSED);
+      for(let n=0;n<3;n++){NEED[n]/=dt;POSED[n]/=dt;HAD[n]/=s.dt}
+      // it may be there now only if it can also go on from there
+      if(speedGap(NEED,HAD)>most||speedGap(NEED,POSED)>most){const back=speedGap(NEED,POSED)*dt,catching=back?min(1/dt,sqrt(2*CATCH_UP/back))*dt:0;
+        for(let n=0;n<3;n++)NEED[n]=POSED[n]+(NEED[n]-POSED[n])*catching;const k=min(1,most/max(speedGap(NEED,HAD),1e-9));for(let n=0;n<3;n++)NEED[n]=(HAD[n]+(NEED[n]-HAD[n])*k)*dt;
+        lag.copy(fromAxis(F.r,...NEED)).multiply(getQ(s.wasQ,i,F.q)).multiply(F.q.copy(goal).conjugate());s.lags=true}}
+    putQ(s.goalQ,i,goal);putQ(s.lagQ,i,lag)}}
+const borne=(s,i,q)=>{turned(s,i,q);return s.lags?q.premultiply(getQ(s.lagQ,i,F.p)):q};
 function limbTurned(s,i,q){if(!LEFT.part)return getQ(nowQ,Q_LIMB+i,q);const l=s.limbs[i],a=limbAngles(i,nowQ,LIMB_NOW);a[0]=l.ahead=nearTurn(a[0],l.ahead);
   for(let j=0;j<3;j++)a[j]+=(l.at[j]+l.speed[j]*LEFT.coast-a[j])*LEFT.part;return limbTurn(a,q)}
 // how far the lowest point of a boot turned by q is over its ankle, in metres. It can rest on its heel, its ball, the tip of its toe or, rolled on its side, a corner of the toe cap: half how wide, how high and how far back each of them is
@@ -133,11 +147,11 @@ function kneeUp(thigh,shin,hips,at,low){const knee=shin.position;if(knee.y>=low)
   K.pole.copy(up).multiplyScalar(want).addScaledVector(side,k);ik(thigh,shin,hips,at,LEG[0],LEG[1],K.pole,1)}
 /* ---------- the picture ---------- */
 const HELD=[0,1].map(()=>({at:J(),q:new Q4()}));
-function layFade(c,s){const B=c.bones,g=c.gun,chest=B[1],R=reloadOf(c);leftAt(s.t,s.T,LEFT);leftAt(s.t-s.bodyAt,s.bodyT,LEFT_BODY);leftAt(s.t,s.hipsT,LEFT_HIPS);const{part}=LEFT,swell=sin(PI*part);
+function layFade(c,s){const B=c.bones,g=c.gun,chest=B[1],R=reloadOf(c);leftAt(s.t,s.T,LEFT);leftAt(s.t,s.bodyT,LEFT_BODY);leftAt(s.t,s.hipsT,LEFT_HIPS);const{part}=LEFT,swell=sin(PI*part);
   RAW_KNEE[0]=B[10].position.y;RAW_KNEE[1]=B[13].position.y;if(part)readDeep(c,RAW_DEEP);
   // where each hand belongs on the blaster is read off the new pose, before the blaster moves
   for(let n=0;n<2;n++)if(!s.free[n]||!s.loose[n]){const h=HELD[n];inGrip(nowQ,nowN,n);h.at.copy(F.wrist);h.q.copy(F.qHand);if(!s.loose[n]&&part){h.at.lerp(F.v.fromArray(s.grip[n].at),part);h.q.slerp(F.q.fromArray(s.grip[n].q),part)}}
-  placed(s,P_HIPS,B[0].position,LEFT_HIPS).y-=c.y;turned(s,Q_HIPS,B[0].quaternion);turned(s,Q_CHEST,chest.quaternion);turned(s,Q_HEAD,B[2].quaternion);turned(s,Q_GUN,g.quaternion);
+  placed(s,P_HIPS,B[0].position,LEFT_HIPS).y-=c.y;borne(s,Q_HIPS,B[0].quaternion);borne(s,Q_CHEST,chest.quaternion);borne(s,Q_HEAD,B[2].quaternion);turned(s,Q_GUN,g.quaternion);
   placed(s,P_CHEST,chest.position).applyQuaternion(B[0].quaternion).add(B[0].position);placed(s,P_HEAD,B[2].position).applyQuaternion(chest.quaternion).add(chest.position);
   // On a chest that tips over, the blaster's way as the soldier sees it would cross the chest, and its way as the chest sees it the face: it goes between the two. The ladder hangs it on the chest's back
   offRound(placed(s,P_ON_CHEST,g.position)).applyQuaternion(chest.quaternion);if(!s.ladder)g.position.lerp(offRound(placed(s,P_GUN,F.w)),.5);g.position.add(chest.position);
@@ -163,26 +177,27 @@ function layFade(c,s){const B=c.bones,g=c.gun,chest=B[1],R=reloadOf(c);leftAt(s.
   if(R>MAG.out&&R<MAG.home)carryMag(B[5].position,B[5].quaternion,c.magazine.position,c.magazine.quaternion);else{placed(s,P_MAG,c.magazine.position).applyQuaternion(g.quaternion).add(g.position);turned(s,Q_MAG,c.magazine.quaternion).premultiply(g.quaternion)}
   for(let i=Q_FINGER;i<KEPT_TURNS;i++)turned(s,i,B[BN+i-Q_FINGER].quaternion);
   if(s.changed)readDeep(c,s.deep);K.hp.copy(B[2].position);K.g.copy(g.position);K.qG.copy(g.quaternion)}
-// Whether the new pose's hips, chest or head changed their speed so fast that a move must have started inside the state. The aim and the kick of a shot may do that too: a fade must not hold those back
-function startsMove(c,s,dt){const nod=(c.pitch-s.pitch)/dt,shove=(c.kick-s.kick)/dt,aimed=abs(nod-s.nod)+.06*abs(shove-s.shove);let most=0;
-  for(let i=0;i<BODY_TURNS;i++){const j=i*3,a=toAxis(turnTo(s.rawQ,nowQ,i,F.r));for(let n=0;n<3;n++)a[n]/=dt;most=max(most,hypot(a[0]-s.spin[j],a[1]-s.spin[j+1],a[2]-s.spin[j+2]));s.spin.set(a,j)}
-  s.nod=nod;s.shove=shove;return s.dt>0&&most>SUDDEN*dt+aimed}
+// How fast the new pose's own hips, chest and head turn, into `spin`. It answers how much of a change of that speed is the aim's and the kick's of a shot
+function readSpin(c,s,dt){const nod=(c.pitch-s.pitch)/dt,shove=(c.kick-s.kick)/dt,spare=abs(nod-s.nod)+.06*abs(shove-s.shove);
+  for(let i=0;i<BODY_TURNS;i++){const a=toAxis(turnTo(s.rawQ,nowQ,i,F.r));for(let n=0;n<3;n++)s.spin[i*3+n]=a[n]/dt}
+  s.nod=nod;s.shove=shove;return spare}
 const OFF_GROUND=[DIVING,VAULTING,ALOFT,CLIMBING,OUT];
 /* On foot every pose is worked out from the same few numbers, which a soldier eases, so one state goes on into the next by itself and nothing fades. A fade there would only hold the boots back from where the gait has them, which is where the server judges darts.
    Two poses do stand at once: a run that starts from lying down, and a reload that is broken off. A whole one ends as it began */
-const ON_FOOT=[STANDING,MOVING,CROUCHED,KNEELING,PRONE,RELOADING],BROKEN=.1;  // the share of a reload between two pictures past which it was not carried on
-const goesOn=(c,from,to,reloaded)=>ON_FOOT.includes(from)&&ON_FOOT.includes(to)&&min(reloaded,1-reloaded)<BROKEN&&!(c.prone>.01&&(from===MOVING||to===MOVING||c.slide>.01));
+const ON_FOOT=[STANDING,MOVING,CROUCHED,KNEELING,PRONE,RELOADING],RELOADS_ON=.1;  // the most of a reload that passes between two pictures
+const goesOn=(c,from,to,reloaded)=>ON_FOOT.includes(from)&&ON_FOOT.includes(to)&&(reloaded<0?reloaded+1:reloaded)<RELOADS_ON&&!(c.prone>.01&&(from===MOVING||to===MOVING||c.slide>.01));
 // Fades the pose the soldier's bones hold, dt seconds after the last. No time passed means the same picture again
 function fadePose(c,dt){const s=c.fade;readPose(c);if(dt>0&&s.state>=0&&!(hypot(c.x-s.x,c.z-s.z)<LEAP))clearFade(s);
   const fresh=s.state<0;if(!fresh&&!(dt>0)){if(fading(s))layFade(c,s);return}
   const since=s.t-s.shown+dt,state=doing(c),reload=reloadOf(c),ladder=state===CLIMBING,wave=ladder?null:c.emote,emote=wave?wave.t:-1,carried=c.legs>.5;
   const free=[ladder||state===OUT||!!wave?.move.left,ladder||!!wave?.move.right],floor=mix(s.ground,s.from,leftAt(s.shown,s.T,LEFT).part);
-  s.t+=dt;s.changed=!fresh&&(emote<s.emote||emote>=0&&s.emote<0||(state!==s.state||reload>0!==s.reload>0)&&!goesOn(c,s.state,state,abs(reload-s.reload)));if(!OFF_GROUND.includes(state))s.ground=c.y;else if(fresh)s.ground=0;
-  if(!fresh){const sudden=startsMove(c,s,since),under=s.shown<s.T,climbed=ladder||s.state===CLIMBING;
+  s.t+=dt;s.changed=!fresh&&(emote<s.emote||emote>=0&&s.emote<0||(state!==s.state||reload>0!==s.reload>0)&&!goesOn(c,s.state,state,reload-s.reload));if(!OFF_GROUND.includes(state))s.ground=c.y;else if(fresh)s.ground=0;
+  if(!fresh){const spare=readSpin(c,s,since),under=s.shown<s.T,climbed=ladder||s.state===CLIMBING;
     if(s.changed){for(let k=0;k<2;k++)s.loose[k]=free[k]||s.free[k]||under&&s.loose[k];
       if(climbed)follow(s,c);s.ladder=climbed||under&&s.ladder;s.stands=s.carried&&carried&&(s.stands||!under)&&state!==VAULTING&&s.state!==VAULTING;s.from=floor;
-      const wait=LONGER*(state!==s.state?CHANGE_TIME[s.state][state]/100:reload>0!==s.reload>0?CHANGE_TIME[RELOADING][state]/100:wave?EASE_IN:EASE_OUT);startFade(s,state,wait);startBody(s,wait);s.bodyAt=0;s.t=since}
-    else if(sudden)startBody(s,TAKE_UP);else if(s.untimed){s.untimed=false;s.bodyT=timeToTurn(s,s.bodyT)}}
+      const wait=LONGER*(state!==s.state?CHANGE_TIME[s.state][state]/100:reload>0!==s.reload>0?CHANGE_TIME[RELOADING][state]/100:wave?EASE_IN:EASE_OUT);startFade(s,state,wait);startBody(s,wait);s.t=since}
+    else if(s.untimed){s.untimed=false;s.bodyT=timeToTurn(s,s.bodyT)}
+    bearBody(s,since,spare)}
   s.rawQ.set(nowQ.subarray(0,BODY_TURNS*4));s.pitch=c.pitch;s.kick=c.kick;if(fading(s)){layFade(c,s);readPose(c)}
   const Q=s.priorQ,N=s.priorN;s.priorQ=s.wasQ;s.priorN=s.wasN;s.wasQ=Q;s.wasN=N;Q.set(nowQ);N.set(nowN);
   s.dt=fresh?0:since;s.shown=s.t;s.state=state;s.reload=reload;s.emote=emote;s.free=free;s.carried=carried;s.x=c.x;s.z=c.z;s.yaw=c.yaw}
