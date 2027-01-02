@@ -13,7 +13,13 @@ game.frame=function(dt){const live=app.active&&this.on;if(live){replay.time+=dt;
   if(this.on)drawDarts();else{for(const c of this.chars)c.pose(dt)}
   if(!this.on)return fieldView(4,null,1);  // only while the shaders are built: a menu covers every other time
   this.camera(dt);return fieldView(8,!this.you.out&&this.phase!=='idle'&&!this.filmed?vmCam:null,this.you.out&&!this.filmed?.75:1)};
-game.camera=function(dt){const y=this.you;if(this.filmed){replay.stop();return this.film()}if(y.climb!=null)return this.climbView(dt);if(!y.out||this.downT>0){if(y.out)this.downT-=dt;const h=stance.h-(y.out?.25*ss(1.7,1.2,this.downT):0),L=stance.lean*NetShared.LEAN.side;let cx=me.x+cos(me.yaw)*L,cz=me.z-sin(me.yaw)*L;for(let k=0;k<6&&bunkerHit(cx,h-.05,cz);k++){cx=mix(cx,me.x,.3);cz=mix(cz,me.z,.3)}
+game.camera=function(dt){const y=this.you;if(this.filmed){replay.stop();return this.film()}if(y.climb!=null)return this.climbView(dt);if(!y.out||this.downT>0){if(y.out)this.downT-=dt;const h=stance.h-(y.out?.25*ss(1.7,1.2,this.downT):0);
+   // The eye leans out only while nothing stands between it and the body, as on the server. It also stays as far from cover as the
+   // near plane's corners are from it, or a corner cuts through a flat and shows the far side. Held under the walker's radius,
+   // so that touching cover does not by itself stop a lean
+   const body={x:me.x,y:me.y+h-.05,z:me.z},reach=min(.3,cam.near*hypot(1,Math.tan(cam.fov*PI/360)*hypot(1,cam.aspect)));
+   const room=(x,z)=>{const eye={x,y:body.y,z};if(ARENA.ground.meets(body,eye)<=1)return false;for(let a=0;a<TAU;a+=PI/4)if(ARENA.ground.meets(eye,{x:x+cos(a)*reach,y:body.y,z:z+sin(a)*reach})<=1)return false;return true};
+   let cx=me.x,cz=me.z;for(let k=0,side=stance.lean*NetShared.LEAN.side;side&&k<=6;k++,side*=.7){const x=me.x+cos(me.yaw)*side,z=me.z-sin(me.yaw)*side;if(room(x,z)){cx=x;cz=z;break}}
    const a=me.bob*PI;cam.position.set(cx+cos(me.yaw)*cos(a)*.016*me.bobA,me.y+stance.lift+h+stance.rise-abs(stance.lean)*NetShared.LEAN.drop,cz-sin(me.yaw)*cos(a)*.016*me.bobA);cam.rotation.set(clamp(me.pitch+gun.kickP*.02,-1.5,1.5),me.yaw,-stance.lean*.16+cos(a)*.003*me.bobA+(y.out?-.18*ss(1.7,1,this.downT):0));setFov(mix(settings.fov+4*gun.run,BL[gun.id].ads,ss(0,1,gun.ads)))}
   else if(replay.play(dt))tip(this.bellTip());
   else{if(!this.spec||this.spec.out||this.spec.team!==y.team&&this.alive(y.team))this.nextSpec();$('#out').style.opacity=0;const s=this.spec;if(s){if(!this.wasOut){this.wasOut=true;this.you.ghost(false);if(this.phase==='live')big('')}const cut=watch(this.view,s,-sin(s.yaw),-cos(s.yaw),2.7,.6,s.prone>.5?1.35:2.05,6,dt),way=keepIn(this.view,s,_v3.set(-sin(s.yaw)*cos(.13),-sin(.13),-cos(s.yaw)*cos(.13))),e=cut?1:1-exp(-5*dt),R=cam.rotation;

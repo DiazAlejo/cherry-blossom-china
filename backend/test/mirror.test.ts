@@ -105,7 +105,7 @@ test('aim spread is the spec’s, on the server and the page', () => {
 
 test('the cover is the game page’s', () => {
   const shared = between('const DL=', 'const BK={');
-  const pieces = between('const BK={', 'const cCircW');
+  const pieces = between('const BK={', 'const cBoxW');
   const kinds = Object.fromEntries([...pieces.matchAll(/^ (\w+):\{cls:'\w+',h:([\d.]+),rad:([\d.]+)(?:,span:(\[[^\]]+\]))?/gm)].map((found) => {
     const [, type, h, rad, span] = found;
     const hit = /hit:([\s\S]*?),\s*solid:/.exec(pieces.slice(found.index))![1];
@@ -134,8 +134,8 @@ test('the match walk is kept inside the game page’s field', () => {
 // route is free and the walk is not, a bot pushes against a piece for good.
 test('wherever the bots’ route map is free, a player has room to stand', () => {
   const shared = between('const DL=', 'const BK={');
-  const pieces = between('const BK={', 'const cCircW');
-  const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({x,z,hx,hz,c:cos(turn),s:sin(turn)});const cCirc=(x,z,r)=>({x,z,r});const cBoxW=(b,hx,hz,turn=0)=>({x:b.x,z:b.z,hx,hz,c:cos(b.r+turn),s:sin(b.r+turn)});const cCircW=(b,r)=>({x:b.x,z:b.z,r});const BK={${pieces.slice('const BK={'.length)};${/^const mountain=.*$/m.exec(page)![0]}\nreturn BK`);
+  const pieces = between('const BK={', 'const cBoxW');
+  const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({x,z,hx,hz,c:cos(turn),s:sin(turn)});const cCirc=(x,z,r)=>({x,z,r});const cBoxW=(b,hx,hz,turn=0)=>({x:b.x,z:b.z,hx,hz,c:cos(b.r+turn),s:sin(b.r+turn)});const BK={${pieces.slice('const BK={'.length)}\nreturn BK`);
   const cell = BOT_CELL_METERS;
   for (const map of MAPS) {
     const columns = Math.ceil(2 * map.fx / cell);
@@ -214,7 +214,7 @@ test('the field’s limits and a dart’s flight are the game page’s', () => {
 
 test('what counts as inside cover is what the game page counts', () => {
   const norm3 = run(math, `${between('const norm3=', '// hit shapes')}return norm3`);
-  const inShape = run({ ...math, norm3 }, `${between('function inShape(p,x,y,z){', '// one long dragon')}return inShape`);
+  const inShape = run({ ...math, norm3 }, `${between('function inShape(p,x,y,z){', 'const DL=')}return inShape`);
   const inside = between('inside:(x,y,z)=>{', ',c:cos(r)').slice('inside:'.length);
   for (const map of MAPS) {
     const inCover = coverOf(map);

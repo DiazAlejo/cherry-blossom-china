@@ -10,7 +10,7 @@ type Rapier = typeof RapierModule;
 export interface Spot { x: number; z: number }
 export interface Point extends Spot { y: number }
 
-const { PI, SQRT1_2, abs, cos, hypot, max, sin } = Math;
+const { abs, cos, hypot, max, sin } = Math;
 
 let rapier: Rapier | null = null;
 /** Call once with a loaded Rapier, before anyone walks or shoots. */
@@ -27,8 +27,6 @@ const TALL = 1.75;
 /** Clear of the floor by more than GAP, or the floor underfoot would count as something walked into. */
 const LIFT = 0.05;
 const MIDDLE = (TALL + LIFT) / 2;
-/** Sides given to a round piece whose radius changes with height; it then lies within 5 mm of the true circle. */
-const SIDES = 24;
 
 // Rapier's collision groups: what a collider is in the upper half, what it may meet in the lower.
 const WALLS = 0x0001ffff, FLOORS = 0x0002ffff, WALKER = 0x0004ffff;
@@ -124,18 +122,9 @@ function colliderOf(shape: Shape, r: number): { desc: RapierModule.ColliderDesc;
     const [x, y, z, hx, hy, hz, turn = 0] = shape.b;
     return { desc: ColliderDesc.cuboid(hx, hy, hz), x, y, z, turn: turned(r + turn) };
   }
-  if ('d' in shape) {
-    // Rapier's cylinder stands upright; this one is laid along x and then turned with its piece.
-    const [radius, half, y] = shape.d, { y: s, w: c } = turned(r);
-    return { desc: ColliderDesc.cylinder(half, radius), x: 0, y, z: 0, turn: { x: s * SQRT1_2, y: s * SQRT1_2, z: c * SQRT1_2, w: c * SQRT1_2 } };
-  }
   const points: number[] = [];
-  if ('p' in shape) {
-    const [y0, y1, top, ...ring] = shape.p;
-    for (let i = 0; i < ring.length; i += 2) points.push(ring[i], y0, ring[i + 1], ring[i] * top, y1, ring[i + 1] * top);
-  } else {
-    for (const [y, radius] of shape.l) for (let i = 0; i < SIDES; i++) points.push(radius * cos((2 * PI * i) / SIDES), y, radius * sin((2 * PI * i) / SIDES));
-  }
+  const [y0, y1, top, ...ring] = shape.p;
+  for (let i = 0; i < ring.length; i += 2) points.push(ring[i], y0, ring[i + 1], ring[i] * top, y1, ring[i + 1] * top);
   return { desc: ColliderDesc.convexHull(new Float32Array(points))!, x: 0, y: 0, z: 0, turn: turned(r) };
 }
 

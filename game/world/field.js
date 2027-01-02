@@ -33,28 +33,8 @@ let gate,netFrame; // posts, ropes and skirt, kept so that darts can stick to th
   const sg=(x,z,r)=>{const m=new THREE.Mesh(sG,sM);m.position.set(x,1.02,z);m.rotation.y=r;const back=new THREE.Mesh(m.geometry,m.material);back.rotation.y=PI;back.position.z=-.012;m.add(back);scene.add(m)};
   sg(-12,-NZ+.06,0);sg(12,-NZ+.06,0);sg(-12,NZ+.06,0);sg(12,NZ+.06,0);sg(-NX+.06,9,PI/2);sg(NX-.06,-9,-PI/2)}
 
-/* cover: the park's own carved stone, glazed tile, lacquer, grained wood and straw-wrapped casks. Darts test the simple shapes in each piece's `hit`, then stick to its mesh */
-const wrapD=(a,n)=>{a=((a%n)+n)%n;return a>n/2?a-n:a};
-// Ruyi cloud scrolls in low relief, and the overlapping scales of a glazed tile dragon
-const [carveTex,carveNor]=(()=>{const n=256,[c,x]=cv(n);x.fillStyle='#000';x.fillRect(0,0,n,n);x.strokeStyle='#fff';x.lineCap='round';x.filter='blur(2px)';
-  const curl=(X,Y,r,d,a0)=>{x.beginPath();for(let i=0;i<=40;i++){const t=i/40,a=a0+d*t*TAU*1.35,q=r*(1-.72*t);x[i?'lineTo':'moveTo'](X+cos(a)*q,Y+sin(a)*q)}x.stroke()};
-  x.lineWidth=9;x.strokeRect(14,14,n-28,n-28);x.lineWidth=4;x.strokeRect(30,30,n-60,n-60);x.lineWidth=11;curl(92,112,44,1,PI*.5);curl(164,112,44,-1,PI*.5);curl(128,160,42,1,-PI*.9);curl(70,180,26,-1,0);curl(188,180,26,1,PI);
-  const h=x.getImageData(0,0,n,n).data;
-  return surfTex(n,(u,v)=>{const k=h[(floor(v*n)*n+floor(u*n))*4]/255,g=fbm(u*32,v*32,3,32),t=.74+.22*k+.22*(g-.5);return[t,t,t*.97,k*.8+g*.12]},6)})();
-const [scaleTex,scaleNor]=surfTex(256,(u,v)=>{let top=0,edge=0;for(let row=-1;row<=8;row++){const off=(row&1)*.5,cx=Math.round(u*8-off)+off,dx=wrapD(u*8-cx,8),dy=v*8-row,d=hypot(dx*1.6,dy);if(d<1.05){top=1-d*d*.55;edge=ss(.82,1.02,d)}}
-  const t=.55+.5*top-.3*edge;return[t,t,t,top*(1-edge*.6)]},5);
-const paintTex=(w,h,f,o)=>{const[c,x]=cv(w,h);f(x,w,h);return ctex(c,o)};
-function bloom(x,X,Y,r,fill,line){x.fillStyle=fill;x.strokeStyle=line;x.lineWidth=r*.07;for(let i=0;i<5;i++){x.save();x.translate(X,Y);x.rotate(i*TAU/5);x.scale(r/90,r/90);x.beginPath();x.moveTo(0,-8);x.bezierCurveTo(-52,-34,-40,-92,-7,-88);x.lineTo(0,-74);x.lineTo(7,-88);x.bezierCurveTo(40,-92,52,-34,0,-8);x.fill();x.stroke();x.restore()}x.fillStyle=line;x.beginPath();x.arc(X,Y,r*.13,0,TAU);x.fill()}
-const skinTex=paintTex(256,256,(x,w)=>{const c=w/2,g=x.createRadialGradient(c,c,10,c,c,c);g.addColorStop(0,'#efe0bd');g.addColorStop(1,'#c9ad7c');x.fillStyle=g;x.fillRect(0,0,w,w);
-  for(const[r,l,s]of[[122,8,'#7d1a12'],[106,3,'#b4841f'],[62,3,'#7d1a12']]){x.strokeStyle=s;x.lineWidth=l;x.beginPath();x.arc(c,c,r,0,TAU);x.stroke()}bloom(x,c,c,52,'#a7281c','#d9a441');for(let i=0;i<10;i++)bloom(x,c+cos(i*TAU/10)*84,c+sin(i*TAU/10)*84,13,'#a7281c','#7d1a12')});
-// straw-wrapped sake barrel: three red seals round the drum
-const sakeTex=paintTex(512,256,(x,w,h)=>{x.fillStyle='#e9dcbb';x.fillRect(0,0,w,h);x.strokeStyle='#b89c62';for(let i=0;i<w;i+=7){x.beginPath();x.moveTo(i,0);x.lineTo(i,h);x.stroke()}
-  for(let i=0;i<3;i++){const X=(i+.5)*w/3;x.fillStyle='#b3261c';x.beginPath();x.arc(X,h/2,62,0,TAU);x.fill();x.fillStyle='#fff6e8';x.font='700 84px "Hiragino Mincho ProN","Songti SC",serif';x.textAlign='center';x.textBaseline='middle';x.fillText('酒',X,h/2+4)}});
-const COVER_MAT={stone:MAT.stone,lacq:MAT.lacq,wood:MAT.wood,tile:MAT.tile,gold:MAT.gold,paint:MAT.paint,glow:MAT.glow,
-  carve:rubbed('carve',{map:carveTex,normalMap:carveNor,roughness:.84},'.1','.7'),
-  glaze:Std({map:scaleTex,normalMap:scaleNor,roughness:.2,metalness:.12,vertexColors:true},'glaze'),
-  skin:Std({map:skinTex,roughness:.8,vertexColors:true},'skin'),
-  sake:Std({map:sakeTex,roughness:.8,vertexColors:true},'sake')};
+/* cover: fabric on white pipe, with the park's stone, lacquer, wood and gold on the bell. Darts test the simple shapes in each piece's `hit`, then stick to its mesh */
+const COVER_MAT={stone:MAT.stone,lacq:MAT.lacq,wood:MAT.wood,gold:MAT.gold,paint:MAT.paint};
 const bunkers=[];
 const kinds=new Map();  // same piece and colour: one geometry, drawn once per material
 function coverGeo(B){const keys=Object.keys(B.g),parts=keys.map(k=>B.geo(k)),G=new THREE.BufferGeometry();let nv=0,ni=0;for(const g of parts){nv+=g.attributes.position.count;ni+=g.index.count}
@@ -63,13 +43,13 @@ function coverGeo(B){const keys=Object.keys(B.g),parts=keys.map(k=>B.geo(k)),G=n
   return[G,keys.map(k=>COVER_MAT[k])]}
 // the ground takes light from the foot of whatever stands on it
 function shadeFoot(g){const P=g.attributes.position,K=g.attributes.color;for(let i=0;i<P.count;i++){const k=mix(.68,1,ss(0,.5,P.getY(i)));K.setXYZ(i,K.getX(i)*k,K.getY(i)*k,K.getZ(i)*k)}}
-function bunker(type,x,z,r){const P=BK[type];let K=kinds.get(type);if(!K){const B=new Build();P.build(B);const[geo,mats]=coverGeo(B);shadeFoot(geo);kinds.set(type,K={geo,mats,dress:P.dress?.(),n:0,list:[]});if(P.ladder){P.ladder(B);K.solid=coverGeo(B)[0]}}  // darts stick to frame and ladder alike
+function bunker(type,x,z,r){const P=BK[type];let K=kinds.get(type);if(!K){const B=new Build();P.build(B);const[geo,mats]=coverGeo(B);shadeFoot(geo);kinds.set(type,K={geo,mats,n:0,list:[]});if(P.ladder){P.ladder(B);K.solid=coverGeo(B)[0]}}  // darts stick to frame and ladder alike
   const m=new THREE.Object3D();m.position.set(x,0,z);m.rotation.y=r;m.updateMatrixWorld(true);
   const o={type,cls:P.cls,x,z,r,m,kind:K,h:P.h,rad:P.rad,inside:(x,y,z)=>{if(P.span&&(abs(x)>P.span[0]||abs(z)>P.span[1]))return null;for(const p of P.hit){const n=inShape(p,x,y,z);if(n)return n}return null},c:cos(r),s:sin(r)};
-  o.sight=sightSpan(P,o.c,o.s);K.list.push(o);K.n++;bunkers.push(o);o.solids=P.solid(o);return o}
+  K.list.push(o);K.n++;bunkers.push(o);o.solids=P.solid(o);return o}
 // where each piece stands is data shared with the server, in backend/shared/maps.ts
 for(const{type,x,z,r}of NetShared.placements(MAP))bunker(type,x,z,r);
-for(const K of kinds.values())for(const[geo,mat]of[[K.geo,K.mats],...(K.dress??[])]){const I=new THREE.InstancedMesh(geo,mat,K.n);K.list.forEach((b,i)=>I.setMatrixAt(i,b.m.matrixWorld));I.castShadow=I.receiveShadow=true;scene.add(I)}
+for(const K of kinds.values()){const I=new THREE.InstancedMesh(K.geo,K.mats,K.n);K.list.forEach((b,i)=>I.setMatrixAt(i,b.m.matrixWorld));I.castShadow=I.receiveShadow=true;scene.add(I)}
 // the moving half of each bell. team is the side that climbs it now: the one that starts at the other end
 const BELLS=bunkers.filter(b=>b.type==='bell').map(b=>{const hang=BEAM.clone().applyMatrix4(b.m.matrixWorld),turn=new Q4().copy(b.m.quaternion);
   const make=(part,at,n=0)=>{const B=new Build();BK.bell[part](B);const[geo,mats]=coverGeo(B),m=n?new THREE.InstancedMesh(geo,mats,n):new THREE.Mesh(geo,mats);m.castShadow=m.receiveShadow=true;m.rotation.order='YXZ';if(at){m.position.copy(at);m.quaternion.copy(turn)}scene.add(m);return m};

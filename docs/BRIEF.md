@@ -31,7 +31,7 @@ The 15-player hub, the 30-second wait and the 60 FPS target are decided. The 45.
 
 Toy soldiers in a blossom park at golden hour. The place is rich and detailed; the people and blasters are clearly toys.
 
-The setting is a Chinese park. The temple reference and the match covers are Japanese in style, and both stay.
+The setting is a Chinese park. The temple reference is Japanese in style, and stays. Match cover is fabric on white pipe, as foam-dart tournaments play: flats and pop-up tents in lacquer red, ink and cream with large cherry blossoms.
 
 ### Palette
 

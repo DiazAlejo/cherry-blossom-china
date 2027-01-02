@@ -43,6 +43,18 @@ test('no piece higher than 1.1 m is vaulted from any side, and lower ones are', 
   assert.ok(vaulted.has('log') && vaulted.has('byobu'), `only ${[...vaulted]} were vaulted`);
 });
 
+// Intent: the answered cover plan: "the long dragon row stays 0.95 m and cannot be vaulted".
+test('the long row stops a line at 0.9 m, lets one over at 1.0 m and is not vaulted', () => {
+  const field = matchBounds(mapOf('tournament'));
+  // either side of the row, clear of the logs that lie beside it
+  for (const x of [-11, -9, -7, -5, -0.5, 0.5, 5, 7, 9, 11]) {
+    const meets = (y: number) => field.ground.meets({ x, y, z: -8.5 }, { x, y, z: -10.6 });
+    assert.ok(meets(0.9) < 1, `a gap in the row at x ${x}`);
+    assert.equal(meets(1), Infinity, `the row stands above 0.95 m at x ${x}`);
+    assert.equal(vaultAhead(field.ground, field, x, -8.5, 0, -1), null, `the row was vaulted at x ${x}`);
+  }
+});
+
 test('a walker never ends a step inside cover, however they run, dive and vault about a field', () => {
   let seed = 7;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;

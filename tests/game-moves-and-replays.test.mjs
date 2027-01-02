@@ -30,6 +30,112 @@ test('a dart at the middle of either start sign, or just above it, stops there',
   assert.deepEqual(hit, ['bamboo', 'bamboo', 'bamboo', 'bamboo']);
 });
 
+// Intent: the cover swap's condition that what is drawn matches what blocks darts and movement. The bell is not one of the
+// swapped pieces.
+test('draws every flat and tent where it blocks darts, and nowhere else', async () => {
+  await match();
+  const seen = await value(`(() => {
+    const outside = [], unseen = [], darted = [];
+    const skin = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), ray = new THREE.Raycaster();
+    // metres from a point on a piece to one of the shapes that block there
+    const away = (p, x, y, z) => {
+      if (p.b) {
+        const [cx, cy, cz, hx, hy, hz, a = 0] = p.b, c = Math.cos(a), s = Math.sin(a), u = (x - cx) * c - (z - cz) * s, w = (x - cx) * s + (z - cz) * c;
+        return Math.hypot(Math.max(Math.abs(u) - hx, 0), Math.max(Math.abs(y - cy) - hy, 0), Math.max(Math.abs(w) - hz, 0));
+      }
+      const [y0, y1, top, ...q] = p.p, shrink = 1 - (1 - top) * (Math.min(y1, Math.max(y0, y)) - y0) / (y1 - y0);
+      let past = 0;
+      for (let i = 0; i < q.length; i += 2) {
+        const j = (i + 2) % q.length, l = Math.hypot(q[j + 1] - q[i + 1], q[i] - q[j]);
+        let ex = (q[j + 1] - q[i + 1]) / l, ez = (q[i] - q[j]) / l, d = ex * q[i] + ez * q[i + 1];
+        if (d < 0) { ex = -ex; ez = -ez; d = -d; }
+        past = Math.max(past, ex * x + ez * z - d * shrink);
+      }
+      return Math.hypot(past, Math.max(y0 - y, y - y1, 0));
+    };
+    for (const [type, kind] of kinds) {
+      if (type === 'bell') continue;
+      const shapes = BK[type].hit, at = kind.geo.attributes.position, mesh = new THREE.Mesh(kind.geo, skin);
+      let worst = 0;
+      for (let i = 0; i < at.count; i++) {
+        const y = at.getY(i);
+        if (y > 0.07) worst = Math.max(worst, Math.min(...shapes.map((p) => away(p, at.getX(i), y, at.getZ(i))))); // lower are the pipe feet
+      }
+      if (worst > 0.03) outside.push([type, +worst.toFixed(3)]);
+      mesh.updateMatrixWorld(true);
+      for (const p of shapes.filter((p) => p.b)) {
+        const [cx, , cz, hx, hy, hz, a = 0] = p.b, c = Math.cos(a), s = Math.sin(a);
+        // each upright side wider than a pipe, as: half its width, its distance out, the way along it and the way it looks
+        for (const [half, out, ax, az, nx, nz] of [[hx, hz, c, -s, s, c], [hx, hz, c, -s, -s, -c], [hz, hx, s, c, c, -s], [hz, hx, s, c, -c, s]]) {
+          if (half < 0.3) continue;
+          for (const along of [-0.95, -0.5, 0, 0.5, 0.95]) for (const up of [0.08, 0.35, 0.65, 0.94]) {
+            const x = cx + nx * out + ax * half * along, y = up * 2 * hy, z = cz + nz * out + az * half * along;
+            ray.set(new V3(x + nx * 0.3, y, z + nz * 0.3), new V3(-nx, 0, -nz));
+            const met = ray.intersectObject(mesh)[0];
+            if (!met || met.distance > 0.36) unseen.push([type, +x.toFixed(2), +y.toFixed(2), +z.toFixed(2)]);
+          }
+        }
+      }
+      // a dart at the side of one flat or wall, and one along the same line above the piece
+      const piece = kind.list[0], [cx, , cz, hx, hy, hz, a = 0] = shapes[0].b, c = Math.cos(a), s = Math.sin(a);
+      const side = cx * s + cz * c < -0.001 ? -1 : 1, x = cx + c * hx * 0.5 + side * s * (hz + 0.3), z = cz - s * hx * 0.5 + side * c * (hz + 0.3);
+      const from = (y) => new V3(piece.x + x * piece.c + z * piece.s, y, piece.z - x * piece.s + z * piece.c);
+      const way = new V3(-side * s * piece.c - side * c * piece.s, 0, side * s * piece.s - side * c * piece.c);
+      const shoot = (y) => {
+        clearDarts();
+        const dart = fireDart(from(y), way.clone(), 30, 0, game.you);
+        for (let i = 0; i < 12 && dart.st === 1; i++) stepDarts(1 / 120);
+        return { who: dart.who?.type ?? 'nothing', went: dart.p.distanceTo(from(y)) };
+      };
+      const top = Math.max(...shapes.map((p) => p.b ? p.b[1] + p.b[4] : p.p[1]));
+      darted.push({ type, at: shoot(hy), over: shoot(top + 0.07) });
+    }
+    clearDarts();
+    return { outside, unseen, darted };
+  })()`);
+  assert.deepEqual(seen.darted.map((d) => d.type).sort(), ['bamboo', 'barrel', 'byobu', 'cart', 'casks', 'dragon', 'fuji', 'fujiS', 'keep', 'log', 'planter', 'shrine', 'taiko', 'tansu']);
+  assert.deepEqual(seen.outside, [], 'drawn outside what blocks, by how many metres');
+  assert.deepEqual(seen.unseen.slice(0, 5), [], `blocks where nothing is drawn, at ${seen.unseen.length} points`);
+  for (const { type, at, over } of seen.darted) {
+    assert.equal(at.who, type, `a dart at the side of the ${type} stuck to ${at.who}`);
+    assert.ok(over.went > 0.6, `a dart over the ${type} stopped after ${over.went} m`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+// Intent: cover blocks you from opponents. A flat is thin enough to lean through, so the eye and the dart must stay on your side.
+test('leaning into a flat keeps the edges of your view and your dart on your own side of it', async () => {
+  await match();
+  const seen = await value(`(() => {
+    // the tall flats behind a start lie along z; you stand 0.4 m from their middle line and lean at it from each side
+    const flat = bunkers.find((b) => b.type === 'bamboo' && b.x > 0 && b.z < 0);
+    const rows = [[-1, 'KeyE'], [1, 'KeyQ']].map(([side, key]) => {
+      me.x = flat.x + side * 0.4; me.z = flat.z - 0.66; me.y = groundY(me.x, me.z); me.yaw = me.pitch = me.vx = me.vz = 0;
+      stance.reset(); gun.refill(); gun.ads = 0; gun.run = 0;
+      app.keys = { [key]: true };
+      for (let i = 0; i < 60; i++) OTB.step(1 / 60, false);
+      app.keys = {};
+      cam.updateMatrixWorld(true);
+      // metres each corner of the near plane, which is what the edges of the view are cut by, stays on your side of the flat
+      const high = cam.near * Math.tan(cam.fov * Math.PI / 360);
+      const corners = [-1, 1].flatMap((u) => [-1, 1].map((v) => (new V3(u * high * cam.aspect, v * high, -cam.near).applyMatrix4(cam.matrixWorld).x - flat.x) * side));
+      const lean = Math.abs(stance.lean), moved = Math.abs(me.x - flat.x - side * 0.4);
+      clearDarts(); gun.refill(); gun.cy = 9; gun.fire();
+      const dart = darts.find((d) => d.st === 1);
+      return { side, lean, moved, corner: Math.min(...corners), dart: dart ? (dart.p.x - flat.x) * side : null };
+    });
+    clearDarts(); stance.reset();
+    return rows;
+  })()`);
+  for (const row of seen) {
+    assert.ok(row.lean > 0.9 && row.moved < 0.01, `did not lean in place: lean ${row.lean}, moved ${row.moved} m`);
+    // the fabric itself is 0.025 m either side of the middle line
+    assert.ok(row.corner > 0.025, `the view is cut ${row.corner} m from the flat's middle line`);
+    assert.ok(row.dart > 0.025, `the dart started ${row.dart} m from the flat's middle line`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: "Raw mouse switch in settings, on by default".
 test('shows Raw mouse on by default', async () => {
   await fresh();
