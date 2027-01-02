@@ -19,7 +19,7 @@ export interface Readings { at: number[]; leans: number[]; pitches: number[]; ro
  * What a player is doing, as others see it: `vx` and `vz` are how fast they get anywhere, which History works out,
  * `climb` is the seconds a climb of the bell has run, and `stride` how their walk has come on.
  */
-export type Doing = MoveState & { climb?: number; stride?: Stride; upperLag?: UpperLag };
+export type Doing = MoveState & { climb?: number; stride?: Stride; upperLag?: UpperLag; upperReady?: number };
 
 /** A place on a soldier: which of the twelve parts, and how far along it from 0 to 1. */
 export interface Place { part: number; t: number }
@@ -235,7 +235,9 @@ export class Body {
     const { held, trunk: T } = figure(this.state, stride), { step } = stride;
     const out = new Float64Array(JOINTS * 3);
     const put = (j: number, p: V) => { out[j * 3] = p.x; out[j * 3 + 1] = p.y; out[j * 3 + 2] = p.z; };
-    for (const [j, p] of upperJoints(upperPose(T, held, this.state.upperLag))) put(j, p);
+    const ready = this.state.upperReady;
+    const upper = ready === undefined ? { trunk: T, held } : figure(this.state, { ...stride, ready });
+    for (const [j, p] of upperJoints(upperPose(upper.trunk, upper.held, this.state.upperLag))) put(j, p);
     put(PELVIS, T.pp);
     put(CHEST_JOINT, T.cp);
     const side = { x: 0, y: 0, z: 0 }, way = { x: 0, y: 0, z: 0 };

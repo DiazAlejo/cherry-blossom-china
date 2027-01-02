@@ -38,11 +38,19 @@ const UPPER = 0.285, FORE = 0.252, HANG = unit(v(0, -1, 0.4));
 const SHORT = sqrt(UPPER ** 2 + FORE ** 2 + 2 * UPPER * FORE * cos(2.53)), LONG = (UPPER + FORE) * 0.978;
 const TRIES = 12;
 
-// The hand fixes the end of the arm; as in arms.js the shoulder gives first, then the elbow finds the least strained wrist.
-function arm(shoulder: V, wrist: V, hand: Q, left: boolean, up: number): [V, V, V] {
+function giveShoulder(shoulder: V, wrist: V): V {
   const delta = sub(wrist, shoulder), span = length(delta) || 1, line = scale(delta, 1 / span);
-  if (span > LONG) shoulder = add(shoulder, scale(line, min(span - LONG, 0.09)));
-  if (span < SHORT) shoulder = add(shoulder, scale(line, span - SHORT));
+  if (span > LONG) return add(shoulder, scale(line, min(span - LONG, 0.09)));
+  if (span < SHORT) return add(shoulder, scale(line, span - SHORT));
+  return shoulder;
+}
+
+type Arm = [V, V, V];
+
+// The hand fixes the end of the arm; as in arms.js the shoulder gives first, then the elbow finds the least strained wrist.
+function arm(shoulder: V, wrist: V, hand: Q, left: boolean, up: number): Arm {
+  shoulder = giveShoulder(shoulder, wrist);
+  const line = unit(sub(wrist, shoulder));
   const L = clamp(length(sub(wrist, shoulder)), SHORT, LONG);
   const down = unit(sub(HANG, scale(line, dot(HANG, line)))), side = scale(cross(line, down), left ? 1 : -1);
   const near = (UPPER ** 2 + L ** 2 - FORE ** 2) / (2 * L), out = sqrt(max(0, UPPER ** 2 - near ** 2)) / FORE;
@@ -61,6 +69,16 @@ function arm(shoulder: V, wrist: V, hand: Q, left: boolean, up: number): [V, V, 
   const elbow = v();
   joint(shoulder, wrist, UPPER, FORE, add(scale(down, cos(at)), scale(side, sin(at))), elbow, v(), v());
   return [shoulder, elbow, wrist];
+}
+
+// The page keeps the raw arm's hinge when it places the lagged pose. Optimizing wrist strain again can swing the elbow
+// to the other side even though neither the blaster nor the chest took it there.
+function carryArm([shoulder, elbow, wrist]: Arm, chest: V, chestAt: V, turnBy: Q, gunShift: V): Arm {
+  const hinge = unit(cross(sub(wrist, shoulder), sub(elbow, shoulder)));
+  const hand = add(wrist, gunShift), top = giveShoulder(add(chestAt, turn(turnBy, sub(shoulder, chest))), hand);
+  const bend = v(), pole = cross(turn(turnBy, hinge), sub(hand, top));
+  joint(top, hand, UPPER, FORE, pole, bend, v(), v());
+  return [top, bend, hand];
 }
 
 const IDENTITY: Q = { x: 0, y: 0, z: 0, w: 1 };
@@ -145,7 +163,8 @@ export function upperPose(T: Trunk, held: Held, lag?: UpperLag) {
     arms: HANDS.map(({ at: grip, q, fore: [low, run, aim] }, i) => {
       const f = mix(mix(low, run, rc), aim, up);
       const shoulder = turn(chest, v((i ? 1 : -1) * (0.196 - 0.25 * f), 0.148, 0.008 - f));
-      return arm(add(chestAt, lag ? turn(lag[1], shoulder) : shoulder), add(gunAt, turn(gun, grip)), product(gun, q), i === 0, up);
+      const raw = arm(add(cp, shoulder), add(at, turn(gun, grip)), product(gun, q), i === 0, up);
+      return lag ? carryArm(raw, cp, chestAt, lag[1], sub(gunAt, at)) : raw;
     }),
   };
 }

@@ -432,10 +432,13 @@ test('the server hits a soldier where the page draws one, in every pose', async 
 // Intent: head, arms and blaster follow the page during a change of pose, not just after it has settled.
 const UPPER_PARTS = [0, 3, 4, 5, 6, 11];
 function upperError(body, joints) {
-  return Math.max(...UPPER_PARTS.flatMap((part) => [0, 1].map((t) => {
-    const { x, y, z } = body.at({ part, t }), [a, b, c] = joints[PARTS[part][t]];
-    return Math.hypot(x - a, y - b, z - c);
-  })));
+  let worst = { off: 0 };
+  for (const part of UPPER_PARTS) for (const end of [0, 1]) {
+    const { x, y, z } = body.at({ part, t: end }), [a, b, c] = joints[PARTS[part][end]];
+    const off = Math.hypot(x - a, y - b, z - c);
+    if (!Number.isFinite(off) || off > worst.off) worst = { off, part, end };
+  }
+  return worst;
 }
 
 test('the server follows the drawn head, arms and blaster as a soldier changes stance or sprints', async (t) => {
@@ -447,16 +450,20 @@ test('the server follows the drawn head, arms and blaster as a soldier changes s
   ];
   const misses = [];
   for (const [name, segments, limit] of cases) {
-    let worst = 0;
+    let worst = { off: 0 };
     for (const pitch of [-1, 0, 1]) {
       const ticks = played(segments, { pitch });
-      for (const moments of [ticks, ticks.map(({ between }) => between)]) {
+      for (const [when, moments] of [["tick", ticks], ["rewind", ticks.map(({ between }) => between)]]) {
         const drawn = await value(`soldierPoses.draw(${JSON.stringify(moments.map(({ said }) => said))})`);
-        moments.forEach(({ kept }, tick) => { worst = Math.max(worst, upperError(new Body(kept), drawn[tick])); });
+        moments.forEach(({ kept }, tick) => {
+          const error = upperError(new Body(kept), drawn[tick]);
+          assert.ok(Number.isFinite(error.off), `${name}: ${when} ${tick} at pitch ${pitch}`);
+          if (error.off > worst.off) worst = { ...error, when, tick, pitch };
+        });
       }
     }
-    t.diagnostic(`${name}: ${(worst * 100).toFixed(1)} cm at worst, including rewind between ticks`);
-    if (!(worst <= limit)) misses.push(`${name}: ${worst} m exceeds ${limit} m`);
+    t.diagnostic(`${name}: ${(worst.off * 100).toFixed(1)} cm at worst, including rewind between ticks`);
+    if (!(worst.off <= limit)) misses.push({ name, limit, ...worst });
   }
   assert.deepEqual(misses, []);
   assert.deepEqual(page.errors, []);
@@ -489,7 +496,7 @@ test('the server hits a player whom the field holds up where the page draws them
         history.record(tick, state);
         if (tick < settled && (stop < 0 || tick < stop)) continue;
         const body = new Body(history.latest);
-        if (tick < settled) upperStopping = Math.max(upperStopping, upperError(body, joints));
+        if (tick < settled) upperStopping = Math.max(upperStopping, upperError(body, joints).off);
         PARTS.forEach((ends, part) => part > 6 && part < 11 || [0, 1].forEach((end) => {
           const { x, y, z } = body.at({ part, t: end }), drawn = joints[ends[end]];
           const off = Math.hypot(x - drawn[0], y - drawn[1], z - drawn[2]);
