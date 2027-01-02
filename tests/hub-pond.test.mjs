@@ -103,8 +103,8 @@ test('the hub captures its submerged school only on visible High and rebuilds th
       };
       renderer.render = function (stage, eye) {
         const rt = this.getRenderTarget(), pending = shadowMap.needsUpdate;
-        if (started && rt && rt !== hub.sun.shadow.map &&
-            rt.texture !== scene.getObjectByName('Courtyard light')?.material.uniforms.air.value) {
+        // Only the pond draws the submerged bed into a target; High's world picture and finish have their own.
+        if (started && rt && stage.getObjectByName('eastPond.bed')) {
           if (!targetIds.has(rt)) {
             targetIds.set(rt, ++probe.created);
             rt.addEventListener('dispose', () => probe.disposed++);
@@ -125,11 +125,11 @@ test('the hub captures its submerged school only on visible High and rebuilds th
           }
         }
         const result = render.call(this, stage, eye);
-        if (started && stage === scene && rt === null) {
+        if (started && stage === scene) {
           probe.worldDraws++;
           if (probe.frames.length < 2) probe.frames.push({
             passes: passes.map(({ target, ...pass }) => pass),
-            screen: rt === null, pending, consumed: !shadowMap.needsUpdate, surface, worldKoi, bindings: readCapture(),
+            pending, consumed: !shadowMap.needsUpdate, surface, worldKoi, bindings: readCapture(),
           });
           passes = []; surface = worldKoi = undefined;
         }
@@ -162,7 +162,7 @@ test('the hub captures its submerged school only on visible High and rebuilds th
   const high = await current();
   assert.deepEqual(high.passes, [{ size: await halfSize(), shadows: false, pending: true, drawn: true, id: 1, objects: submerged }]);
   assert.equal(high.worldKoi, undefined);
-  assert.equal(high.screen && high.pending && high.consumed, true);
+  assert.equal(high.pending && high.consumed, true);
   assert.deepEqual(high.surface, fresh);
   assert.equal(await value('pondProbe.created'), 1);
   assert.equal(await value('pondProbe.halfDepthAllocations'), 1);
