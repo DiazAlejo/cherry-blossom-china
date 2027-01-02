@@ -429,6 +429,37 @@ test('the server hits a soldier where the page draws one, in every pose', async 
   assert.deepEqual(page.errors, []);
 });
 
+// Intent: head, arms and blaster follow the page during a change of pose, not just after it has settled.
+const UPPER_PARTS = [0, 3, 4, 5, 6, 11];
+function upperError(body, joints) {
+  return Math.max(...UPPER_PARTS.flatMap((part) => [0, 1].map((t) => {
+    const { x, y, z } = body.at({ part, t }), [a, b, c] = joints[PARTS[part][t]];
+    return Math.hypot(x - a, y - b, z - c);
+  })));
+}
+
+test('the server follows the drawn head, arms and blaster as a soldier changes stance or sprints', async (t) => {
+  await match();
+  await value(SOLDIER_POSES);
+  const stand = [60, {}], forward = { forward: 127 }, cases = [
+    ['lying down and getting up', [stand, [60, { keys: ['prone'] }], stand], 0.095],
+    ['starting and stopping a sprint', [stand, [90, { ...forward, keys: ['sprint'] }], [60, forward], stand], 0.08],
+  ];
+  for (const [name, segments, limit] of cases) {
+    let worst = 0;
+    for (const pitch of [-1, 0, 1]) {
+      const ticks = played(segments, { pitch });
+      for (const moments of [ticks, ticks.map(({ between }) => between)]) {
+        const drawn = await value(`soldierPoses.draw(${JSON.stringify(moments.map(({ said }) => said))})`);
+        moments.forEach(({ kept }, tick) => { worst = Math.max(worst, upperError(new Body(kept), drawn[tick])); });
+      }
+    }
+    t.diagnostic(`${name}: ${(worst * 100).toFixed(1)} cm at worst, including rewind between ticks`);
+    assert.ok(worst <= limit, `${name}: ${worst} m exceeds ${limit} m`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
 // Intent: the review of the hits part: a player who keeps running at cover or the field's edge is drawn standing there, with
 // the blaster up, while their own speed still asks for a sprint. The page's own soldier, drawn here, plants its boots by
 // its own step, where others see them in the room's, so this compares everything above the legs; the walk test below holds
@@ -440,7 +471,7 @@ test('the server hits a player whom the field holds up where the page draws them
   const held = Object.fromEntries(['walk', 'sprint', 'sneak', 'crawl'].map((name) => [name, { ...POSES[name], within: { x: 1e3, z: 0.3 } }]));
   for (const [name, how] of Object.entries({ ...held, slide: { ...POSES.slide, within: { x: 1e3, z: 6.5 } } })) {
     const worst = { off: 0 };
-    let stopping = 0;
+    let stopping = 0, upperStopping = 0;
     for (const pitch of [0.25, 1]) {
       const frames = await value(`soldierPoses.act(${JSON.stringify(how)}, { pitch: ${pitch} })`);
       const moves = frames.map(({ state }, i) => i > 0 && Math.hypot(state.x - frames[i - 1].state.x, state.z - frames[i - 1].state.z) > 1e-6);
@@ -456,6 +487,7 @@ test('the server hits a player whom the field holds up where the page draws them
         history.record(tick, state);
         if (tick < settled && (stop < 0 || tick < stop)) continue;
         const body = new Body(history.latest);
+        if (tick < settled) upperStopping = Math.max(upperStopping, upperError(body, joints));
         PARTS.forEach((ends, part) => part > 6 && part < 11 || [0, 1].forEach((end) => {
           const { x, y, z } = body.at({ part, t: end }), drawn = joints[ends[end]];
           const off = Math.hypot(x - drawn[0], y - drawn[1], z - drawn[2]);
@@ -467,6 +499,10 @@ test('the server hits a player whom the field holds up where the page draws them
     }
     t.diagnostic(`${name}: ${(worst.off * 100).toFixed(1)} cm at worst${stopping ? `, and ${(stopping * 100).toFixed(1)} cm while it stops` : ''}`);
     assert.ok(worst.off > 0 && worst.off <= 0.05, `${name}: ${JSON.stringify(worst)}`);
+    if (name === 'slide') {
+      t.diagnostic(`slide: ${(upperStopping * 100).toFixed(1)} cm at worst for head, arms and blaster while it stops`);
+      assert.ok(upperStopping <= 0.30, `cover-stopped slide upper pose: ${upperStopping} m`);
+    }
   }
   assert.deepEqual(page.errors, []);
 });
@@ -500,8 +536,7 @@ function played(segments, { lean = 0, pitch = 0, yaw: facing = 2, within = { x: 
 // sideways and diagonally, standing and crouched, and with boots that stay planted after a turn on the spot or a stop.
 // The bar is the settled poses': each of the twelve parts within 5 cm of where the page draws it, here at every tick and
 // part of the way between each two, where a shooter's view falls.
-// The 0.7 s in which a soldier goes from one pose to the next, lying down or into and out of a sprint, is left out and
-// reported: the server does not ease between poses yet.
+// Whole-body transitions are reported separately from the walking bound; the upper-pose comparison owns lying down and sprinting.
 test('the server hits a walking soldier where the page draws one, at every step', async (t) => {
   await match();
   await value(SOLDIER_POSES);
