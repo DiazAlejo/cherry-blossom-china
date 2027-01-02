@@ -1,7 +1,7 @@
 'use strict';
 /* ================= cover pieces: how each is built, its hit shapes and its solids ================= */
 // Fabric on white pipe, as foam-dart tournaments play: flats and pop-up tents, in neither team's colour and with no brand.
-const LACQUER=0xc8312b,SUMI=0x2c2830,PVC=0xf1f2ee,PINK=0xf3b6c6;
+const LACQUER=0xc8312b,SUMI=0x2c2830,PVC=0xf1f2ee,PINK=0xf3b6c6,STONE=0xb9b2a6;
 // a flat-sided solid on a ring of [x,z,...] corners, from height y0 to y1, its corners drawn in toward the middle by s0 and s1
 function frustum(B,mat,ring,y0,y1,s0,s1,color){const P=[],U=[],n=ring.length/2,at=(i,y,s)=>[ring[i%n*2]*s,y,ring[i%n*2+1]*s];
   const tri=(a,b,c)=>{const u=b.map((v,k)=>v-a[k]),w=c.map((v,k)=>v-a[k]),out=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];
@@ -27,8 +27,8 @@ const dragonRun=Array.from({length:23},(_,i)=>{const x0=-DL+i,x1=x0+1,z0=dragonZ
 const box4=(hx,hz)=>[-hx,-hz,hx,-hz,hx,hz,-hx,hz];
 const screenLeaf=[0,1,2,3].map(i=>[(i-1.5)*.512,i&1?-.6:.6]);
 // A flat is [x,z,turn,width,height]: its foot at (x,z) on the piece, its face along the piece's x turned by `turn`.
-// FLAT_HALF: half the thickness a dart and a walker meet, in metres
-const FLAT_HALF=.045;
+// FLAT_HALF: the white pipe's radius in metres, and half the thickness a dart and a walker meet, so both stop at what is drawn
+const FLAT_HALF=.032;
 const flatHit=([x,z,turn,w,h])=>({b:[x,h/2,z,w/2,h/2,FLAT_HALF,turn]});
 const flatSolids=(b,list)=>list.map(([x,z,turn,w])=>cBox(b.x+x*b.c+z*b.s,b.z-x*b.s+z*b.c,w/2,FLAT_HALF,-2,9,b.r+turn));
 // two flats meeting at an apex (0,+hz), their feet at x = -hx and hx on z = -hz
@@ -49,13 +49,13 @@ function blossom(B,x,y,z,r,ry,out,petal){const ux=cos(ry),uz=-sin(ry),px=x+out*s
   B.add('paint',sph(1,10,6),px,y,pz,PINK,0,ry,0,[r*.24,r*.24,.01])}
 // fabric stretched in a frame of white pipe, with a blossom on both faces at each of `marks` metres along it
 function flat(B,[x,z,ry,w,h],c,{band=true,feet=true,marks=[0],r=min(w,h)*.22}={}){const ux=cos(ry),uz=-sin(ry);
-  B.add('paint',box(w-.064,h-.064,.05),x,h/2,z,c,0,ry);
-  if(band)B.add('paint',box(w-.064,max(.08,h*.16),.064),x,h-.2,z,CREAM,0,ry);
-  for(const y of[h-.032,.032])B.add('paint',cyl(.032,.032,w,8),x,y,z,PVC,0,ry,PI/2);
-  for(const s of[-1,1]){const px=x+s*(w/2-.032)*ux,pz=z+s*(w/2-.032)*uz;B.add('paint',cyl(.032,.032,h,8),px,h/2,pz,PVC);
+  B.add('paint',box(w-2*FLAT_HALF,h-2*FLAT_HALF,.05),x,h/2,z,c,0,ry);
+  if(band)B.add('paint',box(w-2*FLAT_HALF,max(.08,h*.16),2*FLAT_HALF),x,h-.2,z,CREAM,0,ry);
+  for(const y of[h-FLAT_HALF,FLAT_HALF])B.add('paint',cyl(FLAT_HALF,FLAT_HALF,w,8),x,y,z,PVC,0,ry,PI/2);
+  for(const s of[-1,1]){const px=x+s*(w/2-FLAT_HALF)*ux,pz=z+s*(w/2-FLAT_HALF)*uz;B.add('paint',cyl(FLAT_HALF,FLAT_HALF,h,8),px,h/2,pz,PVC);
     // a short foot across each upright, low enough to walk and shoot over
     if(feet)B.add('paint',cyl(.03,.03,.5,8),px,.03,pz,PVC,0,ry+PI/2,PI/2)}
-  for(const u of marks)for(const face of[ry,ry+PI])blossom(B,x+u*ux,h*(band?.44:.52),z+u*uz,r,face,.032,c===CREAM?LACQUER:CREAM)}
+  for(const u of marks)for(const face of[ry,ry+PI])blossom(B,x+u*ux,h*(band?.44:.52),z+u*uz,r,face,FLAT_HALF,c===CREAM?LACQUER:CREAM)}
 function tent(B,hx,hz,wall,h,c){B.add('paint',box(hx*2,wall,hz*2),0,wall/2,0,c);
   frustum(B,'paint',box4(hx,hz),wall,h,1,.08,c===SUMI?LACQUER:SUMI);B.add('paint',box(hx*2+.02,.09,hz*2+.02),0,wall-.045,0,CREAM);
   for(const sx of[-1,1])for(const sz of[-1,1])B.add('paint',cyl(.03,.03,wall,8),sx*(hx-.02),wall/2,sz*(hz-.02),PVC);

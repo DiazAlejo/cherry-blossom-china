@@ -2,7 +2,7 @@
 /* ================= foam darts: drag, drop and curve, and they stay where they stick ================= */
 const AIR={rho:1.225,g:9.81},DART={...NetShared.DART,len:.072,k:NetShared.DRAG}; // the numbers are backend/shared/config.ts's. Under all of true gravity a Lantern dart drops 1.1 m on its way to a target 20 m off, now 0.39 m
 const FPS=3.28084,DMAX=200,DKEEP=40,DKS=1/240,LEAN=.68; // LEAN is the sine of the flattest angle a stuck dart may make with its surface, 42.8 degrees
-const THIN=.05; // metres between the points tried along a line or a flight. A flat is .09 thick, and a longer step can cross one unseen
+const THIN=.05; // metres between the points tried along a line or a flight. A flat is .064 thick, and a longer step can cross one unseen
 const FOAM=TEAM.map(t=>new Col(t.c).multiplyScalar(t.lift));
 // Origin at the centre of the cup's rim, body behind it on +Z. uv.x is 1 on foam, so the team colour skips the rubber and the hollow.
 const dartGeo=(()=>{const o={p:[],n:[],u:[],c:[],i:[]},N=10,sec=(hex,foam,P)=>{const b=o.p.length/3,k=new Col(hex);P.forEach(([r,z,nr,nz],j)=>{const l=hypot(nr,nz);for(let i=0;i<=N;i++){const a=i/N*TAU,c=cos(a),s=sin(a),q=b+(j-1)*(N+1)+i;o.p.push(c*r,s*r,z);o.n.push(c*nr/l,s*nr/l,nz/l);o.u.push(foam,0);o.c.push(k.r,k.g,k.b);if(j&&i<N){if(P[j-1][0])o.i.push(q,q+1,q+N+1);if(r)o.i.push(q+1,q+N+2,q+N+1)}}})};

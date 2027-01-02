@@ -24,7 +24,7 @@ const RUNG = ROUND.rung;
 const screenLeaf = [0, 1, 2, 3].map((i) => [(i - 1.5) * 0.512, i & 1 ? -0.6 : 0.6]);
 
 // A flat is [x,z,turn,width,height]: its foot at (x,z) on the piece, its face along the piece's x turned by `turn`.
-const FLAT_HALF = 0.045;
+const FLAT_HALF = 0.032;
 const flatHit = ([x, z, turn, w, h]: number[]): Shape => ({ b: [x, h / 2, z, w / 2, h / 2, FLAT_HALF, turn] });
 const vee = (hx: number, hz: number, h: number) => {
   const len = hypot(hx, 2 * hz), a = atan2(2 * hz, hx);

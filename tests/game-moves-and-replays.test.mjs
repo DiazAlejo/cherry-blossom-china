@@ -55,7 +55,9 @@ test('draws every flat and tent where it blocks darts, and nowhere else', async 
     };
     for (const [type, kind] of kinds) {
       if (type === 'bell') continue;
-      const shapes = BK[type].hit, at = kind.geo.attributes.position, mesh = new THREE.Mesh(kind.geo, skin);
+      const shapes = BK[type].hit, at = kind.geo.attributes.position;
+      // the page lets go of every other attribute once it has reached the graphics card
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', at).setIndex(kind.geo.index), skin);
       let worst = 0;
       for (let i = 0; i < at.count; i++) {
         const y = at.getY(i);
@@ -542,7 +544,8 @@ test('sends a hip dart toward the look line and past own cover', async () => {
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: a shot the hip dot can see clears the shooter's own folding screen. The leaves are 0.06 m thick, so a 0.1 m step can miss one the muzzle has poked through.
+// Intent: a shot the hip dot can see clears the shooter's own folding screen. The line from eye to muzzle can clip a
+// leaf's top edge by a few millimetres, which points 0.05 m apart step over.
 test('keeps a hip or scoped dart behind the folding screen', async () => {
   await still();
   const seen = await value(`(() => {
