@@ -143,7 +143,7 @@ test('draws every flat and tent where it blocks darts, and nowhere else', async 
 });
 
 // Intent: cover blocks you from opponents. A flat is thin enough to lean through, so the view and the dart must stay on your
-// side, whatever the field of view and the shape of the window, and start where the server starts your dart.
+// side, whatever the field of view and the shape of the window, and a settled view leans as far as the server's eye does.
 test('leaning into a flat keeps the edges of your view and your dart on your own side of it', async () => {
   await match();
   const seen = await value(`(() => {
@@ -210,8 +210,8 @@ test('a dart that only grazes the top edge of a flat sticks, and the line of sig
   assert.deepEqual(page.errors, []);
 });
 
-// Intent: cover blocks you from opponents, and a shot leaves from where the server starts it. The view rises and falls on a
-// spring behind your stance, and a dart does not wait for it.
+// Intent: cover blocks you from opponents, and a shot that cannot leave the muzzle leaves from where the server starts it.
+// The view rises and falls on a spring behind your stance, and a dart does not wait for it.
 test('a crouching, leaning dart starts from that eye while the view is still standing', async () => {
   await match();
   const seen = await value(`(() => {

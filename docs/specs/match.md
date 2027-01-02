@@ -97,7 +97,7 @@ Each blaster keeps its own darts and magazines. Changing to another takes 0.5 se
 
 In a match, a player fires at most 60 darts in a point, one total across all three blasters, and so does a bot, offline and online. Darts left in a magazine that is changed out do not count. The count refills at each countdown, and the panel at bottom right shows what is left. Online the server counts and refuses the 61st shot. The hub's range and drill have no limit.
 
-Hip fire is the normal way to shoot, and the scope is optional. A hip shot goes toward what the dot covers. It leaves from the muzzle, or from the eye of your stance when cover stands in the muzzle's way or between that eye and the point, so real cover stops it. Spread is .004 from the hip and .0025 scoped. Crouch and kneel take 0.85 of it and prone 0.8. Moving adds .0015 and a jump adds .01; leaning and popping up add nothing. Midnight takes 0.6 of the total. Sprinting blocks fire. The scope has no range marks except Midnight's 30 m mark.
+Hip fire is the normal way to shoot, and the scope is optional. In your own game, a hip shot goes toward what the dot covers. It leaves from the muzzle, or from the eye of your stance when cover stands in the muzzle's way or between that eye and the point, so real cover stops it. Online the server's dart, which decides hits, flies along your view from that eye. Spread is .004 from the hip and .0025 scoped. Crouch and kneel take 0.85 of it and prone 0.8. Moving adds .0015 and a jump adds .01; leaning and popping up add nothing. Midnight takes 0.6 of the total. Sprinting blocks fire. The scope has no range marks except Midnight's 30 m mark.
 
 ## Bots
 
