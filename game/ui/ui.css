@@ -40,8 +40,9 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 
 /* a touch screen has the pause button in the corner, so the tag messages start under it */
 @media(pointer:coarse){#pausebtn{display:block}#feed{top:64px}}
-/* a smaller window has smaller panels, so the two together stay within 2% of it down to 1280 x 600 */
+/* a smaller window has smaller panels, so the two together stay within 2% of it down to 1024 x 640 */
 @media(max-width:1439px),(max-height:899px){#score,#gun{zoom:.8}}
+@media(max-width:1279px){#score,#gun{zoom:.72}}
 @media(max-width:900px){#feed{top:64px}}
 @media(max-width:560px){#score{gap:9px;padding-inline:16px}#hint{bottom:110px}}
 @media(prefers-reduced-motion:reduce){#feed div{animation:none}}
