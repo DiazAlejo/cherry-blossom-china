@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 jobs:
-  # Pull requests run the server, the pond graphics check and the size budget, the full game suites when movement, darts, match rules, the server,
+  # Pull requests run the server, the hub graphics checks and the size budget, the full game suites when movement, darts, match rules, the server,
   # sign-in or the browser test harness change, and the menu suite when game/ui or game/audio.js changes. The sign-in job
   # checks sign-in and hub graphics recovery. The slow hub, online, bell and level suites run nightly only.
   # Decides what the other jobs run. A push to main skips a job only when that same job passed, not merely the run around
@@ -83,7 +83,7 @@ jobs:
             changed=$(git diff --name-only "$BASE" HEAD)
             if echo "$changed" | grep -Eq '^(backend/|game/(player|blaster|match|record)/|game/hub/(16-walk|17-shooting|17b-others|17d-record)\.js$|game/(online|net-shared)\.js$|game/ui/account\.js$|tests/(page|game-helpers|game-menus-and-body\.test|game-moves-and-replays\.test|gait\.test|record\.test|range-drill\.test|perf-[^.]+\.test)\.mjs$|tools/(browser|bake-models|bake-soldier-shape|check-budget|bot-rounds)\.mjs$|tools/bot-rounds-page\.js$)'; then full=true; fi
             if echo "$changed" | grep -Eq '^(game/(ui/|audio\.js$|loading\.js$|hub/prefetch-match\.js$)|tests/loading\.test\.mjs$)'; then menus=true; fi
-            if echo "$changed" | grep -Eq '^(backend/|game/ui/(account|menu)\.js$|game/hub/(03-renderer|17b-others|18b-queue|18c-private|19-title)\.js$|game/net-shared\.js$|hub\.html$|vite\.config\.js$|tests/(hub-recovery\.test|sign-in\.test|spot-queue\.test|field-view\.test|page)\.mjs$|tools/browser\.mjs$)'; then signin=true; fi
+            if echo "$changed" | grep -Eq '^(backend/|game/ui/(account|menu)\.js$|game/hub/(03-renderer|14c-finish|17b-others|18b-queue|18c-private|19-title)\.js$|game/net-shared\.js$|hub\.html$|vite\.config\.js$|tests/(hub-recovery\.test|sign-in\.test|spot-queue\.test|field-view\.test|page)\.mjs$|tools/browser\.mjs$)'; then signin=true; fi
           fi
           echo "passed=$passed" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
@@ -148,8 +148,8 @@ jobs:
       - name: Hub koi paths
         run: node --test tests/koi.test.mjs
 
-      - name: Hub pond graphics check
-        run: node --test tests/hub-pond.test.mjs
+      - name: Hub pond and temple shadow graphics checks
+        run: node --test --test-concurrency=1 tests/hub-pond.test.mjs tests/hub-shadows.test.mjs
         env:
           CI: true
           TRACE_DIR: test-results/traces

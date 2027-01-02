@@ -85,7 +85,7 @@ function rail(k, half, y, h = 0.92) { // rail around a balcony, its bars crossin
     for (let i = 0; i <= n; i++) { const x = mix(-half, half, i / n), end = i === 0 || i === n; k.add('paint', box(end ? 0.14 : 0.1, h, end ? 0.14 : 0.1), x, y + h / 2, half, RED); k.add('gold', box(0.125, 0.07, 0.125), x, y + h * 0.56, half, GOLD); k.add('gold', cyl(0.058, 0.058, 0.13, 8), x, y + h, half, GOLD, 0, 0, PI / 2); if (i < n) k.add('paint', box(0.06, h * 0.4, 0.05), mix(-half, half, (i + 0.5) / n), y + h * 0.32, half, RED); }
   });
 }
-function buildTemple(trim) {
+function buildTemple(trim, columnFeet) {
   const k = new Kit('temple'), H = PODIUM.half;
   // Podium: 0.5 m, steps on all four sides.
   k.add('flag', sheet(shape(), 56, 56, (a, b) => [mix(-H, H, a), 0.5, mix(-H, H, b)], (a, b, p) => [p[0] + 0.4, p[2] + 0.2], [0, 1, 0]), 0, 0, 0, 0xe2dace);
@@ -104,7 +104,18 @@ function buildTemple(trim) {
     const next = TIERS[f + 1], envelope = tierEnvelope(T, y, next);
     const { b, q, r, h, top, posts, bays } = envelope, col = (x, z, R0, H0, base = true) => {
       k.add('lacquer', cyl(R0 * 0.92, R0, H0, f ? 12 : 20, f ? 1 : 9), x, y + H0 / 2, z, RED);
-      if (!f) { if (base) k.add('stone', cyl(R0 * 1.35, R0 * 1.6, 0.13, 20), x, y + 0.065, z, STONE); k.add('gold', cyl(R0 * 1.02, R0 * 1.03, 0.1, 20), x, y + 0.26, z, GOLD); k.add('paint', cyl(R0 * 0.965, R0 * 0.965, 0.09, 20), x, y + H0 - 0.82, z, GOLD); k.add('paint', cyl(R0 * 0.96, R0 * 0.96, 0.3, 20), x, y + H0 - 0.62, z, GREEN); k.add('paint', cyl(R0 * 0.965, R0 * 0.965, 0.09, 20), x, y + H0 - 0.42, z, GOLD); k.post(x, z, R0 + 0.03, 5); }
+      if (!f) {
+        if (base) {
+          const radius = R0 * 1.6, foot = k.place(x, z, 0);
+          k.add('stone', cyl(R0 * 1.35, radius, 0.13, 20), x, y + 0.065, z, STONE);
+          columnFeet.push({ x: foot.x, z: foot.z, radius });
+        }
+        k.add('gold', cyl(R0 * 1.02, R0 * 1.03, 0.1, 20), x, y + 0.26, z, GOLD);
+        k.add('paint', cyl(R0 * 0.965, R0 * 0.965, 0.09, 20), x, y + H0 - 0.82, z, GOLD);
+        k.add('paint', cyl(R0 * 0.96, R0 * 0.96, 0.3, 20), x, y + H0 - 0.62, z, GREEN);
+        k.add('paint', cyl(R0 * 0.965, R0 * 0.965, 0.09, 20), x, y + H0 - 0.42, z, GOLD);
+        k.post(x, z, R0 + 0.03, 5);
+      }
     };
     k.four(() => { for (const x of posts) col(x, b, r, h); k.add('lacquer', box(2 * b + 0.9, 0.32, 0.2, 0.02, 0.6), 0, top - 0.17, b, RED); k.add('lacquer', box(2 * b + 1, 0.12, 0.44, 0.02, 0.6), 0, top + 0.05, b, RED); for (const s of [-1, 1]) k.add('gold', box(0.06, 0.34, 0.22), s * (b + 0.45), top - 0.17, b, GOLD); });
     if (!f) {

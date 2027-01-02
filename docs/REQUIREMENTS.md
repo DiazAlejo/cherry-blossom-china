@@ -24,6 +24,7 @@
 | HUB-16 | Watch the hub’s private match from outside the net and read its score at the field, without a spectator mode | Built for the hub’s own online private match; public queue and offline matches are not attached to a hub field |
 | HUB-17 | Temple glaze, wood, plaster and stone show material wear without changing the park’s layout ([spec](specs/look-and-performance.md#effects-by-graphics-level)) | Built: shared baked roughness on all levels; High adds stone relief and replaces the lowest roof’s flat tile ends with sculpted caps |
 | HUB-18 | Keep golden-hour light and clear routes on every level; High adds soft highlight glow, a gentle colour grade and a faint darker rim without changing the view or tinting the controls ([spec](specs/look-and-performance.md#effects-by-graphics-level)) | Built in `hub.html`; Low and Medium draw directly, High uses one shared world picture |
+| HUB-19 | Soften temple shadows without hiding soldiers, baking their shadows into the floor or changing the walking routes ([spec](specs/look-and-performance.md#effects-by-graphics-level)) | Built: wider sun filtering and baked shade at column feet on all levels; High adds half-size corner shade from the shared world depth |
 
 ## Matchmaking ([spec](specs/hub.md))
 
