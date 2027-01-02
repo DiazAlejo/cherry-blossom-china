@@ -1,5 +1,7 @@
 name: Opening study
-# About an hour a field, so it runs when the bots' decisions or the study itself change, or by hand.
+# About an hour a field, so it runs when the bot code or the study itself changes, or by hand.
+# backend/shared/config.ts is not listed, since most of it is not about bots: run it by hand after
+# changing the opening numbers.
 on:
   pull_request:
     paths:
@@ -11,6 +13,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: opening-study-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   openings:
     strategy:
