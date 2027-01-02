@@ -445,6 +445,7 @@ test('the server follows the drawn head, arms and blaster as a soldier changes s
     ['lying down and getting up', [stand, [60, { keys: ['prone'] }], stand], 0.095],
     ['starting and stopping a sprint', [stand, [90, { ...forward, keys: ['sprint'] }], [60, forward], stand], 0.08],
   ];
+  const misses = [];
   for (const [name, segments, limit] of cases) {
     let worst = 0;
     for (const pitch of [-1, 0, 1]) {
@@ -455,8 +456,9 @@ test('the server follows the drawn head, arms and blaster as a soldier changes s
       }
     }
     t.diagnostic(`${name}: ${(worst * 100).toFixed(1)} cm at worst, including rewind between ticks`);
-    assert.ok(worst <= limit, `${name}: ${worst} m exceeds ${limit} m`);
+    if (!(worst <= limit)) misses.push(`${name}: ${worst} m exceeds ${limit} m`);
   }
+  assert.deepEqual(misses, []);
   assert.deepEqual(page.errors, []);
 });
 

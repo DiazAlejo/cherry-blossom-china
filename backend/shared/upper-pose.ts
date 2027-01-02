@@ -1,5 +1,5 @@
 import { CHEST_HOLD, joint, turnedBy, type Held, type Q, type Trunk, type V } from './figure.ts';
-import { clamp, mix } from './gait.ts';
+import { angDiff, clamp, mix } from './gait.ts';
 
 const { abs, asin, atan2, cos, hypot, max, min, sin, sqrt, acos } = Math;
 const v = (x = 0, y = 0, z = 0): V => ({ x, y, z });
@@ -63,23 +63,89 @@ function arm(shoulder: V, wrist: V, hand: Q, left: boolean, up: number): [V, V, 
   return [shoulder, elbow, wrist];
 }
 
+const IDENTITY: Q = { x: 0, y: 0, z: 0, w: 1 };
+type Turns = [Q, Q, Q];
+export type UpperLag = Turns;
+const HEAD_ANGLE = (T: Trunk, held: Held) => euler(T.pt * mix(0.75, 1, T.up) - 0.03 - 0.36 * T.up, -0.1 * T.up, -held.lean * 0.2 - 0.24 * T.up);
+const axes = (q: Q): V => {
+  const a = q.w < 0 ? scale(q, -1) : q, n = length(a);
+  return scale(a, n < 1e-7 ? 2 : 2 * atan2(n, abs(q.w)) / n);
+};
+const rotation = (a: V): Q => {
+  const n = length(a);
+  return { ...scale(a, n < 1e-7 ? 0.5 : sin(n / 2) / n), w: cos(n / 2) };
+};
+const speed = (a: Q, b: Q, dt: number): V => scale(axes(product(b, conjugate(a))), 1 / dt);
+
+export function blendUpperLag(a: UpperLag | undefined, b: UpperLag | undefined, t: number): UpperLag | undefined {
+  if (!a && !b) return undefined;
+  const blend = (i: number) => slerp(a?.[i] ?? IDENTITY, b?.[i] ?? IDENTITY, t);
+  return [blend(0), blend(1), blend(2)];
+}
+
+/** The grounded part of bearBody in soldier-fade.js: turns cannot accelerate faster than the body carrying them. */
+export class UpperFollower {
+  private last?: { raw: Turns; posed: Turns; yaw: number; pitch: number };
+  private prior?: Turns;
+  private yawRate = 0;
+  private pitchRate = 0;
+
+  reset(): void { this.last = this.prior = undefined; this.yawRate = this.pitchRate = 0; }
+
+  follow(T: Trunk, held: Held, yaw: number, dt: number): UpperLag | undefined {
+    const { last, prior } = this, raw: Turns = [T.hips, T.chest, HEAD_ANGLE(T, held)], posed: Turns = [...raw];
+    const lag: UpperLag = [IDENTITY, IDENTITY, IDENTITY];
+    let limited = false;
+    if (last) {
+      const pitchRate = (held.pitch - last.pitch) / dt, aim = abs(pitchRate - this.pitchRate);
+      this.pitchRate = pitchRate;
+      this.yawRate = max(abs(angDiff(last.yaw, yaw)) / dt, this.yawRate * Math.exp(-8 * dt));
+      if (prior) for (const i of [0, 1, 2] as const) {
+        const most = 105 * dt + aim + (i ? 0 : this.yawRate / 2);
+        const ahead = speed(last.posed[i], raw[i], dt), had = speed(prior[i], last.posed[i], dt), want = speed(last.raw[i], raw[i], dt);
+        const back = length(sub(ahead, want));
+        if (length(sub(ahead, had)) <= most && back <= most) continue;
+        const catching = back ? min(1, sqrt(100 / (back * dt)) * dt) : 0;
+        const next = lerp(want, ahead, catching), change = sub(next, had);
+        const eased = add(had, scale(change, min(1, most / max(length(change), 1e-9))));
+        posed[i] = product(rotation(scale(eased, dt)), last.posed[i]);
+        lag[i] = product(posed[i], conjugate(raw[i]));
+        limited = true;
+      }
+    }
+    this.prior = last?.posed;
+    this.last = { raw, posed, yaw, pitch: held.pitch };
+    return limited ? lag : undefined;
+  }
+}
+
 /** The page's held upper pose with no reload, knockout or recoil, which are not part of the remote movement state. */
-export function upperPose(T: Trunk, held: Held) {
+export function upperPose(T: Trunk, held: Held, lag?: UpperLag) {
   const { pr, up, rc, pt, cp, chest, square } = T;
   const onChest = (p: V) => add(cp, turn(chest, p));
   const gun = slerp(slerp(product(square, slerp(LOW, RUN, rc)), LYING, pr), euler(pt, 0, 0), up);
   const [x, y, z] = CHEST_HOLD.pocket;
   const pocket = onChest(v(x, mix(y, CHEST_HOLD.pronePocket, pr), z));
   const at = lerp(sub(pocket, turn(gun, STOCK)), sub(onChest(lerp(LOW_GRIP, RUN_GRIP, rc)), turn(gun, GRIP)), (1 - up) * (1 - pr));
-  const head = euler(pt * mix(0.75, 1, up) - 0.03 - 0.36 * up, -0.1 * up, -held.lean * 0.2 - 0.24 * up);
+  const head = HEAD_ANGLE(T, held);
   const sight = sub(sub(add(at, turn(gun, SIGHT)), turn(head, EYE)), T.neck);
   const neck = add(T.neck, scale(sight, up * min(1, 0.04 / (length(sight) || 1))));
+  let chestAt = cp, gunAt = at, neckAt = neck, nod = head;
+  if (lag) {
+    chestAt = add(T.pp, turn(lag[0], sub(cp, T.pp)));
+    const onOldChest = (p: V) => add(chestAt, turn(lag[1], sub(p, cp)));
+    neckAt = onOldChest(neck);
+    nod = product(lag[2], head);
+    // The page places the blaster halfway between riding the turning chest and keeping its direction from the soldier.
+    gunAt = lerp(onOldChest(at), add(chestAt, sub(at, cp)), 0.5);
+  }
   return {
-    neck, head: [add(neck, turn(head, v(0, 0.08))), add(neck, turn(head, v(0, 0.18)))],
-    blaster: [at, add(at, turn(gun, MUZZLE))],
+    neck, head: [add(neckAt, turn(nod, v(0, 0.08))), add(neckAt, turn(nod, v(0, 0.18)))],
+    blaster: [gunAt, add(gunAt, turn(gun, MUZZLE))],
     arms: HANDS.map(({ at: grip, q, fore: [low, run, aim] }, i) => {
       const f = mix(mix(low, run, rc), aim, up);
-      return arm(onChest(v((i ? 1 : -1) * (0.196 - 0.25 * f), 0.148, 0.008 - f)), add(at, turn(gun, grip)), product(gun, q), i === 0, up);
+      const shoulder = turn(chest, v((i ? 1 : -1) * (0.196 - 0.25 * f), 0.148, 0.008 - f));
+      return arm(add(chestAt, lag ? turn(lag[1], shoulder) : shoulder), add(gunAt, turn(gun, grip)), product(gun, q), i === 0, up);
     }),
   };
 }

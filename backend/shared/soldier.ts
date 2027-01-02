@@ -7,7 +7,7 @@ import { LEG, TAU } from './gait.ts';
 import { BUTTON, emptyMove, step, type MoveState } from './movement.ts';
 import { PARTS, POSES } from './soldier-shape.ts';
 import { blendStride, Walker, type Step, type Stride } from './walker.ts';
-import { upperPose } from './upper-pose.ts';
+import { upperPose, type UpperFollower, type UpperLag } from './upper-pose.ts';
 
 /**
  * One pose at some moments, leans and pitches. A row holds every joint's x, y and z in millimetres from where the player
@@ -19,7 +19,7 @@ export interface Readings { at: number[]; leans: number[]; pitches: number[]; ro
  * What a player is doing, as others see it: `vx` and `vz` are how fast they get anywhere, which History works out,
  * `climb` is the seconds a climb of the bell has run, and `stride` how their walk has come on.
  */
-export type Doing = MoveState & { climb?: number; stride?: Stride };
+export type Doing = MoveState & { climb?: number; stride?: Stride; upperLag?: UpperLag };
 
 /** A place on a soldier: which of the twelve parts, and how far along it from 0 to 1. */
 export interface Place { part: number; t: number }
@@ -165,6 +165,13 @@ function find(keys: number[], v: number): [number, number] {
   return [i, min(1, (v - keys[i]) / (keys[i + 1] - keys[i]))];
 }
 
+/** Rewind keeps the upper turn lag at the tick that produced it, not the lag of the latest pose. */
+export function followUpper(state: Doing, follower: UpperFollower, dt: number): UpperLag | undefined {
+  if (!state.stride || !ON_FOOT.has(poseOf(state)[0])) { follower.reset(); return undefined; }
+  const { trunk, held } = figure(state, state.stride);
+  return follower.follow(trunk, held, state.yaw, dt);
+}
+
 /**
  * The step a snapshot says of `state`. Only a pose that stands on the gait's boots has one, so a page draws every other
  * move as it would with nothing said, which is how the readings that judge it were taken.
@@ -228,7 +235,7 @@ export class Body {
     const { held, trunk: T } = figure(this.state, stride), { step } = stride;
     const out = new Float64Array(JOINTS * 3);
     const put = (j: number, p: V) => { out[j * 3] = p.x; out[j * 3 + 1] = p.y; out[j * 3 + 2] = p.z; };
-    for (const [j, p] of upperJoints(upperPose(T, held))) put(j, p);
+    for (const [j, p] of upperJoints(upperPose(T, held, this.state.upperLag))) put(j, p);
     put(PELVIS, T.pp);
     put(CHEST_JOINT, T.cp);
     const side = { x: 0, y: 0, z: 0 }, way = { x: 0, y: 0, z: 0 };
