@@ -2,7 +2,7 @@
 // and the tests each load Rapier in their own way and hand it over with `useRapier`, so nothing here imports it.
 // Metres, x east, y up, z south.
 import type * as RapierModule from '@dimforge/rapier3d';
-import { MOVE } from './config.ts';
+import { LEAN, MOVE } from './config.ts';
 import { KINDS, type Shape } from './cover.ts';
 import { placements, type MapData } from './maps.ts';
 
@@ -113,6 +113,26 @@ export class Ground {
     if (!way.x && !way.y && !way.z) return Infinity;
     return this.ready().castRay(new (loaded().Ray)(from, way), 1, true, undefined, MEETS_WALLS)?.timeOfImpact ?? Infinity;
   }
+
+  /** Metres from `at` to the nearest solid, 0 inside one; Infinity where nothing stands. */
+  clearance(at: Point): number {
+    const near = this.ready().projectPoint(at, true, undefined, MEETS_WALLS);
+    return near ? hypot(near.point.x - at.x, near.point.y - at.y, near.point.z - at.z) : Infinity;
+  }
+}
+
+/**
+ * The eye of a lean: carried aside and down from `body`, drawn back toward it by steps where cover is in the way, and
+ * all the way when no step is clear. The page's camera and the server's darts both start here, so a shot the player
+ * sees clear past an edge leaves from the same place.
+ */
+export function leanEye(ground: Ground, body: Point, yaw: number, lean: number): Point {
+  let side = lean * LEAN.side;
+  for (let k = 0; k <= 6; k++, side *= 0.7) {
+    const eye = { x: body.x + cos(yaw) * side, y: body.y - abs(lean) * LEAN.drop, z: body.z - sin(yaw) * side };
+    if (ground.meets(body, eye) > 1) return eye;
+  }
+  return body;
 }
 
 /** The collider for one shape of a piece, where it stands on that piece, and how it is turned there. */

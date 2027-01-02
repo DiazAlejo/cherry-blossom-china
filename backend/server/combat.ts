@@ -1,6 +1,6 @@
 // Who a dart tags. Free of Cloudflare imports, like the rest of the match's rules; time is the room's step number.
 import {
-  BLASTERS, DART, EYES, HISTORY_SECONDS, KNEE_DOWN, LEAN, LOAD, RELOAD, REWIND_MS, ROUND, SWAP, TRIGGER,
+  BLASTERS, DART, EYES, HISTORY_SECONDS, KNEE_DOWN, LOAD, RELOAD, REWIND_MS, ROUND, SWAP, TRIGGER,
 } from '../shared/config.ts';
 import {
   newAmmo,
@@ -13,7 +13,7 @@ import {
 } from '../shared/darts.ts';
 import type { MapData } from '../shared/maps.ts';
 import type { MoveState } from '../shared/movement.ts';
-import { groundOf, type Ground } from '../shared/physics.ts';
+import { groundOf, leanEye, type Ground } from '../shared/physics.ts';
 import { newSecret, shotRng } from '../shared/rng.ts';
 import { Body, type Doing, type Place } from '../shared/soldier.ts';
 import type { History } from './history.ts';
@@ -171,19 +171,9 @@ export class Combat {
     return true;
   }
 
-  /**
-   * Where a dart leaves from: the eye, carried aside by a lean. Where cover is in the way the eye is drawn back toward
-   * the body by the same steps as the game page's camera, and all the way when none of them is clear.
-   */
+  /** Where a dart leaves from: the eye, carried aside by a lean as the game page's camera is. */
   eyeOf(state: MoveState): Vec {
-    const y = EYE[bodyOf(state)] + (state.hop || 0);
-    const body = { x: state.x, y, z: state.z };
-    let side = state.lean * LEAN.side;
-    for (let k = 0; k <= 6; k++, side *= 0.7) {
-      const eye = { x: state.x + Math.cos(state.yaw) * side, y: y - Math.abs(state.lean) * LEAN.drop, z: state.z - Math.sin(state.yaw) * side };
-      if (this.ground.meets(body, eye) > 1) return eye;
-    }
-    return body;
+    return leanEye(this.ground, { x: state.x, y: EYE[bodyOf(state)] + (state.hop || 0), z: state.z }, state.yaw, state.lean);
   }
 
   /**

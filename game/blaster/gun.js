@@ -30,8 +30,8 @@ const gun={line:null,  // the online room that judges the shots; null offline an
  fire(){const b=BL[this.id],s=this.s;if(this.cy<b.back+b.fwd+NetShared.TRIGGER.rest||this.rel||this.swapT>0||this.run>.5||stance.dive>0||stance.vault>0||stance.recover>0)return;if(this.dartsLeft<=0){this.q=0;audio?.dry();return}if(!s.chamber){this.q=0;audio?.dry();if(s.mag===0)this.reload();return}
   // a step can fire before the frame draws, and the muzzle is stored in camera space
   cam.updateMatrixWorld(true);const mz=vmG[this.id].g.localToWorld(AT.muzzle.clone());mz.applyMatrix4(cam.matrixWorld);const eye=cam.position,L=mz.clone().sub(eye),D=L.length();L.divideScalar(D);
-  // thin cover or a hub wall can sit between the eye and a muzzle that has already poked out the far side; bunkerHit sees both, and a hip dart then leaves from the eye so it still follows the look. A centimetre at a time: the line can clip the top edge of a flat by a few millimetres
-  let through=false;for(let k=.1;k<D;k+=.01){_v3.copy(eye).addScaledVector(L,k);if(bunkerHit(_v3.x,_v3.y,_v3.z)){through=true;break}}
+  // thin cover or a hub wall can sit between the eye and a muzzle that has already poked out the far side: segClear sees a match's cover, bunkerHit the hub's walls, and a hip dart then leaves from the eye so it still follows the look
+  let through=!segClear(eye,mz);for(let k=.1;k<D&&!through;k+=THIN){_v3.copy(eye).addScaledVector(L,k);if(bunkerHit(_v3.x,_v3.y,_v3.z))through=true}
   const dir=cam.getWorldDirection(new V3()),look=firstLook(eye,dir);
   // up close, a centimetre at a time: you can stand near enough to a screen for the muzzle to line up with the edge of a leaf that a longer step passes over. It ends short of the look point, which is inside what it hit
   const far=mz.distanceTo(look),close=_v3.lerpVectors(mz,look,max(0,min(1.5,far-.1))/max(far,1e-6));

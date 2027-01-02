@@ -27,6 +27,8 @@ const run = (names: Record<string, unknown>, body: string) => new Function(...Ob
 const { PI, abs, atan2, cos, hypot, max, sin } = Math;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const math = { NetShared, PI, abs, atan2, cos, hypot, max, sin, mix, clamp: (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)) };
+/** The page's table of cover, which reads its sizes from the shared one, with its solids kept as plain boxes and circles. */
+const pageCover = () => run(math, `const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({x,z,hx,hz,c:cos(turn),s:sin(turn)});const cCirc=(x,z,r)=>({x,z,r});${between('const flats=', "'use strict';")}return BK`);
 /** The half field the page builds when this one is picked on the title screen. */
 const pageHalf = (id: string): [number, number] => {
   const lines = between('const ROOM_FIELD=', '// water level');
@@ -104,15 +106,8 @@ test('aim spread is the spec’s, on the server and the page', () => {
 });
 
 test('the cover is the game page’s', () => {
-  const shared = between('const DL=', 'const BK={');
-  const pieces = between('const BK={', 'const cBoxW');
-  const kinds = Object.fromEntries([...pieces.matchAll(/^ (\w+):\{cls:'\w+',h:([\d.]+),rad:([\d.]+)(?:,span:(\[[^\]]+\]))?/gm)].map((found) => {
-    const [, type, h, rad, span] = found;
-    const hit = /hit:([\s\S]*?),\s*solid:/.exec(pieces.slice(found.index))![1];
-    const shapes = run(math, `${shared}return ${hit}`);
-    return [type, { h: Number(h), rad: Number(rad), ...(span && { span: JSON.parse(span) }), hit: shapes }];
-  }));
-  assert.deepEqual(KINDS, kinds);
+  const kinds = Object.fromEntries(Object.entries<any>(pageCover()).map(([type, { h, rad, span, hit }]) => [type, { h, rad, ...(span && { span }), hit }]));
+  assert.deepEqual(kinds, KINDS);
 
   for (const map of MAPS) {
     const placed: unknown[] = [];
@@ -133,9 +128,7 @@ test('the match walk is kept inside the game page’s field', () => {
 // Intent: bots plan their routes round the page's flat footprints and are then walked by the shared colliders. Where a
 // route is free and the walk is not, a bot pushes against a piece for good.
 test('wherever the bots’ route map is free, a player has room to stand', () => {
-  const shared = between('const DL=', 'const BK={');
-  const pieces = between('const BK={', 'const cBoxW');
-  const kinds = run(math, `${shared}const cBox=(x,z,hx,hz,y0,y1,turn=0)=>({x,z,hx,hz,c:cos(turn),s:sin(turn)});const cCirc=(x,z,r)=>({x,z,r});const cBoxW=(b,hx,hz,turn=0)=>({x:b.x,z:b.z,hx,hz,c:cos(b.r+turn),s:sin(b.r+turn)});const BK={${pieces.slice('const BK={'.length)}\nreturn BK`);
+  const kinds = pageCover();
   const cell = BOT_CELL_METERS;
   for (const map of MAPS) {
     const columns = Math.ceil(2 * map.fx / cell);
@@ -214,7 +207,7 @@ test('the field’s limits and a dart’s flight are the game page’s', () => {
 
 test('what counts as inside cover is what the game page counts', () => {
   const norm3 = run(math, `${between('const norm3=', '// hit shapes')}return norm3`);
-  const inShape = run({ ...math, norm3 }, `${between('function inShape(p,x,y,z){', 'const DL=')}return inShape`);
+  const inShape = run({ ...math, norm3 }, `${between('function inShape(p,x,y,z){', 'const flats=')}return inShape`);
   const inside = between('inside:(x,y,z)=>{', ',c:cos(r)').slice('inside:'.length);
   for (const map of MAPS) {
     const inCover = coverOf(map);

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { KINDS, coverOf } from '../shared/cover.ts';
+import { dragonRun, KINDS, coverOf } from '../shared/cover.ts';
 import { MAPS, mapOf, placements } from '../shared/maps.ts';
 import { BUTTON, emptyMove, matchBounds, step, type Input, type MoveState } from '../shared/movement.ts';
 import { groundOf, vaultAhead } from '../shared/physics.ts';
@@ -44,14 +44,27 @@ test('no piece higher than 1.1 m is vaulted from any side, and lower ones are', 
 });
 
 // Intent: the answered cover plan: "the long dragon row stays 0.95 m and cannot be vaulted".
-test('the long row stops a line at 0.9 m, lets one over at 1.0 m and is not vaulted', () => {
-  const field = matchBounds(mapOf('tournament'));
-  // either side of the row, clear of the logs that lie beside it
-  for (const x of [-11, -9, -7, -5, -0.5, 0.5, 5, 7, 9, 11]) {
-    const meets = (y: number) => field.ground.meets({ x, y, z: -8.5 }, { x, y, z: -10.6 });
-    assert.ok(meets(0.9) < 1, `a gap in the row at x ${x}`);
-    assert.equal(meets(1), Infinity, `the row stands above 0.95 m at x ${x}`);
-    assert.equal(vaultAhead(field.ground, field, x, -8.5, 0, -1), null, `the row was vaulted at x ${x}`);
+test('on every field the long row stops a walker and a line at 0.9 m, lets a line over at 1.0 m and is not vaulted', () => {
+  for (const map of MAPS) {
+    // the row as that layout places it, with nothing else standing
+    const row = { ...map, once: map.once.filter(([type]) => type === 'dragon'), half: [] };
+    assert.equal(row.once.length, 1, map.id);
+    const field = matchBounds(row), [, x0, z0] = row.once[0];
+    // three of the row's pieces that lie along x, each walked into from both sides
+    for (const piece of dragonRun.filter((p) => [-6, 0, 6].includes(p.x))) {
+      const x = x0 + piece.x, z = z0 + piece.z;
+      for (const side of [1, -1]) {
+        const from = { x, z: z + side * 1.2 }, where = `${map.id}, x ${x}, from side ${side}`;
+        assert.equal(vaultAhead(field.ground, field, from.x, from.z, 0, -side), null, `${where}: vaulted`);
+        let state: MoveState = { ...emptyMove(), ...from };
+        for (let i = 0; i < 60; i++) state = step(state, input({ yaw: side > 0 ? 0 : PI }), 1 / 60, field);
+        const short = side * (state.z - z);
+        assert.ok(short > 0.3 && short < 0.45, `${where}: stopped ${short} m from the row's middle line`);
+        const meets = (y: number) => field.ground.meets({ ...from, y }, { x, y, z: z - side * 1.2 });
+        assert.ok(meets(0.9) < 1, `${where}: a line at 0.9 m passes`);
+        assert.equal(meets(1), Infinity, `${where}: the row stands above 0.95 m`);
+      }
+    }
   }
 });
 
@@ -90,10 +103,10 @@ test('a ray stops at cover where the dart rules say cover is, and nowhere else',
       const at = (m: number, off = [0, 0, 0]) => inside(from.x + ((to.x - from.x) * m) / length + off[0], from.y + ((to.y - from.y) * m) / length + off[1], from.z + ((to.z - from.z) * m) / length + off[2]);
       if (at(0)) continue;
       const hit = Math.min(ground.meets(from, to), 1) * length;
-      // A round piece is 24-sided and up to 5 mm slimmer than its circle, so a ray may pass where up to 16 cm of a chord were.
+      // The colliders are the very boxes and flat-sided roofs the rules name, so a ray stops within a step or two of this walk.
       let deep = 0;
       for (let m = 0; m < hit - 0.01; m += 0.01) deep = at(m) ? deep + 0.01 : 0;
-      assert.ok(deep < 0.16, `${map.id}: ${deep.toFixed(2)} m of cover before the ray stopped at ${hit}`);
+      assert.ok(deep < 0.025, `${map.id}: ${deep.toFixed(2)} m of cover before the ray stopped at ${hit}`);
       if (hit === length) continue;
       met++;
       // Within 2 mm, since a ray can clip an edge that no point on it is inside of.

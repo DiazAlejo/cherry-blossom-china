@@ -4,6 +4,7 @@
 const {jump:JUMP,dive:DIVE,diveTime:DIVETIME,diveHop:DIVEHOP,vault:VAULT,vaultMax:VAULTMAX,recover:RECOVER,vaultClear:VAULTCLEAR}=NetShared.MOVE,{EYES}=NetShared;
 // the netted field and its cover as the shared physics walks them, for you, the bots and the walk off
 const ARENA=NetShared.matchBounds(MAP);
+matchCover=ARENA.ground;
 // A vault crosses cover without colliding, and the shared walk can hold a body that starts inside a collider: every end of a vault, early or not, needs pushOut.
 const vaultAhead=(x,z,dx,dz)=>NetShared.vaultAhead(ARENA.ground,ARENA,x,z,dx,dz);
 // the one test for a press that dives, a run that sprints and what the server is told

@@ -2,7 +2,9 @@
 /* ================= foam darts: drag, drop and curve, and they stay where they stick ================= */
 const AIR={rho:1.225,g:9.81},DART={...NetShared.DART,len:.072,k:NetShared.DRAG}; // the numbers are backend/shared/config.ts's. Under all of true gravity a Lantern dart drops 1.1 m on its way to a target 20 m off, now 0.39 m
 const FPS=3.28084,DMAX=200,DKEEP=40,DKS=1/240,LEAN=.68; // LEAN is the sine of the flattest angle a stuck dart may make with its surface, 42.8 degrees
-const THIN=.05; // metres between the points tried along a line or a flight. A flat is .064 thick, and a longer step can cross one unseen
+const THIN=.05; // metres between the points tried along a look, and along a line or a flight in the hub
+// The match's shared colliders, set by movement.js; the hub has none. A match asks these about lines and flights: one that only clips a top or an edge can be inside for less than any step
+let matchCover=null;
 const FOAM=TEAM.map(t=>new Col(t.c).multiplyScalar(t.lift));
 // Origin at the centre of the cup's rim, body behind it on +Z. uv.x is 1 on foam, so the team colour skips the rubber and the hollow.
 const dartGeo=(()=>{const o={p:[],n:[],u:[],c:[],i:[]},N=10,sec=(hex,foam,P)=>{const b=o.p.length/3,k=new Col(hex);P.forEach(([r,z,nr,nz],j)=>{const l=hypot(nr,nz);for(let i=0;i<=N;i++){const a=i/N*TAU,c=cos(a),s=sin(a),q=b+(j-1)*(N+1)+i;o.p.push(c*r,s*r,z);o.n.push(c*nr/l,s*nr/l,nz/l);o.u.push(foam,0);o.c.push(k.r,k.g,k.b);if(j&&i<N){if(P[j-1][0])o.i.push(q,q+1,q+N+1);if(r)o.i.push(q+1,q+N+2,q+N+1)}}})};
@@ -37,17 +39,18 @@ function dartForces(d,h){ // one step of flight: quadratic drag against the movi
   d.v.x+=ax*h;d.v.y+=ay*h;d.v.z+=az*h}
 function bunkerHit(x,y,z){if(y>2.8)return null;for(const b of bunkers){const dx=x-b.x,dz=z-b.z;if(dx*dx+dz*dz>b.rad*b.rad*1.1||y>b.h+.05)continue;const n=b.inside(dx*b.c-dz*b.s,y,dx*b.s+dz*b.c);if(n)return[b,n[0]*b.c+n[2]*b.s,n[1],-n[0]*b.s+n[2]*b.c]}return null}
 // What the hip dot covers: first cover, an opponent's body or ground along the look, else a far point on that line
-function firstLook(eye,dir,far=80){let best=far;const n=Math.ceil(far/THIN);for(let i=1;i<=n;i++){const t=i/n*far,x=eye.x+dir.x*t,y=eye.y+dir.y*t,z=eye.z+dir.z*t;if(y<groundY(x,z)||bunkerHit(x,y,z)){best=t;break}}
+function firstLook(eye,dir,far=80){let best=far;if(matchCover)best=min(1,matchCover.meets(eye,eye.clone().addScaledVector(dir,far)))*far;const n=Math.ceil(far/THIN);for(let i=1;i<=n;i++){const t=i/n*far,x=eye.x+dir.x*t,y=eye.y+dir.y*t,z=eye.z+dir.z*t;if(t>=best)break;if(y<groundY(x,z)||!matchCover&&bunkerHit(x,y,z)){best=t;break}}
   if(game.on){const end=_v3.set(eye.x+dir.x*best,eye.y+dir.y*best,eye.z+dir.z*best);for(const c of game.chars){if(c.out||c.team===game.you.team)continue;for(const s of c.hit){const R=s[2]+DART.r;if(segSeg(eye,end,s[0],s[1])>=R)continue;const t=segS[0]*best;if(t>.05&&t<best){best=t;end.set(eye.x+dir.x*best,eye.y+dir.y*best,eye.z+dir.z*best)}}}}
   return eye.clone().addScaledVector(dir,best)}
 const inWay=[];
-function segClear(a,b,step=THIN){const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,n=Math.ceil(hypot(dx,dy,dz)/step),list=inWay;list.length=0;if(n<=1)return true;
-  // The rounded interpolation stays between its values at t=0 and t=1, even when a+delta rounds differently from b.
-  const xl=min(a.x,a.x+dx),xh=max(a.x,a.x+dx),zl=min(a.z,a.z+dz),zh=max(a.z,a.z+dz),yl=min(a.y,a.y+dy),ll=dx*dx+dz*dz+1e-6;
-  for(const k of bunkers){const x=k.x,z=k.z,s=k.sight;if(yl>k.h+.05||s&&(xl-x>s[0]||xh-x<-s[0]||zl-z>s[1]||zh-z<-s[1]))continue;
-    const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/ll),ex=a.x+dx*t-x,ez=a.z+dz*t-z;if(ex*ex+ez*ez<k.rad*k.rad*1.1)list.push(k)}if(!list.length)return true;
-  for(let i=1;i<n;i++){const t=i/n,x=a.x+dx*t,y=a.y+dy*t,z=a.z+dz*t;for(const k of list){if(y>k.h+.05)continue;const ex=x-k.x,ez=z-k.z,s=k.sight;
-    if(s&&(abs(ex)>s[0]||abs(ez)>s[1]))continue;if(k.inside(ex*k.c-ez*k.s,y,ex*k.s+ez*k.c))return false}}return true}
+function segClear(a,b,step=THIN){const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,l=hypot(dx,dy,dz);
+  // what is met in the last 2 mm is what `b` lies on, as the point the hip dot covers does
+  if(matchCover){const t=matchCover.meets(a,b);return t>1||t*l>l-.002}
+  const n=Math.ceil(l/step),list=inWay;list.length=0;if(n<=1)return true;
+  // a piece under the whole line needs no sample: the rounded interpolation never goes below the lower of the two ends
+  const yl=min(a.y,a.y+dy),ll=dx*dx+dz*dz+1e-6;
+  for(const k of bunkers){if(yl>k.h+.05)continue;const t=clamp(((k.x-a.x)*dx+(k.z-a.z)*dz)/ll),ex=a.x+dx*t-k.x,ez=a.z+dz*t-k.z;if(ex*ex+ez*ez<k.rad*k.rad*1.1)list.push(k)}if(!list.length)return true;
+  for(let i=1;i<n;i++){const t=i/n,x=a.x+dx*t,y=a.y+dy*t,z=a.z+dz*t;for(const k of list){if(y>k.h+.05)continue;const ex=x-k.x,ez=z-k.z;if(k.inside(ex*k.c-ez*k.s,y,ex*k.s+ez*k.c))return false}}return true}
 const segS=new Float64Array(1); // where on pq the last segSeg came closest
 function segSeg(p,q,a,b){ // closest distance between segments pq and ab
   const ux=q.x-p.x,uy=q.y-p.y,uz=q.z-p.z,vx=b.x-a.x,vy=b.y-a.y,vz=b.z-a.z,wx=p.x-a.x,wy=p.y-a.y,wz=p.z-a.z,A=ux*ux+uy*uy+uz*uz,B=ux*vx+uy*vy+uz*vz,C=vx*vx+vy*vy+vz*vz,D=ux*wx+uy*wy+uz*wz,E=vx*wx+vy*wy+vz*wz,den=A*C-B*B;let s=den>1e-9?clamp((B*E-C*D)/den):0,t=C>1e-9?clamp((B*s+E)/C):0;s=A>1e-9?clamp((B*t-D)/A):0;segS[0]=s;
@@ -102,7 +105,9 @@ function outside(d,len){ // trunks and buildings beyond the net: the collision s
   return 9}
 function flyDart(d,h){d.t+=h;_pp.copy(d.p);dartForces(d,h);d.p.addScaledVector(d.v,h);_sg.copy(d.p).sub(_pp);const p=d.p,len=_sg.length(),field=abs(_pp.x)<NX&&abs(_pp.z)<NZ;_f.copy(_sg).divideScalar(len);
   let T=9,K=0,X=null,Y=null,nx=0; // earliest contact as a fraction of this substep, and what it is
-  for(let j=0;j<nB;j++){const b=nearB[j],m=Math.ceil(len/THIN);for(let i=1;i<=m&&i/m<T;i++){let a=insideAt(b,i/m);if(!a)continue;let lo=(i-1)/m,hi=i/m;for(let e=0;e<5;e++){const c=(lo+hi)/2,q=insideAt(b,c);if(q){hi=c;a=q}else lo=c}T=hi;K=1;X=b;Y=a}}
+  // the ray finds every crossing; the piece's own shape a tenth of a millimetre further on says which piece and which way its face looks
+  if(matchCover){const t=nB?matchCover.meets(_pp,p):9;if(t<=1)for(let j=0;j<nB&&!K;j++){const a=insideAt(nearB[j],t+1e-4/len);if(a){T=t;K=1;X=nearB[j];Y=a}}}
+  else for(let j=0;j<nB;j++){const b=nearB[j],m=Math.ceil(len/THIN);for(let i=1;i<=m&&i/m<T;i++){let a=insideAt(b,i/m);if(!a)continue;let lo=(i-1)/m,hi=i/m;for(let e=0;e<5;e++){const c=(lo+hi)/2,q=insideAt(b,c);if(q){hi=c;a=q}else lo=c}T=hi;K=1;X=b;Y=a}}
   const g=groundAt(p.x,p.z);if(p.y<g){const q=max(0,_pp.y-groundAt(_pp.x,_pp.z)),t=q/(q+g-p.y);if(t<T){T=t;K=2}}
   if(field){const x=abs(p.x)-NX+netOff(true,p),z=abs(p.z)-NZ+netOff(false,p),ex=abs(p.x)-abs(_pp.x),ez=abs(p.z)-abs(_pp.z);
     if(x>0&&ex>0){const t=clamp(1-x/ex);if(t<T&&_pp.y+_sg.y*t<NH){T=t;K=3;nx=-Math.sign(p.x)}}if(z>0&&ez>0){const t=clamp(1-z/ez);if(t<T&&_pp.y+_sg.y*t<NH){T=t;K=3;nx=0}}
