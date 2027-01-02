@@ -34,7 +34,8 @@ const game={vestFor:NetShared.matchVest,on:false,chars:[],you:null,phase:'idle',
   if(c.climb==null){const f=ladderFoot(team);Object.assign(c,{x:f.x,z:f.z});this.climb(c)}
   c.climb=0;this.phase='scene';this.t=POINT.scene;this.cleared=null;this.filmed=true;this.filmDir=attacking(team);this.you.ghost(false);tip('');big(`${TEAM[team].name.split(' ')[1]} ring it in`,'Time to ring ran out',true);clearTimeout(big.t);big.t=setTimeout(()=>big(''),1400);audio?.horn(.7)},
  hitChar(c,d){if(c.out||this.phase!=='live')return;if(c===this.you)replay.tagged(d);this.putOut(c);this.tell(c,d)},
- putOut(c){if(c.climb!=null)this.drop(c);c.out=true;if(c.vault>0)pushOut(c,.32,0);c.dive=c.vault=c.recover=0;c.mode='off';c.offT=0},
+ putOut(c){if(c.climb!=null)this.drop(c);c.out=true;if(c.vault>0)pushOut(c,.32,0);c.dive=c.vault=c.recover=0;c.mode='off';c.offT=0;
+  if(!net&&c!==this.you)c.path=null},
  tell(c,d){const by=d.by,dist=hypot(d.from.x-c.x,d.from.z-c.z);
   if(this.practice&&(c===this.you||by===this.you))this.practice[PracticeDistance.band(dist)]+=c===this.you?1:-1;
   feed(`${by.name} tagged ${c.name} from ${dist.toFixed(0)} m`,by.team);if(by===this.you){hitMark();audio?.ui(1320,.09,.28);audio?.ui(1760,.14,.22);this.tags=(this.tags||0)+1}

@@ -49,7 +49,7 @@ A bot replaces a player who is still disconnected when the next point starts. A 
 
 ## Out players
 
-The camera follows a living teammate; click or Space moves to the next. When your side has nobody left, it follows an opponent. Out players cannot move, fire or use objectives. When cover comes between the camera and the player it shows, such as the tall flats behind each start, the camera goes round the player to a clear view. A replay's camera does the same.
+The camera follows a living teammate; click or Space moves to the next. When your side has nobody left, it follows an opponent. Out players cannot move, fire or use objectives. A tagged offline bot drops its current route, walks out at the nearer sideline, then turns toward its own end. When cover comes between the camera and the player it shows, such as the tall flats behind each start, the camera goes round the player to a clear view. A replay's camera does the same.
 
 Before that, an offline match replays your own tag: the last four seconds, seen from behind whoever hit you, with the dart's path marked. It starts 1.7 seconds after the hit. Any key or click ends it, and Replay your tag in Settings turns it off. The match runs on underneath, so the ring scene or the next point cuts the replay short. It draws on the last five seconds of all six players and the darts, sampled 30 times a second into a fixed buffer under 1 MB.
 
