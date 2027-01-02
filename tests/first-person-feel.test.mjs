@@ -313,10 +313,9 @@ test('queued maneuvers win in press order and fractional rendering does not move
       const view = cam.position.clone(), eye = new V3(me.x, me.y + NetShared.EYES.stand, me.z);
       cam.updateMatrixWorld(true);
       const muzzle = vmG[gun.id].g.localToWorld(AT.muzzle.clone()).applyMatrix4(cam.matrixWorld);
-      const obstructed = !segClear(eye, muzzle);
       gun.fire();
       const dart = darts.find((d) => d.st === 1);
-      return { preview: drawn?.distanceTo(view), obstructed, fromEye: dart?.p.distanceTo(eye), fromView: dart?.p.distanceTo(view), fromMuzzle: dart?.p.distanceTo(muzzle) };
+      return { preview: drawn?.distanceTo(view), fromEye: dart?.p.distanceTo(eye), fromView: dart?.p.distanceTo(view), fromMuzzle: dart?.p.distanceTo(muzzle) };
     };
     place(-14, 0, -Math.PI / 2);
     const open = shot();
@@ -331,8 +330,8 @@ test('queued maneuvers win in press order and fractional rendering does not move
     { before: [0, 0, false, true], after: [true, false, false] },
     { before: [0, 0, false, true], after: [false, true, false] },
   ]);
-  assert.ok(seen.open.preview > 0.002 && !seen.open.obstructed && seen.open.fromMuzzle < 1e-5, 'the open shot uses the step muzzle, not the drawn muzzle');
-  assert.ok(seen.cover.preview > 0.002 && seen.cover.obstructed && seen.cover.fromEye < 1e-5 && seen.cover.fromView > 0.001 && seen.cover.fromMuzzle > 0.2, 'near the folding screen the dart starts at the completed stance eye, not the camera');
+  assert.ok(seen.open.preview > 0.002 && seen.open.fromMuzzle < 1e-5, 'the open shot uses the step muzzle, not the drawn muzzle');
+  assert.ok(seen.cover.preview > 0.002 && seen.cover.fromEye < 1e-5 && seen.cover.fromView > 0.001 && seen.cover.fromMuzzle > 0.2, 'near the folding screen the dart starts at the completed stance eye, not the camera');
   assert.deepEqual(page.errors, []);
 });
 

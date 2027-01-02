@@ -67,7 +67,8 @@ test('the offline player starts its slide at the shared pace and duration', () =
   const dt = 1 / 60;
   const movement = readFileSync(new URL('../../game/player/movement.js', import.meta.url), 'utf8');
   const { slide, velocity } = run({ ...math, min: Math.min, MAP: map, me, game: { phase: 'live' }, audio: null,
-    held: () => false, BL: BLASTERS, damp: (a: number, b: number, k: number, h: number) => mix(a, b, 1 - Math.exp(-k * h)), dt },
+    matchCover: null, matchEye: null, held: () => false, BL: BLASTERS,
+    damp: (a: number, b: number, k: number, h: number) => mix(a, b, 1 - Math.exp(-k * h)), dt },
   `${movement}\nconst gun={rel:0,swapT:0,${between('reloadReadyAt(', ' tick(dt,can)')}};
     stance.crouch(); advanceOfflineMove(dt,1,0,false,true,false); return { slide: stance.slide, velocity: me.vx };`);
   assert.ok(Math.abs(slide - (MOVE.slide - dt)) < 1e-6, 'the first shared step uses one tick of slide duration');
