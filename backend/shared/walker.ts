@@ -14,7 +14,7 @@ export interface Step {
   side: number; fore: number; height: number; lean: number; roll: number; hip: number; turn: number; list: number; counter: number; w: number;
   /** How many cycles the legs have walked. Only the part of a cycle matters. */
   ph: number;
-  /** Boots put down, as the gait counts them. A page hears one at each change. */
+  /** Boots put down, as the gait counts them. A snapshot carries a byte of it, so only how far it has gone up means anything. */
   steps: number;
   go: boolean; flying: boolean;
 }
@@ -31,7 +31,6 @@ export function stepOf(G: Gait): Step {
 function wear(G: Gait, step: Step): void {
   step.feet.forEach((boot, i) => Object.assign(G.feet[i], boot));
   for (const key of BODY) G[key] = step[key];
-  G.steps = step.steps;
   G.go = step.go;
   G.flying = step.flying;
 }
@@ -70,13 +69,23 @@ export interface Paced extends Walking {
   spd: number; ph: number; gait: Gait;
   /** The step to stand in, where someone else walked this soldier. */
   step?: Step | null;
+  /** The count of boots put down in the step they last stood in, if they stood in one the last time. */
+  said?: number | null;
 }
 
 /** Walks `c`'s gait on by `dt` seconds. `fine` is off for a soldier too far away for the roll of a boot to show. */
 export function paced(c: Paced, dt: number, fine: boolean): void {
+  const heard = c.gait.steps;
   c.spd = damp(c.spd, Math.hypot(c.vx, c.vz), 10, dt);
   stepGait(c.gait, c, dt, fine);
-  if (c.step) wear(c.gait, c.step);
+  if (c.step) {
+    wear(c.gait, c.step);
+    // A page plays a footstep when the gait's count changes, so a soldier in a said step counts the boots that step's walk has
+    // put down, not the gait's own. Nothing is put down where the two change over, or where the count goes back, as at a new point.
+    const put = c.said == null ? 0 : (c.step.steps - c.said) & 255;
+    c.gait.steps = heard + (put > 0 && put < 128 ? 1 : 0);
+  }
+  c.said = c.step?.steps ?? null;
   c.ph = (c.step ?? c.gait).ph * TAU;
 }
 

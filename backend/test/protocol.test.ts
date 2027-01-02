@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { emptyMove, step } from '../shared/movement.ts';
 import { decodeClient, decodeServer, encodeClient, encodeServer } from '../shared/protocol.ts';
 import { newGait } from '../shared/gait.ts';
-import { paced, Walker } from '../shared/walker.ts';
+import { paced, Walker, type Paced } from '../shared/walker.ts';
 
 const input = { seq: 70000, forward: -127, right: 64, yaw: 1.5, pitch: -0.5, buttons: 5 };
 
@@ -63,15 +63,29 @@ test('a walking soldier\'s step arrives in a snapshot, beside a player who has n
   }
   assert.ok(Math.abs(got.height - walked!.height) <= 0.0005 && Math.abs(got.lean - walked!.lean) < 0.013);
   assert.ok(Math.abs(got.ph - (walked!.ph - Math.floor(walked!.ph))) <= 1 / 256);
-  // What a page hears is its gait's count of boots put down, which standing in the step makes the room's.
   assert.ok(walked!.steps > 0);
-  const drawn = { x: 0, z: 0, y: 0, yaw: 0, vx: 0, vz: 0, air: 0, vault: 0, crouch: 0, prone: 0, slide: 0, lean: 0, spd: 0, ph: 0, gait: newGait(), step: got };
-  paced(drawn, 1 / 60, true);
-  assert.equal(drawn.gait.steps, walked!.steps);
+  assert.equal(got.steps, walked!.steps);
   // The first player's flags follow their 53 bytes, which start after the 11 of the header, tick, answer and count.
   assert.throws(() => decodeServer(Uint8Array.from(sent, (byte, i) => (i === 64 ? 8 : byte))), /step/);
   assert.throws(() => decodeServer(sent.slice(0, -1)));
   assert.throws(() => decodeServer(Uint8Array.from([...sent, 0])), /length/);
+});
+
+// Intent: the server keeps each soldier's step and pages draw them from it, so what a page hears is the boots it draws, as it
+// did when it walked them itself: one footfall each time the room's walk puts a boot down, and none for changing between the
+// room's walk and the page's own.
+test('a page hears the boots the room puts down, and nothing as it changes between its own walk and the room\'s', () => {
+  const step = new Walker().walk({ ...emptyMove() }, 1 / 60)!.step;
+  const drawn: Paced = { ...emptyMove(), y: 0, air: 0, crouch: 0, prone: 0, spd: 0, ph: 0, gait: newGait() };
+  // The count the room says at each frame, or none where the page walks the soldier itself, who stands still.
+  const heard = [254, 255, 0, 0, 255, null, 7, 8].map((steps) => {
+    drawn.step = steps === null ? null : { ...step, steps };
+    const before = drawn.gait.steps;
+    paced(drawn, 1 / 60, true);
+    // game/player/steps.js plays one when this changes.
+    return drawn.gait.steps !== before;
+  });
+  assert.deepEqual(heard, [false, true, true, false, false, false, false, true]);
 });
 
 // Intent: the ask that rooms decide hits, and the project's rule that rooms reject malformed messages.
