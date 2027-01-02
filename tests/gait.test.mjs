@@ -229,17 +229,18 @@ test('keeps the body of a soldier who is over a cover as a replay opens', async 
 test('sounds your own step as your boot comes down', async () => {
   await match();
   const seen = await value(`(() => {
-    const y = game.you, heard = [], landed = []; let now = 0; audio.foot = (kind, loud, at) => { if (!at) heard.push(now); };
-    // z = 1 is open ground the whole way: a walk stopped by cover sets a boot down mid-stride, which is no step
-    Object.assign(me, { x: -12, z: 1, yaw: -PI / 2 }); OTB.step(1 / 60, false); app.keys = { KeyW: true };
+    const y = game.you, heard = [], landed = []; let now = 0; audio.foot = (kind, loud, at) => { if (!at) heard.push({ now, loud }); };
+    // The tournament field's long cover row stops this walk with a stride still in progress.
+    Object.assign(me, { x: 2, z: 7.82, yaw: -PI / 2 }); OTB.step(1 / 60, false); app.keys = { KeyW: true };
     for (let i = 0; i < 40; i++) OTB.step(1 / 60, false); heard.length = 0;
     const from = me.x;
     let was = y.gait.feet.map((f) => f.down);
     for (now = 1; now <= 150; now++) { OTB.step(1 / 60, false); const down = y.gait.feet.map((f, k) => f.down && y.bones[[11, 14][k]].position.y < FOOT + 0.06); if (down.some((d, k) => d && !was[k])) landed.push(now); was = down; }
     app.keys = {}; return { heard, landed, way: me.x - from }; })()`);
-  assert.ok(seen.way > 9.5, `the walk is never stopped: ${seen.way} m`);
-  assert.ok(seen.landed.length >= 6 && seen.landed.length <= 9, `2.5 s at 3.9 m/s is about 8 steps of 1.25 m, not ${seen.landed.length}`);
-  assert.deepEqual(seen.heard, seen.landed);
+  assert.ok(seen.way < 4, `the walk should stop at cover: ${seen.way} m`);
+  assert.ok(seen.landed.length >= 1 && seen.landed.length <= 4, `a stopped player should plant only the remaining boots, not ${seen.landed.length}`);
+  assert.deepEqual(seen.heard.map(({ now }) => now), seen.landed);
+  assert.ok(seen.heard.every(({ loud }) => loud > 0), `every planted boot has audible level: ${JSON.stringify(seen.heard)}`);
   assert.deepEqual(page.errors, []);
 });
 
