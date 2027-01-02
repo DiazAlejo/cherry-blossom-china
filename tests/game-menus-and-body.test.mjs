@@ -213,7 +213,7 @@ test('keeps the score and dart panels within 2% of the screen in the windows pla
   await value('app.locked = true');
   await click('#play');
   await play(6.5);
-  for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 650], [1280, 720], [1280, 600]]) {
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 650], [1280, 720], [1280, 600], [1024, 640]]) {
     await page.viewport({ width, height });
     const covered = await value(`['#score', '#gun'].reduce((sum, s) => { const b = document.querySelector(s).getBoundingClientRect(); return sum + b.width * b.height; }, 0) / innerWidth / innerHeight`);
     assert.ok(covered > 0.005 && covered <= 0.02, `${width} x ${height}: ${(covered * 100).toFixed(2)}%`);
