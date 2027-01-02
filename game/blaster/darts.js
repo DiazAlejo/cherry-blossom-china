@@ -41,8 +41,13 @@ function firstLook(eye,dir,far=80){let best=far;const n=Math.ceil(far/THIN);for(
   if(game.on){const end=_v3.set(eye.x+dir.x*best,eye.y+dir.y*best,eye.z+dir.z*best);for(const c of game.chars){if(c.out||c.team===game.you.team)continue;for(const s of c.hit){const R=s[2]+DART.r;if(segSeg(eye,end,s[0],s[1])>=R)continue;const t=segS[0]*best;if(t>.05&&t<best){best=t;end.set(eye.x+dir.x*best,eye.y+dir.y*best,eye.z+dir.z*best)}}}}
   return eye.clone().addScaledVector(dir,best)}
 const inWay=[];
-function segClear(a,b,step=THIN){const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,l=hypot(dx,dy,dz),n=Math.ceil(l/step),list=inWay;list.length=0;for(const k of bunkers){const t=clamp(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz+1e-6)),ex=a.x+dx*t-k.x,ez=a.z+dz*t-k.z;if(ex*ex+ez*ez<k.rad*k.rad*1.1)list.push(k)}if(!list.length)return true;
-  for(let i=1;i<n;i++){const t=i/n,x=a.x+dx*t,y=a.y+dy*t,z=a.z+dz*t;for(const k of list){if(y>k.h+.05)continue;const ex=x-k.x,ez=z-k.z;if(k.inside(ex*k.c-ez*k.s,y,ex*k.s+ez*k.c))return false}}return true}
+function segClear(a,b,step=THIN){const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,n=Math.ceil(hypot(dx,dy,dz)/step),list=inWay;list.length=0;if(n<=1)return true;
+  // The rounded interpolation stays between its values at t=0 and t=1, even when a+delta rounds differently from b.
+  const xl=min(a.x,a.x+dx),xh=max(a.x,a.x+dx),zl=min(a.z,a.z+dz),zh=max(a.z,a.z+dz),yl=min(a.y,a.y+dy),ll=dx*dx+dz*dz+1e-6;
+  for(const k of bunkers){const x=k.x,z=k.z,s=k.sight;if(yl>k.h+.05||s&&(xl-x>s[0]||xh-x<-s[0]||zl-z>s[1]||zh-z<-s[1]))continue;
+    const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/ll),ex=a.x+dx*t-x,ez=a.z+dz*t-z;if(ex*ex+ez*ez<k.rad*k.rad*1.1)list.push(k)}if(!list.length)return true;
+  for(let i=1;i<n;i++){const t=i/n,x=a.x+dx*t,y=a.y+dy*t,z=a.z+dz*t;for(const k of list){if(y>k.h+.05)continue;const ex=x-k.x,ez=z-k.z,s=k.sight;
+    if(s&&(abs(ex)>s[0]||abs(ez)>s[1]))continue;if(k.inside(ex*k.c-ez*k.s,y,ex*k.s+ez*k.c))return false}}return true}
 const segS=new Float64Array(1); // where on pq the last segSeg came closest
 function segSeg(p,q,a,b){ // closest distance between segments pq and ab
   const ux=q.x-p.x,uy=q.y-p.y,uz=q.z-p.z,vx=b.x-a.x,vy=b.y-a.y,vz=b.z-a.z,wx=p.x-a.x,wy=p.y-a.y,wz=p.z-a.z,A=ux*ux+uy*uy+uz*uz,B=ux*vx+uy*vy+uz*vz,C=vx*vx+vy*vy+vz*vz,D=ux*wx+uy*wy+uz*wz,E=vx*wx+vy*wy+vz*wz,den=A*C-B*B;let s=den>1e-9?clamp((B*E-C*D)/den):0,t=C>1e-9?clamp((B*s+E)/C):0;s=A>1e-9?clamp((B*t-D)/A):0;segS[0]=s;

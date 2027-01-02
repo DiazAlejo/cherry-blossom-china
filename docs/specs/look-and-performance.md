@@ -118,5 +118,5 @@ The east maple planter keeps its tree, stone kerb and collision footprint. Koi f
 - The frame rate limit is Auto, 60 or 120. Auto is 60 on Low and up to 120 on Medium and High where the screen can show it.
 - The frame rate reading shows the frames drawn a second and how many came late over roughly five seconds. A gap above 1.23 times the expected time between draws counts as late.
 - A soldier wholly outside the view is not sent to the screen draw, in a match and in the hub. One with any part in view is drawn in that same frame, and every soldier in the match still casts a shadow.
-- `node tools/measure-frames.mjs` measures speed the same way every time. `ci/budget.json` limits the draw calls and triangles of the hub and of a match on each field, on Low; GitHub checks them on every pull request.
+- `node tools/measure-frames.mjs` measures speed the same way every time. It can include a point reset or record browser CPU stacks. Use an unprofiled run with drawing enabled to measure frame pacing on the reference computer. `ci/budget.json` limits Low draw calls and triangles in the hub and on each field; GitHub checks them on every pull request.
 - Match rooms run at 60 steps a second, the hub at 15.

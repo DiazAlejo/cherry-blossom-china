@@ -22,10 +22,12 @@ function recorder(virtualClock) {
     // Leaves out the first `warm` drawn frames, which upload what the scene needs, then keeps `wanted` of them.
     start(warm, wanted) { skip = warm; Object.assign(this, { frames: [], wanted }); },
     // One drawn frame: milliseconds since the one before, milliseconds of processor time, what it drew, and where everyone stands.
-    add(ms, { calls, triangles }, mark) {
+    add(ms, { calls, triangles }, mark, phaseChange) {
       const gap = this.refresh - last; last = this.refresh;
       if (skip-- > 0 || this.frames.length >= this.wanted) return;
-      this.frames.push([gap, ms, calls, triangles, mark]);
+      const frame = [gap, ms, calls, triangles, mark];
+      if (phaseChange) frame.push(phaseChange);
+      this.frames.push(frame);
     } };
   // The hub steps by the time it is handed, and lowers its picture size by it too, so there each refresh is handed 1/60 s more.
   window.requestAnimationFrame = (call) => real((at) => {
@@ -63,7 +65,7 @@ const collected = async (page) => {
 };
 
 // Runs in the page: starts the same match at its first live second, with you walking, looking about and firing.
-function startMatch() {
+function startMatch(points = false) {
   OTB.hold(true);
   const plain = step;
   window.originalStep = plain;
@@ -87,12 +89,16 @@ function startMatch() {
   for (let i = 0; i < 400; i++) { playerInput(); plain(1 / 60, false); }
   if (game.phase !== 'live') throw new Error(`the match is at ${game.phase}`);
   // A long frame asks for extra undrawn steps to catch up. The replay leaves them out.
+  let drawn = 0;
   step = (dt, draw = true) => {
     if (!draw) return;
-    const t = performance.now();
+    const t = performance.now(), phase = game.phase;
     playerInput();
+    // Expire one live point after warm-up; let the game run the usual result and next countdown.
+    if (points && ++drawn === 120) game.clock = 1 / 120;
     plain(1 / 60);
-    measured.add(performance.now() - t, OTB.renderer.info.render, game.chars.reduce((sum, c) => sum + c.x * 31 + c.z * 17, 0));
+    const change = points && phase !== game.phase ? `${phase} to ${game.phase}` : undefined;
+    measured.add(performance.now() - t, OTB.renderer.info.render, game.chars.reduce((sum, c) => sum + c.x * 31 + c.z * 17, 0), change);
   };
 }
 
@@ -136,24 +142,31 @@ function startWalk() {
   };
 }
 
+const measure = (_page, run) => run();
+
 /**
  * The match on one field and graphics level, in a page of its own: a second match in the same page would start from what
  * the first left behind. draws: false counts what would be drawn without drawing it.
  */
-export async function matchOn(field, level, { draws = true, frames = FRAMES } = {}) {
+export async function matchOn(field, level, { draws = true, frames = FRAMES, points = false, capture = measure } = {}) {
   const page = await open('index.html', { field, graphics: level }, draws);
   try {
-    await page.value(`(${startMatch})(); measured.start(${WARM}, ${frames}); OTB.hold(false); 0`);
-    return await collected(page);
+    await page.value(`(${startMatch})(${points}); 0`);
+    return await capture(page.page, async () => {
+      await page.value(`measured.start(${WARM}, ${frames}); OTB.hold(false); 0`);
+      return collected(page);
+    });
   } finally { await page.close(); }
 }
 
 /** The walk through a full hub. */
-export async function hubWalk({ draws = true, frames = FRAMES } = {}) {
+export async function hubWalk({ draws = true, frames = FRAMES, capture = measure } = {}) {
   const page = await open('hub.html', { graphics: 'low' }, draws);
   try {
-    await page.value(`(${startWalk})(); measured.start(${WARM}, ${frames}); measured.walk(); 0`);
-    const walk = await collected(page), share = await page.value('HUB.share');
+    const walk = await capture(page.page, async () => {
+      await page.value(`(${startWalk})(); measured.start(${WARM}, ${frames}); measured.walk(); 0`);
+      return collected(page);
+    }), share = await page.value('HUB.share');
     if (share !== 1) throw new Error(`the hub drew ${share} of its picture size`);
     return walk;
   } finally { await page.close(); }
