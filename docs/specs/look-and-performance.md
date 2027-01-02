@@ -72,10 +72,12 @@
 | In the hub: soft glow round highlights, a colour grade and a faint darker rim | No | No | Yes |
 | Smoother edges | A filter | 2 samples a pixel and the filter | 4 samples a pixel |
 | Strong sharpening | Yes | No | No |
+| Soft temple sun shadows and baked shade at column feet | Yes | Yes | Yes |
 | Shade in corners, worked out each frame at half size | No | No | Yes |
 | Light shafts read from the shadow map at quarter size | No | No | Yes |
 
-- The hub keeps one time of day and the same view on every level. Low and Medium use the existing exposure and fog and draw straight to the screen. High draws the world once into a shared colour and depth buffer. The match’s highlight filter picks up bright colours, including red lanterns, at a quarter of the drawing width and height. The final pass adds their glow, warms the light, cools the shade and darkens the edges slightly. Only the glow spreads; the view stays sharp and fills the window.
+- The hub keeps one time of day and the same view on every level. Low and Medium use the existing exposure and fog and draw straight to the screen. High draws the world once into a shared colour and depth buffer. The match’s highlight filter picks up bright colours, including red lanterns, at a quarter of the drawing width and height. The final pass adds their glow, warms the light, cools the shade and darkens the edges slightly. It reads the full-size colour directly, so the view stays sharp and fills the window.
+- The still sun map has a softer filter, and the runtime light bake shades the podium immediately around the fixed column feet in the floor’s existing vertex light. It does not bake moving soldiers. Low and Medium add no shadow pass or target. High samples corners near the temple at half the drawing width and height from the world draw’s resolved depth, without drawing the world again. The final pass uses depth to keep that shade from bleeding across edges or lettering.
 - Keep the sheen of green plastic, lantern shadows on roofs and paving, the red gate, green spots, names and signs clear. The range blaster and the on-screen controls are drawn outside the grade.
 - Hub lantern caps and tassels stay opaque and do not glow. The pools use existing paper lamp anchors and add no shadowed point lights. The red gate and name tags stay readable.
 - Falling petals have a switch in Settings, under Picture, for the hub and matches alike. Until the player uses it, High has them and Low and Medium do not. The player's choice then holds on every level, until Restore defaults. Petals lying on the ground in a match always stay.

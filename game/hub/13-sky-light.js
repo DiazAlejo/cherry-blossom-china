@@ -48,6 +48,15 @@ function skyToward(dirs, blur) { // average sky color around each direction
   const m = new THREE.ShaderMaterial({ depthTest: false, uniforms: { sky: { value: skyRT.texture }, dir: { value: dirs } }, vertexShader: QUAD, fragmentShader: `uniform samplerCube sky; uniform vec3 dir[${n}]; void main() { gl_FragColor = vec4(textureLod(sky, dir[int(gl_FragCoord.x)], ${blur.toFixed(1)}).rgb, 1.0); }` });
   draw(m, t); hub.renderer.readRenderTargetPixels(t, 0, 0, n, 1, out); m.dispose(); t.dispose(); return dirs.map((_, i) => [0, 1, 2].map((j) => min(THREE.DataUtils.fromHalfFloat(out[i * 4 + j]), 3)));
 }
+function columnContact(x, z, feet) {
+  let shade = 0;
+  for (const foot of feet) {
+    const distance = Math.hypot(x - foot.x, z - foot.z) - foot.radius;
+    const near = 1 - clamp(distance / 0.58);
+    shade = Math.max(shade, near * near * (3 - 2 * near));
+  }
+  return 1 - 0.24 * shade;
+}
 function bakeLight(jobs) {
   const sky = skyToward(DIRS, 7), up = [0, 0, 0]; DIRS.forEach((d, i) => { if (d.y > 0) for (let j = 0; j < 3; j++) up[j] += sky[i][j] * d.y * 4 * PI / DIRS.length; });
   U.uSkyUp.value.setRGB(...up).multiplyScalar(0.9); U.uSkyDown.value.setRGB(up[0] * 0.30 + 0.20, up[1] * 0.27 + 0.12, up[2] * 0.24 + 0.05);
@@ -70,7 +79,7 @@ function bakeLight(jobs) {
   const casts = (m) => !m.material.transparent && !/ceiling|floor|paving|panelLight|turf/.test(m.name) && !m.isInstancedMesh;
   { const all = stage(jobs.filter((j) => !j.inside).flatMap((j) => j.meshes).filter(casts)); uni.uSunM.value.copy(aim(new V3(0, 0, -6), 54, SUN.dir)); hub.renderer.setRenderTarget(sunDep); hub.renderer.clear(); hub.renderer.render(all, cam); }
   const v = new V3(), n = new V3(), nm = new THREE.Matrix3();
-  for (const { meshes: surfaces, receivers = [], casters = surfaces, center, radius, inside } of jobs) {
+  for (const { meshes: surfaces, receivers = [], casters = surfaces, center, radius, inside, columnFeet } of jobs) {
     const meshes = [...surfaces, ...receivers];
     let count = 0; const from0 = meshes.map((m) => { const o = count; count += m.geometry.attributes.position.count; return o; }), W = 2048, H = ceil(count / W), P = new Float32Array(W * H * 4), N = new Float32Array(W * H * 4);
     meshes.forEach((m, j) => { const p = m.geometry.attributes.position, q = m.geometry.attributes.normal; nm.getNormalMatrix(m.matrixWorld); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).toArray(P, (from0[j] + i) * 4); n.fromBufferAttribute(q, i).applyMatrix3(nm).normalize().toArray(N, (from0[j] + i) * 4); } });
@@ -79,7 +88,9 @@ function bakeLight(jobs) {
     const texel = 2 * radius / SIZE; uni.uBias.value.set(texel * 0.9 + 0.004, texel * 0.6 + 0.003); uni.uInside.value = inside ? 1 : 0; quad.material = mat; hub.renderer.setRenderTarget(acc); hub.renderer.setClearColor(0, 0); hub.renderer.clear();
     DIRS.forEach((d, i) => { uni.uL.value.copy(d); uni.uSky.value.set(...sky[i]); uni.uM.value.copy(aim(center, radius, d)); hub.renderer.setRenderTarget(dep); hub.renderer.clear(); hub.renderer.render(world, cam); hub.renderer.setRenderTarget(acc); hub.renderer.render(quadScene, quadCam); });
     const buf = new Uint16Array(W * H * 4); hub.renderer.readRenderTargetPixels(acc, 0, 0, W, H, buf); const gain = 4 * PI / DIRS.length, near = lamps.filter((l) => l.at.distanceTo(center) < radius + 6 && (!inside || l.at.x < MAP.store.x1));
-    meshes.forEach((m, j) => { const a = m.geometry.attributes.aLit; if (!a) return; for (let i = 0; i < a.count; i++) { const o = (from0[j] + i) * 4, E = [half[buf[o]] * gain, half[buf[o + 1]] * gain, half[buf[o + 2]] * gain];
+    meshes.forEach((m, j) => { const a = m.geometry.attributes.aLit; if (!a) return;
+      const feet = m.name === 'temple.flag' && columnFeet;
+      for (let i = 0; i < a.count; i++) { const o = (from0[j] + i) * 4, light = feet ? gain * columnContact(P[o], P[o + 2], feet) : gain, E = [half[buf[o]] * light, half[buf[o + 1]] * light, half[buf[o + 2]] * light];
       for (const l of near) { const x = l.at.x - P[o], y = l.at.y - P[o + 1], z = l.at.z - P[o + 2], q = x * x + y * y + z * z; if (q > 49) continue; const r = sqrt(q), c = (x * N[o] + y * N[o + 1] + z * N[o + 2]) / r * 0.8 + 0.2; if (c <= 0) continue; const f = l.power * c / (q + 0.12) * (1 - q / 49) ** 2 * (l.down ? clamp(y / r * 1.4 - 0.2) : 1); E[0] += l.color[0] * f; E[1] += l.color[1] * f; E[2] += l.color[2] * f; }
       for (let c = 0; c < 3; c++) a.array[i * 4 + c] = min(255, round(sqrt(E[c] / LIT_MAX) * 255)); } a.needsUpdate = true; });
     [tP, tN, acc].forEach((x) => x.dispose());
