@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MAPS, mapOf, placements } from '../backend/shared/maps.ts';
 import { KINDS } from '../backend/shared/cover.ts';
+import { attackDir } from '../backend/shared/ends.ts';
 import { openPage } from '../tests/page.mjs';
 
 const LEVELS = ['rookie', 'club', 'pro'], SIDES = ['foxes', 'herons'], CELL = 1.5;  // metres across a square of the maps
@@ -15,7 +16,8 @@ export const TACTICS = ['std', 'hold', 'rush', 'rush1', 'late1', 'push', 'lead',
 
 const HELP = `node tools/bot-rounds.mjs [options]
   --field   ${MAPS.map((m) => m.id).join(', ')} or all (${MAPS[0].id})
-  --rounds  how many seeds to play on each field (40)
+  --rounds  how many seeds to play on each field (40). A seed is played as the point of that number: odd ones
+            from the first point's ends, even ones with the ends swapped
   --from    the first seed (1)
   --foxes, --herons  a side's tactic (std):
             std the game's own bots; hold stay at the first cover; rush all to the bell at Go; rush1 one does;
@@ -24,7 +26,8 @@ const HELP = `node tools/bot-rounds.mjs [options]
   --first   the side that decides, moves and fires first in every step: foxes, herons, or both to play each seed each way (foxes)
   --out     a folder for the rounds, dart by dart, and two maps of each field
   --balance  play equal Club bots in game order, on all fields by default (${BALANCE_ROUNDS} seeds per field);
-             exit unsuccessfully if a field has no winner in any round or either side wins outside 45–55% of decided rounds`;
+             exit unsuccessfully if a field has no winner in any round, or either side or either end wins outside
+             45–55% of decided rounds`;
 
 export function options(args) {
   const balance = args.includes('--balance');
@@ -72,19 +75,23 @@ const sorted = (list) => [...list].sort((a, b) => a - b);
 const middle = (list) => { const s = sorted(list), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
 const teamOf = (seat) => seat > 2 ? 1 : 0;
 // Placements reflect across midfield; flipping z would put north-lane events on the south lane.
-const reflected = (seat, [x, , z]) => [teamOf(seat) ? -x : x, z];
+const reflected = (round, seat, [x, , z]) => [attackDir(teamOf(seat), round) * x, z];
 
 export function summary(field, played) {
   const all = (what) => played.flatMap((r) => r.log.filter((e) => e.what === what)), darts = all('dart'), outs = all('out');
   const wins = [0, 1].map((side) => played.filter((r) => r.winner === side).length), decided = wins[0] + wins[1];
+  // the team attacking toward +x started at the west end
+  const west = played.filter((r) => (r.winner === 0 || r.winner === 1) && attackDir(r.winner, r.seed) === 1).length;
   const seconds = sorted(played.map((r) => r.seconds)), at = (share) => seconds[Math.min(seconds.length - 1, Math.floor(seconds.length * share))];
   const why = {};
   for (const r of played) { const k = r.why.replace(/^.* rang the bell$/, 'rang the bell'); why[k] = (why[k] ?? 0) + 1; }
   return { field, first: played[0].first, rounds: played.length, foxes: wins[0], herons: wins[1], nobody: played.length - decided,
     foxesShare: decided ? wins[0] / decided : null, foxesRange: decided ? range95(wins[0], decided) : null,
+    west, east: decided - west, westShare: decided ? west / decided : null,
     seconds: { median: middle(seconds), from: at(.1), to: at(.9) }, why,
     dartsEach: darts.length / played.length, outsEach: outs.length / played.length, metres: outs.length ? middle(outs.map((e) => e.apart)) : null,
-    fired: darts.map((e) => reflected(e.by, e.from)), fell: outs.map((e) => reflected(e.who, e.at)) };
+    fired: played.flatMap((r) => r.log.filter((e) => e.what === 'dart').map((e) => reflected(r.seed, e.by, e.from))),
+    fell: played.flatMap((r) => r.log.filter((e) => e.what === 'out').map((e) => reflected(r.seed, e.who, e.at))) };
 }
 
 /* ---------- the maps ---------- */
@@ -121,6 +128,7 @@ export function told(s) {
   const share = s.foxesShare === null ? 'nobody won a round' : `Foxes win ${percent(s.foxesShare)} of decided rounds (95% range ${percent(s.foxesRange[0])} to ${percent(s.foxesRange[1])})`;
   return `${mapOf(s.field).name}: ${s.rounds} bot rounds, the ${s.first ? 'Herons' : 'Foxes'} first in every step
   ${share}: ${s.foxes} to the Foxes, ${s.herons} to the Herons, ${s.nobody} to nobody
+  By starting end: ${s.west} from the west, ${s.east} from the east
   Round length: median ${s.seconds.median.toFixed(1)} s, 8 in 10 between ${s.seconds.from.toFixed(1)} and ${s.seconds.to.toFixed(1)} s
   Darts: ${s.dartsEach.toFixed(1)} a round. Knockouts: ${s.outsEach.toFixed(1)} a round, median distance ${s.metres === null ? 'none' : s.metres.toFixed(1) + ' m'}
   Ended by: ${Object.entries(s.why).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}
@@ -138,8 +146,9 @@ async function main() {
   for (const field of o.fields) {
     const played = await playRounds(field, o), s = summary(field, played), name = mapOf(field).name;
     if (o.balance) {
-      const share = s.foxesShare, pass = share !== null && share >= MIN_WIN_SHARE && share <= MAX_WIN_SHARE;
-      console.log(`${name}: ${pass ? 'within' : 'outside'} 45–55% — ${s.foxes} Foxes wins, ${s.herons} Herons wins, ${s.nobody} draws (${s.rounds} seeds)`);
+      // the seeds take both ends in turn, so a team's share alone would even out an end that is better than the other
+      const pass = [s.foxesShare, s.westShare].every((share) => share !== null && share >= MIN_WIN_SHARE && share <= MAX_WIN_SHARE);
+      console.log(`${name}: ${pass ? 'within' : 'outside'} 45–55% — ${s.foxes} Foxes wins, ${s.herons} Herons wins, ${s.west} from the west end, ${s.east} from the east, ${s.nobody} draws (${s.rounds} seeds)`);
       if (!pass) process.exitCode = 1;
     }
     // the two rounds of one seed are not independent, so the two orders are never counted together

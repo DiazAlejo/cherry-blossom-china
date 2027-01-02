@@ -20,23 +20,25 @@ const online={seats:Array(6).fill(null),told:new Set(),used:'',round:0,frozen:0,
  report(){const p=net?.predictor;if(!p)return;this.readout.textContent=`Ping ${net.rttMs} ms · correction ${p.lastCorrection.toFixed(3)} m, largest ${p.largestCorrection.toFixed(3)} m · without fresh data ${(net.staleMs/1000).toFixed(2)} s`},
  clear(){const n=net;net=gun.line=null;this.told.clear();this.frozen=0;$('#stall').hidden=true;if(this.readout){clearInterval(this.readout.timer);this.readout.remove();this.readout=null}this.seats.fill(null);return n},
  close(){this.clear()?.close()},
- leave(){if(!net)return;this.clear();game.you=game.chars[0];game.you.wear(settings.vest);game.score=[0,0];for(const c of game.chars){c.name=ROSTER[c.team][c.i][0];c.show(true)}game.newPoint();feed('The online match closed. Playing offline',0)},
+ leave(){if(!net)return;this.clear();game.you=game.chars[0];game.you.wear(settings.vest);game.score=[0,0];game.round=1;for(const c of game.chars){c.name=ROSTER[c.team][c.i][0];c.show(true)}game.newPoint();feed('The online match closed. Playing offline',0)},
  seat(){for(let slot=0;slot<6;slot++){const p=net.roster.get(slot),S=this.seats,was=S[slot],name=slot===net.slot?'You':p?.bot?`${p.name} (bot)`:p?.name||'A player';if(was)was.name=name;if(was&&was.team===p?.team)continue;if(was){was.out=true;was.show(false);S[slot]=null}if(!p)continue;
    const c=game.chars.find(c=>c.team===p.team&&!S.includes(c));if(!c)continue;S[slot]=c;c.name=name;const mine=slot===net.slot;
    if(mine&&c!==game.you){game.you.out=true;game.you.show(false);game.you.ghost(false);game.you.wear(ROSTER[game.you.team][game.you.i][2]);game.you=c;c.wear(settings.vest)}
-   c.out=false;c.path=null;c.outT=c.vy=0;c.crouch=c.kneel=c.prone=c.slide=c.air=c.lean=0;c.ghost(mine);c.show(true);if(mine)me.yaw=-TEAM[c.team].dir*PI/2}},
+   c.out=false;c.path=null;c.outT=c.vy=0;c.crouch=c.kneel=c.prone=c.slide=c.air=c.lean=0;c.ghost(mine);c.show(true);if(mine)this.face=true}},
  phase(p,ms,m){if(!m)return;const old=game.phase,cleared=game.cleared;game.t=ms/1000;clearTimeout(big.t);
+  // the round says which end is whose; the roster arrives before it, so a new seat is turned to face the field here
+  game.round=m.round;if(this.face){this.face=false;me.yaw=-attacking(game.you.team)*PI/2}
   if(p===PHASE.countdown&&m.round!==this.round){this.round=m.round;this.told.clear();if(gun.swapT>0)gun.id=gun.next;game.newPoint();game.t=ms/1000;game.lastN=-1;
    for(const c of game.chars){const seated=this.seats.includes(c);c.out=!seated;c.show(seated)}game.view.fresh=true}
   game.score=m.score;game.cleared=m.clearedTeam===NO_TEAM?null:{team:m.clearedTeam,t:m.clearedMs/1000};
   if(p===PHASE.waiting){game.phase='waiting';big('','Waiting for players')}
   else if(p===PHASE.countdown){game.phase='count';game.clock=POINT.seconds;big(String(Math.ceil(game.t)),'Off the break in')}
   else if(p===PHASE.live){game.clock=ms/1000;if(old!=='live')game.go();if(game.cleared&&!cleared){big('Field cleared',`${RING_TIME} seconds to ring the bell`);big.t=setTimeout(()=>big(''),2200);audio?.horn(.7)}else if(!game.cleared&&cleared)big('')}
-  else if(p===PHASE.ring){game.phase='scene';game.filmed=true;game.filmDir=TEAM[m.pointTeam].dir;big(`${TEAM[m.pointTeam].name.split(' ')[1]} ring it in`,'Time to ring ran out',true);big.t=setTimeout(()=>big(''),1400)}
+  else if(p===PHASE.ring){game.phase='scene';game.filmed=true;game.filmDir=attacking(m.pointTeam);big(`${TEAM[m.pointTeam].name.split(' ')[1]} ring it in`,'Time to ring ran out',true);big.t=setTimeout(()=>big(''),1400)}
   else if(p===PHASE.roundEnd){const name=this.seats[m.ringer]?.name??'A player',why={
    [REASON.bell]:`${name} rang the bell`,[REASON.automatic]:'The bell rang after the field was cleared',[REASON.time]:'Time: more players left standing',[REASON.level]:'Time: both sides level',
    [REASON.allOut]:'Both sides went out together',[REASON.bothBells]:'Both bells rang together'}[m.reason];
-   if(m.reason===REASON.automatic){game.filmed=true;game.filmDir=TEAM[m.pointTeam].dir}
+   if(m.reason===REASON.automatic){game.filmed=true;game.filmDir=attacking(m.pointTeam)}
    game.pointBanner(m.pointTeam===NO_TEAM?null:m.pointTeam,why,m.reason===REASON.bell||m.reason===REASON.automatic)}
   else if(p===PHASE.matchEnd){this.close();menu.result(true)}hud()},
  // someone else's shot. Your own was drawn and heard as you made it

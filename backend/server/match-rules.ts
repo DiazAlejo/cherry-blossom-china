@@ -1,5 +1,6 @@
 import { atLadder, climbRise, ladderFoot } from '../shared/bell.ts';
 import { COUNTDOWN_MS, NO_TEAM, ROUND, TEAM_SIZE, TEAMS } from '../shared/config.ts';
+import { attackDir } from '../shared/ends.ts';
 import type { MapData } from '../shared/maps.ts';
 import { emptyMove, type MoveState } from '../shared/movement.ts';
 import { NO_SLOT, PHASE, POINT_REASON, type RoundStatus } from '../shared/protocol.ts';
@@ -56,7 +57,7 @@ export function phaseDue(m: MatchState, tick: number, hz: number): boolean {
   return true;
 }
 
-const standAtBell = (p: RoundPlayer, fieldX: number): MoveState => ({ ...emptyMove(), ...ladderFoot(p.team, fieldX), pitch: -0.62 });
+const standAtBell = (p: RoundPlayer, fieldX: number, round: number): MoveState => ({ ...emptyMove(), ...ladderFoot(p.team, fieldX, round), pitch: -0.62 });
 
 /** Process holds together, before dart impacts. A tag on the finishing step still cancels the climb. */
 export function stepClimbs(m: MatchState, standing: RoundPlayer[], fieldX: number, hz: number): void {
@@ -69,9 +70,9 @@ export function stepClimbs(m: MatchState, standing: RoundPlayer[], fieldX: numbe
     if (!p.holding) continue;
     if (climb === undefined) {
       if (p.state.hop > 0 || p.state.vy > 0 || p.state.slide > 0 || p.state.recover > 0 || p.state.dive > 0 || p.state.vault > 0
-        || !atLadder({ team: p.team, ...p.state }, fieldX)
+        || !atLadder({ team: p.team, ...p.state }, fieldX, m.round)
         || standing.some((other) => other.team === p.team && m.climbs.has(other.slot))) continue;
-      Object.assign(p.state, standAtBell(p, fieldX));
+      Object.assign(p.state, standAtBell(p, fieldX, m.round));
       climb = 0;
     }
     m.climbs.set(p.slot, ++climb);
@@ -126,14 +127,14 @@ export function decidePoint(m: MatchState, standing: RoundPlayer[], tick: number
       m.sceneAt = m.ends - steps(ROUND.climb, hz);
       m.climbs.clear();
       m.climbs.set(ringer.slot, 0);
-      Object.assign(ringer.state, standAtBell(ringer, fieldX));
+      Object.assign(ringer.state, standAtBell(ringer, fieldX, m.round));
     } else return false;
   }
   return true;
 }
 
-export function matchSpawn(team: number, slot: number, map: MapData): MoveState {
-  const side = team === 0 ? -1 : 1;
+export function matchSpawn(team: number, slot: number, map: MapData, round: number): MoveState {
+  const side = -attackDir(team, round);
   // Slots are unique across both teams and do not follow team order, so the slot alone keeps any two players apart.
   const across = slot - (TEAM_SIZE * TEAMS - 1) / 2;
   // The team's ladder stands in front of the middle of its end, so the places leave the middle open.

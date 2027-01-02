@@ -12,7 +12,7 @@ test('six players spawn on six different spots, each on their own side, however 
   // Slots follow the order of connection and teams the order of the queue, so any mix can happen.
   for (const teams of [[0, 1, 0, 1, 0, 1], [0, 1, 1, 0, 1, 0], [1, 1, 1, 0, 0, 0]]) {
     for (const map of MAPS) {
-      const spots = teams.map((team, slot) => matchSpawn(team, slot, map));
+      const spots = teams.map((team, slot) => matchSpawn(team, slot, map, 1));
       assert.equal(new Set(spots.map((s) => `${s.x},${s.z}`)).size, 6);
       // 1.15 m in from the end of the 120 ft tournament field, or of the 150 ft others
       const end = map.id === 'tournament' ? 17.14 : 21.71;
@@ -26,8 +26,10 @@ test('no starting place touches anything a player cannot walk through', () => {
   for (const map of MAPS) {
     for (const team of [0, 1]) {
       for (let slot = 0; slot < 6; slot++) {
-        const spot = matchSpawn(team, slot, map);
-        assert.equal(groundOf(map).topAt(spot.x, spot.z), 0, `${map.id}: team ${team} slot ${slot} starts at z ${spot.z} inside a solid`);
+        for (const round of [1, 2]) {
+          const spot = matchSpawn(team, slot, map, round);
+          assert.equal(groundOf(map).topAt(spot.x, spot.z), 0, `${map.id}: team ${team} slot ${slot} starts at z ${spot.z} inside a solid in round ${round}`);
+        }
       }
     }
   }
@@ -92,4 +94,24 @@ test('only one teammate can climb, and a tag on the finishing step cancels a sco
   assert.deepEqual([...m.climbs.keys()], [heron.slot]);
   assert.equal(decidePoint(m, players.slice(1), 11 * hz, hz, field.fx), false);
   assert.deepEqual(m.score, [0, 0]);
+});
+
+// Intent: the approved plan swaps the teams' ends at every countdown, after a point nobody wins too.
+test('the teams change ends at every countdown, and each climbs the ladder at the other end from its start', () => {
+  const starts = (round: number) => [0, 1].map((team) => matchSpawn(team, team, field, round));
+  // round 0 is the wait before the first countdown, spent where round 1 starts
+  assert.deepEqual([0, 1, 2, 3].map((round) => starts(round).map((p) => p.x)), [[-17.14, 17.14], [-17.14, 17.14], [17.14, -17.14], [-17.14, 17.14]]);
+  assert.deepEqual(starts(2).map((p) => p.yaw), [Math.PI / 2, -Math.PI / 2]);
+  const m = live(), time = (7 + 180) * hz;
+  assert.equal(decidePoint(m, [{ ...atBell(0), holding: false }, { ...atBell(1), holding: false }], time, hz, field.fx), true);
+  assert.deepEqual([m.reason, m.score], [POINT_REASON.level, [0, 0]]);
+  assert.equal(phaseDue(m, m.ends, hz), true);
+  assert.equal(phaseDue(m, m.ends, hz), true);
+  assert.deepEqual([m.phase, m.round], [PHASE.live, 2]);
+  stepClimbs(m, [atBell(0), atBell(1)], field.fx, hz);
+  assert.deepEqual([...m.climbs.keys()], [], 'the ladders of the first point are at the teams’ own starts now');
+  const swapped = [{ ...atBell(1), slot: 0, team: 0 }, { ...atBell(0), slot: 1, team: 1 }];
+  stepClimbs(m, swapped, field.fx, hz);
+  assert.deepEqual([...m.climbs.keys()], [0, 1]);
+  assert.deepEqual(swapped.map((p) => p.state.yaw), [Math.PI / 2, -Math.PI / 2]);
 });

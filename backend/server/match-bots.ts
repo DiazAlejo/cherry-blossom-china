@@ -2,6 +2,7 @@ import { atLadder, ladderFoot } from '../shared/bell.ts';
 import { botBrain, botPaths, botTrick, type BotCover, type BotPlayer, type BotTarget } from '../shared/bots.ts';
 import { BOTS, LOAD, MOVE, ROUND } from '../shared/config.ts';
 import { coverOf, dragonZ, KINDS } from '../shared/cover.ts';
+import { attackDir } from '../shared/ends.ts';
 import { placements, type MapData } from '../shared/maps.ts';
 import { BUTTON, matchBounds, type Input } from '../shared/movement.ts';
 import { groundOf, vaultAhead, type Ground } from '../shared/physics.ts';
@@ -45,6 +46,7 @@ export class MatchBots {
   private combat: Combat;
   private random: () => number;
   private brain: ReturnType<typeof botBrain>['brain'];
+  private round = 0;
 
   constructor(map: MapData, combat: Combat, random = Math.random) {
     this.combat = combat;
@@ -62,9 +64,9 @@ export class MatchBots {
       range: (a, b) => a + (b - a) * random(),
       clear: (a, b) => ground.meets(a, b) > 1, blocked: p => blocked(p.x, p.y, p.z),
       head: on(HEAD), body: on(CHEST), eye, muzzle: eye,
-      ladder: team => ladderFoot(team, map.fx), atLadder: p => atLadder(p, map.fx),
+      dir: team => attackDir(team, this.round), ladder: team => ladderFoot(team, map.fx, this.round), atLadder: p => atLadder(p, map.fx, this.round),
       dartInSight: (p, dart) => ground.meets(eye(p), dart.p) > 1,
-      heardClimber: p => ladderFoot(p.team, map.fx), restrictToLastLook: true,
+      heardClimber: p => ladderFoot(p.team, map.fx, this.round), restrictToLastLook: true,
       shot: (p, yaw, pitch) => this.actions.set(this.observers.get(p)!, { type: 'shot', blaster: 0, yaw: (yaw + 3 * PI) % (2 * PI) - PI, pitch, viewTick: 0 }),
       reload: p => this.actions.set(this.observers.get(p)!, { type: 'reload' }),
     }).brain;
@@ -73,6 +75,8 @@ export class MatchBots {
   reset(): void { this.players.clear(); this.observers.clear(); this.actions.clear(); }
 
   controls(seats: Member[], match: MatchState, tick: number, hz: number): { member: Member; input: Input; action?: Action }[] {
+    // Read before the brain runs: a bot opens toward its cover from the end it stands at this round.
+    this.round = match.round;
     const present = new Set(seats);
     for (const [p, member] of this.observers) if (!present.has(member)) { p.out = true; this.observers.delete(p); this.players.delete(member); }
     const targets = seats.map(m => {

@@ -105,7 +105,7 @@ test('a hub walker sees a private match move and score through the closed net', 
   assert.ok(heronStart > 10);
   const runner = match[1], { client } = runner;
   await until(() => client.phase === PHASE.live && client.latest.has(client.slot), 'the first point to go live');
-  const field = MAPS[client.map], start = client.latest.get(client.slot), foot = ladderFoot(1, field.fx);
+  const field = MAPS[client.map], start = client.latest.get(client.slot), foot = ladderFoot(1, field.fx, client.round.round);
   const edge = Math.sign(start.z) * (field.fz + 1.1);
   runner.targets.push([start.x, edge], [foot.x, edge], [foot.x, foot.z]);
   await game.until(`Math.max(...arenaPlayers().map(c => c.position.x)) < ${heronStart - 2}`);

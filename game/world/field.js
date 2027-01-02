@@ -69,10 +69,10 @@ function bunker(type,x,z,r){const P=BK[type];let K=kinds.get(type);if(!K){const 
 // where each piece stands is data shared with the server, in backend/shared/maps.ts
 for(const{type,x,z,r}of NetShared.placements(MAP))bunker(type,x,z,r);
 for(const K of kinds.values())for(const[geo,mat]of[[K.geo,K.mats],...(K.dress??[])]){const I=new THREE.InstancedMesh(geo,mat,K.n);K.list.forEach((b,i)=>I.setMatrixAt(i,b.m.matrixWorld));I.castShadow=I.receiveShadow=true;scene.add(I)}
-// the moving half of each bell. team is the side that climbs it: the one whose start is at the other end
+// the moving half of each bell. team is the side that climbs it now: the one that starts at the other end
 const BELLS=bunkers.filter(b=>b.type==='bell').map(b=>{const hang=BEAM.clone().applyMatrix4(b.m.matrixWorld),turn=new Q4().copy(b.m.quaternion);
   const make=(part,at,n=0)=>{const B=new Build();BK.bell[part](B);const[geo,mats]=coverGeo(B),m=n?new THREE.InstancedMesh(geo,mats,n):new THREE.Mesh(geo,mats);m.castShadow=m.receiveShadow=true;m.rotation.order='YXZ';if(at){m.position.copy(at);m.quaternion.copy(turn)}scene.add(m);return m};
-  const o={team:b.x>0?0:1,x:b.x,hang,turn,ladder:make('ladder',b.m.position),bell:make('chime',hang),clapper:make('clapper',hang),rope:make('link',null,ROPE.n+1),swing:newSwing(),drawn:null};
+  const way=b.x>0?1:-1,o={get team(){return attacking(0)===way?0:1},x:b.x,hang,turn,ladder:make('ladder',b.m.position),bell:make('chime',hang),clapper:make('clapper',hang),rope:make('link',null,ROPE.n+1),swing:newSwing(),drawn:null};
   o.rope.boundingSphere=new THREE.Sphere(hang.clone(),1.2);hangBell(o,o.swing.rest);return o});  // its links hold places in the world, so its own bounds would be those of one link
 const FIELD=scene.children.slice(fieldFrom);
 { // soft shade on the turf under each piece of cover, painted once over the turf's own picture. The shadow blur draws it: not every browser filters a canvas

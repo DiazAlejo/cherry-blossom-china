@@ -3,7 +3,7 @@ import type { Input, MoveState } from './movement.ts';
 import type { Step } from './walker.ts';
 
 /** Bump whenever a layout below or a movement rule changes; both ends refuse any other version. */
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 18;
 
 export const PHASE = { waiting: 0, countdown: 1, live: 2, roundEnd: 3, matchEnd: 4, open: 5, ring: 6 } as const;
 

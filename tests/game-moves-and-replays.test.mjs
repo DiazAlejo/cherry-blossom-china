@@ -11,7 +11,7 @@ import { decodeServer, encodeServer } from '../backend/shared/protocol.ts';
 import { History } from '../backend/server/history.ts';
 import { POSES, SOLDIER_POSES } from '../tools/bake-soldier-shape.mjs';
 import { openPage } from './page.mjs';
-import { openGame, page,  key, WATCHING, bindForwardToI, click, down, fresh, match, open, play, press, ready, screen, shown, still, tagged, text, until, up, value } from './game-helpers.mjs';
+import { openGame, page,  key, WATCHING, bindForwardToI, cameBack, click, down, fresh, loseGraphics, match, open, play, press, ready, screen, shown, still, tagged, text, until, up, value } from './game-helpers.mjs';
 
 before(openGame);
 beforeEach(() => { page.errors.length = 0; });
@@ -695,7 +695,7 @@ const lost = (c) => cam.updateMatrixWorld() || [2, 1].some((b) => { const p = c.
 test('watching a teammate at a start, the bamboo behind them does not hide them', async () => {
   await match();
   await value('settings.replay = false; game.hitChar(game.you, { by: game.chars[3], from: { x: 0, z: 0 } }); 0');
-  const seen = await value(`(() => { const lost = ${lost}, m = game.chars[1], d = TEAM[0].dir, hidden = []; game.spec = m;
+  const seen = await value(`(() => { const lost = ${lost}, m = game.chars[1], d = attacking(0), hidden = []; game.spec = m;
     for (const z of [0.9, -0.6, -2]) { Object.assign(m, { x: -d * (FX - 0.95), z, yaw: d > 0 ? -PI / 2 : PI / 2 });
       for (let i = 0; i < 180; i++) { OTB.step(1 / 60, false); if (i > 120 && lost(m)) hidden.push(z); } }
     return { hidden, out: game.you.out, watched: game.spec === m }; })()`);
@@ -704,7 +704,7 @@ test('watching a teammate at a start, the bamboo behind them does not hide them'
 
 test('a replay of a tag from a start shows who fired in front of the bamboo', async () => {
   await match();
-  const seen = await value(`(() => { const lost = ${lost}, s = game.chars[3], y = game.you, d = TEAM[1].dir; const hidden = []; let pictures = 0;
+  const seen = await value(`(() => { const lost = ${lost}, s = game.chars[3], y = game.you, d = attacking(1); const hidden = []; let pictures = 0;
     Object.assign(me, { x: -d * (FX - 6), z: 0 });
     for (let i = 0; i < 260; i++) { Object.assign(s, { x: -d * (FX - 0.95), z: -3.6 + i / 130, vz: 0.5, yaw: d > 0 ? -PI / 2 : PI / 2 }); OTB.step(1 / 60, false); }
     game.hitChar(y, { by: s, from: s.muz.clone(), p: y.J[1].clone(), t: 0.05, id: -1, team: 1 });
@@ -713,6 +713,65 @@ test('a replay of a tag from a start shows who fired in front of the bamboo', as
     renderFrame = real; return { hidden, pictures }; })()`);
   assert.ok(seen.pictures > 200, `${seen.pictures} pictures`);
   assert.deepEqual(seen.hidden, [], 'pictures that do not show who fired');
+});
+
+// Intent: the approved plan swaps the teams' ends at every countdown, after a point nobody wins too, offline as online, and a
+// match brought back after the graphics were lost keeps its ends.
+test('the teams change ends at every countdown, after a point nobody wins too, and lost graphics keep them', async () => {
+  await fresh();
+  await click('#play');
+  // You are a Fox. The first three players are Foxes, the other three Herons. The west end is at x below 0.
+  const ends = () => value(`({ you: Math.sign(OTB.me.x), yaw: OTB.me.yaw, starts: OTB.game.chars.map((c) => Math.sign(c.x)), bells: [0, 1].map((t) => Math.sign(OTB.BELLS.find((b) => b.team === t).x)) })`);
+  const first = { you: -1, yaw: -Math.PI / 2, starts: [-1, -1, -1, 1, 1, 1], bells: [1, -1] };
+  const swapped = { you: 1, yaw: Math.PI / 2, starts: [1, 1, 1, -1, -1, -1], bells: [-1, 1] };
+  // runs the countdown out, and says on which side of the field each bot's first cover is
+  const goes = () => value(`(() => { for (let i = 0; i < 900 && OTB.game.phase !== 'live'; i++) OTB.step(1 / 60, false); return OTB.game.chars.slice(1).map((c) => Math.sign(c.spot.x)); })()`);
+  // loses the graphics and loads the page again, as its button does
+  const comesBack = async () => {
+    await loseGraphics();
+    await until(`OTB.app.screen === 'lost'`);
+    await click('#loadagain');
+    await cameBack();
+    await click('#resume');
+  };
+  assert.deepEqual(await ends(), first);
+  assert.deepEqual(await goes(), [-1, -1, 1, 1, 1]);
+
+  // nobody wins the point, and the graphics go before its next countdown
+  await value(`OTB.game.win(null, 'Time: both sides level')`);
+  await comesBack();
+  assert.deepEqual(await ends(), swapped);
+  assert.deepEqual(await goes(), [1, 1, -1, -1, -1]);
+  await comesBack();
+  assert.deepEqual(await ends(), swapped);
+  assert.deepEqual(await goes(), [1, 1, -1, -1, -1]);
+
+  // a player who is out walks off behind their own end
+  assert.equal(await value(`OTB.game.putOut(OTB.game.chars[1]); OTB.step(1 / 60, false); Math.sign(OTB.game.chars[1].path.at(-1).x)`), 1);
+  // the ladder a Fox climbed in the first point stands at the Foxes' own start now
+  await value(`OTB.brain.tick = () => {}; Object.assign(OTB.me, OTB.ladderFoot(1)); Object.assign(OTB.game.you, OTB.ladderFoot(1))`);
+  await down('KeyF');
+  await play(0.5);
+  assert.equal(await value('OTB.game.you.climb'), null);
+  await up('KeyF');
+  await value(`Object.assign(OTB.me, OTB.ladderFoot(0)); Object.assign(OTB.game.you, OTB.ladderFoot(0))`);
+  assert.equal(await value('Math.sign(OTB.me.x)'), -1);
+  await down('KeyF');
+  await play(4.5);
+  await up('KeyF');
+  assert.deepEqual(await value('[OTB.game.score, OTB.game.phase]'), [[1, 0], 'won']);
+
+  // the third point is back at the first one's ends
+  await play(4.3);
+  assert.deepEqual(await ends(), first);
+  // in the fourth, swapped again, the scene that rings the bell for a cleared field is filmed at its ladder
+  await goes();
+  await value(`OTB.game.win(null, 'Time: both sides level')`);
+  await play(4.3);
+  await goes();
+  await value(`OTB.game.cutscene(0); OTB.step(1 / 60, true)`);
+  assert.equal(await value('Math.sign(OTB.cam.position.x)'), -1);
+  assert.deepEqual(page.errors, []);
 });
 
 test('a sprinting prone dives, a jump over the log vaults, and walking prone still drops in place', async () => {

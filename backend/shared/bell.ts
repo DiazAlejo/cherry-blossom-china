@@ -1,13 +1,14 @@
 import { ROUND } from './config.ts';
+import { attackDir } from './ends.ts';
 
 /** The enemy ladder's foot and the way a climber faces. */
-export function ladderFoot(team: number, fieldX: number) {
-  const dir = team === 0 ? 1 : -1;
+export function ladderFoot(team: number, fieldX: number, round: number) {
+  const dir = attackDir(team, round);
   return { x: dir * (fieldX - ROUND.bellInset), z: 0, yaw: -dir * Math.PI / 2 };
 }
 
-export function atLadder(player: { team: number; x: number; z: number }, fieldX: number): boolean {
-  const foot = ladderFoot(player.team, fieldX);
+export function atLadder(player: { team: number; x: number; z: number }, fieldX: number, round: number): boolean {
+  const foot = ladderFoot(player.team, fieldX, round);
   return Math.hypot(player.x - foot.x, player.z - foot.z) < ROUND.reach;
 }
 

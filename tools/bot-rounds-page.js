@@ -25,10 +25,11 @@
   roundState.dice(1); game.newPoint();
   const people = [...game.chars], clean = roundState.begin();
 
-  // One round. The same field, seed, tactics, level and order always give the same one, whatever ran before it
+  // One round, played as the point whose number is its seed, so the seeds take both ends in turn.
+  // The same field, seed, tactics, level and order always give the same one, whatever ran before it
   globalThis.botRound = ({ seed, foxes, herons, level, first }) => {
     game.chars = [...people]; roundState.rest(clean); roundState.dice(seed);
-    tactics = [foxes, herons]; settings.skill = level; game.you = nobody; U.uTime.value = seed * 3.7;
+    tactics = [foxes, herons]; settings.skill = level; game.you = nobody; U.uTime.value = seed * 3.7; game.round = seed;
     game.newPoint(); roundState.fresh();
     for (const c of people) c.gait = newGait();
     if (first === 1) game.chars.reverse();  // in every step the players decide, move and fire in this order

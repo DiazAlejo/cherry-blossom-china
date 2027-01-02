@@ -211,7 +211,7 @@ test('a target behind cover all along is not tagged', async (t) => {
 // ladder's foot at eye height, where a climber's arms are and nothing of a player who stands there.
 test('a climber is tagged on the arms that hold the ladder', async (t) => {
   for (const [climbs, expected] of [[true, 1], [false, 0]] as const) {
-    const { x, z, yaw } = ladderFoot(1, MAPS[0].fx);
+    const { x, z, yaw } = ladderFoot(1, MAPS[0].fx, 1);
     const ahead: Spot = [x - Math.sin(yaw) * 0.38, z];
     const { shooter, target, run, hits } = await duel(t, [ahead[0], 3], [x, z]);
     const buttons = climbs ? BUTTON.climb : 0;
